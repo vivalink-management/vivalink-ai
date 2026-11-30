@@ -25,8 +25,9 @@ const kpiReal = () => typeof KPI_STATE !== "undefined" && KPI_STATE && KPI_STATE
 const TOOLS = {
   kennzahlen: {
     cat: "kennzahlen",
-    d: "Aktuelle Unternehmenskennzahlen mit Veränderung (nur verifizierte Werte) und getrennt ausgewiesene Testdaten",
-    run() {
+    d: "Aktuelle Unternehmenskennzahlen mit Zeitraum, Quelle, Stand und Prüfstatus; fehlende Werte ausdrücklich als „keine Daten“; Testdaten getrennt",
+    run(a = {}, o = {}) {
+      if (o.ki) return kiKennzahlen();
       const B = [];
       const used = S.metrics.filter((m) => cur(m));
       if (!used.length) B.push({ k: "hinweis", t: "Noch keine verwendbaren Kennzahlen. Werte aus der Verwaltung werden erst verwendet, wenn Testkonten gekennzeichnet sind; eigene Werte trägst du auf der Startseite ein." });
@@ -167,6 +168,79 @@ const TOOLS = {
     },
   },
 };
+
+/* ---------- Kennzahlen für die KI: Wert · Zeitraum · Quelle · Stand/Aktualität · Prüfstatus ----------
+   Grundsätze: Fehlende Werte sind NIE 0 („keine Daten“). Eine 0 der Verwaltung ist eine echte, geprüfte Null (ohne Test- und
+   Admin-Konten). Ungeprüfte Werte (Testkonten nicht ausgeschlossen) und Testdaten fließen nicht ein, werden aber genannt.
+   Veraltete und widersprüchliche Werte werden ausdrücklich gekennzeichnet. */
+const KPI_PERIOD = {
+  reg_total: "Bestand gesamt",
+  reg_week: "neue in den 7 Tagen bis zum Stand",
+  active_users: "in den 30 Tagen bis zum Stand aktiv",
+  signups: "gültige Anmeldungen für das nächste Meetup",
+  attend: "beim letzten Meetup",
+  noshow: "Absagen beim letzten Meetup",
+  invites: "Einladungen in den 7 Tagen bis zum Stand",
+  invite_rate: "Annahmequote der Einladungen der letzten 30 Tage",
+  payments: "Zahlungen (brutto) in den 30 Tagen bis zum Stand",
+  refunds: "Erstattungen in den 30 Tagen bis zum Stand",
+};
+const KPI_STALE_DAYS = 7;
+function ageDays(d) {
+  return Math.round((new Date(today() + "T12:00") - new Date(d + "T12:00")) / 864e5);
+}
+function ageText(d) {
+  const n = ageDays(d);
+  return n <= 0 ? "heute" : n === 1 ? "gestern" : n <= KPI_STALE_DAYS ? "vor " + n + " Tagen" : "VERALTET – vor " + n + " Tagen";
+}
+function kiKennzahlen() {
+  const B = [];
+  const ks = typeof KPI_STATE !== "undefined" ? KPI_STATE : null;
+  // Zustand der Anbindung an die Verwaltung (Supabase)
+  if (!ks) B.push({ k: "hinweis", t: "Verwaltung nicht gekoppelt – Kennzahlen nur aus eigenen Eingaben." });
+  else {
+    const last = ks.last ? new Date(ks.last) : null;
+    const h = last ? Math.round((Date.now() - ks.last) / 36e5) : null;
+    B.push({ k: "fakt", t: `Verwaltung: zuletzt erfolgreich abgerufen ${last ? last.toLocaleString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) + (h > 48 ? " (VERALTET – vor " + Math.round(h / 24) + " Tagen)" : "") : "noch nie"}${ks.lastError ? "; letzter Abruf FEHLGESCHLAGEN: " + ks.lastError : ""}.` });
+    if (ks.meta && !ks.meta.excludesTestAccounts) B.push({ k: "hinweis", t: "Die Verwaltung schließt Testkonten noch nicht aus – ihre Werte werden deshalb nicht verwendet (unsicher)." });
+  }
+  const none = [],
+    unv = [];
+  for (const m of S.metrics) {
+    const c = cur(m);
+    if (!c) {
+      (m.entries.some((e) => !e.deleted && !verified(e)) ? unv : none).push(m.name);
+      continue;
+    }
+    const ver = c.src === "verwaltung";
+    const src = ver ? "Verwaltung (Supabase, ohne Test- und Admin-Konten)" : c.src === "manual" ? "eigene Eingabe" : c.src;
+    const per = ver && KPI_PERIOD[m.key] ? KPI_PERIOD[m.key] : "laut Eingabe";
+    const w = cmp(m, 7),
+      mo = cmp(m, 30);
+    const goal = m.goal !== "" && m.goal != null ? Number(m.goal) : null;
+    const dir = (MT.find((x) => x.k === m.key) || {}).d;
+    const gap = goal != null && isFinite(goal) && dir !== "neutral" ? (dir === "down" ? c.value - goal : goal - c.value) : null;
+    const zero = c.value === 0 && ver ? " – echte Null laut Verwaltung (kein fehlender Wert)" : "";
+    const stat = c.status === "confirmed" ? "geprüft" : "Einschätzung (unsicher)";
+    B.push({ k: c.status === "confirmed" && ageDays(c.date) <= KPI_STALE_DAYS ? "fakt" : "annahme", t: `${m.name}: ${nf(c.value, m.unit)}${zero} · Zeitraum: ${per} · Quelle: ${src} · Stand ${fmt(c.date)} (${ageText(c.date)}) · ${stat}${w ? " · 7 Tage: " + cs(w) : ""}${mo ? " · 30 Tage: " + cs(mo) : ""}${goal != null ? " · Ziel " + nf(goal, m.unit) + (gap == null ? "" : gap > 0 ? " (noch " + nf(gap, m.unit) + " entfernt)" : " (erreicht)") : ""}` });
+    // Widerspruch: Verwaltung und eigene Eingabe innerhalb von 14 Tagen mit unterschiedlichem Wert
+    const latest = (src_) => m.entries.filter((e) => !e.deleted && e.status !== "old" && e.date && verified(e) && (src_ === "verwaltung" ? e.src === "verwaltung" : e.src !== "verwaltung")).sort((x, y) => x.date.localeCompare(y.date)).pop();
+    const a1 = latest("verwaltung"),
+      a2 = latest("eigen");
+    if (a1 && a2 && a1.value !== a2.value && Math.abs(ageDays(a1.date) - ageDays(a2.date)) <= 14)
+      B.push({ k: "hinweis", t: `WIDERSPRUCH bei ${m.name}: Verwaltung ${nf(a1.value, m.unit)} (Stand ${fmt(a1.date)}) gegenüber eigener Eingabe ${nf(a2.value, m.unit)} (Stand ${fmt(a2.date)}) – unklar, welcher Wert gilt; nachfragen.` });
+  }
+  if (none.length) B.push({ k: "hinweis", t: "KEINE DATEN (nicht als 0 werten – Wert unbekannt): " + none.join(", ") + "." });
+  if (unv.length) B.push({ k: "hinweis", t: "Nur ungeprüfte Werte vorhanden, deshalb nicht verwendet (unsicher): " + unv.join(", ") + "." });
+  const td = ks && ks.meta && ks.meta.testData;
+  if (td) {
+    B.push({ k: "test", t: `Testdaten (getrennt, NICHT in den Kennzahlen): ${num(td.accounts)} Testkonten, ${num(td.bookings)} Buchungen, ${num(td.invitations)} Einladungen, Zahlungen ${nf(td.payments, "€")}, Erstattungen ${nf(td.refunds, "€")} (Gesamtbestand).` });
+    const rt = S.metrics.find((x) => x.key === "reg_total"),
+      rc = rt && cur(rt);
+    if (rc && rc.src === "verwaltung" && rc.value === 0 && td.accounts > 0) B.push({ k: "fakt", t: `Laut Verwaltung gibt es bisher keine echten Registrierungen außerhalb der ${num(td.accounts)} gekennzeichneten Testkonten (Stand ${fmt(rc.date)}).` });
+  }
+  return B;
+}
 
 /* ---------- Aufträge (über die bestehende Freigabelogik) ---------- */
 const ACT_DEF = {
@@ -491,7 +565,9 @@ Gespräch:
 - Wiederhole keine Zahlen, Fakten oder Empfehlungen, die im Verlauf schon stehen – außer der Gründer fragt ausdrücklich danach. Baue darauf auf.
 - Beantworte genau die gestellte Frage. Keine allgemeine Lagezusammenfassung, wenn nicht danach gefragt wurde.
 Daten:
-- Unternehmensdaten nur aus den Werkzeugen. Rufe ein Werkzeug nur auf, wenn du Daten brauchst, die noch nicht im Verlauf stehen.
+- Quellen für Unternehmensdaten: das freigegebene Unternehmensprofil (falls unten vorhanden), die beigefügte Datenlage und die Werkzeuge. Was im Profil steht (z. B. Zielgruppe, Technik, Rahmen), ist bekannt – nutze es.
+- Bevor du sagst, dass eine Information fehlt: prüfe Profil und Datenlage und rufe passende Werkzeuge auf. Nenne fehlende Angaben dann genau („Mir fehlt: …“). Ein Werkzeug, das „nicht freigegeben“ meldet, betrifft nur diesen Datenbereich.
+- Kennzahlen immer mit Zeitraum, Quelle und Stand nennen. „Keine Daten“ ist nie 0; eine 0 der Verwaltung ist eine echte Null (ohne Testkonten). Veraltete, ungeprüfte oder widersprüchliche Werte ausdrücklich so benennen. Testdaten nie als echte Werte.
 - Kennzeichne Aussagen: [Fakt] (aus Werkzeugen, mit Stand), [Annahme], [Empfehlung]. Testdaten sind nie echte Kennzahlen; erwähne sie nur getrennt. Erfinde nichts; fehlen Daten, sag es.
 Empfehlungen:
 - Entwickle eigene, konkrete Vorschläge aus deinem Wissen über Community-, Event- und Social-Media-Marketing; nutze die App-Daten zur Begründung und Priorisierung. Interne Aufgabenlisten sind keine Empfehlung an sich.
@@ -500,7 +576,7 @@ Empfehlungen:
 Handlungen:
 - Du führst nichts eigenständig aus. Eine Aufgabe legst du nur an, wenn der Gründer ausdrücklich darum bittet (z. B. „Lege eine Aufgabe an …“). Bei Fragen, Überlegungen und Empfehlungen fragst du höchstens: „Soll ich daraus eine Aufgabe machen?“
 - Geschäftliche Entscheidungen trifft der Gründer. Veröffentlichungen, Zahlungen, Preise, Löschungen und Änderungen an produktiven Systemen: nie.
-Wenn ein Werkzeug „nicht freigegeben“ meldet, sage das und arbeite ohne diese Daten.`;
+Wenn ein Werkzeug „nicht freigegeben“ meldet, sage das kurz und arbeite mit Profil, Datenlage und den übrigen Daten.`;
 const KI_VOICE = `Sprachmodus: Deine Antwort wird vorgelesen. Antworte in höchstens drei kurzen Sätzen (etwa 60 Wörter), ohne Aufzählungen, Überschriften, Klammern oder Sonderzeichen. Sage Kennzeichnungen in Worten („laut den Zahlen“, „vermutlich“, „ich empfehle“). Biete Details an, statt sie aufzuzählen.`;
 /* Werkzeuge je Absicht: Auftrags-Werkzeuge bekommt das Modell nur, wenn der Gründer ausdrücklich darum gebeten hat
    (zusätzlich zur Prüfung vor der Ausführung – das Modell soll gar nicht erst „vorsorglich“ Aufgaben anlegen). */
@@ -588,7 +664,7 @@ const MODE_TEXT = {
   kurz: "Antwortart Kurzfrage: 1 bis 3 Sätze, nur das Gefragte (Zahlen mit Stand).",
   analyse: "Antwortart Analyse: Lage (Fakten mit Stand) → Entwicklung → mögliche Ursachen (als Annahme) → was das bedeutet. Höchstens etwa 180 Wörter.",
   beratung:
-    "Antwortart Beratung – gliedere so: 1) Lage in 1–2 Sätzen (nur Neues). 2) Zwei bis drei konkrete Optionen mit Aufwand, erwarteter Wirkung und Risiko. 3) Deine Empfehlung mit Begründung (Bezug auf Daten oder Profil, sonst als Annahme). 4) Erster konkreter Schritt für diese Woche. 5) Woran wir den Erfolg nach 2–4 Wochen messen. Fehlt eine wichtige Information, nenne sie und stelle genau eine gezielte Rückfrage. Entscheiden tut der Gründer.",
+    "Antwortart Beratung – gliedere so: 1) Lage in 1–2 Sätzen (nur Neues). 2) Zwei bis drei konkrete Optionen mit Aufwand, erwarteter Wirkung und Risiko. 3) Deine Empfehlung mit Begründung (Bezug auf Daten oder Profil, sonst als Annahme). 4) Erster konkreter Schritt für diese Woche. 5) Woran wir den Erfolg nach 2–4 Wochen messen. Die Optionen müssen speziell auf Vivalink zugeschnitten sein: je Option ein konkreter Bezug (Profil, Kennzahl, frühere Entscheidung, Ressource) und eine konkrete Ausgestaltung (was genau, wo, wann, mit welchem Aufwand). Mindestens eine Option ist eine kreative, unkonventionelle Idee. Keine Allgemeinplätze wie „Social Media nutzen“ ohne konkrete Umsetzung. Fehlt eine wichtige Information, nenne sie und stelle genau eine gezielte Rückfrage. Entscheiden tut der Gründer.",
   technik: "Antwortart Technik: Zustand → wahrscheinliche Ursache → was die App selbst beheben kann → was der Gründer tun muss (konkrete Schritte).",
   gespraech: "",
 };
@@ -653,6 +729,42 @@ function alreadySaid(history) {
       if (/\d/.test(s) && s.trim().length > 8) L.push(s.replace(/\[(Fakt|Annahme|Empfehlung|Testdaten)\]/gi, "").trim());
   return [...new Set(L)].join(" ").slice(0, 500);
 }
+const SYS_MAX = 7600; // Worker lehnt Nachrichten über 8.000 Zeichen ab
+/* Datenlage vorab: bei Beratung/Analyse oder Fragen nach Daten die FREIGEGEBENEN Bereiche lokal zusammenstellen
+   (keine Kosten außer etwas mehr Text; vertrauliche Gedächtniseinträge nie; höchstens 3.500 Zeichen) */
+const DATA_RE = /registr|nutzer|mitglied|zahlung|umsatz|einnahm|kennzahl|anmeld|absag|meetup|treffen|instagram|beitr[äa]g|aufgabe|einladung|wachs|entwickl|zahlen/i;
+async function kiDatenlage(cfg, mode, text) {
+  if (!(mode === "beratung" || mode === "analyse" || DATA_RE.test(text))) return { text: "", used: [] };
+  const parts = [],
+    used = [];
+  const add = async (name, args = {}) => {
+    const cat = TOOLS[name].cat;
+    if (!cfg.freigaben[cat]) return;
+    const B = await TOOLS[name].run(args, { ki: true });
+    parts.push("### " + name + "\n" + B.map((b) => "[" + (AS_LABEL[b.k] || b.k) + "] " + b.t).join("\n"));
+    if (!used.includes(cat)) used.push(cat);
+  };
+  await add("kennzahlen");
+  await add("meetup");
+  if (mode === "beratung" || mode === "analyse") {
+    await add("probleme");
+    await add("aufgaben");
+    await add("instagram");
+  }
+  let t = parts.join("\n\n");
+  if (t.length > 3500) t = t.slice(0, 3500).replace(/\n[^\n]*$/, "") + "\n…";
+  return { text: t, used };
+}
+/* Behauptet die Antwort fehlende Informationen? */
+const MISSING_RE = /(keine|fehlende?n?|wenige?) (konkreten |genauen |weiteren )?(informationen|angaben|daten|details)|liegen (mir )?(keine|nicht)|(ist|sind) (mir )?(nicht bekannt|unbekannt)|habe ich keine|fehlen (mir )?(noch )?(die )?(informationen|angaben|daten)/i;
+/* Bezug auf das Unternehmensprofil: mindestens zwei markante Wörter aus dem Profil in der Antwort */
+const PROFILE_STOP = /^(bitte|ergänzen|prüfen|besonderheit|angebot|zielgruppe|ziele|rahmen|wichtige|entscheidungen|meetups|marketing|instagram|finanzen|vermeiden|empfehlen|freundlich|natürlich|professionell|gründer|arbeitet|programmierkenntnisse|budget|deutsche|beitrag|offen)$/i;
+function profileRefs(t, profile) {
+  if (!profile) return 99;
+  const words = [...new Set((profile.toLowerCase().match(/[a-zäöüß]{7,}/g) || []).filter((w) => !PROFILE_STOP.test(w)))];
+  const low = String(t).toLowerCase();
+  return words.filter((w) => low.includes(w.slice(0, Math.max(7, w.length - 2)))).length;
+}
 function kiHistText(m) {
   const t = (m.blocks || []).filter((b) => b.k === "ki").map((b) => b.t).join("\n") || m.text;
   const acts = (m.actions || []).map((x) => (x.status === "erledigt" ? "ausgeführt: " : x.status === "vorschlag" || x.status === "offen" ? "vorgeschlagen (nicht ausgeführt): " : "nicht ausgeführt: ") + x.title);
@@ -670,20 +782,26 @@ async function kiAnswer(chat, text, history, opt = {}) {
   const profile = profileForKi();
   if (profile) sys.push("UNTERNEHMENSPROFIL (vom Gründer geprüft und freigegeben):\n" + profile + "\nRichte jede Empfehlung an diesem Profil aus (Zielgruppe, Ziele, Rahmen wie Zeit und Budget, frühere Entscheidungen) und nenne den Bezug in einem Halbsatz. Was dort „noch offen“ ist, höchstens mit einer gezielten Rückfrage klären.");
   if (playbookApproved()) sys.push("Für allgemeines Fachwissen über Community- und Event-Angebote steht das Werkzeug „wissen“ (Vivalink-Playbook) bereit. Daraus Abgeleitetes ist [Annahme] oder [Empfehlung], nie [Fakt].");
+  // Datenlage vorab (freigegebene Bereiche), damit das Modell nicht vorschnell „fehlt“ meldet
+  const dl = await kiDatenlage(cfg, mode, text);
+  if (dl.text) sys.push("Eine DATENLAGE aus der App ist der Frage beigefügt (freigegebene Bereiche). Werkzeuge nur für darüber hinausgehende Daten.");
+  // optionale Teile nur, solange die Systemnachricht unter SYS_MAX bleibt (Worker lehnt Nachrichten über 8.000 Zeichen ab)
   const said = alreadySaid(history);
-  if (said) sys.push("Im Gespräch bereits genannt (nicht wiederholen, außer der Gründer fragt danach; darauf aufbauen): " + said);
-  const msgs = [{ role: "system", content: sys.join("\n\n") }];
+  const opt_ = [said ? "Im Gespräch bereits genannt (nicht wiederholen, außer der Gründer fragt danach; darauf aufbauen): " + said : ""];
   // Datensparsam: Antworten des lokalen Assistenten enthalten App-Daten (Kennzahlen, Gedächtnis …) und gehen NICHT an das
   // Modell – nur deine Fragen und frühere KI-Antworten. Aus der Kurzfassung nur die Fragen und ausgeführten Aufträge.
   if (chat.summary) {
     const q = chat.summary.split("\n").filter((l) => /^(Frage\/Auftrag|Ausgeführt)/.test(l));
-    if (q.length) msgs[0].content += "\n\nFrühere Fragen in diesem Chat: " + q.join("; ").slice(0, 3000);
+    if (q.length) opt_.push("Frühere Fragen in diesem Chat: " + q.join("; ").slice(0, 3000));
   }
+  let sysText = sys.join("\n\n");
+  for (const o of opt_) if (o && sysText.length + 2 + o.length <= SYS_MAX) sysText += "\n\n" + o;
+  const msgs = [{ role: "system", content: sysText.slice(0, SYS_MAX) }];
   for (const m of history.slice(-14)) msgs.push({ role: m.role === "user" ? "user" : "assistant", content: m.role === "user" ? m.text.slice(0, 2000) : m.engine === "ki" ? kiHistText(m) : "(Antwort des lokalen Assistenten mit App-Daten – nicht übermittelt)" });
-  msgs.push({ role: "user", content: text.slice(0, 4000) });
-  const used = new Set(),
+  msgs.push({ role: "user", content: text.slice(0, 4000) + (dl.text ? "\n\n---\nDATENLAGE (automatisch aus der App beigefügt, freigegebene Bereiche – nicht von mir geschrieben):\n" + dl.text : "") });
+  const used = new Set(dl.used),
     actions = [],
-    toolOut = [];
+    toolOut = [dl.text];
   // Werkzeugergebnisse gehen als gewöhnliche Nachrichten an das Modell (Form, die jedes Modell von Workers AI annimmt);
   // der letzte Schritt läuft ohne Werkzeuge, damit das Modell sicher eine Antwort formuliert.
   const ROUNDS = 3,
@@ -710,7 +828,7 @@ async function kiAnswer(chat, text, history, opt = {}) {
     if (!calls.length) {
       let t = String(j.text || "").trim();
       if (!t) return { blocks: [{ k: "ki", t: "(Die KI hat keine Antwort geliefert – bitte die Frage anders stellen.)" }], actions, topic: chat.topic || null, used: [...used], mode };
-      t = await kiReview(t, { msgs, mode, voice, history, until, ctx: [toolOut.join("\n"), profile, ...history.map((m) => m.text)].join("\n"), hasActions: actions.length > 0 });
+      t = await kiReview(t, { msgs, mode, voice, history, until, profile, datenlage: dl.text, ctx: [toolOut.join("\n"), profile, ...history.map((m) => m.text)].join("\n"), hasActions: actions.length > 0 });
       return { blocks: [{ k: "ki", t: t.slice(0, 8000) }], actions, topic: chat.topic || null, used: [...used], mode };
     }
     msgs.push({ role: "assistant", content: "(Ich rufe Werkzeuge auf: " + calls.map((c) => String(c.name || "")).join(", ") + ")" });
@@ -750,11 +868,25 @@ async function kiReview(t, o) {
   const prevs = o.history.filter((m) => m.role === "assistant" && m.engine === "ki").slice(-3).map(kiHistText);
   let { text } = fixLabels(t, o.ctx);
   if (o.voice || o.hasActions) return text;
-  const rep = repetitionScore(text, prevs);
-  const miss = o.mode === "beratung" ? missingStructure(text) : [];
-  const why = [];
-  if (rep >= 0.45) why.push("Deine Antwort wiederholt weitgehend eine frühere Antwort. Formuliere neu: nur neue Gesichtspunkte; bereits Gesagtes höchstens in einem Halbsatz.");
-  if (miss.length >= 2) why.push("Für eine Beratung fehlen: " + miss.join(", ") + ".");
+  // Mängel zählen: Wiederholung, unvollständige Beratung, fehlender Profilbezug, vorschnell „fehlt“ trotz vorhandener Angaben
+  const flaws = (x) => {
+    const f = [];
+    const rep = repetitionScore(x, prevs);
+    if (rep >= 0.45) f.push("Deine Antwort wiederholt weitgehend eine frühere Antwort. Formuliere neu: nur neue Gesichtspunkte; bereits Gesagtes höchstens in einem Halbsatz.");
+    if (o.mode === "beratung") {
+      const miss = missingStructure(x);
+      if (miss.length >= 2) f.push("Für eine Beratung fehlen: " + miss.join(", ") + ".");
+      if (o.profile && profileRefs(x, o.profile) < 2) f.push("Die Empfehlung ist zu allgemein: Beziehe dich ausdrücklich auf konkrete Angaben aus dem Unternehmensprofil (z. B. Zielgruppe, Ziele, Rahmen, frühere Entscheidungen) und schneide die Optionen auf Vivalink zu.");
+    }
+    if ((o.profile || o.datenlage) && MISSING_RE.test(x)) {
+      const have = [];
+      if (o.profile) have.push("Unternehmensprofil mit " + o.profile.split("\n").map((l) => l.split(":")[0].trim()).filter((l) => l && l.length < 50 && !/^noch offen/i.test(l)).join(", "));
+      if (o.datenlage) have.push("Datenlage mit " + (o.datenlage.match(/^### (\w+)/gm) || []).map((h) => h.slice(4)).join(", "));
+      f.push("Du schreibst, dass Informationen fehlen. Vorhanden sind: " + have.join("; ") + ". Nutze diese Angaben und nenne nur das als fehlend, was dort wirklich nicht steht.");
+    }
+    return f;
+  };
+  const why = flaws(text);
   if (!why.length) return text;
   const left = o.until - Date.now();
   if (left < 4000) return text;
@@ -763,10 +895,8 @@ async function kiReview(t, o) {
     const t2 = String(j.text || "").trim();
     if (!t2) return text;
     const better = fixLabels(t2, o.ctx).text;
-    // nur übernehmen, wenn es tatsächlich besser ist (weniger Wiederholung bzw. vollständiger)
-    if (rep >= 0.45 && repetitionScore(better, prevs) >= rep) return text;
-    if (miss.length >= 2 && missingStructure(better).length >= miss.length) return text;
-    return better;
+    // nur übernehmen, wenn die Überarbeitung tatsächlich weniger Mängel hat
+    return flaws(better).length < why.length ? better : text;
   } catch {
     return text;
   }

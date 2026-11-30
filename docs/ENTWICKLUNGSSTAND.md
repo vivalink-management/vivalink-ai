@@ -1,7 +1,7 @@
 # Zentrale Entwicklungsübersicht: Vivalink Management AI
 
 **Fortsetzungsdokument für alle weiteren Entwicklungsaufträge.** Bei jedem Auftrag zuerst lesen und am Ende aktualisieren. Arbeitsweise (Tests, Gerätetests, Grenzen): **`CLAUDE.md`**.
-Stand: 27.11.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Version 2.10.0** (`main`, Pull Request #8; echte Kennzahlen, Testdaten getrennt; Supabase-Erweiterung, neue Edge Function und Kennzeichnung der vier Testkonten durch den Gründer erledigt – App zeigt 0 echte Nutzer) · Veröffentlicht: **2.12.1** (PR #12) · Entwicklungszweig: **2.13.0** (Phase 1 des KI-Plans: Unternehmensprofil, Playbook, Antwortarten, Prüfungen; nicht veröffentlicht) · Testversion „VL Test“: 2.8.3
+Stand: 27.11.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Version 2.10.0** (`main`, Pull Request #8; echte Kennzahlen, Testdaten getrennt; Supabase-Erweiterung, neue Edge Function und Kennzeichnung der vier Testkonten durch den Gründer erledigt – App zeigt 0 echte Nutzer) · Veröffentlicht: **2.12.1** (PR #12) · Veröffentlicht: **2.13.0** (PR #13, Phase 1) · Entwicklungszweig: **2.13.1** (Kennzahlen/Profil/Empfehlungen nach Praxistest; nicht veröffentlicht) · Testversion „VL Test“: 2.8.3
 
 ## 1. Umgesetzt und getestet (noch nicht veröffentlicht)
 
@@ -134,6 +134,15 @@ Stand: 27.11.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
   - ❗ Dabei wurde das Tageskontingent (8.000 Neurons) erreicht. Keine Kosten; die KI-Antworten fielen bis 1 Uhr UTC auf den lokalen Assistenten zurück. Der Live-Test schützt das Kontingent jetzt (bricht unter 5.000 verbleibenden Neurons ab, Varianten nacheinander).
   - Erneute Live-Messung nach Rücksetzung des Kontingents.
   - Nächste Phase nach Freigabe: Gesprächsgedächtnis.
+  - ✅ 2.13.0 veröffentlicht (PR #13).
+- **2.13.1 (Praxistest 30.11.2026):**
+  - Ursachen:
+    1. Fehlende Kennzahlen wurden der KI gar nicht genannt; sie konnte „keine Daten“ nicht von 0 unterscheiden. Echte Nullen der Verwaltung (ohne Testkonten) waren nicht erklärt; Stand und Aktualität fehlten.
+    2. Die Anweisung „Unternehmensdaten nur aus den Werkzeugen“ widersprach dem Profil; nicht freigegebene Werkzeuge führten zu „fehlt“.
+    3. Die Daten hingen davon ab, dass Llama Werkzeuge aufruft (unzuverlässig).
+    4. Latent: Systemnachricht über 8.000 Zeichen bei langen Chats.
+  - Lösung: siehe CHANGELOG 2.13.1. Die Verwaltung bzw. Edge Function ist unverändert; Nullwerte entstehen dort aus Zählungen ohne Test- und Admin-Konten (echte Null).
+  - Offen: Ob die echten Werte in der Verwaltung tatsächlich 0 sind, lässt sich nur dort prüfen (Abgleich-SQL im privaten Repository, nur lesend; Ausführung durch den Gründer).
 - **Offen (vorher):**
   - Gerätetest 2.12.1; danach Gerätetest: drei Fragen per Sprache. Erwartet: „Ich höre zu.“ beim Start, jede Antwort automatisch vorgelesen. Sonst Protokoll kopieren.; für die Fehlerbehebung nicht mehr zwingend, da der Worker die Form von 2.11.0 annimmt.
   - Gründer schaltet das KI-Modell auf iPad und iPhone ein (KI-Einstellungen, je Gerät) und gibt die Datenbereiche frei.

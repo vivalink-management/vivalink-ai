@@ -131,7 +131,8 @@ test("App mit KI-Modell (Attrappe): Werkzeuge liefern nur freigegebene Daten, ve
   expect(second.messages.some((m) => m.role === "tool" || "tool_calls" in m)).toBe(false);
   const res = second.messages.at(-1);
   expect(res.role).toBe("user");
-  expect(res.content).toMatch(/### kennzahlen\n[^#]*\[Fakt\] Neue Registrierungen pro Woche: 9/);
+  // ab 2.13.1: mit Zeitraum, Quelle, Stand und Aktualität; die Testwerte sind zum festen Testdatum alt → „VERALTET“, Annahme
+  expect(res.content).toMatch(/### kennzahlen\n[^#]*\[Annahme\] Neue Registrierungen pro Woche: 9 · Zeitraum: laut Eingabe · Quelle: eigene Eingabe · Stand [^(]*\(VERALTET/);
   expect(res.content).toContain("### gedaechtnis\nnicht freigegeben: Gedächtnis (ohne private Einträge)");
   expect(ai.calls.length).toBe(2); // beide Aufrufe vom (strengen) Modell angenommen
   expect(sent.join("")).not.toContain("kontakt@example.invalid"); // vertraulicher Eintrag nie übertragen
