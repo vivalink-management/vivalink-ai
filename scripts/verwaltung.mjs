@@ -29,6 +29,17 @@ export function grantsSql(mapping) {
     schemas.add(schema);
     objs.add((e.fn ? "function " : "table ") + q(e.source.includes(".") ? e.source : "public." + e.source) + (e.fn ? "()" : ""));
   }
+  // Format v2: genau die zugeordneten Sichten (SELECT) und die Funktionen, die diese Sichten beim Lesen aufrufen (EXECUTE –
+  // PostgreSQL prüft das Ausführungsrecht beim Leser, nicht beim Eigentümer der Sicht). Sonst nichts.
+  for (const src of Object.values(M.v2.sources)) {
+    schemas.add(src.includes(".") ? src.split(".")[0] : "public");
+    objs.add("table " + q(src.includes(".") ? src : "public." + src));
+  }
+  for (const f of M.v2.functions) {
+    const [name, args] = [f.slice(0, f.indexOf("(")), f.slice(f.indexOf("("))];
+    schemas.add(name.split(".")[0]);
+    objs.add("function " + q(name) + args);
+  }
   for (const s of schemas) out.push(`grant usage on schema "${s}" to management_ai;`);
   for (const o of objs) out.push(o.startsWith("function") ? `grant execute on ${o} to management_ai;` : `grant select on ${o.replace(/^table /, "")} to management_ai;`);
   return out.join("\n") + "\n";

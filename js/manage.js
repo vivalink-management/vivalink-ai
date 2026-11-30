@@ -273,6 +273,7 @@ function weeklyReport(T = S, end = today()) {
     "KENNZAHLEN – TREND ÜBER 4 WOCHEN",
     trends.length ? trends.map((x) => `- ${x.m.name}: ${x.t.dir} (${num(x.t.first.value)} → ${num(x.t.last.value)}, ${x.t.n} Werte)`).join("\n") : "- zu wenige Werte für einen Trend (mindestens 3 in 4 Wochen)",
     typeof KPI_STATE !== "undefined" && KPI_STATE && KPI_STATE.meta && !KPI_STATE.meta.excludesTestAccounts ? "- Hinweis: Werte aus der Verwaltung werden nicht verwendet, solange Testkonten nicht gekennzeichnet sind – Trends und Empfehlungen beruhen nur auf eigenen Eingaben." : null,
+    ...(typeof kpiLageV2 === "function" ? kpiLageV2().map((b) => "- " + b.t) : []),
     typeof KPI_STATE !== "undefined" && KPI_STATE && KPI_STATE.meta && KPI_STATE.meta.excludesTestAccounts && KPI_STATE.meta.testData ? `- Datenbasis: echte Kennzahlen ohne Testkonten. Testdaten getrennt (nicht enthalten): ${num(KPI_STATE.meta.testData.accounts)} Testkonten, ${num(KPI_STATE.meta.testData.bookings)} Buchungen.` : null,
     "",
     "PRIORISIERTE EMPFEHLUNGEN",

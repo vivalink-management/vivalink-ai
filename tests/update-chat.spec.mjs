@@ -73,7 +73,8 @@ test("2.10.0 (Zustand wie beim Gründer) → 2.11 → Rückbau → 2.11: Geräte
   const before = await state(page);
   const kvBefore = await page.evaluate(async (K) => Object.fromEntries(await Promise.all(K.map(async (k) => [k, await kvGet(k)]))), KV);
 
-  // → 2.11: alles erhalten, Datenversion 5 mit Sicherheitskopie, Chat funktioniert mit den echten Zahlen
+  // → aktuell: alles erhalten, Datenversion 5 mit Sicherheitskopie. Ab 2.18 gelten die gespeicherten Werte der alten
+  // Schnittstelle (v1) als ungeprüft: Sie bleiben erhalten, fließen aber in keine Analyse ein (Hinweis statt Zahl)
   await switchTo(page, port, null, APP);
   let s = await state(page);
   for (const k of ["tasks", "memory", "meetup", "metrics"]) expect(oldMetrics(s)[k], k).toEqual(before[k]);
@@ -86,7 +87,9 @@ test("2.10.0 (Zustand wie beim Gründer) → 2.11 → Rückbau → 2.11: Geräte
   await page.click('button[data-a="chatSend"]');
   await expect.poll(() => page.evaluate(() => S.chatMsgs.length)).toBe(2);
   const a = page.locator(".msg.ai .bub").last();
-  await expect(a.locator(".cb-fakt", { hasText: "Gesamtzahl der Registrierungen: 0" })).toHaveCount(1);
+  await expect(a.locator(".cb-fakt", { hasText: "Gesamtzahl der Registrierungen" })).toHaveCount(0);
+  await expect(a).toContainText("Geschäftskennzahlen noch nicht geprüft – keine strategischen Empfehlungen");
+  await expect(a).toContainText("Nicht verwendet (nur ungeprüfte Werte der alten Schnittstelle)");
   await expect(a.locator(".cb-test")).toContainText("4 Testkonten");
   await expect(a).not.toContainText("Gesamtzahl der Registrierungen: 4");
   await page.fill("#chatIn", "Welche Aufgaben sind offen?");

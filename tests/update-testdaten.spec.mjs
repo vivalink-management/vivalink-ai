@@ -79,13 +79,21 @@ test("Update 2.9.0 → aktuell → Rückbau → aktuell: Werte aus der Verwaltun
   let r = await page.evaluate(() => ({ reg: cur(S.metrics.find((m) => m.key === "reg_total")), ig: cur(S.metrics.find((m) => m.key === "ig_fol")).value }));
   expect(r.reg).toBeNull();
   expect(r.ig).toBe(321);
-  // verifizierter Wert (Testkonten ausgeschlossen) für denselben Tag ersetzt den alten Wert, kein Doppel
+  // Wert der alten Schnittstelle (v1) mit „Testkonten ausgeschlossen“ ersetzt den alten Wert desselben Tages (kein Doppel),
+  // wird aber ab 2.18 trotzdem NICHT verwendet (nur geprüfte Geschäftskennzahlen v2 zählen)
   await page.evaluate(() => {
     addVal(S.metrics.find((m) => m.key === "reg_total").id, { date: "2026-11-26", value: 0, status: "confirmed", src: "verwaltung", real: true });
     return save();
   });
   s = await state(page);
   expect(verw(s, "reg_total").map((e) => [e.value, e.real])).toEqual([[0, true]]);
+  expect(await page.evaluate(() => cur(S.metrics.find((m) => m.key === "reg_total")))).toBeNull();
+  // geprüfter Wert (v2) → eigener Verlauf, wird verwendet
+  await page.evaluate(() => {
+    addVal(S.metrics.find((m) => m.key === "reg_total").id, { date: "2026-11-27", value: 0, status: "confirmed", src: "verwaltung-v2", real: true });
+    return save();
+  });
+  expect(await page.evaluate(() => cur(S.metrics.find((m) => m.key === "reg_total")).src)).toBe("verwaltung-v2");
   // Datenversion 5: Sicherheitskopie des Stands vor dem Update; Chats werden angelegt
   expect(s.v).toBe(5);
   expect((await page.evaluate(() => kvGet("safety-v4"))).data.tasks).toEqual(v290.tasks);
@@ -109,10 +117,11 @@ test("Update 2.9.0 → aktuell → Rückbau → aktuell: Werte aus der Verwaltun
     return save();
   });
 
-  // wieder aktuell: Kennzeichen erhalten, verifizierter Wert wird verwendet, im Rückbau Angelegtes vorhanden
+  // wieder aktuell: Kennzeichen erhalten, geprüfter Wert (v2) wird verwendet, im Rückbau Angelegtes vorhanden
   await switchTo(page, port, null, APP);
   s = await state(page);
   expect(verw(s, "reg_total").map((e) => [e.value, e.real])).toEqual([[0, true]]);
+  expect(s.metrics.find((m) => m.key === "reg_total").entries.filter((e) => e.src === "verwaltung-v2").map((e) => [e.date, e.value])).toEqual([["2026-11-27", 0]]);
   expect(verw(s, "active_users").map((e) => [e.value, e.real ?? null])).toEqual([[4, null]]); // alt, ungeprüft, gespeichert
   expect(s.tasks.map((t) => t.id)).toEqual(expect.arrayContaining(["t-upd", "t-rb"]));
   expect(s.chats.map((c) => c.title)).toEqual(["Chat vor dem Rückbau"]);

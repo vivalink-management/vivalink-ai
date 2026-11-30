@@ -21,9 +21,15 @@ const MT = [
 const VS = { confirmed: "✅ Aktuell", estimate: "💭 Schätzung", old: "🕓 Früherer Stand" };
 let SAFE = null;
 
-/* Werte aus der Verwaltung zählen nur, wenn sie als echt bestätigt sind (Testkonten ausgeschlossen). Alle Anzeigen,
-   Vergleiche, Empfehlungen, Ziele und Instagram-Analysen lesen Kennzahlen ausschließlich über valid()/cur()/cmp(). */
-const verified = (e) => e.src !== "verwaltung" || e.real === true;
+/* Werte aus der Verwaltung zählen nur als GEPRÜFTE Geschäftskennzahlen (Format v2, Quelle „verwaltung-v2“, Stand 30.11.2026).
+   Werte der alten Schnittstelle (Format v1, Quelle „verwaltung“) fließen NIE in Anzeigen, Vergleiche, Empfehlungen,
+   Prognosen, Ziele oder Instagram-Analysen ein – sie bleiben nur gespeichert (nichts wird gelöscht). Alle Auswertungen
+   lesen Kennzahlen ausschließlich über valid()/cur()/cmp() – das ist die technische Sperre. Eigene Eingaben bleiben gültig.
+   Eigene Quelle für v2: Ein noch nicht aktualisiertes Gerät (v1) überschreibt beim Abruf nur Einträge der Quelle
+   „verwaltung“ und kann geprüfte Werte deshalb nicht verfälschen. */
+const VW_SRC = ["verwaltung", "verwaltung-v2"];
+const isVw = (e) => !!e && VW_SRC.includes(e.src);
+const verified = (e) => (e.src === "verwaltung-v2" ? e.real === true : e.src !== "verwaltung");
 const valid = (m) =>
   m.entries
     .filter((e) => !e.deleted && e.status !== "old" && e.date && verified(e))
@@ -89,7 +95,7 @@ function mCardHtml(m) {
     s = "🕓 Früherer Stand (ca.), nicht aktuell. Bitte aktualisieren.";
   } else {
     v = "–";
-    s = m.entries.some((e) => !e.deleted && !verified(e)) ? "Wert aus der Verwaltung enthält möglicherweise Testkonten – noch nicht verwendet" : "Noch kein Wert";
+    s = m.entries.some((e) => !e.deleted && !verified(e)) ? "Nur ungeprüfter Wert der alten Verwaltungs-Schnittstelle – nicht verwendet" : "Noch kein Wert";
   }
   const g = m.goal !== "" && m.goal != null && c ? ` · Ziel ${num(m.goal)}` : "";
   return `<div class="card ${c ? "" : "old"}" data-a="met" data-id="${esc(m.id)}"><div class="row sp"><b>${esc(m.name)}</b><b>${v}</b></div><div class="mut">${s}${g}</div></div>`;

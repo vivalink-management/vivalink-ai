@@ -25,7 +25,8 @@ const asRoot = process.getuid && process.getuid() === 0;
 // initdb/postgres laufen nicht als root → dann als Benutzer postgres
 const run = (bin, args, opts = {}) => (asRoot ? ["runuser", ["-u", "postgres", "--", bin, ...args], opts] : [bin, args, opts]);
 
-export async function startEnv({ pgPort, fnPort, mapping = TEST_MAPPING, fixtures = [join(HERE, "fixture.sql")], extraSql = [], singleFile = true, migrate = true }) {
+// stub=false: keine nachgebildeten Supabase-Grundeinstellungen (wenn eine Fixture selbst einen vollständigen Strukturauszug mitbringt)
+export async function startEnv({ pgPort, fnPort, mapping = TEST_MAPPING, fixtures = [join(HERE, "fixture.sql")], extraSql = [], singleFile = true, migrate = true, stub = true }) {
   const bin = pgBin();
   if (!bin) throw new Error("PostgreSQL nicht installiert (Testumgebung der Verwaltung)");
   // Port muss frei sein – sonst würde unbemerkt eine übrig gebliebene Instanz mit altem Stand verwendet
@@ -65,7 +66,7 @@ export async function startEnv({ pgPort, fnPort, mapping = TEST_MAPPING, fixture
     throw new Error("PostgreSQL startet nicht: " + pgLog);
   }
   // Reihenfolge wie später in Supabase: vorhandene Verwaltung → Migration → zusätzliche Auswertungen der Anbindung → Rechte
-  for (const f of [join(HERE, "supabase-stub.sql"), ...fixtures, ...(migrate ? [join(ROOT, "server/supabase/migrations/20261126_management_kpis.sql"), ...extraSql] : [])]) await sql.unsafe(readFileSync(f, "utf8"));
+  for (const f of [...(stub ? [join(HERE, "supabase-stub.sql")] : []), ...fixtures, ...(migrate ? [join(ROOT, "server/supabase/migrations/20261126_management_kpis.sql"), ...extraSql] : [])]) await sql.unsafe(readFileSync(f, "utf8"));
   if (migrate) await sql.unsafe(grantsSql(mapping));
   // Edge Function wie für Supabase bündeln und unter Deno starten
   // Standard: genau die EINE Datei, die im Supabase-Dashboard eingefügt wird (singleFile=false: Ordner wie für die CLI)

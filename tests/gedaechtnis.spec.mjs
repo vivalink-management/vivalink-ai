@@ -176,11 +176,11 @@ test("Historische Registrierungen getrennt: eigene Kennzahl, Hinweis bei Widersp
     const m = (k) => S.metrics.find((x) => x.key === k);
     addVal(m("reg_hist").id, { date: "2026-03-01", value: 340, status: "confirmed", src: "manual" });
     addVal(m("reg_total").id, { date: "2026-03-09", value: 340, status: "confirmed", src: "manual" });
-    addVal(m("reg_total").id, { date: "2026-03-10", value: 2, status: "confirmed", src: "verwaltung", real: true });
+    addVal(m("reg_total").id, { date: "2026-03-10", value: 2, status: "confirmed", src: "verwaltung-v2", real: true });
     return kiKennzahlen().map((b) => b.t).join("\n");
   });
   expect(r).toMatch(/Registrierungen der früheren Plattform \(historisch\): 340 · Zeitraum: historisch, frühere Vivalink-Plattform/);
-  expect(r).toMatch(/Gesamtzahl der Registrierungen: 2 · Zeitraum: Bestand gesamt in der NEUEN App/);
+  expect(r).toMatch(/Gesamtzahl der Registrierungen: 2 · Zeitraum: Bestand seit Zählbeginn 30\.11\.2026 in der NEUEN App/);
   expect(r).toContain("Möglicherweise sind historische Registrierungen der früheren Plattform als eigene Eingabe erfasst");
   expect(await page.evaluate(() => KI_SYSTEM)).toContain("Historische Registrierungen der früheren Vivalink-Plattform und Registrierungen in der neuen App");
 });

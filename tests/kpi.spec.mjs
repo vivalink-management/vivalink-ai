@@ -183,7 +183,7 @@ test("Vergangenes Meetup: Angaben werden archiviert, das nächste Meetup aus der
   expect(h[h.length - 1]).toMatchObject({ date: "2026-03-01", place: "Alter Ort", goal: "8", note: "Rückblick offen" });
 });
 
-test("Testkonten nicht ausgeschlossen → Werte gespeichert, aber nirgends verwendet; nach Kennzeichnung echte Werte, Testdaten getrennt", async ({ browser }) => {
+test("Alte Schnittstelle (v1): Werte gespeichert, aber nirgends verwendet – auch nach Kennzeichnung der Testkonten; Hinweis „noch nicht geprüft“", async ({ browser }) => {
   const ctx = await browser.newContext({ serviceWorkers: "block" });
   await ctx.addInitScript(() => (window.VL_KPI_URL = "http://127.0.0.1:4173/kpi/ok"));
   const p = await ctx.newPage();
@@ -191,49 +191,48 @@ test("Testkonten nicht ausgeschlossen → Werte gespeichert, aber nirgends verwe
   await ready(p);
   await p.evaluate(() => kpiPair("123456"));
   let mode = "ungekennzeichnet";
-  await p.route("**/kpi/ok/kpis", async (route) => {
+  await p.route("**/kpi/ok/kpis*", async (route) => {
     const r = await route.fetch();
     const j = await r.json();
     if (mode === "ungekennzeichnet") j.meta.excludesTestAccounts = false;
     else j.meta.testData = { accounts: 4, bookings: 3, invitations: 2, payments: 27, refunds: 9 };
     await route.fulfill({ response: r, json: j });
   });
+  const look = () =>
+    p.evaluate(() => {
+      const m = S.metrics.find((x) => x.key === "reg_total");
+      return { cur: cur(m), stored: m.entries.filter((e) => !e.deleted).map((e) => ({ value: e.value, real: e.real, src: e.src })), finding: (findings().find((f) => f.id === "sys-kpi") || {}).title || null, report: weeklyReport().text };
+    });
   // 1) Verwaltung bestätigt den Ausschluss von Testkonten NICHT
   expect((await p.evaluate(() => kpiSync())).ok).toBe(true);
-  let r = await p.evaluate(() => {
-    const m = S.metrics.find((x) => x.key === "reg_total");
-    return { cur: cur(m), stored: m.entries.filter((e) => !e.deleted).map((e) => ({ value: e.value, real: e.real })), finding: (findings().find((f) => f.id === "sys-kpi") || {}).title, report: weeklyReport().text };
-  });
+  let r = await look();
   expect(r.cur).toBeNull(); // nicht angezeigt, nicht ausgewertet
-  expect(r.stored).toEqual([{ value: 321, real: false }]); // aber gespeichert (nichts gelöscht)
-  expect(r.finding).toBe("Verwaltung: Kennzahlen enthalten möglicherweise Testkonten");
-  expect(r.report).toContain("nicht verwendet, solange Testkonten nicht gekennzeichnet sind");
+  expect(r.stored).toEqual([{ value: 321, real: false, src: "verwaltung" }]); // aber gespeichert (nichts gelöscht)
+  expect(r.finding).toBe("Geschäftskennzahlen noch nicht geprüft – keine strategischen Empfehlungen");
+  expect(r.report).toContain("Geschäftskennzahlen noch nicht geprüft – keine strategischen Empfehlungen");
   expect(r.report).not.toContain("321");
   await p.click('nav button[data-id="home"]');
-  await expect(p.locator("body")).toContainText("enthält möglicherweise Testkonten – noch nicht verwendet");
+  await expect(p.locator("body")).toContainText("Nur ungeprüfter Wert der alten Verwaltungs-Schnittstelle – nicht verwendet");
   await p.click('nav button[data-id="more"]');
   await p.click('button[data-a="kpi"]');
   await expect(p.locator("#kpTest")).toContainText("noch nicht gekennzeichnet");
+  await expect(p.locator("#kpV1")).toContainText("Geschäftskennzahlen noch nicht geprüft – keine strategischen Empfehlungen");
   await expect(p.locator("#kpTestData")).toHaveCount(0);
   await p.click('#sheet button[data-a="close"]');
-  // 2) Nach der Kennzeichnung: Ausschluss bestätigt, Testdaten getrennt gemeldet → derselbe Tageswert wird verifiziert
+  // 2) Nach der Kennzeichnung (v1 mit excludesTestAccounts): weiterhin NICHT verwendet (Regel ab 30.11.2026), kein Doppel
   mode = "gekennzeichnet";
   expect((await p.evaluate(() => kpiSync())).ok).toBe(true);
-  r = await p.evaluate(() => {
-    const m = S.metrics.find((x) => x.key === "reg_total");
-    return { cur: cur(m) && cur(m).value, stored: m.entries.filter((e) => !e.deleted).map((e) => ({ value: e.value, real: e.real })), finding: (findings().find((f) => f.id === "sys-kpi") || {}).title || null, report: weeklyReport().text };
-  });
-  expect(r.cur).toBe(321);
-  expect(r.stored).toEqual([{ value: 321, real: true }]); // kein Doppel
-  expect(r.finding).toBeNull();
-  expect(r.report).toContain("Testdaten getrennt (nicht enthalten): 4 Testkonten, 3 Buchungen");
+  r = await look();
+  expect(r.cur).toBeNull();
+  expect(r.stored).toEqual([{ value: 321, real: true, src: "verwaltung" }]);
+  expect(r.finding).toBe("Geschäftskennzahlen noch nicht geprüft – keine strategischen Empfehlungen");
+  expect(r.report).not.toContain("321");
   await p.click('button[data-a="kpi"]');
-  await expect(p.locator("#kpTest")).toContainText("Echte Kennzahlen");
   await expect(p.locator("#kpTestData")).toContainText("4 Testkonten · 3 Buchungen · 2 Einladungen · Zahlungen 27,00 € · Erstattungen 9,00 €");
   // 3) Unvollständige oder fremde Testdaten-Angaben → komplette Antwort abgelehnt (Datenschutz), nichts geändert
   for (const bad of [{ accounts: 4 }, { accounts: 4, bookings: 3, invitations: 2, payments: 27, refunds: 9, emails: 1 }, { accounts: -1, bookings: 3, invitations: 2, payments: 27, refunds: 9 }, { accounts: "4", bookings: 3, invitations: 2, payments: 27, refunds: 9 }]) {
-    await p.unroute("**/kpi/ok/kpis");
-    await p.route("**/kpi/ok/kpis", async (route) => {
+    await p.unroute("**/kpi/ok/kpis*");
+    await p.route("**/kpi/ok/kpis*", async (route) => {
       const res = await route.fetch();
       const j = await res.json();
       j.meta.testData = bad;
@@ -243,7 +242,8 @@ test("Testkonten nicht ausgeschlossen → Werte gespeichert, aber nirgends verwe
     const x = await p.evaluate(() => kpiSync());
     expect(x.ok, JSON.stringify(bad)).toBe(false);
     expect(x.error).toContain("nichts übernommen");
-    expect(await p.evaluate(() => cur(S.metrics.find((m) => m.key === "reg_total")).value)).toBe(321);
+    expect((await look()).stored).toEqual([{ value: 321, real: true, src: "verwaltung" }]);
   }
   await ctx.close();
 });
+

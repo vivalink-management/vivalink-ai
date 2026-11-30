@@ -5,7 +5,7 @@ import { extname, join, normalize, resolve } from "node:path";
 import { handleVault } from "../server/vault-core.mjs";
 import { d1Store } from "../server/d1-store.mjs";
 import { sqliteD1 } from "./sqlite-d1.mjs";
-import { handleKpi, memoryRepo } from "../server/kpi-core.mjs";
+import { handleKpi, memoryRepo, buildKpisV2, V2_KEYS, V2_HISTORY_KEYS } from "../server/kpi-core.mjs";
 // Nur für Tests: Gegenstelle der Verwaltung (gleiche Logik wie die spätere Edge Function) mit künstlichen Kennzahlen
 const kpiRepo = memoryRepo([
   { key: "reg_total", date: "2026-03-09", value: 321 },
@@ -39,6 +39,36 @@ const kpiBody = (variant) => {
   return base;
 };
 
+// Nur für Tests: Gegenstelle im Format v2 (gleiche Logik buildKpisV2 wie die Edge Function) mit künstlichen Werten.
+// Varianten: ok | start (Startzustand: alles 0, Quoten nicht verfügbar) | incomplete | pruef | abw (unerklärte Abweichung)
+//            | fehler (Invariante verletzt) | legacyX (abweichende Altwerte) | 503once (erster Abruf 503) | bad (legacy ohne Sperre)
+const v2Seen = new Set();
+const kpiBodyV2 = (variant, now = Date.now()) => {
+  const start = variant === "start";
+  const cur = Object.fromEntries(V2_KEYS.map((k, i) => [k, start ? 0 : 10 + i]));
+  cur.steuerlicher_nettoumsatz_30_tage_eur = null;
+  cur.registrierungen_gesamt = start ? 0 : 42;
+  cur.annahmequote_30_tage = start ? null : 37.5;
+  if (start) for (const k of ["antwortquote_30_tage", "annahmequote_beantwortet_30_tage", "registrierung_zu_kunde_pct"]) cur[k] = null;
+  const day = (d) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date(now - d * 864e5));
+  const history = start ? [] : [1, 2, 3].map((d) => ({ date: day(d), ...Object.fromEntries(V2_HISTORY_KEYS.map((k) => [k, (cur[k] ?? 0) - d])) }));
+  const inv = ["live_zahlungen_hoechstens_alte_zahlungen", "kernfunktion_gleich_verlauf_heute", "klassen_summe_gleich_profile", "live_plus_test_gleich_alle_bezahlten", "keine_registrierung_vor_zaehlbeginn", "steuersatz_nicht_geschaetzt"]
+    .map((k, i) => ({ art: "invariante", kennzahl: k, alt: null, neu: null, differenz: null, ursache: null, ergebnis: variant === "fehler" && i === 2 ? "fehler" : "ok" }));
+  const cmp = [{ art: "vergleich", kennzahl: "registrierungen_gesamt", alt: 46, neu: cur.registrierungen_gesamt, differenz: cur.registrierungen_gesamt - 46, ursache: variant === "abw" ? "unerklaert" : "zaehlbeginn,testkonto_automatisch", ergebnis: "info" }, { art: "vergleich", kennzahl: "zahlungen_30_tage_eur", alt: 12.34, neu: 0, differenz: -12.34, ursache: "testmodus", ergebnis: "info" }, ...inv];
+  const parts = {
+    current: variant === "incomplete" ? null : cur,
+    history,
+    testData: { accounts: 3, bookings: 2, invitations: 1, payments: 12.34, refunds: 5.67 },
+    quality: { konten_echt: start ? 0 : 40, konten_pruefen: variant === "pruef" ? 3 : 0, konten_test: 5, zahlungen_ohne_modus: 0, einladungen_zusammengefuehrt: 0 },
+    comparison: cmp,
+  };
+  const lx = variant === "legacyX";
+  const legacy = [{ key: "reg_total", date: day(0), value: lx ? 99999 : 46 }, { key: "payments", date: day(0), value: lx ? 123456 : 12.34 }, { key: "invite_rate", date: day(0), value: lx ? 100 : 20 }, { key: "meetup_days", date: day(0), value: 4 }, { key: "meetup_capacity", date: day(0), value: 15 }];
+  const out = buildKpisV2(parts, legacy, now, { excludesTestAccounts: true, excludesDemoMeetups: true });
+  if (variant === "bad") out.legacy[0].strategic_use = true;
+  return out;
+};
+
 http
   .createServer(async (req, res) => {
     const path = decodeURIComponent(new URL(req.url, "http://x").pathname);
@@ -60,7 +90,7 @@ http
       for (const k of ["authorization", "content-type", "origin"]) if (req.headers[k]) h[k] = req.headers[k];
       const body = req.method === "POST" ? await readBody(req) : undefined;
       try {
-        const r = await fetch(`http://127.0.0.1:${ke[1]}/functions/v1/management-kpis${ke[2]}`, { method: req.method, headers: h, body });
+        const r = await fetch(`http://127.0.0.1:${ke[1]}/functions/v1/management-kpis${ke[2]}${new URL(req.url, "http://x").search}`, { method: req.method, headers: h, body });
         res.writeHead(r.status, { "content-type": r.headers.get("content-type") || "application/json" }).end(Buffer.from(await r.arrayBuffer()));
       } catch {
         res.writeHead(502).end("");
@@ -93,6 +123,20 @@ http
       if (path === "/kpi-core/__revoke") return await kpiRepo.revokeToken(new URL(req.url, "http://x").searchParams.get("t") || ""), res.writeHead(200).end("ok");
       const r = await handleKpi({ method: req.method, path, auth: req.headers.authorization, body: req.method === "POST" ? await readBody(req) : null }, kpiRepo);
       return res.writeHead(r.status, r.headers).end(r.body);
+    }
+    if (path.startsWith("/kpi2/")) {
+      if (path.endsWith("/pair") && req.method === "POST") {
+        const b = JSON.parse((await readBody(req)) || "{}");
+        return b.code === "123456" ? res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ token: KPI_TOKEN })) : res.writeHead(401).end();
+      }
+      if (path.endsWith("/kpis")) {
+        if (req.headers.authorization !== "Bearer " + KPI_TOKEN) return res.writeHead(401).end();
+        const variant = path.split("/")[2];
+        if (variant.startsWith("503once") && !v2Seen.has(variant)) return v2Seen.add(variant), res.writeHead(503, { "content-type": "application/json" }).end('{"error":"unavailable"}');
+        // wie die echte Gegenstelle: v2 nur auf Anforderung, sonst v1
+        if (new URL(req.url, "http://x").searchParams.get("format") !== "2") return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(kpiBody("ok")));
+        return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(kpiBodyV2(variant.replace(/^503once-?/, "") || "ok")));
+      }
     }
     if (path.startsWith("/kpi/")) {
       if (path.endsWith("/pair") && req.method === "POST") {

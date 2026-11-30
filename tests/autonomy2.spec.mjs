@@ -11,9 +11,10 @@ async function setup(page, mutate) {
   if (mutate) await page.evaluate(mutate);
 }
 const ids = (page) => page.evaluate(() => findings().map((f) => f.id));
-// Werte aus der Verwaltung gelten nur als echt, wenn sie verifiziert sind (real: true = Testkonten ausgeschlossen)
-const put = (vals, date = "2026-03-09", src = "verwaltung", real = true) =>
-  `for (const [k, v] of Object.entries(${JSON.stringify(vals)})) addVal(S.metrics.find((m) => m.key === k).id, { date: "${date}", value: v, status: "confirmed", src: "${src}"${src === "verwaltung" ? ", real: " + real : ""} });`;
+// Werte aus der Verwaltung gelten nur als echt, wenn sie GEPRÜFT sind: ab 2.18 nur Format v2 (Quelle „verwaltung-v2“, real: true).
+// Werte der alten Schnittstelle (Quelle „verwaltung“, Format v1) fließen nie ein – auch nicht mit real: true.
+const put = (vals, date = "2026-03-09", src = "verwaltung-v2", real = true) =>
+  `for (const [k, v] of Object.entries(${JSON.stringify(vals)})) addVal(S.metrics.find((m) => m.key === k).id, { date: "${date}", value: v, status: "confirmed", src: "${src}"${src.startsWith("verwaltung") ? ", real: " + real : ""} });`;
 
 test("Empfehlungen aus Verhältnissen: Absage-, Erstattungs-, Aktivierungs- und Annahmequote (nur mit aktuellen Werten)", async ({ page }) => {
   await setup(page, new Function(put({ noshow: 4, signups: 10, refunds: 30, payments: 150, active_users: 20, reg_total: 120, invite_rate: 12 })));
@@ -28,17 +29,22 @@ test("Empfehlungen aus Verhältnissen: Absage-, Erstattungs-, Aktivierungs- und 
   expect(f.filter((x) => x.startsWith("q-"))).toEqual([]);
 });
 
-test("Nicht verifizierte Werte aus der Verwaltung (Testkonten nicht ausgeschlossen) ergeben keine Empfehlung und keine Anzeige", async ({ page }) => {
+test("Ungeprüfte Werte aus der Verwaltung (Testkonten nicht ausgeschlossen oder alte Schnittstelle v1) ergeben keine Empfehlung und keine Anzeige", async ({ page }) => {
   await setup(page, new Function(put({ noshow: 4, signups: 10, refunds: 30, payments: 150, active_users: 20, reg_total: 120, invite_rate: 12 }, "2026-03-09", "verwaltung", false)));
   expect((await ids(page)).filter((x) => x.startsWith("q-"))).toEqual([]);
   const r = await page.evaluate(() => ({ cur: cur(S.metrics.find((m) => m.key === "reg_total")), stored: S.metrics.find((m) => m.key === "reg_total").entries.filter((e) => e.src === "verwaltung").length, report: weeklyReport().text }));
   expect(r.cur).toBeNull(); // nicht angezeigt …
   expect(r.stored).toBe(1); // … aber nicht gelöscht
   expect(r.report).not.toContain("120");
-  // dieselben Werte, nun verifiziert (gleicher Tag) → werden verwendet
+  // alte Schnittstelle (v1) mit „Testkonten ausgeschlossen“ (real: true) → weiterhin NICHT verwendet (Regel ab 30.11.2026)
+  await page.evaluate(new Function(put({ noshow: 4, signups: 10, refunds: 30, payments: 150, active_users: 20, reg_total: 120, invite_rate: 12 }, "2026-03-09", "verwaltung", true)));
+  expect((await ids(page)).filter((x) => x.startsWith("q-"))).toEqual([]);
+  expect(await page.evaluate(() => cur(S.metrics.find((m) => m.key === "reg_total")))).toBeNull();
+  expect(await page.evaluate(() => S.metrics.find((m) => m.key === "reg_total").entries.filter((e) => e.src === "verwaltung").length)).toBe(1); // kein Doppel
+  // dieselben Werte als geprüfte Geschäftskennzahlen (v2, gleicher Tag) → werden verwendet; eigener Verlauf neben v1
   await page.evaluate(new Function(put({ noshow: 4, signups: 10, refunds: 30, payments: 150, active_users: 20, reg_total: 120, invite_rate: 12 })));
   for (const id of ["q-noshow", "q-refund", "q-active", "q-invite"]) expect(await ids(page), id).toContain(id);
-  expect(await page.evaluate(() => S.metrics.find((m) => m.key === "reg_total").entries.filter((e) => e.src === "verwaltung").length)).toBe(1); // kein Doppel
+  expect(await page.evaluate(() => S.metrics.find((m) => m.key === "reg_total").entries.filter((e) => isVw(e)).map((e) => e.src).sort())).toEqual(["verwaltung", "verwaltung-v2"]);
 });
 
 test("Veraltete Werte (über 10 Tage) ergeben keine Quoten-Empfehlung", async ({ page }) => {
@@ -91,13 +97,17 @@ test("Instagram-Entwürfe richten sich nach den Kennzahlen: Schwerpunkt im Auftr
   });
   // nicht verifiziert (mögliche Testdaten) → kein Schwerpunkt aus Kennzahlen
   expect(await page.evaluate(() => studioPrompt(today().slice(0, 7)))).not.toContain("braucht noch Anmeldungen");
+  // alte Schnittstelle (v1), auch mit real: true → kein Schwerpunkt (Regel ab 30.11.2026)
   await page.evaluate(() => addVal(S.metrics.find((m) => m.key === "signups").id, { date: "2026-03-09", value: 6, status: "confirmed", src: "verwaltung", real: true }));
+  expect(await page.evaluate(() => studioPrompt(today().slice(0, 7)))).not.toContain("braucht noch Anmeldungen");
+  // geprüfter Wert (eigene Eingabe bzw. v2) → Schwerpunkt
+  await page.evaluate(() => addVal(S.metrics.find((m) => m.key === "signups").id, { date: "2026-03-09", value: 6, status: "confirmed", src: "verwaltung-v2", real: true }));
   let p = await page.evaluate(() => studioPrompt(today().slice(0, 7)));
   expect(p).toContain("SCHWERPUNKT");
   expect(p).toContain("braucht noch Anmeldungen");
   expect(p).not.toMatch(/\b6 (von|Anmeldungen)/); // keine Anmeldezahl im Auftrag
   // gut gefüllt → nicht weiter werben
-  await page.evaluate(() => addVal(S.metrics.find((m) => m.key === "signups").id, { date: "2026-03-10", value: 21, status: "confirmed", src: "verwaltung", real: true }));
+  await page.evaluate(() => addVal(S.metrics.find((m) => m.key === "signups").id, { date: "2026-03-10", value: 21, status: "confirmed", src: "verwaltung-v2", real: true }));
   p = await page.evaluate(() => studioPrompt(today().slice(0, 7)));
   expect(p).toContain("gut gefüllt");
   // ohne aktuelle Kennzahlen kein Schwerpunkt-Abschnitt

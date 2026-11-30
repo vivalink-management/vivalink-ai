@@ -1,5 +1,17 @@
 # Änderungsprotokoll
 
+## 2.18.0 (Entwicklungszweig, NICHT veröffentlicht) – Geprüfte Geschäftskennzahlen (Format v2), Parallelbetrieb
+
+Umsetzung der technischen Übergabe vom 30.11.2026 (Stufen B und C; Stufe A = Datenbank-Migration liegt nur im privaten Repository). Nichts davon ist bereitgestellt.
+- **Regel:** Strategische Analysen, Empfehlungen, Prognosen, Berichte und Instagram-Schwerpunkte verwenden ausschließlich **geprüfte Geschäftskennzahlen (Format v2)**. Werte der alten Schnittstelle (Format v1, auch die im Bericht enthaltenen Vergleichswerte „legacy“) fließen nirgends mehr ein – technisch erzwungen über die Quelle der gespeicherten Werte (`verwaltung-v2` geprüft, `verwaltung` nie verwendet; `verified()` in `js/metrics.js`). Gespeicherte alte Werte bleiben erhalten (nichts gelöscht). Eigene Eingaben bleiben gültig.
+- **App:** fordert `GET /kpis?format=2` an. Antwortet die Verwaltung nur im Format v1, bleibt die App dabei und zeigt „Geschäftskennzahlen noch nicht geprüft – keine strategischen Empfehlungen“. Strenge Prüfung der v2-Antwort (nur bekannte Felder, Status `ok`/`nicht_verfuegbar`, Vergleichswerte nur mit `strategic_use: false`, keine Personendaten) – sonst wird die ganze Antwort abgelehnt.
+- **Nie geschätzt, nie 0:** Nicht verfügbare Werte (z. B. Annahmequote ohne Einladungen, steuerlicher Nettoumsatz ohne Steuersatz) werden nicht gespeichert und ausdrücklich genannt; unvollständige Antworten nennen die fehlenden Kennzahlen; Prüffälle bei Registrierungen werden genannt; Hinweis „Zahlungseingang abzüglich Erstattungen ist kein steuerlicher Nettoumsatz“ in Analyse, Assistent und Wochenbericht.
+- **Parallelbetrieb (7 Tage):** Jeder v2-Abruf speichert den Abgleich alt/neu lokal. Ansicht „Parallelbetrieb Tag x/7“ unter „Mehr › Verwaltung“. Gezählt werden nur Tage mit tatsächlichem Kontrollabruf ohne Abweichung; ein Tag ohne Abruf oder mit Abweichung (Invariante „fehler“, Ursache „unerklaert“, unvollständige Antwort) startet die Zählung neu. Befund bei Abweichung.
+- **Kaltstart:** eine einmalige 503-Antwort wird nach 2,5 s genau einmal wiederholt.
+- **Gegenstelle (Edge Function, nicht bereitgestellt):** Format v2 nur auf Anforderung (`?format=2` oder `Accept: application/vnd.vivalink-kpis.v2+json`), v1 byte-gleich unverändert; Vollständigkeitsprüfung (`meta.incomplete` + fehlende Schlüssel statt stillem Überspringen); Abgleich nur mit festen Bezeichnern; v2 nur, wenn in `mapping.json` (Abschnitt `_v2`) Quellen zugeordnet sind – die öffentliche Datei enthält keine internen Namen. Rechte-Erzeugung (`scripts/verwaltung.mjs grants`) für genau die v2-Sichten und die von ihnen aufgerufenen Funktionen.
+- Gekoppelte Geräte bleiben gekoppelt (gleicher Zugang, kein neuer Code). Datenversion unverändert (5): neue Quelle `verwaltung-v2` ist ein zusätzlicher Wert des bestehenden Feldes. Keine Kosten.
+- Tests: `tests/kpi-v2.spec.mjs` (Gegenstelle und App), angepasste Tests zur neuen Regel (v1 nie strategisch), Layout der neuen Ansicht.
+
 ## 2.17.1 (veröffentlicht 30.11.2026, PR #19) – Synchronisierung KI-Chat: Datenkonflikte
 
 - **Synchronisierung KI-Chat (Datenkonflikte „chats“/„chatMsgs“):**

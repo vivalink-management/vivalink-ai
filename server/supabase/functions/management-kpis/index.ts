@@ -30,6 +30,8 @@ Deno.serve(async (req: Request) => {
   if (req.method === "GET" && new URL(req.url).pathname.replace(/\/+$/, "").endsWith("/version"))
     return new Response(JSON.stringify({ format: "vivalink-kpis-version", build: BUILD }), { status: 200, headers: { "content-type": "application/json", "cache-control": "no-store", ...cors } });
   const body = req.method === "POST" ? (await req.text()).slice(0, 2000) : null;
-  const r = await handleKpi({ method: req.method, path: new URL(req.url).pathname, auth: req.headers.get("authorization") ?? "", body }, repo);
+  // query/accept: nur für die Wahl des Formats (v2 auf Anforderung; ohne Anforderung unverändert v1)
+  const u = new URL(req.url);
+  const r = await handleKpi({ method: req.method, path: u.pathname, query: u.search.slice(0, 200), accept: (req.headers.get("accept") ?? "").slice(0, 200), auth: req.headers.get("authorization") ?? "", body }, repo);
   return new Response(r.body, { status: r.status, headers: { ...r.headers, ...cors, "x-content-type-options": "nosniff" } });
 });

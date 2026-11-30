@@ -145,12 +145,12 @@ function findings() {
     nv = [];
   // Kennzahlen, die automatisch aus der Verwaltung kommen (Wert in den letzten 3 Tagen): keine Eingabe-Hinweise
   const used = S.metrics.filter((m) => m.entries.some((e) => !e.deleted && e.status !== "old")).length;
-  const autoFed = (m) => !!(KPI_ON() && m.entries.some((e) => !e.deleted && e.src === "verwaltung" && ago(e.date) <= 3));
+  const autoFed = (m) => !!(KPI_ON() && m.entries.some((e) => !e.deleted && isVw(e) && ago(e.date) <= 3));
   for (const m of S.metrics) {
     const c = cur(m),
       o = oldE(m),
       v = valid(m);
-    if (!c && KPI_ON() && m.entries.some((e) => !e.deleted && e.src === "verwaltung")) continue; // Verwaltung liefert, nur kurz leer
+    if (!c && KPI_ON() && m.entries.some((e) => !e.deleted && isVw(e))) continue; // Verwaltung liefert, nur kurz leer
     if (!c) {
       if (o && m.key !== "reg_hist") oo.push(`${m.name}: nur früherer Stand (${num(o.value)}, ca.)`); // historische Werte nie „veraltet“
       else if (!m.entries.some((e) => !e.deleted) && m.goal === "" && used >= 3) continue; // nie genutzt, kein Ziel: nicht dauernd nachfragen
