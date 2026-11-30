@@ -6,7 +6,7 @@
      alle Einträge Ende-zu-Ende-verschlüsselt synchronisiert, ältere App-Versionen zeigen sie als normale Einträge an.
      Bereich „KI“ zählt nicht als Wissenslücke und nie als öffentliche Fakten (Studio).
    - Freigaben und Rücknahmen nur durch Tippen (Aktionsprotokoll). Vertrauliche Einträge kommen nie ins Profil. */
-const PROFILE_MAX = 1500,
+const PROFILE_MAX = 2500,
   KI_CAT = "KI";
 const profileEntry = (T = S) => (T.memory || []).find((m) => m.kind === "profil" && !m.deleted) || null;
 function profileForKi(T = S) {

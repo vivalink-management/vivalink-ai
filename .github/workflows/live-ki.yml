@@ -15,7 +15,7 @@ on:
         required: false
         default: "nein"
       qualitaet:
-        description: "Zusätzlich Qualitäts-Testset: veröffentlichte App gegen neue App (künstliche Daten, ca. 3.000–5.000 kostenlose Neurons)"
+        description: "Qualitäts-Testset: ja = veröffentlichte gegen neue App, neu = nur neue App (künstliche Daten; bricht unter 5.000 verbleibenden Neurons ab)"
         required: false
         default: "nein"
       stt:
@@ -48,4 +48,5 @@ jobs:
           LIVE_DIAG: ${{ github.event.inputs.diagnose == 'ja' && '1' || '' }}
           LIVE_STT: ${{ github.event.inputs.stt == 'ja' && '1' || '' }}
           LIVE_GESPRAECH: ${{ github.event.inputs.gespraech == 'ja' && '1' || '' }}
-          LIVE_QUALITAET: ${{ github.event.inputs.qualitaet == 'ja' && '1' || '' }}
+          LIVE_QUALITAET: ${{ (github.event.inputs.qualitaet == 'ja' || github.event.inputs.qualitaet == 'neu') && '1' || '' }}
+          LIVE_QUALITAET_NUR: ${{ github.event.inputs.qualitaet == 'neu' && 'neu' || '' }}

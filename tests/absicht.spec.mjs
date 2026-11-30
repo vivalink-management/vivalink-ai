@@ -144,11 +144,12 @@ test("Gesprächszusammenhang: Rückfrage bekommt die vorige KI-Antwort (ohne Hin
   const sys = calls.inputs[0].messages[0].content;
   for (const rule of ["Wiederhole keine Zahlen", "Rückfragen", "[Fakt]", "[Annahme]", "[Empfehlung]", "Testdaten sind nie echte Kennzahlen", "erster Schritt", "Eine Aufgabe legst du nur an, wenn der Gründer ausdrücklich darum bittet"]) expect(sys).toContain(rule);
   // Hauptaufruf zur Rückfrage (danach kann ein Nachfass-Aufruf der Beratungsprüfung folgen – eigener Test)
-  const second = calls.inputs.find((i) => i.messages.at(-1).content === "Welche konkrete Maßnahme würdest du davon als Erstes umsetzen und warum?").messages;
+  const second = calls.inputs.find((i) => i.messages.at(-1).content.startsWith("Welche konkrete Maßnahme würdest du davon als Erstes umsetzen und warum?")).messages;
   const prev = second.find((m) => m.role === "assistant" && m.content.includes("Mehr Marketing über Instagram"));
   expect(prev, "vorige KI-Antwort im Verlauf").toBeTruthy();
   expect(prev.content).not.toContain("An die KI übermittelt"); // keine Hinweiszeilen als Rauschen
-  expect(second.at(-1)).toMatchObject({ role: "user", content: "Welche konkrete Maßnahme würdest du davon als Erstes umsetzen und warum?" });
+  expect(second.at(-1).role).toBe("user");
+  expect(second.at(-1).content.startsWith("Welche konkrete Maßnahme würdest du davon als Erstes umsetzen und warum?")).toBe(true);
   // bei einer Frage kein Werkzeug zum Anlegen, bei einem Auftrag schon
   expect(calls.inputs.every((i) => !(i.tools || []).some((t) => t.function.name === "aufgabe_anlegen"))).toBe(true);
   await page.fill("#chatIn", "Lege dafür eine Aufgabe an: Wöchentliche Meetup-Serie starten");

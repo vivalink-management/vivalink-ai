@@ -1,6 +1,25 @@
 # Änderungsprotokoll
 
-## 2.13.0 (Entwicklungszweig, noch nicht veröffentlicht) – Phase 1: Unternehmensverständnis und Antwortqualität
+## 2.13.1 (Entwicklungszweig, noch nicht veröffentlicht) – Kennzahlen, Profil und Empfehlungen nach dem Praxistest
+
+- **Kennzahlen für die KI:**
+  - Jeder Wert mit Zeitraum, Quelle, Stand, Aktualität (veraltet nach 7 Tagen) und Prüfstatus.
+  - Eine 0 der Verwaltung wird als echte Null erklärt.
+  - Fehlende Werte stehen ausdrücklich als „KEINE DATEN (nicht als 0 werten)“; vorher wurden sie einfach weggelassen.
+  - Ungeprüfte Werte, Testdaten (getrennt) und Widersprüche (Verwaltung ↔ eigene Eingabe) werden benannt.
+  - Abrufstand und Fehler der Verwaltung werden angegeben.
+- **Datenlage vorab:** Bei Beratungs- und Analysefragen fügt die App die freigegebenen Bereiche bei (Kennzahlen, Meetup, Befunde, Aufgaben, Instagram), statt auf einen Werkzeugaufruf des Modells zu warten.
+- **Profil als Quelle:**
+  - Die Anweisung „Unternehmensdaten nur aus den Werkzeugen“ ist ersetzt; Profil und Datenlage zählen ausdrücklich.
+  - Behauptet die KI fehlende Informationen, die dort stehen, folgt ein Nachfass mit Hinweis auf die vorhandenen Angaben.
+  - Das Profil darf bis zu 2.500 Zeichen lang sein.
+- **Konkretere Beratung:**
+  - Die Optionen müssen auf Vivalink zugeschnitten sein (Bezug auf Profil, Daten, Entscheidungen, Ressourcen; konkrete Ausgestaltung; mindestens eine kreative Idee).
+  - Fehlt der Bezug auf das Profil, folgt ein Nachfass.
+- **Behoben:** Bei langen Chats (Kurzfassung) mit Profil konnte die Systemnachricht die Grenze des Workers (8.000 Zeichen) überschreiten, sodass die Anfrage abgelehnt wurde; jetzt höchstens 7.600 Zeichen, das Profil immer vollständig.
+- **Tests:** `praxis-daten.spec.mjs` (echte Null, keine Daten, veraltet, ungeprüft, Widerspruch, Testdaten, Datenlage nur freigegebener Bereiche, Profil als Quelle, Profilbezug, Längengrenze).
+
+## 2.13.0 (veröffentlicht, PR #13) – Phase 1: Unternehmensverständnis und Antwortqualität
 
 - **Unternehmensprofil („So versteht dich die KI“, KI-Einstellungen):**
   - Der Entwurf entsteht auf dem Gerät aus den Marken-Angaben im Studio und aus bestätigten, nicht vertraulichen Gedächtniseinträgen; Fehlendes steht als „noch offen“ drin.
