@@ -162,6 +162,7 @@ Stand: 30.11.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
   6. Vorhandene/kostenlose Mittel waren dem Modell nicht bekannt.
   7. Kennzeichnung: nur „[Fakt] mit unbelegter Zahl“ korrigiert.
   - Lösung: CHANGELOG 2.15.0 (`js/quality.js`), Phase-3-Bestandsaufnahme `docs/PHASE3-PLAN.md`.
+  - Tests: lokal 761 bestanden; GitHub Actions (PR #16, Chromium und WebKit, iPhone und iPad) je 1.272 bestanden. Ein unzuverlässiger Update-Test (WebKit: ausbleibendes load-Ereignis beim Versionswechsel) wurde repariert, nicht wiederholt.
   - Nächstes: Freigabe 2.15.0; danach Phase-3-Schritte 1–4 (sicher, ohne Kosten) laut Plan.
 - **Offen (vorher):**
   - Gerätetest 2.12.1; danach Gerätetest: drei Fragen per Sprache. Erwartet: „Ich höre zu.“ beim Start, jede Antwort automatisch vorgelesen. Sonst Protokoll kopieren.; für die Fehlerbehebung nicht mehr zwingend, da der Worker die Form von 2.11.0 annimmt.
