@@ -142,6 +142,8 @@ Stand: 27.11.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
     3. Die Daten hingen davon ab, dass Llama Werkzeuge aufruft (unzuverlässig).
     4. Latent: Systemnachricht über 8.000 Zeichen bei langen Chats.
   - Lösung: siehe CHANGELOG 2.13.1. Die Verwaltung bzw. Edge Function ist unverändert; Nullwerte entstehen dort aus Zählungen ohne Test- und Admin-Konten (echte Null).
+  - Live-Messung (künstliche Daten, nur neue Version): 93 % (vorher 79 % bzw. 75 %); Profilbezug 2/4 (vorher 0/4); veraltete Testdaten wurden korrekt als veraltet benannt. Verbrauch 3.073 Neurons für 11 Fragen (ca. 280 je Frage durch Datenlage und Nachfass).
+  - GitHub Actions (PR #14) mit WebKit: 1.177 bestanden.
   - Offen: Ob die echten Werte in der Verwaltung tatsächlich 0 sind, lässt sich nur dort prüfen (Abgleich-SQL im privaten Repository, nur lesend; Ausführung durch den Gründer).
 - **Offen (vorher):**
   - Gerätetest 2.12.1; danach Gerätetest: drei Fragen per Sprache. Erwartet: „Ich höre zu.“ beim Start, jede Antwort automatisch vorgelesen. Sonst Protokoll kopieren.; für die Fehlerbehebung nicht mehr zwingend, da der Worker die Form von 2.11.0 annimmt.
