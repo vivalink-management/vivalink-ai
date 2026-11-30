@@ -65,18 +65,22 @@ function chain(id) {
 }
 function mCard(m) {
   const v = m.supersedes || m.supersededBy;
-  return `<div class="card ${m.active ? "" : "old"}"><div class="row sp"><b>${esc(m.title)}</b><span class="chip">${esc(m.cat)}</span></div>
-<div class="mut">${stl(m.status)} · ${fmt(m.date)}${m.active ? "" : " · ersetzt"}${m.private ? " · 🔒 vertraulich" : ""}</div>${m.text ? `<p>${esc(m.text)}</p>` : ""}
+  const chk = m.active && !m.kind ? memCheck(m) : [];
+  return `<div class="card ${m.active ? "" : "old"}" data-mid="${esc(m.id)}"><div class="row sp"><b>${esc(m.title)}</b><span class="chip">${esc(m.kind ? "KI" : MEM_ART[memArt(m)] + " · " + m.cat)}</span></div>
+<div class="mut">${stl(m.status)} · ${fmt(m.date)}${m.active ? "" : " · ersetzt"}${m.private ? " · 🔒 vertraulich" : ""}${chk.length ? ` · <span class="mem-chk">⚠️ ${esc(chk.join(", "))}</span>` : ""}</div>${m.text ? `<p>${esc(m.text)}</p>` : ""}
 ${m.reason ? `<div><span class="mut">Begründung:</span> ${esc(m.reason)}</div>` : ""}${m.result ? `<div><span class="mut">Ergebnis:</span> ${esc(m.result)}</div>` : ""}
 ${m.changeReason ? `<div><span class="mut">Grund der Änderung:</span> ${esc(m.changeReason)}</div>` : ""}
-<div class="row" style="margin-top:8px">${m.active ? `<button class="s" data-a="editMem" data-id="${esc(m.id)}">Ändern</button>` : ""}${v ? `<button class="s" data-a="hist" data-id="${esc(m.id)}">Verlauf</button>` : ""}</div></div>`;
+<div class="row" style="margin-top:8px">${m.active && !m.kind ? `<button class="s" data-a="editMem" data-id="${esc(m.id)}">Ändern</button>` : ""}${m.active && !m.kind && m.status !== "confirmed" ? `<button class="s" data-a="memOk" data-id="${esc(m.id)}">Bestätigen</button>` : ""}${v ? `<button class="s" data-a="hist" data-id="${esc(m.id)}">Verlauf</button>` : ""}${!m.kind ? `<button class="s" data-a="memDel" data-id="${esc(m.id)}">Löschen</button>` : ""}</div></div>`;
 }
 function memList() {
   const q = mf.q.toLowerCase();
+  const dup = mf.chk ? new Set(memDupes().flat()) : null; // einmal berechnen (nicht je Eintrag)
   const l = S.memory
     .filter(
       (m) =>
+        !m.deleted &&
         (mf.hist || m.active) &&
+        (!mf.chk || (m.active && !m.kind && (memCheck(m).length || dup.has(m)))) &&
         (!mf.cat || m.cat === mf.cat) &&
         (!q || (m.title + " " + m.text + " " + m.reason + " " + m.result).toLowerCase().includes(q)),
     )
@@ -89,7 +93,16 @@ function vMem() {
   return `<div class="row sp"><h1>Gedächtnis</h1><button class="p" data-a="newMem">Neu</button></div>
 <input id="q" placeholder="Suchen" value="${esc(mf.q)}">
 <div class="chips"><button class="${mf.cat ? "" : "on"}" data-a="cat" data-id="">Alle</button>${CATS.map((c) => `<button class="${mf.cat === c ? "on" : ""}" data-a="cat" data-id="${esc(c)}">${c}</button>`).join("")}</div>
-<label><input type="checkbox" id="hist" ${mf.hist ? "checked" : ""} style="width:auto;margin-right:6px">Auch ersetzte Einträge zeigen</label><div id="list">${memList()}</div>`;
+${memCareCard()}<label><input type="checkbox" id="hist" ${mf.hist ? "checked" : ""} style="width:auto;margin-right:6px">Auch ersetzte Einträge zeigen</label><div id="list">${memList()}</div>`;
+}
+/* Gedächtnis-Pflege: veraltete, ungeprüfte und doppelte Einträge auf einen Blick */
+function memCareCard() {
+  const L = memLive();
+  const old = L.filter((m) => memCheck(m).includes("veraltet?")).length,
+    unc = L.filter((m) => m.status !== "confirmed").length,
+    dup = memDupes().length;
+  if (!old && !unc && !dup) return "";
+  return `<div class="card rec" id="memCare"><b>Gedächtnis pflegen</b><div class="mut">${[old ? old + " vielleicht veraltet" : "", unc ? unc + " ungeprüft" : "", dup ? dup + " mögliche Dublette(n)" : ""].filter(Boolean).join(" · ")} – bitte bestätigen, ändern oder löschen. Veraltetes nutzt die KI nur mit Vorbehalt.</div><button class="s" data-a="memChk">${mf.chk ? "Alle Einträge zeigen" : "Nur diese zeigen"}</button></div>`;
 }
 
 function vMore() {
@@ -106,7 +119,7 @@ ${IS_TEST && typeof demoCard === "function" ? demoCard() : ""}<h2>Verwaltung</h2
 <h2>Diagnose</h2><div class="card"><p>Technischer Zustand, Speichertest, Integritätsprüfung und Fehlerprotokoll. Der Diagnosebericht enthält keine Inhalte aus Gedächtnis, Aufgaben oder Kennzahlen.</p><button class="p" data-a="diag">Diagnose öffnen</button></div>
 <h2>Gerätetest für lokale KI</h2><div class="card">WebGPU: <b>${gpu ? "verfügbar" : "nicht verfügbar"}</b><p class="mut">${gpu ? "Dein Gerät kann voraussichtlich ein kleines lokales KI-Modell ausführen. Den echten Leistungstest bauen wir im nächsten Schritt." : "Ohne WebGPU läuft keine lokale KI im Browser. Prüfe unter iOS Einstellungen › Apps › Safari › Erweitert › Funktionen, ob WebGPU aktiv ist."}</p></div>
 <h2>KI-Test</h2><div class="card"><p>Teste ein lokales KI-Modell auf diesem Gerät und halte die Ergebnisse fest. Deine Unternehmensdaten werden dabei nicht verändert.</p><button class="p" data-a="aiTest">KI-Test öffnen</button></div><h2>Gestaltung</h2><div class="card"><label>Akzentfarbe (später deine Markenfarbe)</label><input type="color" id="ac" value="${esc(S.accent || "#0f766e")}" style="height:48px;padding:4px"></div>
-<h2>Sicherheitskopie</h2><div class="card"><p class="mut">${SAFE ? "Automatische Kopie vom Stand vor dem Update auf Datenversion " + esc(SAFE.to || 2) + " vom " + new Date(SAFE.at).toLocaleDateString("de-DE") + ". Beim Wiederherstellen gehen später eingetragene Daten verloren (vorher wird ein Rückgängig-Punkt angelegt)." : "Keine automatische Sicherheitskopie vorhanden."}</p>${SAFE ? '<button data-a="restore">Stand vor dem Update wiederherstellen</button>' : ""}</div><h2>Datenschutz</h2><p class="mut">Alle Daten liegen nur auf diesem Gerät. Nichts wird an einen Server gesendet. Das technische Protokoll enthält keine Inhalte und bleibt ebenfalls auf dem Gerät.</p><p class="mut">Version ${APP_VERSION} · Datenversion ${SCHEMA}</p>`;
+<h2>Sicherheitskopie</h2><div class="card"><p class="mut">${SAFE ? "Automatische Kopie vom Stand vor dem Update auf Datenversion " + esc(SAFE.to || 2) + " vom " + new Date(SAFE.at).toLocaleDateString("de-DE") + ". Beim Wiederherstellen gehen später eingetragene Daten verloren (vorher wird ein Rückgängig-Punkt angelegt)." : "Keine automatische Sicherheitskopie vorhanden."}</p>${SAFE ? '<button data-a="restore">Stand vor dem Update wiederherstellen</button>' : ""}</div><h2>Datenschutz</h2>${privacyHtml()}<p class="mut">Version ${APP_VERSION} · Datenversion ${SCHEMA}</p>`;
 }
 
 function render() {
@@ -152,7 +165,9 @@ function memForm(o) {
   editId = o ? o.id : null;
   o = o || { cat: "Ziele", status: "confirmed", date: today() };
   sheet(`<h1>${editId ? "Eintrag ändern" : "Neuer Eintrag"}</h1>${editId ? `<div class="card rec warn">Der alte Eintrag bleibt als Vorgänger erhalten. Du siehst später, was sich wann und warum geändert hat.</div>` : ""}
-<label>Kategorie</label><select id="f-cat">${opts(CATS, o.cat)}</select><label>Titel</label><input id="f-title" value="${esc(o.title)}"><label>Inhalt</label><textarea id="f-text">${esc(o.text)}</textarea>
+<label>Art</label><select id="f-art">${Object.entries(MEM_ART)
+    .map(([k, n]) => `<option value="${k}" ${k === memArt(o) ? "selected" : ""}>${n}</option>`)
+    .join("")}</select><label>Kategorie</label><select id="f-cat">${opts(CATS, CATS.includes(o.cat) ? o.cat : "Ziele")}</select><label>Titel</label><input id="f-title" value="${esc(o.title)}"><label>Inhalt</label><textarea id="f-text">${esc(o.text)}</textarea>
 <label>Wie sicher ist das?</label><select id="f-st">${Object.keys(STL)
     .map((k) => `<option value="${k}" ${k === o.status ? "selected" : ""}>${STL[k]}</option>`)
     .join("")}</select>
@@ -166,3 +181,15 @@ function histView(id) {
   );
 }
 
+/* Datenschutzhinweis entsprechend der tatsächlichen Datenverarbeitung (je nach eingerichteten Diensten) */
+function privacyHtml() {
+  const on = (x) => (x ? "eingerichtet" : "nicht eingerichtet");
+  const sync = !!(typeof syncUrl === "function" && syncUrl() && typeof SYNC_STATE !== "undefined" && SYNC_STATE);
+  const kpi = !!(typeof KPI_STATE !== "undefined" && KPI_STATE);
+  return `<div class="card" id="privacy"><p class="mut"><b>Auf diesem Gerät</b> liegen alle Daten (Aufgaben, Gedächtnis, Kennzahlen, Chats, Einstellungen). Das technische Protokoll und das Sprachmodus-Protokoll enthalten keine Inhalte und bleiben auf dem Gerät.</p>
+<p class="mut"><b>Gerätesynchronisierung</b> (${on(sync)}): Ende-zu-Ende-verschlüsselt über deinen Cloudflare-Worker „vivalink-sync“. Der Server speichert nur verschlüsselte Daten, die er nicht lesen kann.</p>
+<p class="mut"><b>Verwaltungsanbindung</b> (${kpi ? "gekoppelt" : "nicht gekoppelt"}): Die App ruft nur zusammengefasste Kennzahlen aus der Verwaltung (Supabase) ab – ohne Namen oder Kontaktdaten – und schreibt nichts dorthin.</p>
+<p class="mut"><b>KI-Modell</b> (${KI_ON ? "eingeschaltet" : "ausgeschaltet"}): Nur wenn eingeschaltet, gehen deine Fragen, der Verlauf des aktuellen Chats, das freigegebene Unternehmensprofil und Daten der in den KI-Einstellungen freigegebenen Bereiche (inkl. ausgewählter Gedächtniseinträge) über deinen Worker „vivalink-ki“ an Cloudflare Workers AI (Llama 3.3 70B); im Sprachmodus zusätzlich die Aufnahme zur Spracherkennung (Whisper). Der Worker speichert keine Inhalte; laut Cloudflare werden sie nicht zum Training verwendet. Vertrauliche Gedächtniseinträge werden nie übermittelt.</p>
+<p class="mut"><b>Geplante Claude-Aufgaben</b> (Aufgaben-Postfach, falls eingerichtet): Wochenanalyse und Instagram-Entwürfe mit zusammengefassten Kennzahlen, Aufgaben und Befunden – ohne vertrauliche Einträge und ohne Personendaten.</p>
+<p class="mut">Instagram-Beiträge werden nicht automatisch veröffentlicht. Es werden keine Daten an Werbe- oder Analysedienste gesendet.</p></div>`;
+}

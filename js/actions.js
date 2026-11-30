@@ -37,6 +37,7 @@ const POLICY = {
   "voice.mode": { lvl: 0, n: "Sprachmodus: Wechsel der Spracherkennung" },
   "ki.profile": { lvl: 2, n: "Unternehmensprofil für die KI speichern oder freigeben" },
   "ki.playbook": { lvl: 2, n: "Vivalink-Playbook für die KI freigeben" },
+  "memory.delete": { lvl: 2, n: "Gedächtniseintrag löschen" },
 };
 const LVL = ["automatisch", "automatisch mit Rückgängig-Punkt", "nur nach deiner Freigabe", "nie automatisch"];
 let ACTIONS = [];

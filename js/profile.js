@@ -24,7 +24,7 @@ function profileDraft(T = S) {
   const mem = (T.memory || []).filter((m) => m.active && !m.deleted && !m.private && m.status === "confirmed" && !m.kind);
   const of = (cat, n = 3) =>
     mem
-      .filter((m) => m.cat === cat)
+      .filter((m) => m.cat === cat || (cat === "Entscheidung" && memArt(m) === "entscheidung") || (cat === "Ziele" && memArt(m) === "ziel") || (cat === "art:" + memArt(m)))
       .sort((a, c) => (c.date || "").localeCompare(a.date || "") || (c.updatedAt || 0) - (a.updatedAt || 0))
       .slice(0, n)
       .map((m) => (m.title + (m.text ? ": " + m.text.replace(/\s+/g, " ") : "")).slice(0, 180) + (cat === "Entscheidung" && m.date ? " (" + fmt(m.date) + ")" : ""));
@@ -39,6 +39,8 @@ function profileDraft(T = S) {
   line("Ton und Auftreten", [b.tone]);
   L.push("Rahmen: Der Gründer arbeitet allein, ohne Programmierkenntnisse, mit kleinem Budget (bitte prüfen).");
   line("Wichtige Entscheidungen", of("Entscheidung", 5));
+  line("Präferenzen", of("art:praeferenz", 3));
+  line("Erfahrungen", of("art:erfahrung", 3));
   line("Meetups", of("Meetup"));
   line("Marketing und Instagram", [...of("Marketing", 2), ...of("Instagram", 2)]);
   line("Finanzen (nur, was die KI wissen darf)", of("Finanzen", 2));
@@ -90,8 +92,10 @@ function kiProfileSheet() {
   const st = !p ? "Noch kein Profil" : p.status === "confirmed" ? "✅ Freigegeben – geht bei jeder Frage an die KI" : "📝 Entwurf – noch nicht freigegeben, die KI nutzt es nicht";
   const text = p ? p.text : "";
   const pbOk = playbookApproved();
+  // seit der Freigabe neu bestätigte Entscheidungen/Ziele/Präferenzen, die noch nicht im Profil stehen
+  const neu = p && p.status === "confirmed" ? memLive().filter((m) => !m.private && m.status === "confirmed" && ["entscheidung", "ziel", "praeferenz"].includes(memArt(m)) && (m.date || "") >= (p.date || "") && !p.text.includes(m.title)) : [];
   sheet(`<h1>So versteht dich die KI</h1>
-<div class="card"><b>Unternehmensprofil</b><p class="mut" id="pfStatus">${esc(st)}</p><p class="mut">Kurz und konkret (höchstens ${PROFILE_MAX} Zeichen): Angebot, Zielgruppe, Ziele, Rahmen, wichtige Entscheidungen, was die KI nie empfehlen soll. Keine Namen oder Kontaktdaten. Vertrauliche Gedächtniseinträge werden nie übernommen.</p>
+<div class="card"><b>Unternehmensprofil</b><p class="mut" id="pfStatus">${esc(st)}</p>${neu.length ? `<div class="card rec warn" id="pfNew">Seit der Freigabe neu im Gedächtnis: ${neu.length} (z. B. „${esc(neu[0].title.slice(0, 80))}“). Die KI berücksichtigt sie bereits über das Gedächtnis; „Entwurf aus vorhandenen Daten“ übernimmt sie ins Profil (danach erneut freigeben).</div>` : ""}<p class="mut">Kurz und konkret (höchstens ${PROFILE_MAX} Zeichen): Angebot, Zielgruppe, Ziele, Rahmen, wichtige Entscheidungen, was die KI nie empfehlen soll. Keine Namen oder Kontaktdaten. Vertrauliche Gedächtniseinträge werden nie übernommen.</p>
 <textarea id="pf-text" maxlength="${PROFILE_MAX}" rows="10" placeholder="Noch leer – „Entwurf aus vorhandenen Daten“ tippen">${esc(text)}</textarea>
 <div class="mut" id="pfLen">${text.length} / ${PROFILE_MAX} Zeichen</div>
 <div class="row"><button data-a="kiPfDraft">Entwurf aus vorhandenen Daten</button><button data-a="kiPfSave">Als Entwurf speichern</button></div>

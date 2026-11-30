@@ -39,7 +39,7 @@ test("Kennzahlen für die KI: echte Null erklärt, fehlende Werte nie als 0, Zei
   await setupVoice(page, { ki: false });
   await founderLike(page);
   const t = await page.evaluate(() => kiKennzahlen().map((b) => "[" + b.k + "] " + b.t).join("\n"));
-  expect(t).toMatch(/Gesamtzahl der Registrierungen: 0 – echte Null laut Verwaltung \(kein fehlender Wert\) · Zeitraum: Bestand gesamt · Quelle: Verwaltung \(Supabase, ohne Test- und Admin-Konten\) · Stand 10\.3\.2026 \(heute\) · geprüft/);
+  expect(t).toMatch(/Gesamtzahl der Registrierungen: 0 – echte Null laut Verwaltung \(kein fehlender Wert\) · Zeitraum: Bestand gesamt in der NEUEN App \(Verwaltung\/Supabase\) – nicht die historischen Registrierungen der früheren Plattform · Quelle: Verwaltung \(Supabase, ohne Test- und Admin-Konten\) · Stand 10\.3\.2026 \(heute\) · geprüft/);
   expect(t).toMatch(/Aktive Nutzer \(30 Tage\): 0 – echte Null .* Zeitraum: in den 30 Tagen bis zum Stand aktiv/);
   expect(t).toMatch(/KEINE DATEN \(nicht als 0 werten – Wert unbekannt\): [^\n]*Zahlungen/);
   expect(t).toMatch(/Nur ungeprüfte Werte vorhanden[^\n]*Versendete Einladungen/);

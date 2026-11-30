@@ -285,6 +285,51 @@ for (const small of [false, 375, 320]) {
       expect(g.errors).toEqual([]);
       expect(g.external).toEqual([]);
     });
+
+    test("Gedächtnis (ab 2.14): Pflegekarte, Art und Prüfbedarf, Löschen, Formular mit Art, KI-Auswertung, Datenschutzhinweis", async ({ page }) => {
+      const g = await guard(page);
+      const st = rich();
+      const L = "Eine sehr lange Entscheidung zur Meetup-Planung mit Begründung, die auf dem iPhone sicher umbrechen muss";
+      st.memory.push(
+        { id: "ml1", cat: "Entscheidung", art: "entscheidung", title: L, text: "Grund: künstlicher Testtext.", status: "confirmed", active: true, private: false, date: "2025-01-01", createdAt: 1, updatedAt: 1 },
+        { id: "ml2", cat: "Marketing", art: "annahme", title: "Testannahme: Plakate in der Mensa bringen Anmeldungen", text: "", status: "estimate", active: true, private: false, date: "2026-02-20", createdAt: 1, updatedAt: 1 },
+        { id: "ml3", cat: "Meetup", title: "Testort ist das Café am Markt", text: "", status: "confirmed", active: true, private: false, date: "2026-02-20", createdAt: 1, updatedAt: 1 },
+        { id: "ml4", cat: "Meetup", title: "Testort ist das Café am Markt.", text: "", status: "confirmed", active: true, private: false, date: "2026-02-21", createdAt: 1, updatedAt: 1 },
+      );
+      await seed(page, { state: st });
+      const found = {};
+      const check = async (name, scope = "#app") => {
+        await page.waitForTimeout(150);
+        const i = await issues(page, scope);
+        if (i.length) found[name] = i;
+      };
+      await nav(page, "memory");
+      await expect(page.locator("#memCare")).toBeVisible();
+      await check("Gedächtnis/Pflege");
+      await page.click('#memCare button[data-a="memChk"]');
+      await check("Gedächtnis/nur Prüfbedarf");
+      if (!(await bottomClear(page))) found["Gedächtnis/nur Prüfbedarf"] = ["letzter Inhalt unter der Navigationsleiste"];
+      await page.click('[data-mid="ml4"] button[data-a="memDel"]');
+      await check("Gedächtnis/Löschen bestätigen");
+      await page.click('#memCare button[data-a="memChk"]'); // wieder alle Einträge
+      await page.locator('[data-a="editMem"][data-id="ml1"]').click();
+      await expect(page.locator("#f-art")).toBeVisible();
+      await check("Gedächtnis/Formular", "#sheet");
+      await page.click('#sheet button[data-a="close"]');
+      await page.evaluate(() =>
+        memExtractSheet([
+          { title: "Meetups finden ab jetzt immer am ersten Donnerstag im Monat statt, weil der Ort dann frei ist", text: "Langer künstlicher Erläuterungstext ohne Leerzeichen Kleingruppentreffenvorbereitungsablauf", art: "entscheidung", cat: "Entscheidung", conflictTitle: "Meetups finden immer mittwochs statt" },
+          { title: "Keine bezahlte Werbung im ersten Jahr", text: "", art: "praeferenz", cat: "Marketing" },
+        ]),
+      );
+      await check("Gedächtnis/KI-Auswertung", "#sheet");
+      await page.click('#sheet button[data-a="close"]');
+      await nav(page, "more");
+      await page.locator("#privacy").scrollIntoViewIfNeeded();
+      await check("Mehr/Datenschutz");
+      expect(found).toEqual({});
+      expect(g.errors).toEqual([]);
+    });
   });
 }
 

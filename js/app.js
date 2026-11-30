@@ -69,12 +69,25 @@ document.addEventListener("click", async (e) => {
     render();
   } else if (a === "newMem") memForm();
   else if (a === "editMem") memForm(S.memory.find((m) => m.id === id));
+  else if (a === "memChk") (mf.chk = !mf.chk), render();
+  else if (a === "memOk") {
+    const m = S.memory.find((x) => x.id === id);
+    if (m) (m.status = "confirmed"), touch(m), await save(), render(), toast("Bestätigt");
+  } else if (a === "memDel") {
+    if (window._mdel !== id) return (window._mdel = id), toast("Nochmal tippen, um den Eintrag zu löschen");
+    window._mdel = null;
+    memDelete(id);
+    await save();
+    render();
+    toast("Eintrag gelöscht");
+  }
   else if (a === "saveMem") {
     const t = val("f-title").trim();
     if (!t) return toast("Bitte einen Titel eingeben");
     const n = {
       id: uid(),
       cat: val("f-cat"),
+      art: val("f-art") || undefined,
       title: t,
       text: val("f-text"),
       status: val("f-st"),

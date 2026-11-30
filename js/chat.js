@@ -118,6 +118,9 @@ async function chatSend(text, via = "text", chatId = chatOpen) {
       else x.note = via === "voice" ? "Bitte auf dem Bildschirm bestätigen (nicht per Sprache)." : "Braucht deine Bestätigung.";
       actions.push(x);
     }
+    // Gedächtnis-Vorschläge aus der eigenen Nachricht (lokal erkannt; gespeichert nur durch Tippen)
+    if (!actions.some((x) => x.type === "memory.add") && !RISKY.some(([re]) => re.test(text)))
+      for (const sg of memSuggestions(text, via)) actions.push({ id: uid(), type: "memory.add", args: sg.args, title: ACT_DEF["memory.add"].t(sg.args), lvl: 2, status: "vorschlag", note: sg.note });
     const blocks = r.blocks.slice();
     if (r.engine === "ki" && r.used && r.used.length) blocks.push({ k: "hinweis", t: "An die KI übermittelt: " + r.used.map((c) => KI_CATS[c] || c).join(", ") + "." });
     const m = addMsg(chat, { role: "assistant", text: blocksText(blocks.concat(actionBlocks(actions))), blocks, actions, engine: r.engine, via });
@@ -255,7 +258,29 @@ async function chatAction(a, id, b) {
   }
   if (a === "chatMenu") {
     const c = chatById(id);
-    sheet(`<h1>${esc(c.title)}</h1><button data-a="chatRename" data-id="${esc(id)}">Umbenennen</button><button data-a="chatSum" data-id="${esc(id)}">Lange Unterhaltung zusammenfassen</button><button data-a="chatDel" data-id="${esc(id)}">Chat löschen</button><button data-a="close">Schließen</button>`);
+    sheet(`<h1>${esc(c.title)}</h1><button data-a="chatRename" data-id="${esc(id)}">Umbenennen</button><button data-a="chatSum" data-id="${esc(id)}">Lange Unterhaltung zusammenfassen</button>${KI_ON ? `<button data-a="chatMemX" data-id="${esc(id)}">🧠 Erkenntnisse fürs Gedächtnis vorschlagen (KI)</button>` : ""}<button data-a="chatDel" data-id="${esc(id)}">Chat löschen</button><button data-a="close">Schließen</button>`);
+    return true;
+  }
+  if (a === "chatMemX") {
+    const c = chatById(id);
+    if (!c) return true;
+    sheet('<h1>Erkenntnisse aus dem Gespräch</h1><p class="mut">Die KI wertet das Gespräch aus (ein Aufruf aus dem kostenlosen Kontingent) …</p>');
+    try {
+      const r = await memExtractKi(c);
+      if (!r.ok) return sheet(`<h1>Erkenntnisse aus dem Gespräch</h1><p>${esc(r.error)}</p><button data-a="close">Schließen</button>`), true;
+      memExtractSheet(r.list);
+    } catch (e) {
+      sheet(`<h1>Erkenntnisse aus dem Gespräch</h1><p>${esc(e.message || "KI nicht erreichbar")}</p><button data-a="close">Schließen</button>`);
+    }
+    return true;
+  }
+  if (a === "chatMemXSave") {
+    const pick = [...document.querySelectorAll(".mx")].filter((x) => x.checked).map((x) => MEM_EXTRACT[Number(x.dataset.i)]).filter(Boolean);
+    for (const c of pick) memCreate(c);
+    if (pick.length) logAction("chat.memory", "gruender", true, pick.length + " Erkenntnis(se) aus dem Chat übernommen");
+    close();
+    await save();
+    toast(pick.length ? pick.length + " ins Gedächtnis übernommen" : "Nichts übernommen");
     return true;
   }
   if (a === "chatRename") {
