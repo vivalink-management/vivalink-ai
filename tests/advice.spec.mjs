@@ -70,8 +70,9 @@ test("Maßnahme freigeben: Aufgabe mit Ausgangswert, Instagram-Entwurf aus Fakte
   const done = s.tasks.find((t) => t.src === "massnahme");
   expect(done.measure).toMatchObject({ outcome: "wirksam", after: { value: 15 } });
   expect(done.done).toBe(true);
-  const mem = s.memory.find((m) => m.title.startsWith("Maßnahme:"));
-  expect(mem).toMatchObject({ status: "estimate", cat: "Entscheidung" });
+  // ab 2.17 als Erfahrung (nicht als Entscheidung des Gründers), mit der Maßnahme verknüpft
+  const mem = s.memory.find((m) => m.measureId === done.id);
+  expect(mem).toMatchObject({ status: "estimate", art: "erfahrung", title: "Hat gewirkt: " + done.title });
   expect(mem.result).toContain("keine bewiesene Ursache");
 });
 

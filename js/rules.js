@@ -396,6 +396,9 @@ function pickTop(F) {
       n[f.g] = (n[f.g] || 0) + 1;
     }
   }
+  // ab 2.17: eine fällige, dringliche Maßnahmen-Auswertung bleibt immer sichtbar (sonst lernt die App nichts daraus)
+  const ms = F.find((f) => /^ms-/.test(f.id) && f.sev >= 2);
+  if (ms && !o.includes(ms)) o.length >= 3 ? (o[o.length - 1] = ms) : o.push(ms);
   return o;
 }
 /* fCard (Darstellung eines Befunds) liegt in js/advice.js */

@@ -5,7 +5,7 @@
 import { test, expect } from "@playwright/test";
 import { APP } from "./version.mjs";
 import { spawn } from "node:child_process";
-import { ready, state } from "./helpers.mjs";
+import { ready, reloadReady, state } from "./helpers.mjs";
 import { v2State } from "./fixtures.mjs";
 
 test.use({ serviceWorkers: "allow" });
@@ -30,8 +30,7 @@ const version = (page) => page.evaluate(() => APP_VERSION);
 async function waitController(page) {
   await page.evaluate(() => navigator.serviceWorker.ready);
   if (!(await page.evaluate(() => !!navigator.serviceWorker.controller))) {
-    await page.reload({ waitUntil: "commit" });
-    await ready(page);
+    await reloadReady(page);
   }
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 10_000 }).toBe(true);
 }
@@ -39,8 +38,7 @@ async function switchTo(page, port, root, v) {
   await serve(port, root);
   // WebKit: übernimmt der Service Worker die Seite während des Neuladens, bleibt „load“ gelegentlich aus (CI 30.11.2026);
   // geprüft wird danach ohnehin, dass die App bereit ist und die erwartete Version läuft
-  await page.reload({ waitUntil: "commit" });
-  await ready(page);
+  await reloadReady(page);
   await expect.poll(() => version(page), { timeout: 15_000 }).toBe(v);
   await waitController(page);
 }
@@ -59,8 +57,7 @@ test("Update 2.9.0 → aktuell → Rückbau → aktuell: Werte aus der Verwaltun
   expect(await version(page)).toBe("2.9.0");
   // 2.9.0: Werte wie damals aus der Verwaltung (ohne Kennzeichen, enthielten die Testkonten) + eigene Eingaben
   await page.evaluate(async (s) => kvPut("state", s), v2State());
-  await page.reload({ waitUntil: "commit" });
-  await ready(page);
+  await reloadReady(page);
   await page.evaluate(() => {
     const add = (k, d, v, src) => addVal(S.metrics.find((m) => m.key === k).id, { date: d, value: v, status: "confirmed", src });
     add("reg_total", "2026-11-26", 4, "verwaltung");

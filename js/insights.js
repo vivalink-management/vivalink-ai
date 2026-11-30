@@ -98,7 +98,8 @@ function monthReview(ym = addDays(today().slice(0, 7) + "-01", -1).slice(0, 7), 
   }
   for (const m of memLive(T)) if (["entscheidung", "ziel"].includes(memArt(m)) && inM(m.date) && !m.private) L.entscheidungen.push(m.title);
   // Vorschläge fürs Gedächtnis: belegte Erfahrungen aus ausgewerteten Maßnahmen
-  for (const x of T.tasks.filter((y) => y.measure && y.measure.outcome && !y.deleted && inM(y.measure.evaluatedAt || y.measure.checkAt))) {
+  const known = (x) => (T.memory || []).some((m) => !m.deleted && (m.measureId === x.id || m.title === "Maßnahme: " + x.title));
+  for (const x of T.tasks.filter((y) => y.measure && y.measure.outcome && !y.deleted && inM(y.measure.evaluatedAt || y.measure.checkAt) && !known(y))) {
     const ok = x.measure.outcome === "wirksam";
     const c = { title: (ok ? "Hat gewirkt: " : x.measure.outcome === "nicht-wirksam" ? "Hat nicht gewirkt: " : "Wirkung unklar: ") + x.title, text: measureLine(x, T) + " (zeitlicher Zusammenhang, kein Beweis der Ursache)", art: "erfahrung", cat: "Ziele", reason: "Monatsrückblick " + ym };
     if (!memMatch(c).dup) L.vorschlaege.push(c);

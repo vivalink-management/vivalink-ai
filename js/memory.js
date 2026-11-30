@@ -16,6 +16,9 @@ const MEM_MAX_CHARS = 1500;
 const memLive = (T = S) => (T.memory || []).filter((m) => m.active !== false && !m.deleted && !m.kind);
 function memArt(m) {
   if (MEM_ART[m.art]) return m.art;
+  // ältere Einträge: Ergebnis der Maßnahmenkontrolle ist eine Erfahrung, die KI-Wochenanalyse eine Einschätzung (keine Entscheidung/kein Ziel)
+  if (m.measureId || (m.reason === "Maßnahmenkontrolle" && /^Maßnahme: /.test(m.title || ""))) return "erfahrung";
+  if (m.src === "ki-aufgabe") return "erkenntnis";
   if (m.cat === "Entscheidung") return "entscheidung";
   if (m.cat === "Ziele") return "ziel";
   if (m.cat === "Problem") return "erkenntnis";

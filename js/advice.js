@@ -82,7 +82,7 @@ ${f.causes.length ? `<div class="mut" style="margin-top:6px"><b>Mögliche Ursach
         `<div class="card" style="margin:6px 0;padding:8px 10px"><div><b>${i + 1}.</b> ${esc(m.t)}</div><div class="mut">Priorität ${m.prio} · Nutzen ${LV[m.n]} · Dringlichkeit ${LV[m.d]} · Aufwand ${LV[m.a]}${m.studio ? " · bereitet einen Instagram-Entwurf vor" : ""}</div><div class="mut">Risiko: ${esc(measureRisk(m))}</div><button class="s" data-a="msr" data-id="${esc(f.id)}" data-v="${i}" style="margin-top:4px">Maßnahme freigeben</button></div>`,
     )
     .join("")}
-</details>${f.tab ? `<button class="s" data-a="tab" data-id="${esc(f.tab)}" style="margin-top:6px">${f.tab === "ai" ? "Tiefenanalyse" : "Öffnen"}</button>` : ""}<div class="row" style="margin-top:6px"><button class="s p" data-a="mk" data-id="${esc(f.id)}">Als Aufgabe anlegen</button>${typeof KI_ON !== "undefined" && KI_ON ? `<button class="s" data-a="chatBefund" data-id="${esc(f.id)}">💬 Lösung mit KI</button>` : ""}<button class="s" data-a="later" data-id="${esc(f.id)}">Später</button><button class="s" data-a="nope" data-id="${esc(f.id)}">Nicht relevant</button></div></div>`;
+</details>${f.tab ? `<button class="s" data-a="tab" data-id="${esc(f.tab)}" style="margin-top:6px">${f.tab === "ai" ? "Tiefenanalyse" : "Öffnen"}</button>` : ""}${/^ms-/.test(f.id) ? `<div class="row" style="margin-top:6px"><span class="mut">Hat es gewirkt?</span>${[["wirksam", "Ja"], ["unklar", "Unklar"], ["nicht-wirksam", "Nein"]].map(([v, l]) => `<button class="s" data-a="msrOut" data-id="${esc(f.id.slice(3))}" data-v="${v}">${l}</button>`).join("")}</div>` : ""}<div class="row" style="margin-top:6px">${/^ms-/.test(f.id) ? "" : `<button class="s p" data-a="mk" data-id="${esc(f.id)}">Als Aufgabe anlegen</button>`}${typeof KI_ON !== "undefined" && KI_ON ? `<button class="s" data-a="chatBefund" data-id="${esc(f.id)}">💬 Lösung mit KI</button>` : ""}<button class="s" data-a="later" data-id="${esc(f.id)}">Später</button><button class="s" data-a="nope" data-id="${esc(f.id)}">Nicht relevant</button></div></div>`;
 };
 
 /* ---------- Maßnahme freigeben ---------- */
@@ -168,8 +168,12 @@ function measureLine(x, T = S) {
   return `${name}: vorher ${m.baseline ? num(m.baseline.value) + " (" + fmt(m.baseline.date) + ")" : "kein Wert"} · jetzt ${now ? num(now.value) + " (" + fmt(now.date) + ")" : "kein Wert"}${delta != null ? ` · Veränderung ${delta > 0 ? "+" : ""}${num(delta)}` : ""}${prior}`;
 }
 function measureFindings(add, t) {
-  for (const x of S.tasks.filter((y) => y.measure && !y.deleted && !y.measure.outcome && y.measure.checkAt <= t))
-    add("ms-" + x.id, "task", 1, "fakt", "Maßnahme auswerten: " + x.title, "Prüfe die Entwicklung und halte fest, ob die Maßnahme aus deiner Sicht gewirkt hat.", [measureLine(x), "Ein zeitlicher Zusammenhang ist kein Beweis für die Ursache."], "tasks");
+  for (const x of S.tasks.filter((y) => y.measure && !y.deleted && !y.measure.outcome && y.measure.checkAt <= t)) {
+    const late = ago(x.measure.checkAt) >= 7; // eine Woche nach dem Prüftermin noch offen → dringlicher
+    // ab 2.17: ohne Kennzahl kann die App nichts messen → ausdrückliche Erinnerung, selbst einzuschätzen
+    if (!x.measure.metric) add("ms-" + x.id, "task", 2, "fakt", "Maßnahme selbst einschätzen: " + x.title, "Ohne Kennzahl kann die App die Wirkung nicht messen. Wie ist es aus deiner Sicht gelaufen? (Ja / Unklar / Nein)", ["Prüftermin " + fmt(x.measure.checkAt) + (late ? " – seit " + ago(x.measure.checkAt) + " Tagen offen" : ""), "Dein Ergebnis fließt als Erfahrung in künftige Empfehlungen ein."], "tasks");
+    else add("ms-" + x.id, "task", late ? 2 : 1, "fakt", "Maßnahme auswerten: " + x.title, "Prüfe die Entwicklung und halte fest, ob die Maßnahme aus deiner Sicht gewirkt hat.", [measureLine(x), "Ein zeitlicher Zusammenhang ist kein Beweis für die Ursache."], "tasks");
+  }
 }
 function finishMeasure(id, outcome, T = S) {
   const x = T.tasks.find((y) => y.id === id);
@@ -182,7 +186,8 @@ function finishMeasure(id, outcome, T = S) {
   x.doneAt = x.doneAt || Date.now();
   touch(x);
   const label = { wirksam: "wirksam (Einschätzung)", unklar: "unklar", "nicht-wirksam": "nicht wirksam (Einschätzung)" }[outcome] || outcome;
-  const n = { id: uid(), cat: "Entscheidung", title: "Maßnahme: " + x.title, text: `Anlass: ${x.measure.finding}. ${measureLine(x, T)}`, status: "estimate", date: today(), reason: "Maßnahmenkontrolle", result: "Ergebnis: " + label + ". Zeitlicher Zusammenhang, keine bewiesene Ursache.", private: false, active: true, createdAt: Date.now(), dev: T.dev };
+  // ab 2.17 als Erfahrung (nicht als Entscheidung des Gründers), verknüpft mit der Maßnahme (keine Dublette im Monatsrückblick)
+  const n = { id: uid(), art: "erfahrung", measureId: x.id, cat: CATS.includes(x.area) ? x.area : "Ziele", title: ({ wirksam: "Hat gewirkt: ", "nicht-wirksam": "Hat nicht gewirkt: " }[outcome] || "Wirkung unklar: ") + x.title, text: `Anlass: ${x.measure.finding}. ${measureLine(x, T)}`, status: "estimate", date: today(), reason: "Maßnahmenkontrolle", result: "Ergebnis: " + label + ". Zeitlicher Zusammenhang, keine bewiesene Ursache.", private: false, active: true, createdAt: Date.now(), dev: T.dev };
   touch(n);
   T.memory.push(n);
   logEvent("info", "measure.done", outcome);

@@ -426,6 +426,7 @@ document.addEventListener("click", async (e) => {
   else if (a.startsWith("st")) studioAction(a, id, b);
   else if (a === "snaps") snapSheet();
   else if (a === "report") reportSheet();
+  else if (a === "wrHide") (WR_NEW = null), render();
   else if (a === "ansMem") {
     const t = val("ans");
     if (!t.trim()) return toast("Bitte zuerst die Antwort einfügen");
@@ -633,6 +634,7 @@ document.addEventListener("change", (e) => {
   } catch (e) {
     logEvent("error", "cycle", (e && e.message) || "Zyklus fehlgeschlagen");
   }
+  await weeklyAutoMark().catch(() => {}); // Wochenbericht einmal je Woche oben auf der Startseite
   if (ch) await save();
   await autoSnapshot();
   LASTSNAP = ((await kvGet("snaps")) || [])[0] || null;
@@ -653,6 +655,7 @@ document.addEventListener("change", (e) => {
     try {
       await runCycle("wieder geöffnet");
       await save();
+      await weeklyAutoMark();
       if ($("#sheet").hidden) render();
     } catch (e) {
       logEvent("error", "cycle", (e && e.message) || "Zyklus fehlgeschlagen");

@@ -58,14 +58,20 @@ test("Zusammenspiel: Maßnahme → Auswertung am Prüftermin → Monatsrückblic
   // Prüftermin erreicht → Befund „Maßnahme auswerten“
   expect(await page.evaluate((id) => findings().some((f) => f.id === "ms-" + id), id)).toBe(true);
   await page.evaluate(async (id) => (finishMeasure(id, "wirksam"), await save()), id);
-  // Monatsrückblick (aktueller Monat) zeigt die Wirkung und schlägt eine Erfahrung vor
+  // Auswertung landet als Erfahrung im Gedächtnis (ab 2.17: nicht als „Entscheidung“ des Gründers), mit der Maßnahme verknüpft
+  const mem = await page.evaluate((id) => memLive().find((m) => m.measureId === id), id);
+  expect(mem).toMatchObject({ art: "erfahrung", status: "estimate", title: "Hat gewirkt: Erinnerung am Vortag als Story" });
+  expect(mem.result).toContain("keine bewiesene Ursache");
+  expect(await page.evaluate((id) => memArt(memLive().find((m) => m.measureId === id)), id)).toBe("erfahrung");
+  // Monatsrückblick (aktueller Monat) zeigt die Wirkung, schlägt sie aber nicht ein zweites Mal fürs Gedächtnis vor
   await page.evaluate(() => monthReviewSheet(today().slice(0, 7)));
   await expect(page.locator("#sheet")).toContainText("Hat gewirkt");
   await expect(page.locator("#sheet")).toContainText("Erinnerung am Vortag als Story");
-  await page.click('#sheet button[data-a="chatMemXSave"]');
-  const mem = await page.evaluate(() => memLive().find((m) => m.title.startsWith("Hat gewirkt: Erinnerung am Vortag")));
-  expect(mem).toMatchObject({ art: "erfahrung", status: "confirmed" });
-  expect(mem.text).toContain("kein Beweis der Ursache");
+  await expect(page.locator('#sheet button[data-a="chatMemXSave"]')).toHaveCount(0);
+  await page.click('#sheet button[data-a="close"]');
+  // ältere Einträge (vor 2.17) gelten ebenfalls als Erfahrung, nicht als Entscheidung
+  expect(await page.evaluate(() => memArt({ cat: "Entscheidung", title: "Maßnahme: Alt", reason: "Maßnahmenkontrolle", status: "estimate" }))).toBe("erfahrung");
+  expect(await page.evaluate(() => memArt({ cat: "Ziele", title: "KI-Wochenanalyse 1.3.2026", src: "ki-aufgabe", status: "estimate" }))).toBe("erkenntnis");
   // nächste Beratung: Erfahrung und Ergebnis gehen an die KI
   await page.click('nav button[data-id="ai"]');
   await page.click('button[data-a="chatNew"]');
@@ -215,5 +221,87 @@ test("Störung: Begrenzungen – einzelne Laufzeitfehler nie, gehäufte schon; h
   }
   expect((await kv(page, "incident-state")).sent.length).toBe(3);
   expect(await page.evaluate(() => ACTIONS.filter((a) => a.name === "incident.report").length)).toBe(3);
+  await ctx.close();
+});
+
+test("Wochenbericht (ab 2.17): einmal je Woche oben auf der Startseite; nach erneutem Öffnen nicht erneut; Daten unverändert; nächste Woche wieder", async ({ page }) => {
+  await setupVoice(page, { ki: false });
+  await page.click('nav button[data-id="home"]');
+  await expect(page.locator("#wrNew")).toBeVisible();
+  await expect(page.locator("#wrNew")).toContainText("Dein Wochenbericht");
+  await page.click('#wrNew button[data-a="report"]');
+  await expect(page.locator("#sheet h1")).toContainText("Wochenbericht");
+  await page.click('#sheet button[data-a="close"]');
+  // Vermerk je Gerät; Unternehmensdaten bleiben unverändert; nächste Woche wieder fällig
+  const st = await page.evaluate(async () => ({ seen: await kvGet("report-seen"), key: "wr-" + weekKey(today()), sug: Object.keys(S.suggest || {}).filter((k) => k.startsWith("wr-")), due: await weeklyAutoDue(), next: await weeklyAutoDue(S, addDays(today(), 7)) }));
+  expect(st.seen).toBe(st.key);
+  expect(st.sug).toEqual([]);
+  expect(st.due).toBeNull();
+  expect(st.next).toMatch(/^wr-/);
+  await page.reload();
+  await page.waitForFunction(() => window.VL_READY);
+  await page.click('nav button[data-id="home"]');
+  await expect(page.locator("#wrNew")).toHaveCount(0);
+});
+
+test("Erinnerung (ab 2.17): fällige Maßnahme ohne Kennzahl → „selbst einschätzen“ oben bei den Empfehlungen, direkt mit Ja/Unklar/Nein; Ergebnis als Erfahrung", async ({ page }) => {
+  await setupVoice(page, { ki: false });
+  const id = await page.evaluate(async () => {
+    const t = measureCreate({ title: "Neue Begrüßungsrunde ausprobieren", metric: null, checkAt: addDays(today(), -8) });
+    await save();
+    return t.id;
+  });
+  const f = await page.evaluate((id) => findings().find((x) => x.id === "ms-" + id), id);
+  expect(f).toMatchObject({ sev: 2, title: "Maßnahme selbst einschätzen: Neue Begrüßungsrunde ausprobieren" });
+  expect(f.why[0]).toContain("seit 8 Tagen offen");
+  await page.click('nav button[data-id="home"]');
+  const card = page.locator(".card.rec", { hasText: "Maßnahme selbst einschätzen" });
+  await expect(card).toBeVisible();
+  await card.locator('button[data-a="msrOut"][data-v="unklar"]').click();
+  await expect(page.locator(".card.rec", { hasText: "Maßnahme selbst einschätzen" })).toHaveCount(0);
+  const r = await page.evaluate((id) => ({ t: S.tasks.find((x) => x.id === id).measure.outcome, m: memLive().find((m) => m.measureId === id) }), id);
+  expect(r.t).toBe("unklar");
+  expect(r.m).toMatchObject({ art: "erfahrung", title: "Wirkung unklar: Neue Begrüßungsrunde ausprobieren" });
+  // Maßnahme MIT Kennzahl: normale Auswertung, erst nach einer Woche Verzug dringlicher
+  const sev = await page.evaluate(() => {
+    const a = measureCreate({ title: "Mit Kennzahl", metric: "noshow", checkAt: today() });
+    const b = measureCreate({ title: "Mit Kennzahl spät", metric: "noshow", checkAt: addDays(today(), -9) });
+    const F = findings();
+    return [F.find((x) => x.id === "ms-" + a.id).sev, F.find((x) => x.id === "ms-" + b.id).sev];
+  });
+  expect(sev).toEqual([1, 2]);
+});
+
+test("Störung (Prüfung 2.17): nur aufeinanderfolgende Beobachtungen zählen; Speicher voll → Meldung geht trotzdem hinaus", async ({ browser }) => {
+  const { ctx, page, tk } = await incSetup(browser);
+  // Synchronisierungsfehler bei einem Start, beim nächsten Start (2 Tage später) in Ordnung, danach wieder gestört
+  const scan = (bad) => page.evaluate(async (bad) => {
+    SYNC_STATE = bad ? { error: "Server 503", last: Date.now() - 3 * 864e5, since: 1, devices: 2 } : { error: null, last: Date.now(), since: 1, devices: 2 };
+    return (await incidentUpdate()).sent.length;
+  }, bad);
+  expect(await scan(true)).toBe(0);
+  await later(page, 2 * 24 * 60);
+  expect(await scan(false)).toBe(0);
+  await later(page, 2 * 24 * 60);
+  expect(await scan(true)).toBe(0); // nicht aufeinanderfolgend → noch keine Meldung
+  await later(page, 45);
+  expect(await scan(true)).toBe(1); // jetzt anhaltend
+  // Speicher voll: Zustand lässt sich nicht speichern, die Meldung wird dennoch veröffentlicht
+  await later(page, 7 * 60);
+  const r = await page.evaluate(async () => {
+    // Speicher voll nur für den Störungszustand nachbilden (IndexedDB lehnt das Schreiben ab)
+    const orig = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (v, k) {
+      if (k === "incident-state" || (v && v.k === "incident-state")) throw new DOMException("voll", "QuotaExceededError");
+      return orig.apply(this, arguments);
+    };
+    logEvent("error", "storage.save", "QuotaExceededError (künstlich)");
+    logEvent("error", "storage.save", "QuotaExceededError (künstlich) erneut");
+    const x = await incidentAuto(() => taskPublish());
+    IDBObjectStore.prototype.put = orig;
+    return x;
+  });
+  expect(r).toContain("Störung an Claude gemeldet");
+  expect((await alarm(BASE, tk, await pnow(page))).titel).toMatch(/storage\.save|Synchronisierung/);
   await ctx.close();
 });

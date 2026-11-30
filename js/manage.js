@@ -288,6 +288,26 @@ function weeklyReport(T = S, end = today()) {
   ].filter((x) => x != null);
   return { start, end, text: lines.join("\n"), n: { done: done.length, doneP: doneP.length, pub: pub.length, pubP: pubP.length, next: next.length, overdue: overdue.length }, key: K, trends: trends.length };
 }
+/* ab 2.17: Wochenbericht einmal je Woche automatisch oben auf der Startseite (beim ersten Öffnen ab Montag), je Gerät
+   vermerkt (verändert die Unternehmensdaten nicht). Kein Fenster, das andere Abläufe (Sprachmodus, Teilen) blockiert. */
+let WR_NEW = null;
+async function weeklyAutoDue(T = S, t = today()) {
+  const wk = "wr-" + weekKey(t);
+  if (liveTasks(T).length + T.metrics.reduce((n, m) => n + m.entries.length, 0) === 0) return null; // noch keine Daten
+  return (await kvGet("report-seen")) === wk ? null : wk;
+}
+async function weeklyAutoMark() {
+  const wk = await weeklyAutoDue();
+  if (!wk) return false;
+  await kvPut("report-seen", wk);
+  WR_NEW = wk;
+  return true;
+}
+function weeklyCardHtml() {
+  if (!WR_NEW) return "";
+  const lines = weeklyReport().text.split("\n").filter((l) => l.trim()).slice(0, 8);
+  return `<div class="card rec" id="wrNew"><b>📊 Dein Wochenbericht</b><div class="mut">Neue Woche – erscheint einmal automatisch.</div>${lines.map((l) => `<div class="mut">${esc(l)}</div>`).join("")}<div class="row"><button class="s p" data-a="report">Ganzen Bericht ansehen</button><button class="s" data-a="wrHide">Ausblenden</button></div></div>`;
+}
 async function reportSheet() {
   const r = weeklyReport();
   sheet(`<h1>Wochenbericht</h1><p class="mut">Automatisch aus deinen Daten erstellt (keine KI, keine Ursachenbehauptungen).</p><textarea id="wr" readonly style="min-height:320px">${esc(r.text)}</textarea><div class="row"><button class="p" data-a="wrCopy">Kopieren</button><button data-a="wrSave">Im Gedächtnis ablegen</button><button data-a="close">Schließen</button></div>`);

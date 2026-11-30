@@ -7,7 +7,7 @@ function vHome() {
   const withVal = S.metrics.filter((m) => cur(m) || oldE(m) || m.entries.some((e) => !e.deleted && !verified(e)));
   const mets = showAllMet ? S.metrics : withVal;
   return (
-    `<h1>Vivalink Management AI</h1><div class="mut">${new Date().toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}</div>
+    `<h1>Vivalink Management AI</h1><div class="mut">${new Date().toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}</div>${weeklyCardHtml()}
 <div class="stats"><div class="stat"><b>${open.length}</b><span>offen</span></div><div class="stat"><b>${open.filter((x) => x.due && x.due < t).length}</b><span>überfällig</span></div><div class="stat"><b>${act.length}</b><span>Wissen</span></div><div class="stat"><b>${act.filter((m) => m.cat === "Entscheidung").length}</b><span>Entscheidungen</span></div></div>
 ${statusHtml()}${manageHtml()}<h2>Empfehlungen</h2>` +
     topHtml() +

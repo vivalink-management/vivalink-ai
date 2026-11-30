@@ -22,6 +22,15 @@ export async function ready(page) {
   await expect(page.locator('nav button[data-id="home"]')).toBeVisible();
   await page.waitForFunction(() => typeof S !== "undefined" && S && Array.isArray(S.tasks));
 }
+/* Neu laden nach einem Versionswechsel (Service Worker aktiv): In WebKit bleibt das „load“-Ereignis gelegentlich aus bzw.
+   der Start dauert, während der neue Service Worker installiert (CI 30.11.2026). Gewartet wird auf den
+   App-Start (Navigation und Daten) – bis 30 s, ohne erneutes Laden, damit echte Startfehler weiterhin auffallen. */
+export async function reloadReady(page) {
+  await page.reload({ waitUntil: "commit" });
+  // versionsunabhängig (auch alte Versionen ohne VL_READY): Navigation sichtbar und Daten geladen
+  await expect.poll(() => page.evaluate(() => !!document.querySelector('nav button[data-id="home"]') && typeof S !== "undefined" && !!S && Array.isArray(S.tasks)).catch(() => false), { timeout: 30_000 }).toBe(true);
+  await ready(page);
+}
 export async function open(page) {
   await page.goto("/");
   await ready(page);
