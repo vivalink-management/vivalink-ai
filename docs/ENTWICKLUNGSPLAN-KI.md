@@ -1,6 +1,6 @@
 # Entwicklungsplan: Vivalink Management AI als Unternehmensberater und technischer Assistent
 
-Stand: 27.11.2026 · Grundlage: Version 2.12.1 · **Plan vom Gründer freigegeben.** Reihenfolge: 1 Unternehmensverständnis und Antwortqualität → 2 Gesprächsgedächtnis → 3 Datenverknüpfung → 4 Modellvergleich → 5 Eigenständigkeit. Phase 1 umgesetzt in 2.13.0 (Pull Request, nicht veröffentlicht).
+Stand: 27.11.2026 · Grundlage: Version 2.12.1 · **Plan vom Gründer freigegeben.** Reihenfolge: 1 Unternehmensverständnis und Antwortqualität → 2 Gesprächsgedächtnis → 3 Datenverknüpfung → 4 Modellvergleich → 5 Eigenständigkeit. Phase 1 umgesetzt in 2.13.0 (veröffentlicht), Nachbesserung 2.13.1 (veröffentlicht). **Phase 2 umgesetzt in 2.14.0** (Pull Request, nicht veröffentlicht).
 
 Legende: ✅ existiert · 🔧 existiert, muss verbessert werden · 🆕 neu
 
@@ -137,6 +137,12 @@ Das Tagesbudget reicht damit für etwa 50–70 Fragen.
 (Nachfass-Aufrufe begrenzt auf 1 je Frage, im Tagesbudget). **Aufwand:** mittel bis hoch.
 
 ### 4.3 Gesprächsgedächtnis (Frage 3)
+
+> **Umsetzung 2.14.0 (Abweichung vom Plan, bewusst):** Statt einer automatischen KI-Notiz nach jedem Gespräch erkennt die
+> App Entscheidungen, Ziele, Präferenzen und Erfahrungen **lokal ohne Modell** und schlägt sie vor; die KI-Auswertung eines
+> Chats gibt es nur auf Tippen (ein Aufruf). Grund: Vorgabe „möglichst geringer Verbrauch des Kontingents“ und keine
+> Hintergrundaufrufe. Auswahl relevanter Erinnerungen wie geplant (lokal, höchstens 1.500 Zeichen). Bedeutungssuche
+> (Einbettungen) noch nicht nötig; eine KI-Kurzfassung langer Chats folgt bei Bedarf.
 
 **🆕 Gesprächsnotizen**
 - Ist ein Chat 30 Minuten ruhig oder endet der Sprachmodus, erstellt die KI **eine** kurze Notiz (höchstens ca. 600 Zeichen):

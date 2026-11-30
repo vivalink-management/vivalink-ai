@@ -174,7 +174,7 @@ const TOOLS = {
    Admin-Konten). Ungeprüfte Werte (Testkonten nicht ausgeschlossen) und Testdaten fließen nicht ein, werden aber genannt.
    Veraltete und widersprüchliche Werte werden ausdrücklich gekennzeichnet. */
 const KPI_PERIOD = {
-  reg_total: "Bestand gesamt",
+  reg_total: "Bestand gesamt in der NEUEN App (Verwaltung/Supabase) – nicht die historischen Registrierungen der früheren Plattform",
   reg_week: "neue in den 7 Tagen bis zum Stand",
   active_users: "in den 30 Tagen bis zum Stand aktiv",
   signups: "gültige Anmeldungen für das nächste Meetup",
@@ -214,7 +214,7 @@ function kiKennzahlen() {
     }
     const ver = c.src === "verwaltung";
     const src = ver ? "Verwaltung (Supabase, ohne Test- und Admin-Konten)" : c.src === "manual" ? "eigene Eingabe" : c.src;
-    const per = ver && KPI_PERIOD[m.key] ? KPI_PERIOD[m.key] : "laut Eingabe";
+    const per = ver && KPI_PERIOD[m.key] ? KPI_PERIOD[m.key] : m.key === "reg_hist" ? "historisch, frühere Vivalink-Plattform (eigene Eingabe) – nicht mit der neuen App vermischen" : "laut Eingabe";
     const w = cmp(m, 7),
       mo = cmp(m, 30);
     const goal = m.goal !== "" && m.goal != null ? Number(m.goal) : null;
@@ -228,7 +228,7 @@ function kiKennzahlen() {
     const a1 = latest("verwaltung"),
       a2 = latest("eigen");
     if (a1 && a2 && a1.value !== a2.value && Math.abs(ageDays(a1.date) - ageDays(a2.date)) <= 14)
-      B.push({ k: "hinweis", t: `WIDERSPRUCH bei ${m.name}: Verwaltung ${nf(a1.value, m.unit)} (Stand ${fmt(a1.date)}) gegenüber eigener Eingabe ${nf(a2.value, m.unit)} (Stand ${fmt(a2.date)}) – unklar, welcher Wert gilt; nachfragen.` });
+      B.push({ k: "hinweis", t: `WIDERSPRUCH bei ${m.name}: Verwaltung ${nf(a1.value, m.unit)} (Stand ${fmt(a1.date)}) gegenüber eigener Eingabe ${nf(a2.value, m.unit)} (Stand ${fmt(a2.date)}) – unklar, welcher Wert gilt; nachfragen.${m.key === "reg_total" ? " Möglicherweise sind historische Registrierungen der früheren Plattform als eigene Eingabe erfasst – dafür gibt es die Kennzahl „Registrierungen der früheren Plattform (historisch)“." : ""}` });
   }
   if (none.length) B.push({ k: "hinweis", t: "KEINE DATEN (nicht als 0 werten – Wert unbekannt): " + none.join(", ") + "." });
   if (unv.length) B.push({ k: "hinweis", t: "Nur ungeprüfte Werte vorhanden, deshalb nicht verwendet (unsicher): " + unv.join(", ") + "." });
@@ -248,7 +248,7 @@ const ACT_DEF = {
   "task.done": { policy: "chat.task.done", t: (a) => `Aufgabe erledigt: „${a.title}“` },
   drafts: { policy: "chat.drafts", t: (a) => `${a.n} Instagram-Entwürfe für ${a.label} vorbereiten` },
   repair: { policy: "repair.auto", t: () => "Eindeutige Datenfehler reparieren (mit Rückgängig-Punkt)" },
-  "memory.add": { policy: "chat.memory", t: (a) => `Ins Gedächtnis übernehmen: „${a.title}“` },
+  "memory.add": { policy: "chat.memory", t: (a) => `Ins Gedächtnis übernehmen${a.art && MEM_ART[a.art] ? " (" + MEM_ART[a.art] + ")" : ""}: „${a.title}“` },
   "task.delete": { policy: "chat.task.delete", t: (a) => `Aufgabe löschen: „${a.title}“` },
 };
 /* ---------- Absicht prüfen: technisch, vor JEDER schreibenden Aktion, unabhängig vom Sprachmodell ----------
@@ -320,7 +320,8 @@ function dedupeActions(list) {
 /* Gibt es schon eine ähnliche offene Aufgabe bzw. einen ähnlichen aktiven Gedächtniseintrag? */
 function existingDup(x) {
   if (x.type === "task.add") return S.tasks.find((t) => !t.deleted && !t.done && similarTitle(t.title, x.args.title)) || null;
-  if (x.type === "memory.add") return S.memory.find((m) => !m.deleted && m.active !== false && similarTitle(m.title, x.args.title)) || null;
+  // Gedächtnis: ähnlicher Titel UND gleicher Inhalt = Dublette; ein bewusst ersetzter Eintrag (Aktualisierung) zählt nicht
+  if (x.type === "memory.add") return S.memory.find((m) => !m.deleted && m.active !== false && !m.kind && m.id !== x.args.replaces && similarTitle(m.title, x.args.title) && !memDiffers(m.title + " " + (m.text || ""), x.args.title + " " + (x.args.text || ""))) || null;
   return null;
 }
 /* Führt einen Auftrag aus. by: "auto" (vom Assistenten) | "gruender" (Tippen auf dem Bildschirm). Nie per Sprache freigeben. */
@@ -364,6 +365,11 @@ async function runAction(x, by) {
     }
     if (x.type === "memory.add") {
       if (x.undo && x.undo.memory && S.memory.some((y) => y.id === x.undo.memory && !y.deleted)) return { ok: false, error: "bereits übernommen" };
+      if (a.art || a.replaces) {
+        const n = memCreate(a);
+        x.undo = { memory: n.id, ...(n.supersedes ? { restore: n.supersedes } : {}) };
+        return { ok: true, detail: "Gedächtniseintrag" + (n.supersedes ? " (ersetzt älteren)" : "") };
+      }
       const n = { id: uid(), cat: CATS.includes(a.cat) ? a.cat : "Entscheidung", title: str(a.title, 200), text: str(a.text, 2000), status: "confirmed", date: today(), reason: "aus dem KI-Chat übernommen (bestätigt durch Tippen)", result: "", private: false, active: true, createdAt: Date.now() };
       touch(n);
       S.memory.push(n);
@@ -388,6 +394,9 @@ function undoAction(x) {
   if (u.memory) {
     const m = S.memory.find((y) => y.id === u.memory);
     if (m) (m.active = false), (m.deleted = true), touch(m);
+    // ersetzten Eintrag wiederherstellen
+    const o = u.restore && S.memory.find((y) => y.id === u.restore);
+    if (o) (o.active = true), (o.supersededBy = null), touch(o);
   }
   return !!(u.task || (u.posts && u.posts.length) || u.memory);
 }
@@ -567,11 +576,13 @@ Gespräch:
 Daten:
 - Quellen für Unternehmensdaten: das freigegebene Unternehmensprofil (falls unten vorhanden), die beigefügte Datenlage und die Werkzeuge. Was im Profil steht (z. B. Zielgruppe, Technik, Rahmen), ist bekannt – nutze es.
 - Bevor du sagst, dass eine Information fehlt: prüfe Profil und Datenlage und rufe passende Werkzeuge auf. Nenne fehlende Angaben dann genau („Mir fehlt: …“). Ein Werkzeug, das „nicht freigegeben“ meldet, betrifft nur diesen Datenbereich.
-- Kennzahlen immer mit Zeitraum, Quelle und Stand nennen. „Keine Daten“ ist nie 0; eine 0 der Verwaltung ist eine echte Null (ohne Testkonten). Veraltete, ungeprüfte oder widersprüchliche Werte ausdrücklich so benennen. Testdaten nie als echte Werte.
+- Historische Registrierungen der früheren Vivalink-Plattform und Registrierungen in der neuen App (Verwaltung/Supabase) sind verschiedene Kennzahlen – nie vermischen oder gegeneinander aufrechnen.
+- Kennzahlen immer mit Zeitraum, Quelle und Stand nennen, z. B. „0 Registrierungen in der neuen App (Verwaltung, Stand 30.11.)“. „Keine Daten“ ist nie 0; eine 0 der Verwaltung ist eine echte Null (ohne Testkonten). Veraltete, ungeprüfte oder widersprüchliche Werte ausdrücklich so benennen. Testdaten nie als echte Werte.
 - Kennzeichne Aussagen: [Fakt] (aus Werkzeugen, mit Stand), [Annahme], [Empfehlung]. Testdaten sind nie echte Kennzahlen; erwähne sie nur getrennt. Erfinde nichts; fehlen Daten, sag es.
 Empfehlungen:
 - Entwickle eigene, konkrete Vorschläge aus deinem Wissen über Community-, Event- und Social-Media-Marketing; nutze die App-Daten zur Begründung und Priorisierung. Interne Aufgabenlisten sind keine Empfehlung an sich.
 - Schätzungen (Aufwand, erwartete Wirkung, Zahlen ohne Datenquelle) sind immer [Annahme] und als grobe Einschätzung formuliert („etwa“, „vermutlich“); erfinde keine genauen Zahlen.
+- Unterscheide: bestätigte Fakten, Entscheidungen des Gründers, Annahmen und deine Empfehlungen. Sagt der Gründer etwas, das einer gespeicherten Erinnerung widerspricht, weise kurz darauf hin.
 - Konkret statt allgemein: was genau, warum (Bezug auf Daten oder als Annahme gekennzeichnet), erster Schritt, woran man den Erfolg misst. Lieber eine gute Empfehlung als fünf vage.
 Handlungen:
 - Du führst nichts eigenständig aus. Eine Aufgabe legst du nur an, wenn der Gründer ausdrücklich darum bittet (z. B. „Lege eine Aufgabe an …“). Bei Fragen, Überlegungen und Empfehlungen fragst du höchstens: „Soll ich daraus eine Aufgabe machen?“
@@ -664,7 +675,7 @@ const MODE_TEXT = {
   kurz: "Antwortart Kurzfrage: 1 bis 3 Sätze, nur das Gefragte (Zahlen mit Stand).",
   analyse: "Antwortart Analyse: Lage (Fakten mit Stand) → Entwicklung → mögliche Ursachen (als Annahme) → was das bedeutet. Höchstens etwa 180 Wörter.",
   beratung:
-    "Antwortart Beratung – gliedere so: 1) Lage in 1–2 Sätzen (nur Neues). 2) Zwei bis drei konkrete Optionen mit Aufwand, erwarteter Wirkung und Risiko. 3) Deine Empfehlung mit Begründung (Bezug auf Daten oder Profil, sonst als Annahme). 4) Erster konkreter Schritt für diese Woche. 5) Woran wir den Erfolg nach 2–4 Wochen messen. Die Optionen müssen speziell auf Vivalink zugeschnitten sein: je Option ein konkreter Bezug (Profil, Kennzahl, frühere Entscheidung, Ressource) und eine konkrete Ausgestaltung (was genau, wo, wann, mit welchem Aufwand). Mindestens eine Option ist eine kreative, unkonventionelle Idee. Keine Allgemeinplätze wie „Social Media nutzen“ ohne konkrete Umsetzung. Fehlt eine wichtige Information, nenne sie und stelle genau eine gezielte Rückfrage. Entscheiden tut der Gründer.",
+    "Antwortart Beratung – gliedere so: 1) Lage in 1–2 Sätzen (nur Neues). 2) Zwei bis drei konkrete Optionen, je mit geschätzten Kosten in Euro und Zeitaufwand in Stunden (grobe Spanne, als Annahme; „0 €“ wenn kostenlos), erwarteter Wirkung und Risiko. 3) Deine Empfehlung mit Begründung (Bezug auf Daten oder Profil, sonst als Annahme). 4) Erster konkreter Schritt für diese Woche. 5) Woran wir den Erfolg nach 2–4 Wochen messen. Die Optionen müssen speziell auf Vivalink zugeschnitten sein: je Option ein konkreter Bezug (Profil, Kennzahl, frühere Entscheidung, Ressource) und eine konkrete Ausgestaltung (was genau, wo, wann, mit welchem Aufwand). Mindestens eine Option ist eine kreative, unkonventionelle Idee. Keine Allgemeinplätze wie „Social Media nutzen“ ohne konkrete Umsetzung. Fehlt eine wichtige Information, nenne sie und stelle genau eine gezielte Rückfrage. Entscheiden tut der Gründer.",
   technik: "Antwortart Technik: Zustand → wahrscheinliche Ursache → was die App selbst beheben kann → was der Gründer tun muss (konkrete Schritte).",
   gespraech: "",
 };
@@ -701,6 +712,7 @@ function missingStructure(t) {
   if (!/weil|\bda\b|denn|deshalb|daher|begründ|grund/i.test(t)) miss.push("eine Begründung der Empfehlung");
   if (!/erste[rn]? schritt|als erstes|zuerst|diese woche|morgen|sofort|starte/i.test(t)) miss.push("den ersten konkreten Schritt");
   if (!/mess|erfolg|kennzahl|woran|nach (zwei|drei|vier|2|3|4) wochen|prüf/i.test(t)) miss.push("woran der Erfolg gemessen wird");
+  if (!/€|euro|kostenlos|kosten(frei|los)?\b/i.test(t) || !/stunde|std\b|minuten|zeitaufwand|arbeitstag/i.test(t)) miss.push("geschätzte Kosten (€) und Zeitaufwand (Stunden) je Option");
   return miss;
 }
 /* „[Fakt]“ nur, wenn die genannten Zahlen in Werkzeugergebnissen, Profil oder Verlauf vorkommen – sonst „[Annahme]“ */
@@ -729,6 +741,7 @@ function alreadySaid(history) {
       if (/\d/.test(s) && s.trim().length > 8) L.push(s.replace(/\[(Fakt|Annahme|Empfehlung|Testdaten)\]/gi, "").trim());
   return [...new Set(L)].join(" ").slice(0, 500);
 }
+const KPI_WORD_RE = /registrier|nutzer|mitglied|zahlung|umsatz|einnahm|anmeldung|teilnehm|absage|einladung|follower|reichweite/i;
 const SYS_MAX = 7600; // Worker lehnt Nachrichten über 8.000 Zeichen ab
 /* Datenlage vorab: bei Beratung/Analyse oder Fragen nach Daten die FREIGEGEBENEN Bereiche lokal zusammenstellen
    (keine Kosten außer etwas mehr Text; vertrauliche Gedächtniseinträge nie; höchstens 3.500 Zeichen) */
@@ -782,6 +795,9 @@ async function kiAnswer(chat, text, history, opt = {}) {
   const profile = profileForKi();
   if (profile) sys.push("UNTERNEHMENSPROFIL (vom Gründer geprüft und freigegeben):\n" + profile + "\nRichte jede Empfehlung an diesem Profil aus (Zielgruppe, Ziele, Rahmen wie Zeit und Budget, frühere Entscheidungen) und nenne den Bezug in einem Halbsatz. Was dort „noch offen“ ist, höchstens mit einer gezielten Rückfrage klären.");
   if (playbookApproved()) sys.push("Für allgemeines Fachwissen über Community- und Event-Angebote steht das Werkzeug „wissen“ (Vivalink-Playbook) bereit. Daraus Abgeleitetes ist [Annahme] oder [Empfehlung], nie [Fakt].");
+  // Gesprächsgedächtnis: relevante Erinnerungen lokal ausgewählt (nicht das ganze Gedächtnis; nur freigegeben, nie vertraulich)
+  const mem = memContext(text, history, cfg, mode, profile);
+  if (mem.text) sys.push("RELEVANTE ERINNERUNGEN (automatisch aus dem Gedächtnis ausgewählt):\n" + mem.text + "\nBerücksichtige Entscheidungen des Gründers samt Begründung und Ergebnisse früherer Maßnahmen (Wirksames ausbauen, Unwirksames nicht erneut empfehlen). Empfiehlst du etwas, das einer Entscheidung widerspricht, sag das ausdrücklich und begründe es. Annahmen und als „VIELLEICHT VERALTET“ markierte Einträge nur mit Vorbehalt nutzen.");
   // Datenlage vorab (freigegebene Bereiche), damit das Modell nicht vorschnell „fehlt“ meldet
   const dl = await kiDatenlage(cfg, mode, text);
   if (dl.text) sys.push("Eine DATENLAGE aus der App ist der Frage beigefügt (freigegebene Bereiche). Werkzeuge nur für darüber hinausgehende Daten.");
@@ -799,9 +815,9 @@ async function kiAnswer(chat, text, history, opt = {}) {
   const msgs = [{ role: "system", content: sysText.slice(0, SYS_MAX) }];
   for (const m of history.slice(-14)) msgs.push({ role: m.role === "user" ? "user" : "assistant", content: m.role === "user" ? m.text.slice(0, 2000) : m.engine === "ki" ? kiHistText(m) : "(Antwort des lokalen Assistenten mit App-Daten – nicht übermittelt)" });
   msgs.push({ role: "user", content: text.slice(0, 4000) + (dl.text ? "\n\n---\nDATENLAGE (automatisch aus der App beigefügt, freigegebene Bereiche – nicht von mir geschrieben):\n" + dl.text : "") });
-  const used = new Set(dl.used),
+  const used = new Set([...dl.used, ...(mem.n ? ["gedaechtnis"] : [])]),
     actions = [],
-    toolOut = [dl.text];
+    toolOut = [dl.text, mem.text];
   // Werkzeugergebnisse gehen als gewöhnliche Nachrichten an das Modell (Form, die jedes Modell von Workers AI annimmt);
   // der letzte Schritt läuft ohne Werkzeuge, damit das Modell sicher eine Antwort formuliert.
   const ROUNDS = 3,
@@ -871,19 +887,23 @@ async function kiReview(t, o) {
   // Mängel zählen: Wiederholung, unvollständige Beratung, fehlender Profilbezug, vorschnell „fehlt“ trotz vorhandener Angaben
   const flaws = (x) => {
     const f = [];
+    f.score = 0; // Schwere: je Mangel 1, bei unvollständiger Beratung je fehlendem Punkt 1
     const rep = repetitionScore(x, prevs);
     if (rep >= 0.45) f.push("Deine Antwort wiederholt weitgehend eine frühere Antwort. Formuliere neu: nur neue Gesichtspunkte; bereits Gesagtes höchstens in einem Halbsatz.");
     if (o.mode === "beratung") {
       const miss = missingStructure(x);
-      if (miss.length >= 2) f.push("Für eine Beratung fehlen: " + miss.join(", ") + ".");
+      if (miss.length >= 2 || miss.some((m) => m.startsWith("geschätzte Kosten"))) f.push("Für eine Beratung fehlen: " + miss.join(", ") + "."), (f.score += miss.length - 1);
       if (o.profile && profileRefs(x, o.profile) < 2) f.push("Die Empfehlung ist zu allgemein: Beziehe dich ausdrücklich auf konkrete Angaben aus dem Unternehmensprofil (z. B. Zielgruppe, Ziele, Rahmen, frühere Entscheidungen) und schneide die Optionen auf Vivalink zu.");
     }
+    // Kennzahlen ohne Quelle/Stand: Zahl im Zusammenhang mit einer Kennzahl, aber weder „Stand“/„Quelle“ noch Datum
+    if (o.datenlage && /\d/.test(x) && KPI_WORD_RE.test(x) && !/stand|quelle|verwaltung|eigene eingabe|heute|gestern|\b\d{1,2}\.\s?\d{1,2}\./i.test(x)) f.push("Nenne bei jeder Kennzahl Quelle und Stand (z. B. „Verwaltung, Stand 30.11.“).");
     if ((o.profile || o.datenlage) && MISSING_RE.test(x)) {
       const have = [];
       if (o.profile) have.push("Unternehmensprofil mit " + o.profile.split("\n").map((l) => l.split(":")[0].trim()).filter((l) => l && l.length < 50 && !/^noch offen/i.test(l)).join(", "));
       if (o.datenlage) have.push("Datenlage mit " + (o.datenlage.match(/^### (\w+)/gm) || []).map((h) => h.slice(4)).join(", "));
       f.push("Du schreibst, dass Informationen fehlen. Vorhanden sind: " + have.join("; ") + ". Nutze diese Angaben und nenne nur das als fehlend, was dort wirklich nicht steht.");
     }
+    f.score += f.length;
     return f;
   };
   const why = flaws(text);
@@ -896,7 +916,7 @@ async function kiReview(t, o) {
     if (!t2) return text;
     const better = fixLabels(t2, o.ctx).text;
     // nur übernehmen, wenn die Überarbeitung tatsächlich weniger Mängel hat
-    return flaws(better).length < why.length ? better : text;
+    return flaws(better).score < why.score ? better : text;
   } catch {
     return text;
   }

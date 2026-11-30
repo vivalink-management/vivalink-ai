@@ -103,6 +103,19 @@ Ein Assistent, ein Gesprächsverlauf: Schreiben und Sprechen landen im selben Ch
 3. Während einer Antwort „Unterbrechen“, dann neue Frage. Am Ende „Beenden“.
 4. Falls etwas nicht klappt: KI-Einstellungen › Sprachmodus-Protokoll › „Protokoll kopieren“.
 
+## Gesprächsgedächtnis (ab 2.14)
+- **Vorschläge statt automatischer Speicherung:** Entscheidungen, Ziele, Präferenzen und Erfahrungen in deinen
+  Nachrichten erkennt die App selbst (ohne KI) und bietet „Ins Gedächtnis übernehmen“ an. Fragen und Verneinungen nicht.
+- **Dubletten und Widersprüche:** Gleiches wird nicht erneut vorgeschlagen. Widerspricht etwas einem Eintrag, ersetzt
+  der Vorschlag ihn mit Verlauf; „Rückgängig“ stellt den alten Stand wieder her.
+- **KI-Auswertung auf Tippen:** Chat-Menü › „🧠 Erkenntnisse fürs Gedächtnis vorschlagen (KI)“ – ein Aufruf, du kreuzt an.
+- **Was die KI bekommt:** je Frage nur die passendsten Einträge (höchstens 6 bzw. 1.500 Zeichen), nur mit Freigabe
+  „Gedächtnis“, nie vertrauliche Einträge; bei Beratung auch die jüngsten Entscheidungen mit Begründung und Ergebnisse
+  früherer Maßnahmen (Freigabe „Aufgaben“).
+- **Pflege:** Ansicht „Gedächtnis“ zeigt Veraltetes, Ungeprüftes und Dubletten; Bestätigen, Ändern, Löschen (zweimal tippen).
+- **Grenze:** Die Erkennung arbeitet mit Satzmustern; ungewöhnlich formulierte Entscheidungen erkennt sie nicht – dann
+  die KI-Auswertung oder „Merken: …“ nutzen. Widersprüche erkennt sie nur bei Zahlen, Wochentagen und Verneinungen.
+
 ## Ehrliche Einschränkungen
 
 - **Kein Sprachmodell aktiv.** Ohne KI-Modell ist es kein „ChatGPT“: freie Fragen, Diskussionen und Texte schreiben

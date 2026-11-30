@@ -2,6 +2,7 @@
 const MT = [
   { k: "reg_total", n: "Gesamtzahl der Registrierungen", u: "", d: "up" },
   { k: "reg_week", n: "Neue Registrierungen pro Woche", u: "", d: "up" },
+  { k: "reg_hist", n: "Registrierungen der früheren Plattform (historisch)", u: "", d: "neutral" },
   { k: "signups", n: "Anmeldungen pro Meetup", u: "", d: "up" },
   { k: "attend", n: "Tatsächliche Teilnehmer pro Meetup", u: "", d: "up" },
   { k: "noshow", n: "Absagen und Nichterscheinen", u: "", d: "down" },

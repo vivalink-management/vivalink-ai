@@ -1,6 +1,27 @@
 # Änderungsprotokoll
 
-## 2.13.1 (Entwicklungszweig, noch nicht veröffentlicht) – Kennzahlen, Profil und Empfehlungen nach dem Praxistest
+## 2.14.0 (Entwicklungszweig, noch nicht veröffentlicht) – Phase 2: Gesprächsgedächtnis
+
+- **Arten von Einträgen:** Fakt, Entscheidung, Ziel, Präferenz, Erfahrung, Erkenntnis, Annahme, Empfehlung (neues optionales Feld `art`). Annahmen und Empfehlungen gelten als Einschätzung, nicht als Fakt. Ältere Einträge erhalten ihre Art automatisch aus Bereich und Status.
+- **Vorschläge aus dem Gespräch (ohne KI, kostenlos):**
+  - Aussagen in deinen Nachrichten wie „Wir haben entschieden …“, „Unser Ziel ist …“, „Wir wollen keine …“, „Das hat gut funktioniert …“ erscheinen als Vorschlag „Ins Gedächtnis übernehmen“. Gespeichert wird nur durch Tippen.
+  - Fragen, Verneinungen und riskante Anliegen ergeben keine Vorschläge; höchstens zwei je Nachricht.
+  - Dubletten werden nicht erneut vorgeschlagen.
+  - Widerspricht eine Aussage einem Eintrag (anderer Wochentag, andere Zahl, Verneinung), ersetzt der Vorschlag den alten Eintrag sichtbar („Möglicher Widerspruch“); der alte bleibt im Verlauf, „Rückgängig“ stellt ihn wieder her.
+- **KI-Auswertung eines Chats nur auf Tippen** (Chat-Menü „🧠 Erkenntnisse fürs Gedächtnis vorschlagen“): genau ein Modellaufruf; Dubletten aussortiert, Widersprüche markiert; nur Angekreuztes wird gespeichert. Keine automatischen Hintergrundaufrufe (schont das Kontingent).
+- **Auswahl relevanter Erinnerungen je Frage:** lokal nach Stichworten, Art, Aktualität und Bestätigung; höchstens 6 Einträge bzw. 1.500 Zeichen, nie das ganze Gedächtnis, nie vertrauliche Einträge, nur mit Freigabe „Gedächtnis“; auch über Chats hinweg. Bei Beratung zusätzlich die jüngsten bestätigten Entscheidungen, Ziele und Präferenzen samt Begründung.
+- **Lernen aus Maßnahmen:** Ergebnisse der Maßnahmenkontrolle (wirksam/unwirksam) gehen bei Beratung und Analyse als Erfahrung mit (nur mit Freigabe „Aufgaben“); Unwirksames soll nicht erneut empfohlen werden.
+- **Pflege in der Ansicht „Gedächtnis“:** Karte „Gedächtnis pflegen“ (vielleicht veraltet, ungeprüft, mögliche Dubletten; Filter „Nur diese zeigen“), Art-Anzeige, Knöpfe „Bestätigen“ und „Löschen“ (zweimal tippen; Löschung wird synchronisiert und protokolliert), Art im Formular.
+- **Profil, Playbook, Gedächtnis verbunden:** Der Profil-Entwurf übernimmt Entscheidungen, Ziele, Präferenzen und Erfahrungen; die Profilansicht meldet neue bestätigte Einträge seit der Freigabe. Bereits im Profil Stehendes wird nicht doppelt gesendet.
+- **Aus dem Praxistest 2.13.1:**
+  - Beratung verlangt je Option geschätzte Kosten in Euro und Zeitaufwand in Stunden (als Annahme); fehlen sie, folgt ein Nachfass.
+  - Kennzahlen in Antworten mit Quelle und Stand; fehlt das, folgt ein Nachfass.
+  - Historische Registrierungen der früheren Plattform als eigene Kennzahl „Registrierungen der früheren Plattform (historisch)“, getrennt von der Gesamtzahl in der neuen App; die KI darf beides nie vermischen.
+  - Datenschutzhinweis unter „Mehr“ beschreibt die tatsächliche Verarbeitung (Gerät, verschlüsselte Synchronisierung, Verwaltung nur lesend, KI über Cloudflare Workers AI, geplante Claude-Aufgaben).
+- **Daten:** nur optionale Felder (`art`, `deleted`); Datenversion bleibt 5. Update 2.13.1 → 2.14 und Rückbau mit dem Originalcode getestet.
+- **Tests:** `gedaechtnis.spec.mjs`, `update-2140.spec.mjs`, Layout-Prüfung der neuen Ansichten.
+
+## 2.13.1 (veröffentlicht, PR #14) – Kennzahlen, Profil und Empfehlungen nach dem Praxistest
 
 - **Kennzahlen für die KI:**
   - Jeder Wert mit Zeitraum, Quelle, Stand, Aktualität (veraltet nach 7 Tagen) und Prüfstatus.

@@ -9,6 +9,8 @@ import { ready, state } from "./helpers.mjs";
 import { v2State } from "./fixtures.mjs";
 
 test.use({ serviceWorkers: "allow" });
+// ab 2.14 ergänzt die Migration die Kennzahl „reg_hist“ (historische Registrierungen); bestehende Kennzahlen bleiben unverändert
+const oldMetrics = (s) => ({ ...s, metrics: s.metrics.filter((m) => m.key !== "reg_hist") });
 const V2100 = "tests/fixtures/legacy-v2100";
 let srv = null;
 async function serve(port, root) {
@@ -75,7 +77,8 @@ test("2.10.0 (Zustand wie beim Gründer) → 2.11 → Rückbau → 2.11: Geräte
   // → 2.11: alles erhalten, Datenversion 5 mit Sicherheitskopie, Chat funktioniert mit den echten Zahlen
   await switchTo(page, port, null, APP);
   let s = await state(page);
-  for (const k of ["tasks", "memory", "meetup", "metrics"]) expect(s[k], k).toEqual(before[k]);
+  for (const k of ["tasks", "memory", "meetup", "metrics"]) expect(oldMetrics(s)[k], k).toEqual(before[k]);
+  expect(s.metrics.some((m) => m.key === "reg_hist")).toBe(true);
   expect(s.v).toBe(5);
   expect(await page.evaluate(async (K) => Object.fromEntries(await Promise.all(K.map(async (k) => [k, await kvGet(k)]))), KV)).toEqual(kvBefore);
   await page.click('nav button[data-id="ai"]');
@@ -100,7 +103,8 @@ test("2.10.0 (Zustand wie beim Gründer) → 2.11 → Rückbau → 2.11: Geräte
   s = await state(page);
   expect(s.chats).toEqual(chats);
   expect(s.chatMsgs).toEqual(msgs);
-  expect(s.metrics).toEqual(before.metrics);
+  expect(oldMetrics(s).metrics).toEqual(before.metrics);
+  expect(s.metrics.some((m) => m.key === "reg_hist")).toBe(true); // ältere Version behält die neue Kennzahl
   // wieder 2.11: Chat weiterführen
   await switchTo(page, port, null, APP);
   await page.click('nav button[data-id="ai"]');
