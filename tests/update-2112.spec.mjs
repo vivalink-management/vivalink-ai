@@ -9,6 +9,8 @@ import { ready, state } from "./helpers.mjs";
 import { v2State } from "./fixtures.mjs";
 
 test.use({ serviceWorkers: "allow" });
+// ab 2.14 ergänzt die Migration die Kennzahl „reg_hist“ (historische Registrierungen); bestehende Kennzahlen bleiben unverändert
+const oldMetrics = (s) => ({ ...s, metrics: s.metrics.filter((m) => m.key !== "reg_hist") });
 const V2111 = "tests/fixtures/legacy-v2111";
 let srv = null;
 async function serve(port, root) {
@@ -81,7 +83,8 @@ test("2.11.1 → 2.12 → Rückbau → 2.12: Chats, Aufträge, Aufgaben, Gedäch
   // → 2.12: alles erhalten; reine Frage legt nichts an, Vorschlag wird gespeichert
   await switchTo(page, port, null, APP);
   let s = await state(page);
-  for (const k of ["tasks", "memory", "meetup", "metrics", "chats", "chatMsgs"]) expect(s[k], k).toEqual(before[k]);
+  for (const k of ["tasks", "memory", "meetup", "metrics", "chats", "chatMsgs"]) expect(oldMetrics(s)[k], k).toEqual(before[k]);
+  expect(s.metrics.some((m) => m.key === "reg_hist")).toBe(true);
   expect(s.v).toBe(5);
   expect(await kvAll(page)).toEqual(kvBefore);
   await page.click('nav button[data-id="ai"]');

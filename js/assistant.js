@@ -887,11 +887,12 @@ async function kiReview(t, o) {
   // Mängel zählen: Wiederholung, unvollständige Beratung, fehlender Profilbezug, vorschnell „fehlt“ trotz vorhandener Angaben
   const flaws = (x) => {
     const f = [];
+    f.score = 0; // Schwere: je Mangel 1, bei unvollständiger Beratung je fehlendem Punkt 1
     const rep = repetitionScore(x, prevs);
     if (rep >= 0.45) f.push("Deine Antwort wiederholt weitgehend eine frühere Antwort. Formuliere neu: nur neue Gesichtspunkte; bereits Gesagtes höchstens in einem Halbsatz.");
     if (o.mode === "beratung") {
       const miss = missingStructure(x);
-      if (miss.length >= 2 || miss.some((m) => m.startsWith("geschätzte Kosten"))) f.push("Für eine Beratung fehlen: " + miss.join(", ") + ".");
+      if (miss.length >= 2 || miss.some((m) => m.startsWith("geschätzte Kosten"))) f.push("Für eine Beratung fehlen: " + miss.join(", ") + "."), (f.score += miss.length - 1);
       if (o.profile && profileRefs(x, o.profile) < 2) f.push("Die Empfehlung ist zu allgemein: Beziehe dich ausdrücklich auf konkrete Angaben aus dem Unternehmensprofil (z. B. Zielgruppe, Ziele, Rahmen, frühere Entscheidungen) und schneide die Optionen auf Vivalink zu.");
     }
     // Kennzahlen ohne Quelle/Stand: Zahl im Zusammenhang mit einer Kennzahl, aber weder „Stand“/„Quelle“ noch Datum
@@ -902,6 +903,7 @@ async function kiReview(t, o) {
       if (o.datenlage) have.push("Datenlage mit " + (o.datenlage.match(/^### (\w+)/gm) || []).map((h) => h.slice(4)).join(", "));
       f.push("Du schreibst, dass Informationen fehlen. Vorhanden sind: " + have.join("; ") + ". Nutze diese Angaben und nenne nur das als fehlend, was dort wirklich nicht steht.");
     }
+    f.score += f.length;
     return f;
   };
   const why = flaws(text);
@@ -914,7 +916,7 @@ async function kiReview(t, o) {
     if (!t2) return text;
     const better = fixLabels(t2, o.ctx).text;
     // nur übernehmen, wenn die Überarbeitung tatsächlich weniger Mängel hat
-    return flaws(better).length < why.length ? better : text;
+    return flaws(better).score < why.score ? better : text;
   } catch {
     return text;
   }
