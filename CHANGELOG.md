@@ -1,6 +1,6 @@
 # Änderungsprotokoll
 
-## 2.14.0 (Entwicklungszweig, noch nicht veröffentlicht) – Phase 2: Gesprächsgedächtnis
+## 2.14.0 (veröffentlicht 30.11.2026, PR #15) – Phase 2: Gesprächsgedächtnis
 
 - **Arten von Einträgen:** Fakt, Entscheidung, Ziel, Präferenz, Erfahrung, Erkenntnis, Annahme, Empfehlung (neues optionales Feld `art`). Annahmen und Empfehlungen gelten als Einschätzung, nicht als Fakt. Ältere Einträge erhalten ihre Art automatisch aus Bereich und Status.
 - **Vorschläge aus dem Gespräch (ohne KI, kostenlos):**
