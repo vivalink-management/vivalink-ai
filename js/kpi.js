@@ -236,8 +236,9 @@ async function kpiSync() {
   if (cfg.revoked) return { ok: false, error: "Zugang widerrufen – bitte neu koppeln" };
   let j;
   try {
-    // v2 anfordern; ein Server ohne v2 antwortet unverändert im Format v1 (gleicher Pfad, gleiche Kopplung)
-    const get = () => kpiFetch("/kpis?format=2", { headers: { authorization: "Bearer " + cfg.token } });
+    // v2 über den Accept-Header anfordern (Adresse bleibt ohne Parameter; Header ist CORS-sicher, keine Vorabanfrage).
+    // Ein Server ohne v2 antwortet unverändert im Format v1 (gleicher Pfad, gleiche Kopplung).
+    const get = () => kpiFetch("/kpis", { headers: { authorization: "Bearer " + cfg.token, accept: "application/vnd.vivalink-kpis.v2+json" } });
     let r = await get();
     if (r.status === 503) {
       await new Promise((ok) => setTimeout(ok, KPI_RETRY_MS));

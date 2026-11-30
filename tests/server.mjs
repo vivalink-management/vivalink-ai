@@ -87,7 +87,7 @@ http
     const ke = path.match(/^\/kpi-edge\/(87\d\d)(\/.*)$/);
     if (ke) {
       const h = {};
-      for (const k of ["authorization", "content-type", "origin"]) if (req.headers[k]) h[k] = req.headers[k];
+      for (const k of ["authorization", "content-type", "origin", "accept"]) if (req.headers[k]) h[k] = req.headers[k];
       const body = req.method === "POST" ? await readBody(req) : undefined;
       try {
         const r = await fetch(`http://127.0.0.1:${ke[1]}/functions/v1/management-kpis${ke[2]}${new URL(req.url, "http://x").search}`, { method: req.method, headers: h, body });
@@ -134,7 +134,7 @@ http
         const variant = path.split("/")[2];
         if (variant.startsWith("503once") && !v2Seen.has(variant)) return v2Seen.add(variant), res.writeHead(503, { "content-type": "application/json" }).end('{"error":"unavailable"}');
         // wie die echte Gegenstelle: v2 nur auf Anforderung, sonst v1
-        if (new URL(req.url, "http://x").searchParams.get("format") !== "2") return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(kpiBody("ok")));
+        if (new URL(req.url, "http://x").searchParams.get("format") !== "2" && !String(req.headers.accept || "").includes("application/vnd.vivalink-kpis.v2+json")) return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(kpiBody("ok")));
         return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(kpiBodyV2(variant.replace(/^503once-?/, "") || "ok")));
       }
     }

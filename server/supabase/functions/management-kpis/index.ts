@@ -23,7 +23,7 @@ const repo = pgRepo(sql, mapping, KPI_KEYS, { onError: (key: string) => console.
 
 Deno.serve(async (req: Request) => {
   const origin = req.headers.get("origin");
-  const cors: Record<string, string> = { "access-control-allow-origin": ORIGIN, "access-control-allow-headers": "authorization, content-type", "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-max-age": "600", vary: "origin" };
+  const cors: Record<string, string> = { "access-control-allow-origin": ORIGIN, "access-control-allow-headers": "authorization, content-type, accept", "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-max-age": "600", vary: "origin" };
   if (origin && origin !== ORIGIN) return new Response('{"error":"forbidden"}', { status: 403, headers: { "content-type": "application/json" } });
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
   // Nur zur Kontrolle nach der Bereitstellung: welche Fassung läuft (keine Daten, keine Datenbankabfrage)

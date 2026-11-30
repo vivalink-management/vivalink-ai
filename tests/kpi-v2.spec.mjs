@@ -137,11 +137,13 @@ const entries = (s, key) => s.metrics.find((m) => m.key === key).entries.filter(
 
 test("App fordert v2 an: nur geprüfte Werte als Quelle „verwaltung-v2“, nicht verfügbare Werte nie als 0, legacy nicht gespeichert", async ({ browser }) => {
   const { ctx, p } = await dev(browser, "ok");
-  const urls = [];
-  p.on("request", (r) => r.url().includes("/kpis") && urls.push(r.url()));
+  const reqs = [];
+  p.on("request", (r) => r.url().includes("/kpis") && reqs.push({ url: r.url(), accept: r.headers().accept }));
   const r = await p.evaluate(() => kpiSync());
   expect(r).toMatchObject({ ok: true, format: 2, incomplete: false });
-  expect(urls.every((u) => u.endsWith("/kpis?format=2"))).toBe(true);
+  // v2 per Accept-Header; die Adresse bleibt ohne Parameter
+  expect(reqs.length).toBeGreaterThan(0);
+  expect(reqs.every((x) => x.url.endsWith("/kpis") && x.accept === "application/vnd.vivalink-kpis.v2+json")).toBe(true);
   const s = await state(p);
   const neu = entries(s, "reg_total").sort((x, y) => x.date.localeCompare(y.date)).at(-1);
   expect([neu.src, neu.real, neu.value]).toEqual(["verwaltung-v2", true, 42]);
