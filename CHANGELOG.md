@@ -1,5 +1,21 @@
 # Änderungsprotokoll
 
+## 2.15.0 (Entwicklungszweig, noch nicht veröffentlicht) – Praxistest 2.14: Antwortqualität, Vorbereitung Phase 3
+
+Allgemeine Verbesserungen (keine Sonderlösungen für einzelne Fragen), neues Modul `js/quality.js`:
+- **Historische Daten:** Werte mit Status „Früherer Stand“ waren für die KI unsichtbar (sie zählten als „keine Daten“), und es ging nur der letzte Wert mit 7/30-Tage-Veränderung an die KI. Jetzt: Verlauf über die ganze Zeit (bis 7 Punkte, frühere Stände gekennzeichnet), historische Werte nie als aktueller Wert; Zahlen aus dem Gedächtnis (Bereich Kennzahl/Finanzen, nicht vertraulich) bei Analysen; Fragen nach Verlauf/„seit Beginn“/„historisch“ gelten als Analyse.
+- **Mehrteilige Fragen:** Teilfragen werden erkannt (mehrere Fragezeichen oder Aufzählung) und dem Modell nummeriert genannt; fehlt eine in der Antwort, folgt ein Nachfass.
+- **Fehlende Informationen:** Analyse und Beratung enden mit „Was fehlt:“. Fehlen Daten, die die Frage betreffen (z. B. „keine Daten“ bei der gefragten Kennzahl), und nennt die Antwort sie nicht, folgt ein Nachfass. Der „Was fehlt“-Teil löst keinen falschen Hinweis „Angaben sind doch vorhanden“ mehr aus.
+- **Wiederholung und Allgemeinplätze:** Frühere Empfehlungen aus anderen Chats (60 Tage) gehen als Hinweis mit und zählen bei der Wiederholungsprüfung; Allgemeinplätze („Social Media stärker nutzen“, „Sichtbarkeit erhöhen“ …) lösen einen Nachfass aus, auch ohne Profil.
+- **Kosten mit Rechnung:** Beträge ab 20 € ohne nachvollziehbare Rechnung (Menge × Preis) oder Quelle lösen einen Nachfass aus; sonst „Kosten unbekannt – Angebot einholen“.
+- **Kostenlos zuerst:** Die KI kennt die vorhandenen Mittel (diese App, Vivalink-App mit Verwaltung, Webseite, Instagram, kostenlose Cloudflare-Dienste, ChatGPT Plus, Claude Pro); die erste Option ist kostenlos; fehlt eine kostenlose Option, folgt ein Nachfass.
+- **Kennzeichnung:** „[Fakt]“ mit Empfehlungssprache wird „[Empfehlung]“, mit Schätz- oder Prognosesprache „[Annahme]“ (lokal, ohne Modell).
+- **Nachfass** bleibt höchstens einer je Antwort und wird nur übernommen, wenn weniger Punkte fehlen. Profil bleibt in der Systemnachricht immer vollständig; Regeln und Erinnerungen werden bei Platzmangel gekürzt.
+- **Zusammenarbeit mit Claude/ChatGPT:** Arbeitsaufträge (und die wöchentliche Claude-Analyse) enthalten jetzt das freigegebene Profil, Verläufe, Erfahrungen aus Maßnahmen und dieselben Qualitätsregeln.
+- **Phase 3 (Vorbereitung):** „💬 Lösung mit KI“ an jedem Befund (nur auf Tippen, nur mit Freigabe „Kennzahlen und Befunde“); laufende Maßnahmen mit Zwischenstand in der Datenlage; Bestandsaufnahme und Plan in `docs/PHASE3-PLAN.md`.
+- **Live-Qualitätsmessung** (nur auf ausdrücklichen Start) bewertet zusätzlich kostenlose Option, Kostenrechnung, „Was fehlt“ und Teilfragen; zwei neue Testfragen.
+- Daten unverändert (Datenversion 5); Worker unverändert; keine Kosten.
+
 ## 2.14.0 (veröffentlicht 30.11.2026, PR #15) – Phase 2: Gesprächsgedächtnis
 
 - **Arten von Einträgen:** Fakt, Entscheidung, Ziel, Präferenz, Erfahrung, Erkenntnis, Annahme, Empfehlung (neues optionales Feld `art`). Annahmen und Empfehlungen gelten als Einschätzung, nicht als Fakt. Ältere Einträge erhalten ihre Art automatisch aus Bereich und Status.

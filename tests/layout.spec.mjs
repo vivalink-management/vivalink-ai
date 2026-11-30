@@ -327,6 +327,11 @@ for (const small of [false, 375, 320]) {
       await nav(page, "more");
       await page.locator("#privacy").scrollIntoViewIfNeeded();
       await check("Mehr/Datenschutz");
+      // Startseite mit eingeschaltetem KI-Modell: Befunde mit „💬 Lösung mit KI“ (ab 2.15)
+      await page.evaluate(() => ((KI_ON = true), render()));
+      await nav(page, "home");
+      await page.locator("#app details").first().evaluate((d) => (d.open = true)).catch(() => {});
+      await check("Start/Befunde mit KI");
       expect(found).toEqual({});
       expect(g.errors).toEqual([]);
     });

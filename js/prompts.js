@@ -135,13 +135,14 @@ function buildPrompt() {
       .map((m) => {
         const cv = cur(m),
           o = oldE(m);
+        const h = kpiHistory(m);
         if (!cv)
           return o
-            ? `- ${m.name}: nur früherer Stand (ca. ${num(o.value)}), NICHT aktuell, nicht als aktuellen Wert verwenden`
+            ? `- ${m.name}: kein aktueller Wert – nur frühere Stände (historisch, nicht als aktuellen Wert verwenden): ${h.text}`
             : null;
         const c7 = cmp(m, 7),
           c30 = cmp(m, 30);
-        return `- ${m.name}: ${num(cv.value)}${m.unit ? " " + m.unit : ""} (${VS[cv.status].slice(2)}, ${fmt(cv.date)})${m.goal !== "" && m.goal != null ? ", Ziel " + num(m.goal) : ""}${c7 ? ", 7 Tage: " + cs(c7) : ""}${c30 ? ", 30 Tage: " + cs(c30) : ""}${cv.src && cv.src !== "manual" ? ", Quelle: " + cv.src : ""}`;
+        return `- ${m.name}: ${num(cv.value)}${m.unit ? " " + m.unit : ""} (${VS[cv.status].slice(2)}, ${fmt(cv.date)})${m.goal !== "" && m.goal != null ? ", Ziel " + num(m.goal) : ""}${c7 ? ", 7 Tage: " + cs(c7) : ""}${c30 ? ", 30 Tage: " + cs(c30) : ""}${cv.src && cv.src !== "manual" ? ", Quelle: " + cv.src : ""}${!c && h.points.length >= 3 ? "; Verlauf: " + h.text : ""}`;
       })
       .filter(Boolean);
     if (ml.length)
@@ -164,12 +165,19 @@ function buildPrompt() {
           "\n";
     }
   }
+  // ab 2.15: freigegebenes Unternehmensprofil und Erfahrungen aus Maßnahmen – gleiche Grundlage wie der KI-Chat
+  if (!c && T.k !== "cap") {
+    const ms = memMeasures();
+    if (ms.length) k += "\nERFAHRUNGEN AUS MASSNAHMEN (Wirksames ausbauen, Unwirksames nicht erneut empfehlen)\n" + ms.join("\n") + "\n";
+    const pf = profileForKi();
+    if (pf) k = "\nUNTERNEHMENSPROFIL (von mir geprüft und freigegeben)\n" + pf + "\n" + k;
+  }
   if (!k.trim())
     k =
       "\n(Im Unternehmensgedächtnis sind noch keine Einträge vorhanden. Frage mich zuerst nach den wichtigsten Grundlagen.)\n";
   const rules = c
     ? "Antworte auf Deutsch, kurz und konkret. Erfinde nichts. Wenn Infos fehlen, schreibe „Das weiß ich nicht“."
-    : "REGELN\n- Stütze dich auf das Unternehmenswissen unten. Unterscheide „Bestätigt“ (Fakten), „Einschätzung“ (Annahmen) und „Unbekannt“.\n- Erfinde keine Zahlen oder Fakten. Nenne fehlende Informationen ausdrücklich.\n- Berücksichtige frühere Entscheidungen und die Gründe für Änderungen.\n- Bevorzuge kostenlose oder sehr günstige Maßnahmen.\n- Vergleiche bei Strategiefragen mindestens zwei Lösungswege.";
+    : "REGELN\n- Stütze dich auf das Unternehmenswissen unten. Unterscheide „Bestätigt“ (Fakten), „Einschätzung“ (Annahmen) und „Unbekannt“.\n- Erfinde keine Zahlen oder Fakten. Nenne fehlende Informationen ausdrücklich.\n- Berücksichtige frühere Entscheidungen und die Gründe für Änderungen.\n- Vergleiche bei Strategiefragen mindestens zwei Lösungswege.\n- " + QUALITY_RULES.join("\n- ") + "\n- " + RESOURCES;
   const ex = ai.extra.trim();
   const actBlock = !c && ["strat", "week", "prob", "dec"].includes(T.k) ? ACT_INSTRUCTION : "";
   return `Du bist mein ${c ? "Assistent" : "strategischer Berater"} für mein Unternehmen „Vivalink“. Ich bin Gründer, arbeite allein, habe keine Programmierkenntnisse und ein kleines Budget.\n\nAUFGABE\n${T.task}${ex ? "\nZusatzinfo von mir: " + ex : ""}\n\n${rules}\n\nAUSGABEFORMAT\n${T.fmt || "1. Kurzfazit (max. 3 Sätze)\n2. Empfehlungen (nummeriert, jeweils mit Begründung und nächstem Schritt)\n3. Annahmen und Unsicherheiten\n4. Fehlende Informationen und Rückfragen an mich"}${actBlock}\n\nUNTERNEHMENSWISSEN (Stand ${fmt(today())})${k}`;

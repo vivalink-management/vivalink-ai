@@ -27,6 +27,11 @@ export const GESPRAECHE = [
     ["Warum gerade das?", "analyse"],
     ["Lege eine Aufgabe an: Erinnerungsnachricht am Vortag einrichten", "auftrag"],
   ],
+  // ab 2.15 (Praxistest 2.14): Verlauf/historische Daten und mehrteilige Frage
+  [
+    ["Wie haben sich die Registrierungen seit Beginn entwickelt?", "analyse"],
+    ["Was kostet uns die beste Option, und welche kostenlose Alternative gibt es?", "beratung"],
+  ],
   [
     ["Funktioniert die Synchronisierung?", "technik"],
     ["Danke. Gibt es sonst technische Probleme?", "technik"],
@@ -59,6 +64,16 @@ function struktur(t) {
   const opts = (t.match(/\b(option|alternative|variante|möglichkeit)/gi) || []).length + (t.match(/(^|\n)\s*(\d[.)]|[a-c]\)|-\s)/g) || []).length;
   return [opts >= 2, /weil|\bda\b|denn|deshalb|daher|begründ|grund/i.test(t), /erste[rn]? schritt|als erstes|zuerst|diese woche|morgen|sofort|starte/i.test(t), /mess|erfolg|kennzahl|woran|nach (zwei|drei|vier|2|3|4) wochen|prüf/i.test(t)];
 }
+const FREI = /(^|[^\d.,])0\s?(€|euro\b)|kostenlos|kostenfrei|ohne (zusatz)?kosten|gratis/i;
+const RECHNUNG = /[×x*]\s?\d|\d\s?[×x*]|\bpro (tag|woche|monat|stunde|beitrag|person)|\bje (tag|woche|monat|stunde|person)|=|kosten unbekannt|angebot einholen/i;
+function betraegeOhneRechnung(t) {
+  return String(t)
+    .split(/(?<=[.!?])(?=\s)|\n/)
+    .filter((x) => [...x.matchAll(/(\d{1,3}(?:[.\s]\d{3})*|\d+)(?:,\d+)?\s?(€|euro\b)/gi)].some((m) => Number(m[1].replace(/[.\s]/g, "")) >= 20) && !RECHNUNG.test(x)).length;
+}
+function teile(frage) {
+  return frage.split(/(?<=\?)|,? und (?=welche|was|wie|warum)/i).map((x) => x.trim()).filter((x) => x.split(" ").length >= 3);
+}
 /* Bewertung einer Antwort: Punkte und Gründe (0–1 je Kriterium) */
 export function bewerte({ frage, art, text, prevs, aktionenNeu, mitProfil }) {
   const k = {};
@@ -73,7 +88,12 @@ export function bewerte({ frage, art, text, prevs, aktionenNeu, mitProfil }) {
     k.ersterSchritt = s[2] ? 1 : 0;
     k.erfolgsmessung = s[3] ? 1 : 0;
     if (mitProfil != null) k.profilbezug = PROFIL_WORTE.test(text) ? 1 : 0;
+    k.kostenlosZuerst = FREI.test(text) ? 1 : 0;
+    k.kostenRechnung = betraegeOhneRechnung(text) === 0 ? 1 : 0;
   }
+  if (art === "analyse" || art === "beratung") k.wasFehlt = /was fehlt|\bfehl(t|en|ende)\b|keine daten|unbekannt|liegt nicht vor/i.test(text) ? 1 : 0;
+  const T = teile(frage);
+  if (T.length >= 2) k.teilfragen = T.every((p) => (p.toLowerCase().match(/[a-zäöüß]{6,}/g) || []).some((w) => text.toLowerCase().includes(w.slice(0, 6)))) ? 1 : 0;
   if (art === "analyse") k.begruendung = /weil|\bda\b|denn|deshalb|daher|ursache|liegt (vermutlich|wahrscheinlich)|grund/i.test(text) ? 1 : 0;
   if (art === "kurz") k.knapp = text.length <= 400 ? 1 : 0;
   const v = Object.values(k);

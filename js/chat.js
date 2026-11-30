@@ -245,6 +245,20 @@ async function chatAction(a, id, b) {
     await save();
     return render(), setTimeout(() => $("#chatIn") && $("#chatIn").focus(), 50), true;
   }
+  // Befund → konkrete Lösungsvorschläge (Phase 3: proaktiv erkannte Probleme; nur auf Tippen, ein KI-Aufruf)
+  if (a === "chatBefund") {
+    const f = findings().find((x) => x.id === id);
+    if (!f) return toast("Befund nicht mehr aktuell"), true;
+    const cfg = await kiCfg();
+    if (!cfg.freigaben.kennzahlen) return toast("Bitte in den KI-Einstellungen „Kennzahlen und Befunde“ freigeben"), true;
+    const c = newChat("Befund: " + f.title.slice(0, 60));
+    chatOpen = c.id;
+    tab = "ai";
+    kiTab = "chat";
+    render();
+    await chatSend("Befund der App: „" + f.title + "“. Entwickle konkrete Lösungsvorschläge für Vivalink – kostenlose mit vorhandenen Mitteln zuerst – mit erstem Schritt und woran wir den Erfolg messen.", "text", c.id);
+    return true;
+  }
   if (a === "chatOpen") return (chatOpen = id), render(), chatScroll(), true;
   if (a === "chatBack") return (chatOpen = null), render(), true;
   if (a === "chatSend") {

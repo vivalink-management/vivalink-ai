@@ -1,7 +1,7 @@
 /* Service Worker: lädt zuerst aus dem Netz (immer aktuelle Version), offline aus dem Speicher.
    Alle Netzabrufe umgehen den Browser-Zwischenspeicher (GitHub Pages erlaubt bis zu 10 Minuten),
    damit nach einem Update nie alte und neue Dateien gemischt oder veraltet offline gespeichert werden. */
-const VERSION = "2.14.0";
+const VERSION = "2.15.0";
 const CH = "vivalink-"; // Test-Build: "vivalink-test-"
 const C = CH + VERSION;
 // Nur eigene, veraltete Offline-Speicher löschen. Die echte App und die Testversion berühren sich nie.
@@ -23,6 +23,7 @@ const F = [
   "js/core.js",
   "js/data.js",
   "js/metrics.js",
+  "js/quality.js",
   "js/actions.js",
   "js/rules.js",
   "js/studio.js",

@@ -1,7 +1,7 @@
 # Zentrale Entwicklungsübersicht: Vivalink Management AI
 
 **Fortsetzungsdokument für alle weiteren Entwicklungsaufträge.** Bei jedem Auftrag zuerst lesen und am Ende aktualisieren. Arbeitsweise (Tests, Gerätetests, Grenzen): **`CLAUDE.md`**.
-Stand: 30.11.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Version 2.10.0** (`main`, Pull Request #8; echte Kennzahlen, Testdaten getrennt; Supabase-Erweiterung, neue Edge Function und Kennzeichnung der vier Testkonten durch den Gründer erledigt – App zeigt 0 echte Nutzer) · Veröffentlicht: **2.12.1** (PR #12) · Veröffentlicht: **2.13.0** (PR #13, Phase 1) · Veröffentlicht: **2.13.1** (PR #14) · Veröffentlicht: **2.14.0** (PR #15, Phase 2 Gesprächsgedächtnis, 30.11.2026) · Testversion „VL Test“: 2.8.3
+Stand: 30.11.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Version 2.10.0** (`main`, Pull Request #8; echte Kennzahlen, Testdaten getrennt; Supabase-Erweiterung, neue Edge Function und Kennzeichnung der vier Testkonten durch den Gründer erledigt – App zeigt 0 echte Nutzer) · Veröffentlicht: **2.12.1** (PR #12) · Veröffentlicht: **2.13.0** (PR #13, Phase 1) · Veröffentlicht: **2.13.1** (PR #14) · Veröffentlicht: **2.14.0** (PR #15, Phase 2 Gesprächsgedächtnis, 30.11.2026) · Entwicklungszweig: **2.15.0** (Praxistest 2.14, Vorbereitung Phase 3; nicht veröffentlicht) · Testversion „VL Test“: 2.8.3
 
 ## 1. Umgesetzt und getestet (noch nicht veröffentlicht)
 
@@ -153,6 +153,16 @@ Stand: 30.11.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
   - ✅ **Veröffentlicht 30.11.2026** (Freigabe Gründer, PR #15, Merge e4e6a8c): GitHub Pages erfolgreich; alle 38 App-Dateien identisch mit `main`; CSP, Synchronisierung, Verwaltungsanbindung, Konfiguration und Worker unverändert gegenüber 2.13.1; Live-Rauchtest (Chromium, iPhone-Größe, künstliche Daten, alle fremden Server blockiert) ohne Fehler, Gedächtnis-Art, neue Kennzahl und KI-Einstellungen erhalten.
   - Nächstes: Gerätetest des Gründers auf iPhone und iPad; Phase 3 erst nach Freigabe. Keine Live-KI-Messung (Kontingent geschont).
   - Offen (Gründer): historische Registrierungen als Wert in „Registrierungen der früheren Plattform (historisch)“ eintragen, falls sie bisher in der Gesamtzahl stehen.
+- **2.15.0 (Praxistest 2.14, 30.11.2026):** Gedächtnis, Synchronisierung, Entscheidungen und Verwaltungskennzahlen funktionieren laut Gründer. Schwächen und Ursachen:
+  1. Historische Daten: „Früherer Stand“ für die KI unsichtbar, nur letzter Wert + 7/30 Tage.
+  2. Teilfragen: weder erkannt noch geprüft.
+  3. Fehlendes: nur bei Behauptungen geprüft, nie verlangt.
+  4. Wiederholung: nur im selben Chat geprüft; Allgemeinplätze nur mit Profil erkannt.
+  5. Kosten: nur „Euro und Stunden“ verlangt, keine Rechnung.
+  6. Vorhandene/kostenlose Mittel waren dem Modell nicht bekannt.
+  7. Kennzeichnung: nur „[Fakt] mit unbelegter Zahl“ korrigiert.
+  - Lösung: CHANGELOG 2.15.0 (`js/quality.js`), Phase-3-Bestandsaufnahme `docs/PHASE3-PLAN.md`.
+  - Nächstes: Freigabe 2.15.0; danach Phase-3-Schritte 1–4 (sicher, ohne Kosten) laut Plan.
 - **Offen (vorher):**
   - Gerätetest 2.12.1; danach Gerätetest: drei Fragen per Sprache. Erwartet: „Ich höre zu.“ beim Start, jede Antwort automatisch vorgelesen. Sonst Protokoll kopieren.; für die Fehlerbehebung nicht mehr zwingend, da der Worker die Form von 2.11.0 annimmt.
   - Gründer schaltet das KI-Modell auf iPad und iPhone ein (KI-Einstellungen, je Gerät) und gibt die Datenbereiche frei.
@@ -207,7 +217,7 @@ Stand: 30.11.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
 9. Später: ob eine kostenpflichtige KI-API für Echtzeit-Reaktionen gewünscht ist.
 
 ## 5. Nächste Arbeiten (Reihenfolge)
-0. KI-Entwicklung: ✅ Phase 2 (2.14.0) veröffentlicht; Gerätetest des Gründers abwarten; danach (nur mit Freigabe) Phase 3 Datenverknüpfung, Phase 4 Modellvergleich, Phase 5 Eigenständigkeit (`docs/ENTWICKLUNGSPLAN-KI.md`).
+0. KI-Entwicklung: ✅ Phase 2 (2.14.0) veröffentlicht; 2.15.0 (Praxistest 2.14) zur Freigabe; Phase 3 laut `docs/PHASE3-PLAN.md` Datenverknüpfung, Phase 4 Modellvergleich, Phase 5 Eigenständigkeit (`docs/ENTWICKLUNGSPLAN-KI.md`).
 1. ✅ Server bereitgestellt, Testversion angebunden und live geprüft.
 2. ✅ Version 2.5 veröffentlicht; Geräte koppeln (Gründer, einmalig).
 3. ✅ Postfach-Schlüssel eingerichtet, geplante Claude-Aufgaben angelegt (Inhalte und Analyse wöchentlich; technische Wartung wöchentlich).

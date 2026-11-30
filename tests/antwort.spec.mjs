@@ -54,7 +54,8 @@ test("Nachfass bringt nichts Besseres oder schlägt fehl: erste Antwort bleibt; 
 });
 
 test("Wiederholung: fast gleiche Antwort wie zuvor → ein Nachfass-Aufruf; bereits genannte Zahlen gehen als Hinweis mit", async ({ page }) => {
-  const A1 = "[Fakt] Die neuen Registrierungen liegen bei 9 pro Woche, Stand 8.1.2026, und das Ziel sind 15 pro Woche. Die Entwicklung ist leicht steigend im Vergleich zur Vorwoche.";
+  // ab 2.15 mit „Was fehlt“ (sonst folgt zu Recht ein Nachfass wegen nicht benannter Datenlücken – siehe qualitaet-2150)
+  const A1 = "[Fakt] Die neuen Registrierungen liegen bei 9 pro Woche, Stand 8.1.2026, und das Ziel sind 15 pro Woche. Die Entwicklung ist leicht steigend im Vergleich zur Vorwoche. Was fehlt: Gesamtzahl der Registrierungen und historische Werte (keine Daten).";
   const { calls } = await setupVoice(page, { freigaben: { kennzahlen: true }, chat: (n) => (n <= 2 ? { response: A1 } : { response: "[Annahme] Neu ist: Der Anstieg kam vor allem in der zweiten Wochenhälfte." }) });
   await page.click('button[data-a="chatNew"]');
   await ask(page, "Wie entwickeln sich die Registrierungen?");
