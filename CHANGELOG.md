@@ -1,6 +1,14 @@
 # Änderungsprotokoll
 
-## 2.17.0 (Entwicklungszweig, noch nicht veröffentlicht) – Abschluss Phase 3
+## 2.17.1 (Entwicklungszweig, noch nicht veröffentlicht) – Synchronisierung KI-Chat: Datenkonflikte
+
+- **Synchronisierung KI-Chat (Datenkonflikte „chats“/„chatMsgs“):**
+  - Ursachen: (1) Die Eingangsprüfung kannte die Auftragszustände „vorschlag“, „verworfen“, „doppelt“, „läuft“ und die Auftragsart „measure.add“ nicht – auf dem anderen Gerät wurde daraus „fehler“ bzw. der Auftrag fiel weg; außerdem gingen der Schutz gegen doppelte Ausführung (`key`) verloren und leere Notizfelder wurden ergänzt → dieselbe Nachricht galt als „unterschiedlich geändert“ (Konflikt mit identischem Zeitstempel). (2) Beim Hinzufügen einer Nachricht wurde der Änderungszeitpunkt des Chats direkt gesetzt → die Versionskette riss ab; jede Titeländerung (z. B. automatischer Titel nach der ersten Nachricht) wurde zum Konflikt. (3) Die Konfliktanzeige kannte Chats und Nachrichten nicht (leere Felder); „Andere Version übernehmen“ hatte bei Chats keine Wirkung.
+  - Lösung: vollständige Eingangsprüfung; Vergleich nach Normalisierung; Versionskette bleibt erhalten; eindeutige Änderungen werden automatisch verlustfrei zusammengeführt (Auftragszustände je Auftrag, eigener Chat-Name vor automatischem, Löschung – außer der Chat wurde danach auf dem anderen Gerät weitergeführt, dann bleibt er mit allen Nachrichten erhalten); Entscheidung nur bei echten Widersprüchen (abweichender Nachrichtentext, zwei verschiedene eigene Chat-Namen) mit verständlicher Anzeige (Chat-Titel, Nachricht, Aufträge, Änderungszeitpunkte, konkrete Unterschiede).
+  - Bestehende Konflikte werden beim Start automatisch verlustfrei aufgelöst; verfälschte Auftragszustände werden aus der jeweils anderen Version wiederhergestellt und an das andere Gerät weitergegeben.
+- Tests: `tests/sync-chat.spec.mjs` (iPhone ↔ iPad über den verschlüsselten Test-Server), Layout der Konfliktanzeige. Daten unverändert (Datenversion 5), keine Kosten.
+
+## 2.17.0 (veröffentlicht 30.11.2026, PR #18) – Abschluss Phase 3
 
 - **Wochenbericht automatisch:** einmal je Woche (beim ersten Öffnen ab Montag) als Karte oben auf der Startseite; erscheint bei erneutem Öffnen nicht wieder (Vermerk je Gerät – die Unternehmensdaten bleiben unverändert). Bewusst kein Fenster, das Sprachmodus oder Teilen blockiert.
 - **Aufgeräumt:** versehentlich mitgespeicherte lokale Testdateien des Worker-Tests (`server/.wrangler/`, nur künstliche Testdaten) entfernt; `.gitignore` und die Prüfung auf vertrauliche Inhalte verhindern das künftig.
