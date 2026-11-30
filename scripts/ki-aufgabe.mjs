@@ -9,6 +9,8 @@
 //   node scripts/ki-aufgabe.mjs pruefen <ergebnis>  Ergebnis vor dem Abgeben prüfen
 //   node scripts/ki-aufgabe.mjs abgeben <ergebnis>  Ergebnis zurückgeben (die App übernimmt nur Entwürfe/Vorschläge)
 //   node scripts/ki-aufgabe.mjs melden wartung ok|fehler "kurzer Text ohne Unternehmensdaten"   Rückmeldung für die Überwachung
+//   node scripts/ki-aufgabe.mjs alarm [datei]       offene Störungsmeldung der App (höchstens eine) – Exit 3, wenn keine vorliegt
+//   node scripts/ki-aufgabe.mjs melden stoerung ok|fehler "<Kennung>: …"   Rückmeldung zu einer Störung (Kennung nennen!)
 // Ergebnisformat: {"posts": <Antwort im Format vivalink-studio-plan>, "analysis": {"text": "…", "actions": <vivalink-actions>}}
 import { readFile, writeFile } from "node:fs/promises";
 
@@ -87,6 +89,18 @@ export async function abgeben(base, res, packageId = "", token) {
   }
   throw new Error("Postfach belegt");
 }
+/* Offene Störungsmeldungen (ab App 2.16): aus dem Auftrag, ohne bereits beantwortete (Rückmeldung liegt noch im
+   Postfach „in“), höchstens 7 Tage alt; die älteste zuerst. Nur technische Angaben. */
+export async function alarm(base, token, now = Date.now()) {
+  const A = api(base, token);
+  const r = await A.get("out");
+  const pkg = r ? safe(r.body) : null;
+  const L = pkg && Array.isArray(pkg.alarme) ? pkg.alarme : [];
+  const inn = await A.get("in");
+  const o = inn ? safe(inn.body) : null;
+  const answered = JSON.stringify(o && Array.isArray(o.entries) ? o.entries.filter((e) => e.heartbeat && e.heartbeat.kind === "stoerung") : []);
+  return L.filter((a) => a && /^a[0-9a-z]{4,24}$/.test(a.id || "") && !answered.includes(a.id) && now - Date.parse(a.gemeldet || 0) < 7 * 864e5).sort((x, y) => Date.parse(x.gemeldet) - Date.parse(y.gemeldet))[0] || null;
+}
 /* Kurze Rückmeldung einer geplanten Aufgabe (z. B. Wartung) – ohne Unternehmensdaten */
 export async function melden(base, kind, ok, summary, token) {
   if (!/^[a-z]{3,20}$/.test(kind)) throw new Error("Ungültige Art");
@@ -124,11 +138,20 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       if (E.length) throw new Error("Ergebnis fehlerhaft:\n- " + E.join("\n- "));
       const pkg = await holen(base).catch(() => null);
       console.log(JSON.stringify(await abgeben(base, res, pkg ? pkg.id : "")));
+    } else if (cmd === "alarm") {
+      const a = await alarm(base);
+      if (!a) {
+        console.error("Keine offene Störungsmeldung.");
+        process.exit(3);
+      }
+      const t = JSON.stringify(a, null, 2);
+      if (file) await writeFile(file, t);
+      else console.log(t);
     } else if (cmd === "melden" && file) {
       const [, , , kind, status, ...text] = process.argv;
       console.log(JSON.stringify(await melden(base, kind, status === "ok", text.join(" "))));
     } else {
-      console.error("Aufruf: node scripts/ki-aufgabe.mjs holen [datei] | pruefen <ergebnis.json> | abgeben <ergebnis.json> | melden <art> <ok|fehler> <kurzer Text>");
+      console.error("Aufruf: node scripts/ki-aufgabe.mjs holen [datei] | alarm [datei] | pruefen <ergebnis.json> | abgeben <ergebnis.json> | melden <art> <ok|fehler> <kurzer Text>");
       process.exit(2);
     }
   } catch (e) {

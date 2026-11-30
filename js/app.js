@@ -426,6 +426,19 @@ document.addEventListener("click", async (e) => {
   else if (a.startsWith("st")) studioAction(a, id, b);
   else if (a === "snaps") snapSheet();
   else if (a === "report") reportSheet();
+  else if (a === "ansMem") {
+    const t = val("ans");
+    if (!t.trim()) return toast("Bitte zuerst die Antwort einfügen");
+    const L = externalSuggestions(t, val("s-src") || "Claude/ChatGPT");
+    memExtractSheet(L, "Vorschläge aus der Antwort", "Empfehlungen, Erkenntnisse und Annahmen aus der Antwort von " + (val("s-src") || "Claude/ChatGPT") + " – als Einschätzung (nicht bestätigt)");
+  }
+  else if (a === "monthRv" || a === "monthPrev") {
+    const ym = a === "monthPrev" ? addDays(id + "-01", -1).slice(0, 7) : undefined;
+    monthReviewSheet(ym);
+    // Hinweis „Monatsrückblick bereit“ gilt als gesehen
+    const rv = monthReview(ym);
+    if (!rv.leer && a === "monthRv") (S.suggest = S.suggest || {}), (S.suggest["rv-" + rv.ym] = { until: addDays(today(), 60), mode: "nope", at: Date.now(), sev: 1, n: 1 }), await save();
+  }
   else if (a === "wrCopy") {
     try {
       await navigator.clipboard.writeText(val("wr"));

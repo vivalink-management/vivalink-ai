@@ -29,6 +29,8 @@ const POLICY = {
   "chat.task.done": { lvl: 1, n: "Aufgabe aus dem KI-Chat abhaken (mit Rückgängig)" },
   "chat.drafts": { lvl: 1, n: "Instagram-Entwürfe aus dem KI-Chat vorbereiten (nur Entwürfe, mit Rückgängig)" },
   "chat.memory": { lvl: 2, n: "Information aus dem KI-Chat ins Gedächtnis übernehmen" },
+  "incident.report": { lvl: 0, n: "Schwere technische Störung an Claude melden (nur technische Angaben, höchstens 3 je Woche)" },
+  "chat.measure": { lvl: 1, n: "Empfehlung aus dem KI-Chat als Maßnahme mit Erfolgskontrolle anlegen (mit Rückgängig)" },
   "chat.task.delete": { lvl: 2, n: "Aufgabe aus dem KI-Chat löschen" },
   "chat.delete": { lvl: 2, n: "Chat löschen" },
   "ki.settings": { lvl: 2, n: "KI-Einstellungen und Datenfreigaben ändern" },

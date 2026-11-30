@@ -78,6 +78,16 @@ Eine KI, die **jederzeit sofort** auf Ereignisse reagiert, braucht eine API. Die
    - wöchentliche Inhalte und Analyse
    - wöchentliche technische Wartung: Tests ausführen, Fehler auf einem eigenen Zweig beheben, Pull Request; ohne Veröffentlichung
 
+### Störungsprüfung (ab 2.16, zweimal täglich)
+- Die App erkennt schwere, anhaltende technische Störungen selbst (`js/incident.js`) und legt eine Meldung mit nur
+  technischen Angaben in den Auftrag des Aufgaben-Postfachs (Feld `alarme`).
+- Claude-Aufgabe „Vivalink: Störungsprüfung“ (7:37 und 19:37 Uhr): `node scripts/ki-aufgabe.mjs alarm` – ohne offene
+  Meldung sofort Ende (kein weiterer Verbrauch). Mit Meldung: Analyse, Korrektur auf Zweig `claude/stoerung-<Kennung>`
+  mit Tests, Pull Request zur Freigabe, Rückmeldung `melden stoerung ok|fehler "<Kennung>: …"`.
+- Schutz vor Schleifen: Rückmeldung entfernt die Meldung; vorhandener Zweig → keine zweite Bearbeitung; je Störung eine
+  Meldung in 7 Tagen, höchstens 3 je Woche, eine je 6 Stunden. Nie Merge, Veröffentlichung oder Bereitstellung.
+- Kosten: keine. Die App ruft keine KI auf; die Claude-Aufgabe läuft im bestehenden Claude-Pro-Abo.
+
 ## 4. Lokale KI auf iPhone und iPad
 - **Geräte laut KI-Test:** iPhone 16 Pro (8 GB Arbeitsspeicher), iPad mit A16-Chip.
 - **Speichergrenze:** Safari erlaubt einer Webseite in der Praxis nur etwa 1,5–3 GB, darüber wird die Seite neu geladen.

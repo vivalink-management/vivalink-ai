@@ -121,6 +121,14 @@ async function chatSend(text, via = "text", chatId = chatOpen) {
     // Gedächtnis-Vorschläge aus der eigenen Nachricht (lokal erkannt; gespeichert nur durch Tippen)
     if (!actions.some((x) => x.type === "memory.add") && !RISKY.some(([re]) => re.test(text)))
       for (const sg of memSuggestions(text, via)) actions.push({ id: uid(), type: "memory.add", args: sg.args, title: ACT_DEF["memory.add"].t(sg.args), lvl: 2, status: "vorschlag", note: sg.note });
+    // Phase 3: empfohlene Option einer Beratung als messbare Maßnahme vorschlagen (nur durch Tippen, keine Dublette)
+    if (r.engine === "ki" && r.mode === "beratung" && !actions.some((x) => x.type === "task.add")) {
+      const ms = measureFromAnswer(blocksText(r.blocks));
+      if (ms) {
+        const x = { id: uid(), type: "measure.add", args: ms, title: ACT_DEF["measure.add"].t(ms), lvl: 1, status: "vorschlag", note: "Wirkung wird automatisch gemessen: Ausgangswert jetzt, Erinnerung zur Auswertung am Prüftermin." };
+        if (!existingDup(x)) actions.push(x);
+      }
+    }
     const blocks = r.blocks.slice();
     if (r.engine === "ki" && r.used && r.used.length) blocks.push({ k: "hinweis", t: "An die KI übermittelt: " + r.used.map((c) => KI_CATS[c] || c).join(", ") + "." });
     const m = addMsg(chat, { role: "assistant", text: blocksText(blocks.concat(actionBlocks(actions))), blocks, actions, engine: r.engine, via });

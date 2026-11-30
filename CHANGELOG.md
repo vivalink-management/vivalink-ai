@@ -1,6 +1,17 @@
 # Änderungsprotokoll
 
-## 2.15.0 (Entwicklungszweig, noch nicht veröffentlicht) – Praxistest 2.14: Antwortqualität, Vorbereitung Phase 3
+## 2.16.0 (Entwicklungszweig, noch nicht veröffentlicht) – Phase 3: Lernen aus Erfahrungen, Störungsmeldung an Claude
+
+Neue Module `js/insights.js` (Schritte 1–4, alles auf dem Gerät, ohne KI-Aufrufe) und `js/incident.js` (Schritt 5):
+1. **Empfehlung → Maßnahme:** Empfiehlt die KI in einer Beratung eine Option, schlägt die App vor, sie als Maßnahme zu verfolgen – mit passender Kennzahl (z. B. Absagen, Anmeldungen, Einladungen, Follower), Ausgangswert und Prüftermin (aus „Erfolg messen nach N Wochen“, sonst 4 Wochen). Nur durch Tippen, mit Rückgängig, keine Dubletten; historische Registrierungen nie als Maßnahmen-Kennzahl. Am Prüftermin erscheint „Maßnahme auswerten“; das Ergebnis fließt ins Gedächtnis und in künftige Beratung.
+2. **Antworten von Claude/ChatGPT einlesen:** Unter „Aufträge an ChatGPT/Claude“ › „🧠 Vorschläge fürs Gedächtnis aus der Antwort“: Empfehlungen, Erkenntnisse und Annahmen aus der eingefügten Antwort, Dubletten aussortiert, Widersprüche markiert; gespeichert nur Angekreuztes und immer als Einschätzung (nicht bestätigt).
+3. **Monatsrückblick „Was hat gewirkt?“** (Startseite, neben dem Wochenbericht; Hinweis in der ersten Monatswoche): ausgewertete Maßnahmen (gewirkt / nicht gewirkt / unklar), Kennzahlen-Veränderungen im Monat, Entscheidungen und Ziele, laufende Maßnahmen; Erfahrungen per Häkchen ins Gedächtnis. Historische Registrierungen sind nicht Teil der Monatsentwicklung.
+4. **Langzeit-Trends:** neuer Befund für schleichende Verschlechterungen über 60–120 Tage (ab 20 %), nur wenn kein kurzfristiger Befund dieselbe Kennzahl betrifft. Historische Werte („Früherer Stand“) lösen keinen „bitte aktualisieren“-Hinweis mehr aus.
+5. **Störungsmeldung an Claude:** Schwere, anhaltende technische Störungen (Speicher-, Migrations-, Synchronisierungs- und Darstellungsfehler; gehäufte Laufzeitfehler; Verwaltung länger nicht abrufbar) meldet die App selbst über das vorhandene Aufgaben-Postfach. Eine Claude-Aufgabe prüft zweimal täglich, analysiert, bereitet eine Korrektur auf einem eigenen Zweig mit Tests vor und meldet zurück; nie Merge oder Veröffentlichung. Schutz: nur anhaltende Störungen, je Störung einmal in 7 Tagen, höchstens 3 Meldungen je Woche und eine je 6 Stunden, Rückmeldung entfernt die Meldung sofort, keine KI-Aufrufe der App, nur technische Angaben. Anzeige unter „Mehr › Autonomie“, Befund „Du musst nichts tun“.
+- Brückenskript: `node scripts/ki-aufgabe.mjs alarm` (offene Meldung, höchstens eine) und `melden stoerung …`.
+- Worker unverändert; Daten unverändert (Datenversion 5); keine Kosten.
+
+## 2.15.0 (veröffentlicht 30.11.2026, PR #16) – Praxistest 2.14: Antwortqualität, Vorbereitung Phase 3
 
 Allgemeine Verbesserungen (keine Sonderlösungen für einzelne Fragen), neues Modul `js/quality.js`:
 - **Historische Daten:** Werte mit Status „Früherer Stand“ waren für die KI unsichtbar (sie zählten als „keine Daten“), und es ging nur der letzte Wert mit 7/30-Tage-Veränderung an die KI. Jetzt: Verlauf über die ganze Zeit (bis 7 Punkte, frühere Stände gekennzeichnet), historische Werte nie als aktueller Wert; Zahlen aus dem Gedächtnis (Bereich Kennzahl/Finanzen, nicht vertraulich) bei Analysen; Fragen nach Verlauf/„seit Beginn“/„historisch“ gelten als Analyse.

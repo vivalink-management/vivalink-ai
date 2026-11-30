@@ -332,6 +332,29 @@ for (const small of [false, 375, 320]) {
       await nav(page, "home");
       await page.locator("#app details").first().evaluate((d) => (d.open = true)).catch(() => {});
       await check("Start/Befunde mit KI");
+      // Phase 3 (ab 2.16): Monatsrückblick, Vorschläge aus einer Claude-Antwort, Störungsmeldungen in „Autonomie“
+      await page.evaluate(async () => {
+        const t = measureCreate({ title: "Eine Maßnahme mit einem recht langen Titel zur Erinnerung am Vortag als Instagram-Story", metric: "noshow", checkAt: today() });
+        finishMeasure(t.id, "wirksam");
+        await save();
+        monthReviewSheet(today().slice(0, 7));
+      });
+      await check("Monatsrückblick", "#sheet");
+      await page.click('#sheet button[data-a="close"]');
+      await page.evaluate(() => memExtractSheet(externalSuggestions("1. [Empfehlung] Feste Patenschaften für Neue einführen, damit der Erstbesuch deutlich leichter fällt und weniger absagen.\n[Annahme] Vermutlich sagen viele kurzfristig ab, weil sie vorher niemanden aus der Gruppe kennen.", "Claude"), "Vorschläge aus der Antwort", "Einschätzung"));
+      await check("Vorschläge aus Claude-Antwort", "#sheet");
+      await page.click('#sheet button[data-a="close"]');
+      await page.evaluate(async () => {
+        await incState();
+        INC.items["err:storage.save"] = { key: "err:storage.save", first: Date.now() - 4e6, last: Date.now(), seen: 3, sentAt: Date.now() - 3e6, ackAt: Date.now(), ack: { ok: true, text: "aabc: Ursache gefunden, Korrektur auf Zweig claude/stoerung-sehr-langer-zweigname-zum-test" }, id: "aabc", title: "Fehler „storage.save“", detail: "QuotaExceededError beim Speichern eines sehr langen Zustands (künstlich)" };
+        INC.items.sync = { key: "sync", first: Date.now() - 9e6, last: Date.now(), seen: 4, sentAt: Date.now() - 1e6, ackAt: 0, ack: null, id: "async", title: "Synchronisierung funktioniert seit 3 Tagen nicht", detail: "Letzter Fehler: Server 503" };
+        await incSave();
+      });
+      await nav(page, "more");
+      await page.click('button[data-a="auto"]');
+      await page.locator("#incList").scrollIntoViewIfNeeded();
+      await check("Autonomie/Störungsmeldungen", "#sheet");
+      await page.click('#sheet button[data-a="close"]');
       expect(found).toEqual({});
       expect(g.errors).toEqual([]);
     });

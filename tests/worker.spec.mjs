@@ -5,7 +5,7 @@
 import { test, expect } from "@playwright/test";
 import { ready, state, kv } from "./helpers.mjs";
 import { v1State } from "./fixtures.mjs";
-import { holen, abgeben } from "../scripts/ki-aufgabe.mjs";
+import { holen, abgeben, alarm, melden } from "../scripts/ki-aufgabe.mjs";
 
 const W = process.env.WORKER_URL; // direkt (wie die geplante Aufgabe)
 const APPW = "http://127.0.0.1:4173/worker"; // für die App über den Testserver (gleiche Adresse, CSP)
@@ -107,4 +107,24 @@ test("Echter Worker: geplante Aufgabe holt Auftrag und gibt Ergebnis zurück; Ap
   const r = await p.evaluate(() => taskFetch());
   expect(r).toMatchObject({ ok: true, added: 1, analysis: true });
   expect(await holen(W, "e".repeat(64))).toBeNull();
+});
+
+test("Echter Worker: Störungsmeldung (ab 2.16) – App meldet, Claude-Aufgabe holt sie, Rückmeldung beendet sie", async ({ browser }) => {
+  const p = await device(browser, "iPad");
+  const tk = await p.evaluate(async () => {
+    const t = (await taskSetup()).token;
+    logEvent("error", "storage.corrupt", "künstlicher Testfehler");
+    await incidentUpdate(Date.now() - 40 * 60e3); // erstmals vor 40 Minuten gesehen
+    const r = await incidentAuto(() => taskPublish());
+    return r ? t : null;
+  });
+  expect(tk).not.toBeNull();
+  const a = await alarm(W, tk);
+  expect(a).toMatchObject({ art: "err", titel: "Fehler „storage.corrupt“" });
+  await melden(W, "stoerung", false, a.id + ": nicht reproduzierbar – Testlauf", tk);
+  expect(await alarm(W, tk)).toBeNull();
+  const f = await p.evaluate(() => taskFetch());
+  expect(f).toMatchObject({ ok: true, acked: 1 });
+  expect(await alarm(W, "e".repeat(64))).toBeNull(); // fremdes Token sieht nichts
+  expect(p.errors).toEqual([]);
 });
