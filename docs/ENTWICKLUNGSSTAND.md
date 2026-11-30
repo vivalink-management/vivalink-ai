@@ -168,6 +168,7 @@ Stand: 30.11.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
   - Tests: lokal 782 bestanden; echter Worker (wrangler dev) 4/4 inkl. Störungsmeldung; GitHub Actions (PR #17, Chromium und WebKit, iPhone und iPad, echter Worker) je 1.312 bestanden.
   - Zurückgestellt (Gründer): Instagram-Veröffentlichung, Modellvergleich.
 - **2.17.0 (Abschluss Phase 3, 30.11.2026):** ✅ 2.16.0 veröffentlicht, Claude-Aufgabe „Störungsprüfung“ eingeschaltet (Postfach-Zugriff produktiv lesend geprüft: keine offene Meldung). Neu: Wochenbericht-Karte, Erinnerung „Maßnahme selbst einschätzen“; Lernen korrigiert (Erfahrung statt Entscheidung); Störungserkennung gehärtet; lokale Testdateien aus dem Repository entfernt. Bestandsaufnahme, Selbstreparatur-Übersicht, Praxistest und Vorschlag Phase 4: `docs/PHASE3-ABSCHLUSS.md`.
+  - Tests: lokal 791 bestanden; GitHub Actions (PR #18, Chromium und WebKit) je 1.327 bestanden; Update-Tests gegen langsamen Start in WebKit repariert (gemeinsamer Helfer `reloadReady`). Laufzeit der CI-Suite ca. 22 Min. (Grenze 30).
 - **Offen (vorher):**
   - Gerätetest 2.12.1; danach Gerätetest: drei Fragen per Sprache. Erwartet: „Ich höre zu.“ beim Start, jede Antwort automatisch vorgelesen. Sonst Protokoll kopieren.; für die Fehlerbehebung nicht mehr zwingend, da der Worker die Form von 2.11.0 annimmt.
   - Gründer schaltet das KI-Modell auf iPad und iPhone ein (KI-Einstellungen, je Gerät) und gibt die Datenbereiche frei.
