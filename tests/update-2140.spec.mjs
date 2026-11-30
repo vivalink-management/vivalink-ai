@@ -30,14 +30,16 @@ const version = (page) => page.evaluate(() => APP_VERSION);
 async function waitController(page) {
   await page.evaluate(() => navigator.serviceWorker.ready);
   if (!(await page.evaluate(() => !!navigator.serviceWorker.controller))) {
-    await page.reload();
+    await page.reload({ waitUntil: "commit" });
     await ready(page);
   }
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 10_000 }).toBe(true);
 }
 async function switchTo(page, port, root, v) {
   await serve(port, root);
-  await page.reload();
+  // WebKit: übernimmt der Service Worker die Seite während des Neuladens, bleibt „load“ gelegentlich aus (CI 30.11.2026);
+  // geprüft wird danach ohnehin, dass die App bereit ist und die erwartete Version läuft
+  await page.reload({ waitUntil: "commit" });
   await ready(page);
   await expect.poll(() => version(page), { timeout: 15_000 }).toBe(v);
   await waitController(page);
@@ -56,7 +58,7 @@ test("2.13.1 → 2.14 → Rückbau → 2.14: Arten, Ersetzen mit Verlauf, Lösch
   await ready(page);
   expect(await version(page)).toBe("2.13.1");
   await page.evaluate(async (s) => kvPut("state", s), v2State());
-  await page.reload();
+  await page.reload({ waitUntil: "commit" });
   await ready(page);
   await page.evaluate(async () => {
     await kvPut("sync-config", { vid: "a".repeat(32), token: "b".repeat(64), mk: "c", kv: 1, version: 12, last: Date.now(), devices: { iPad: 1 } });
