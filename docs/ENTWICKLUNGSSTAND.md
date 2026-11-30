@@ -1,7 +1,7 @@
 # Zentrale Entwicklungsübersicht: Vivalink Management AI
 
 **Fortsetzungsdokument für alle weiteren Entwicklungsaufträge.** Bei jedem Auftrag zuerst lesen und am Ende aktualisieren. Arbeitsweise (Tests, Gerätetests, Grenzen): **`CLAUDE.md`**.
-Stand: 30.11.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Version 2.10.0** (`main`, Pull Request #8; echte Kennzahlen, Testdaten getrennt; Supabase-Erweiterung, neue Edge Function und Kennzeichnung der vier Testkonten durch den Gründer erledigt – App zeigt 0 echte Nutzer) · Veröffentlicht: **2.12.1** (PR #12) · Veröffentlicht: **2.13.0** (PR #13, Phase 1) · Veröffentlicht: **2.13.1** (PR #14) · Veröffentlicht: **2.14.0** (PR #15, Phase 2 Gesprächsgedächtnis, 30.11.2026) · Entwicklungszweig: **2.15.0** (Praxistest 2.14, Vorbereitung Phase 3; nicht veröffentlicht) · Testversion „VL Test“: 2.8.3
+Stand: 30.11.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Version 2.10.0** (`main`, Pull Request #8; echte Kennzahlen, Testdaten getrennt; Supabase-Erweiterung, neue Edge Function und Kennzeichnung der vier Testkonten durch den Gründer erledigt – App zeigt 0 echte Nutzer) · Veröffentlicht: **2.12.1** (PR #12) · Veröffentlicht: **2.13.0** (PR #13, Phase 1) · Veröffentlicht: **2.13.1** (PR #14) · Veröffentlicht: **2.14.0** (PR #15, Phase 2 Gesprächsgedächtnis, 30.11.2026) · Veröffentlicht: **2.15.0** (PR #16, 30.11.2026) · Entwicklungszweig: **2.16.0** (Phase 3 Schritte 1–5; nicht veröffentlicht) · Testversion „VL Test“: 2.8.3
 
 ## 1. Umgesetzt und getestet (noch nicht veröffentlicht)
 
@@ -164,6 +164,9 @@ Stand: 30.11.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
   - Lösung: CHANGELOG 2.15.0 (`js/quality.js`), Phase-3-Bestandsaufnahme `docs/PHASE3-PLAN.md`.
   - Tests: lokal 761 bestanden; GitHub Actions (PR #16, Chromium und WebKit, iPhone und iPad) je 1.272 bestanden. Ein unzuverlässiger Update-Test (WebKit: ausbleibendes load-Ereignis beim Versionswechsel) wurde repariert, nicht wiederholt.
   - Nächstes: Freigabe 2.15.0; danach Phase-3-Schritte 1–4 (sicher, ohne Kosten) laut Plan.
+- **2.16.0 (Phase 3, Schritte 1–5, 30.11.2026):** ✅ 2.15.0 veröffentlicht (Freigabe Gründer). Umgesetzt laut CHANGELOG 2.16.0: Empfehlung → Maßnahme, Antworten von Claude/ChatGPT einlesen, Monatsrückblick, Langzeit-Trends, Störungsmeldung an Claude (Aufgaben-Postfach, Claude-Aufgabe „Vivalink: Störungsprüfung (zweimal täglich)“, 7:37 und 19:37 Uhr, angelegt am 30.11.2026 und pausiert – wird mit der Veröffentlichung von 2.16 eingeschaltet, weil sie den Befehl `alarm` auf main braucht).
+  - Tests: lokal 782 bestanden; echter Worker (wrangler dev) 4/4 inkl. Störungsmeldung; GitHub Actions (PR #17, Chromium und WebKit, iPhone und iPad, echter Worker) je 1.312 bestanden.
+  - Zurückgestellt (Gründer): Instagram-Veröffentlichung, Modellvergleich.
 - **Offen (vorher):**
   - Gerätetest 2.12.1; danach Gerätetest: drei Fragen per Sprache. Erwartet: „Ich höre zu.“ beim Start, jede Antwort automatisch vorgelesen. Sonst Protokoll kopieren.; für die Fehlerbehebung nicht mehr zwingend, da der Worker die Form von 2.11.0 annimmt.
   - Gründer schaltet das KI-Modell auf iPad und iPhone ein (KI-Einstellungen, je Gerät) und gibt die Datenbereiche frei.

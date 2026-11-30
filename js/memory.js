@@ -153,7 +153,7 @@ function memSuggestions(text, via) {
 /* Speichern eines bestätigten Vorschlags (aus runAction): neuer Eintrag; bei Ersetzen bleibt der alte im Verlauf */
 function memCreate(a) {
   const art = MEM_ART[a.art] ? a.art : "fakt";
-  const n = { id: uid(), cat: CATS.includes(a.cat) ? a.cat : MEM_ART_CAT[art] || "Entscheidung", art, title: str(a.title, 200), text: str(a.text, 2000), status: ["annahme", "empfehlung"].includes(art) ? "estimate" : "confirmed", date: today(), reason: str(a.reason || "aus dem KI-Chat übernommen (bestätigt durch Tippen)", 500), result: "", private: false, active: true, createdAt: Date.now(), dev: S.dev };
+  const n = { id: uid(), cat: CATS.includes(a.cat) ? a.cat : MEM_ART_CAT[art] || "Entscheidung", art, title: str(a.title, 200), text: str(a.text, 2000), status: a.status === "estimate" || ["annahme", "empfehlung"].includes(art) ? "estimate" : "confirmed", date: today(), reason: str(a.reason || "aus dem KI-Chat übernommen (bestätigt durch Tippen)", 500), result: "", private: false, active: true, createdAt: Date.now(), dev: S.dev };
   if (typeof pw === "function" && pw(n.title + " " + n.text)) n.private = true; // Personendaten → vertraulich
   const old = a.replaces && S.memory.find((m) => m.id === a.replaces && m.active !== false && !m.deleted);
   if (old) {
@@ -204,9 +204,9 @@ async function memExtractKi(chat) {
   return { ok: true, list: out };
 }
 let MEM_EXTRACT = [];
-function memExtractSheet(list) {
+function memExtractSheet(list, head = "Erkenntnisse aus dem Gespräch", sub = "Vorschläge der KI") {
   MEM_EXTRACT = list;
-  sheet(`<h1>Erkenntnisse aus dem Gespräch</h1><p class="mut">Vorschläge der KI – gespeichert wird nur, was du ankreuzt und übernimmst. Dubletten sind bereits aussortiert.</p>${
+  sheet(`<h1>${esc(head)}</h1><p class="mut">${esc(sub)} – gespeichert wird nur, was du ankreuzt und übernimmst. Dubletten sind bereits aussortiert.</p>${
     list.length
       ? list.map((c, i) => `<label class="card" style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" class="mx" data-i="${i}" checked style="width:auto;margin-top:4px"><span><b>${esc(c.title)}</b> <span class="chip">${esc(MEM_ART[c.art])}</span>${c.text ? `<span class="mut" style="display:block">${esc(c.text)}</span>` : ""}${c.conflictTitle ? `<span class="mut" style="display:block;color:var(--warn)">Ersetzt (möglicher Widerspruch): „${esc(c.conflictTitle)}“</span>` : ""}</span></label>`).join("") + '<div class="row"><button class="p" data-a="chatMemXSave">Angekreuzte übernehmen</button><button data-a="close">Nichts übernehmen</button></div>'
       : '<p>Keine neuen dauerhaft wichtigen Informationen gefunden.</p><button data-a="close">Schließen</button>'

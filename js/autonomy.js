@@ -207,6 +207,7 @@ async function taskPublish(api = null) {
   const A = api || taskHttp(syncUrl(), c.token);
   const pkg = taskPackage();
   pkg.analyse.previous = ((await kvGet("reports")) || []).slice(0, 4).map((r) => r.text);
+  pkg.alarme = typeof incidentAlarms === "function" ? await incidentAlarms() : []; // offene Störungsmeldungen (nur technisch)
   for (let i = 0; i < 3; i++) {
     const cur = await A.get("out");
     const r = await A.put("out", JSON.stringify(pkg), cur ? cur.version : 0);
@@ -246,7 +247,7 @@ async function taskFetch(api = null) {
     return { ok: false, error: "Ergebnis nicht lesbar – nichts übernommen" };
   }
   if (!o || o.format !== TASK_RESULT) return { ok: false, error: "Unbekanntes Ergebnisformat – nichts übernommen" };
-  const rep = { added: 0, warned: 0, analysis: false, proposals: 0, heartbeats: 0, entries: 0 };
+  const rep = { added: 0, warned: 0, analysis: false, proposals: 0, heartbeats: 0, entries: 0, acked: 0 };
   for (const e of resultEntries(o)) {
     if (!e || !isId(e.id) || (c.done || []).includes(e.id)) continue;
     rep.entries++;
@@ -254,7 +255,8 @@ async function taskFetch(api = null) {
     if (e.heartbeat && typeof e.heartbeat === "object") {
       // Rückmeldung einer geplanten Aufgabe (z. B. Wartung): nur Art, Erfolg und kurze Zusammenfassung ohne Unternehmensdaten
       const hb = e.heartbeat;
-      await recordRun({ id: e.id, kind: AUTOMATIONS.some((a) => a.id === hb.kind) ? hb.kind : "sonstige", at, received: Date.now(), ok: hb.ok === true, summary: redact(String(hb.summary || "")).slice(0, 300) });
+      if (hb.kind === "stoerung" && typeof incidentAck === "function") rep.acked += await incidentAck(hb);
+      await recordRun({ id: e.id, kind: AUTOMATIONS.some((a) => a.id === hb.kind) ? hb.kind : hb.kind === "stoerung" ? "stoerung" : "sonstige", at, received: Date.now(), ok: hb.ok === true, summary: redact(String(hb.summary || "")).slice(0, 300) });
       rep.heartbeats++;
     } else {
       const r1 = { added: 0, warned: 0, analysis: false, proposals: 0 };
@@ -355,7 +357,15 @@ async function taskAuto() {
   try {
     const f = await act("task.fetch", "auto", () => taskFetch());
     if (f.ok && (f.added || f.analysis || f.proposals)) out.push(f.detail);
-    if (Date.now() - (c.lastOut || 0) > 20 * 3600e3) {
+    // schwere technische Störung: Auftrag sofort erneuern (mit Meldung), nicht bis zur Wartung warten
+    const inc = typeof incidentAuto === "function" ? await incidentAuto(() => act("task.publish", "auto", () => taskPublish())) : null;
+    if (inc) out.push(inc);
+    // Rückmeldung von Claude erhalten: Meldung sofort aus dem Auftrag nehmen (keine erneute Bearbeitung)
+    else if (f.ok && f.acked) {
+      const p = await act("task.publish", "auto", () => taskPublish());
+      if (p.ok) out.push("Störungsmeldung von Claude beantwortet");
+    }
+    else if (Date.now() - (c.lastOut || 0) > 20 * 3600e3) {
       const p = await act("task.publish", "auto", () => taskPublish());
       if (p.ok) out.push("Auftrag erneuert");
     }
@@ -391,6 +401,7 @@ async function autonomySheet(extra = "") {
     .sort((a, b) => lvl(a) - lvl(b))
     .map((k) => `<div class="row sp" style="flex-wrap:nowrap"><span>${esc(POLICY[k].n)}</span><span class="chip">${LVL[lvl(k)]}${activeGrant(k) ? " · Berechtigung aktiv" : ""}</span></div>`)
     .join("")}</div>
+<h2>Störungsmeldungen an Claude</h2><p class="mut">Schwere, anhaltende technische Störungen meldet die App selbst über das Aufgaben-Postfach. Eine Claude-Aufgabe prüft zweimal täglich, analysiert und bereitet eine Korrektur auf einem eigenen Zweig vor (nie veröffentlichen ohne deine Freigabe). Höchstens 3 Meldungen pro Woche.</p>${typeof incidentHtml === "function" ? (await incState(), incidentHtml()) : ""}
 <h2>Geplante KI-Aufgaben</h2>${tc && syncUrl() ? automationsHtml(await automationStatus()) : ""}<div class="card">${
     !syncUrl()
       ? '<div class="mut">Vorbereitet. Braucht den Synchronisierungs-Server (Entscheidung offen). Bis dahin: Monatsplan im Studio per „Auftrag kopieren“.</div>'

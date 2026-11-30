@@ -152,7 +152,7 @@ function findings() {
       v = valid(m);
     if (!c && KPI_ON() && m.entries.some((e) => !e.deleted && e.src === "verwaltung")) continue; // Verwaltung liefert, nur kurz leer
     if (!c) {
-      if (o) oo.push(`${m.name}: nur früherer Stand (${num(o.value)}, ca.)`);
+      if (o && m.key !== "reg_hist") oo.push(`${m.name}: nur früherer Stand (${num(o.value)}, ca.)`); // historische Werte nie „veraltet“
       else if (!m.entries.some((e) => !e.deleted) && m.goal === "" && used >= 3) continue; // nie genutzt, kein Ziel: nicht dauernd nachfragen
       else nv.push(m.name);
       continue;
@@ -362,6 +362,8 @@ function findings() {
       "more",
     );
   measureFindings(add, t); // Erfolgskontrolle freigegebener Maßnahmen
+  longTrendFindings(add, F); // schleichende Entwicklungen über 60–120 Tage (ab 2.16)
+  monthReviewFinding(add); // Monatsrückblick am Monatsanfang (ab 2.16)
   // Geplante KI-Aufgaben: ausgeblieben oder Problem gemeldet (nur belegte Zustände)
   for (const a of typeof AUTO_STATE !== "undefined" ? AUTO_STATE : [])
     if (a.state === "ausgeblieben" || a.state === "fehler")
@@ -371,6 +373,7 @@ function findings() {
   if (kf) add("sys-kpi", "system", 2, "fakt", kf.title, kf.detail, ["Mehr › Verwaltung"], "more");
   const sf = typeof syncFinding === "function" ? syncFinding() : null;
   if (sf) add("sys-sync", "system", sf.sev, "fakt", sf.title, sf.detail, ["Mehr › Synchronisierung"], "more");
+  if (typeof incidentFinding === "function") incidentFinding(add); // Störung an Claude gemeldet (ab 2.16)
   const md = typeof kpiMeetupFinding === "function" ? kpiMeetupFinding() : null;
   if (md) add("mt-verw", "meetup", 2, "fakt", md.title, md.detail, ["Quelle: Kennzahlen aus der Verwaltung"], null);
   const sg = S.suggest || {},

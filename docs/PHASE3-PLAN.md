@@ -26,6 +26,9 @@ Legende: ✅ funktioniert · 🟡 teilweise vorhanden · ❌ fehlt
 - „💬 Lösung mit KI“ an Befunden; laufende Maßnahmen in der Datenlage.
 - Live-Qualitätsmessung um Verlauf, Teilfragen, Kosten und „Was fehlt“ erweitert (läuft nur auf ausdrücklichen Start).
 
+## 2a. In 2.16 umgesetzt (Freigabe 30.11.2026)
+- Schritte 1–4 (siehe Tabelle unten) und Schritt 5 (Störungsmeldung an Claude, kostenlos über das vorhandene Postfach und eine zweimal tägliche Claude-Aufgabe). Schritte 7 und 8 zurückgestellt.
+
 ## 3. Nächste Schritte für Phase 3 (Vorschlag, Reihenfolge nach Nutzen/Risiko)
 
 | # | Schritt | Nutzen | Risiko | Kosten | Freigabe nötig? |

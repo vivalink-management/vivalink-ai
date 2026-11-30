@@ -253,6 +253,7 @@ const ACT_DEF = {
   repair: { policy: "repair.auto", t: () => "Eindeutige Datenfehler reparieren (mit Rückgängig-Punkt)" },
   "memory.add": { policy: "chat.memory", t: (a) => `Ins Gedächtnis übernehmen${a.art && MEM_ART[a.art] ? " (" + MEM_ART[a.art] + ")" : ""}: „${a.title}“` },
   "task.delete": { policy: "chat.task.delete", t: (a) => `Aufgabe löschen: „${a.title}“` },
+  "measure.add": { policy: "chat.measure", t: (a) => `Als Maßnahme verfolgen: „${a.title}“ (${a.metric ? "Kennzahl " + metricName(a.metric) : "ohne Kennzahl"}, Prüfung ${fmt(a.checkAt)})` },
 };
 /* ---------- Absicht prüfen: technisch, vor JEDER schreibenden Aktion, unabhängig vom Sprachmodell ----------
    Unterscheidet ausdrückliche Handlungsaufträge („Lege eine Aufgabe an …“) von Fragen („Was empfiehlst du?“), Bitten um
@@ -323,6 +324,7 @@ function dedupeActions(list) {
 /* Gibt es schon eine ähnliche offene Aufgabe bzw. einen ähnlichen aktiven Gedächtniseintrag? */
 function existingDup(x) {
   if (x.type === "task.add") return S.tasks.find((t) => !t.deleted && !t.done && similarTitle(t.title, x.args.title)) || null;
+  if (x.type === "measure.add") return S.tasks.find((t) => !t.deleted && t.measure && !t.measure.outcome && similarTitle(t.title, x.args.title)) || null;
   // Gedächtnis: ähnlicher Titel UND gleicher Inhalt = Dublette; ein bewusst ersetzter Eintrag (Aktualisierung) zählt nicht
   if (x.type === "memory.add") return S.memory.find((m) => !m.deleted && m.active !== false && !m.kind && m.id !== x.args.replaces && similarTitle(m.title, x.args.title) && !memDiffers(m.title + " " + (m.text || ""), x.args.title + " " + (x.args.text || ""))) || null;
   return null;
@@ -362,6 +364,12 @@ async function runAction(x, by) {
       x.undo = { posts: made };
       return { ok: true, detail: made.length + " Entwürfe" };
     }
+    if (x.type === "measure.add") {
+      if (x.undo && x.undo.task && S.tasks.some((y) => y.id === x.undo.task && !y.deleted)) return { ok: false, error: "bereits angelegt" };
+      const t = measureCreate(a);
+      x.undo = { task: t.id };
+      return { ok: true, detail: "Maßnahme mit Erfolgskontrolle angelegt" };
+    }
     if (x.type === "repair") {
       const r = await autoRepair(S);
       return r.ok ? { ok: true, detail: r.n + " Datenfehler behoben" } : r;
@@ -387,7 +395,7 @@ function undoAction(x) {
   const u = x.undo || {};
   if (u.task) {
     const t = S.tasks.find((y) => y.id === u.task);
-    if (t) x.type === "task.add" ? (t.deleted = true, t.done = true) : ((t.done = !!u.done), (t.deleted = false));
+    if (t) x.type === "task.add" || x.type === "measure.add" ? (t.deleted = true, t.done = true) : ((t.done = !!u.done), (t.deleted = false));
     if (t) touch(t);
   }
   for (const id of u.posts || []) {
