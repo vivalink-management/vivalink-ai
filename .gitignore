@@ -4,3 +4,4 @@ playwright-report/
 blob-report/
 dist-test/
 private/
+.wrangler/

@@ -18,7 +18,12 @@ async function incState() {
   return INC;
 }
 async function incSave() {
-  await kvPut("incident-state", INC);
+  // Speicher voll/defekt: Zustand bleibt im Arbeitsspeicher, die Meldung geht trotzdem hinaus
+  try {
+    await kvPut("incident-state", INC);
+  } catch (e) {
+    logEvent("warn", "incident.save", (e && e.message) || "nicht gespeichert");
+  }
 }
 /* Was ist gerade technisch schwer gestört? (nur Zustände dieses Geräts) */
 function incidentScan(now = Date.now()) {
@@ -27,16 +32,18 @@ function incidentScan(now = Date.now()) {
   const by = {};
   for (const e of L) (by[e.code] = by[e.code] || { n: 0, msg: e.msg }), (by[e.code].n += e.n || 1), (by[e.code].msg = e.msg);
   for (const [code, x] of Object.entries(by)) {
-    if (INC_CRIT.test(code)) out.push({ key: "err:" + code, burst: false, title: "Fehler „" + code + "“", detail: str(x.msg, 200) + (x.n > 1 ? " (" + x.n + "× in 24 h)" : "") });
+    if (INC_CRIT.test(code)) out.push({ key: "err:" + code, burst: x.n >= 2, title: "Fehler „" + code + "“", detail: str(x.msg, 200) + (x.n > 1 ? " (" + x.n + "× in 24 h)" : "") });
     else if (INC_BURST.test(code) && x.n >= 3) out.push({ key: "err:" + code, burst: true, title: "Gehäufte Fehler „" + code + "“", detail: x.n + "× in 24 h; zuletzt: " + str(x.msg, 160) });
   }
   const sf = typeof syncFinding === "function" ? syncFinding(now) : null;
   if (sf && sf.sev >= 2 && !/gesperrt/.test(sf.title)) out.push({ key: "sync", burst: false, title: sf.title, detail: str(sf.detail, 200) });
   const kf = typeof kpiFinding === "function" ? kpiFinding() : null;
-  if (kf && /nicht abrufbar/i.test(kf.title)) out.push({ key: "kpi", burst: false, title: kf.title, detail: str(kf.detail, 200) });
+  if (kf && /nicht abrufbar/i.test(kf.title) && navigator.onLine !== false) out.push({ key: "kpi", burst: false, title: kf.title, detail: str(kf.detail, 200) });
   return out;
 }
-const incId = (key, first) => "a" + (first || 0).toString(36).slice(-6) + key.replace(/[^a-z0-9]/gi, "").slice(0, 10).toLowerCase();
+/* Kennung je Störung und Tag: stabil, auch wenn der Zustand nicht gespeichert werden konnte (Speicher voll) – Claude
+   erkennt so am vorhandenen Zweig claude/stoerung-<Kennung>, dass die Meldung schon bearbeitet wird */
+const incId = (key, t) => "a" + Math.floor((t || 0) / 864e5).toString(36) + key.replace(/[^a-z0-9]/gi, "").slice(0, 12).toLowerCase();
 /* Zustand fortschreiben; liefert die Meldungen, die jetzt (neu) an Claude gehen dürfen */
 async function incidentUpdate(now = Date.now()) {
   const st = await incState();
@@ -44,7 +51,9 @@ async function incidentUpdate(now = Date.now()) {
   const due = [];
   for (const f of found) {
     let it = st.items[f.key];
-    if (!it || (it.resolvedAt && now - it.resolvedAt > 0)) it = st.items[f.key] = { key: f.key, first: now, seen: 0, sentAt: 0, ackAt: 0, ack: null, id: incId(f.key, now) };
+    // neu oder nach Unterbrechung wieder aufgetreten: neue Beobachtungsreihe; Meldezeitpunkt bleibt (7-Tage-Grenze)
+    if (!it) it = st.items[f.key] = { key: f.key, first: now, seen: 0, sentAt: 0, ackAt: 0, ack: null, id: incId(f.key, now) };
+    if (!it.seen) it.first = now;
     it.last = now;
     it.seen++;
     it.title = f.title;
@@ -54,8 +63,10 @@ async function incidentUpdate(now = Date.now()) {
     const fresh = !it.sentAt || (it.ackAt ? now - it.ackAt >= INC_LIM.afterAckMs && it.last > it.ackAt && now - it.sentAt >= INC_LIM.afterAckMs : now - it.sentAt >= INC_LIM.repeatMs);
     if (persistent && fresh) due.push(it);
   }
-  // nicht mehr gesehen: nach 24 h als behoben markieren (bleibt zur Anzeige 7 Tage)
+  // nicht mehr gesehen: Zählung beginnt neu (nur aufeinanderfolgende Beobachtungen gelten als anhaltend);
+  // nach 24 h als behoben markieren (bleibt zur Anzeige 7 Tage)
   for (const it of Object.values(st.items)) {
+    if (!found.some((f) => f.key === it.key)) it.seen = 0;
     if (!found.some((f) => f.key === it.key) && now - (it.last || 0) > INC_LIM.staleMs && !it.resolvedAt) it.resolvedAt = now;
     if (it.resolvedAt && now - it.resolvedAt > 7 * 864e5) delete st.items[it.key];
   }

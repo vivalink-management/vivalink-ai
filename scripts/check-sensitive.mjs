@@ -25,6 +25,9 @@ const emailRe = /[\w.+-]+@([\w-]+\.)+[\w-]+/g;
 const okDomain = /@(example\.(com|invalid|org)|users\.noreply\.github\.com)$/i;
 
 let bad = 0;
+// Lokale Laufzeit- und Testdaten (z. B. wrangler dev, Datenbankdateien) gehören nie ins Repository
+for (const f of execSync("git ls-files", { encoding: "utf8" }).split("\n"))
+  if (/(^|\/)\.wrangler\/|\.sqlite(-shm|-wal)?$/.test(f)) console.error(`${f}: lokale Laufzeit-/Datenbankdatei im Repository`), bad++;
 for (const f of files) {
   let t;
   try {

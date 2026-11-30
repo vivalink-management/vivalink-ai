@@ -1,6 +1,15 @@
 # Änderungsprotokoll
 
-## 2.16.0 (Entwicklungszweig, noch nicht veröffentlicht) – Phase 3: Lernen aus Erfahrungen, Störungsmeldung an Claude
+## 2.17.0 (Entwicklungszweig, noch nicht veröffentlicht) – Abschluss Phase 3
+
+- **Wochenbericht automatisch:** einmal je Woche (beim ersten Öffnen ab Montag) als Karte oben auf der Startseite; erscheint bei erneutem Öffnen nicht wieder (Vermerk je Gerät – die Unternehmensdaten bleiben unverändert). Bewusst kein Fenster, das Sprachmodus oder Teilen blockiert.
+- **Aufgeräumt:** versehentlich mitgespeicherte lokale Testdateien des Worker-Tests (`server/.wrangler/`, nur künstliche Testdaten) entfernt; `.gitignore` und die Prüfung auf vertrauliche Inhalte verhindern das künftig.
+- **Erinnerung an Maßnahmen ohne Kennzahl:** „Maßnahme selbst einschätzen“ mit Ja/Unklar/Nein direkt auf der Startseite; Auswertungen eine Woche nach dem Prüftermin werden dringlicher; eine fällige Auswertung bleibt immer unter den obersten Empfehlungen sichtbar.
+- **Lernen korrigiert:** Ergebnisse der Maßnahmenkontrolle werden als **Erfahrung** gespeichert („Hat gewirkt: …“), nicht mehr als Entscheidung des Gründers; ältere Einträge werden automatisch richtig eingeordnet; die KI-Wochenanalyse gilt als Erkenntnis (Einschätzung), nicht als Ziel; der Monatsrückblick schlägt bereits Gespeichertes nicht erneut vor.
+- **Störungserkennung gehärtet:** nur aufeinanderfolgende Beobachtungen zählen als anhaltend (alte Fehlerzustände lösen keine Meldung aus), Verwaltung wird offline nicht bewertet, Meldung auch bei vollem Speicher, Kennung je Störung und Tag stabil (keine Doppelbearbeitung durch Claude).
+- Abschluss-Bestandsaufnahme, Selbstreparatur-Übersicht, Praxistest-Anleitung und Vorschlag Phase 4: `docs/PHASE3-ABSCHLUSS.md`.
+
+## 2.16.0 (veröffentlicht 30.11.2026, PR #17) – Phase 3: Lernen aus Erfahrungen, Störungsmeldung an Claude
 
 Neue Module `js/insights.js` (Schritte 1–4, alles auf dem Gerät, ohne KI-Aufrufe) und `js/incident.js` (Schritt 5):
 1. **Empfehlung → Maßnahme:** Empfiehlt die KI in einer Beratung eine Option, schlägt die App vor, sie als Maßnahme zu verfolgen – mit passender Kennzahl (z. B. Absagen, Anmeldungen, Einladungen, Follower), Ausgangswert und Prüftermin (aus „Erfolg messen nach N Wochen“, sonst 4 Wochen). Nur durch Tippen, mit Rückgängig, keine Dubletten; historische Registrierungen nie als Maßnahmen-Kennzahl. Am Prüftermin erscheint „Maßnahme auswerten“; das Ergebnis fließt ins Gedächtnis und in künftige Beratung.
