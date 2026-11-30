@@ -149,6 +149,7 @@ Stand: 30.11.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
   - Umgesetzt: siehe CHANGELOG 2.14.0 (Arten, lokale Vorschläge, Dubletten/Widersprüche mit Verlauf, KI-Auswertung nur auf Tippen, Auswahl je Frage ≤ 1.500 Zeichen, Lernen aus Maßnahmen, Pflege/Löschen, Profilverknüpfung, Kosten/Zeit je Option, Quelle/Stand von Kennzahlen, historische Registrierungen getrennt, Datenschutzhinweis).
   - Worker unverändert; keine neuen Dienste, keine Kosten. Mehrverbrauch je Frage: nur die ausgewählten Erinnerungen (höchstens 1.500 Zeichen) und ggf. ein Nachfass bei fehlenden Kosten/Zeit.
   - Gerätetest (ca. 5 Min.): im Chat „Wir haben entschieden, …“ schreiben → Vorschlag übernehmen → Gedächtnis zeigt Entscheidung; auf dem anderen Gerät nach Synchronisierung sichtbar; Löschen zweimal tippen. KI-Einstellungen: Freigabe „Gedächtnis“ nötig, damit die KI Erinnerungen bekommt.
+  - Tests: lokal 733 bestanden; GitHub Actions (PR #15, Chromium und WebKit, iPhone und iPad) je 1.226 bestanden, 0 fehlgeschlagen. CI-Zeitgrenze auf 30 Min. erhöht (Suite lag knapp über 20 Min.).
   - Offen (Gründer): historische Registrierungen als Wert in „Registrierungen der früheren Plattform (historisch)“ eintragen, falls sie bisher in der Gesamtzahl stehen.
 - **Offen (vorher):**
   - Gerätetest 2.12.1; danach Gerätetest: drei Fragen per Sprache. Erwartet: „Ich höre zu.“ beim Start, jede Antwort automatisch vorgelesen. Sonst Protokoll kopieren.; für die Fehlerbehebung nicht mehr zwingend, da der Worker die Form von 2.11.0 annimmt.
