@@ -3,7 +3,7 @@
 import { test, expect } from "@playwright/test";
 import { APP, SCHEMA, CACHE, METRICS } from "./version.mjs";
 import { spawn } from "node:child_process";
-import { ready, state, kv, stubClipboard, waitClip } from "./helpers.mjs";
+import { ready, reloadReady, state, kv, stubClipboard, waitClip } from "./helpers.mjs";
 import { v2State } from "./fixtures.mjs";
 
 test.use({ serviceWorkers: "allow" });
@@ -30,8 +30,7 @@ const version = (page) => page.evaluate(() => (typeof APP_VERSION === "undefined
 async function waitController(page) {
   await page.evaluate(() => navigator.serviceWorker.ready);
   if (!(await page.evaluate(() => !!navigator.serviceWorker.controller))) {
-    await page.reload();
-    await ready(page);
+    await reloadReady(page);
   }
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 10_000 }).toBe(true);
 }
@@ -76,8 +75,7 @@ test("Aktualisierung einer installierten Version 1 auf 2.1: alle Daten bleiben, 
 
   // 2. Veröffentlichung von 2.1 (gleiche Adresse) und normales Öffnen der App
   await serve(port, null);
-  await page.reload();
-  await ready(page);
+  await reloadReady(page);
   await expect.poll(() => version(page)).toBe(APP);
   const after = await state(page);
   expect(after.v).toBe(SCHEMA);
@@ -96,8 +94,7 @@ test("Aktualisierung einer installierten Version 1 auf 2.1: alle Daten bleiben, 
 
   // 3. Offline (Server aus): App 2.1 startet vollständig aus dem Offline-Speicher
   await stop();
-  await page.reload();
-  await ready(page);
+  await reloadReady(page);
   expect(await version(page)).toBe(APP);
   expect((await state(page)).tasks).toEqual(before.tasks);
   await expect(page.locator(".testbar")).toHaveCount(0);
@@ -114,8 +111,7 @@ test("Rückbau auf Version 1 und erneutes Update: keine Daten gehen verloren", a
   await page.goto(base);
   await ready(page);
   await page.evaluate(async (s) => kvPut("state", s), v2State());
-  await page.reload();
-  await ready(page);
+  await reloadReady(page);
   await page.click('button[data-a="allMet"]');
   await page.click('[data-a="met"][data-id="m_signups"]');
   await page.fill("#v-v", "17");
@@ -127,8 +123,7 @@ test("Rückbau auf Version 1 und erneutes Update: keine Daten gehen verloren", a
 
   // Rückbau: Server liefert wieder Version 1
   await serve(port, LEGACY);
-  await page.reload();
-  await ready(page);
+  await reloadReady(page);
   await expect.poll(() => version(page)).toBe("1");
   await page.click('nav button[data-id="tasks"]');
   await expect(page.locator("#app")).toContainText("Testaufgabe Eins");
@@ -139,8 +134,7 @@ test("Rückbau auf Version 1 und erneutes Update: keine Daten gehen verloren", a
 
   // Erneutes Update auf 2.1
   await serve(port, null);
-  await page.reload();
-  await ready(page);
+  await reloadReady(page);
   await expect.poll(() => version(page)).toBe(APP);
   const s = await state(page);
   expect(s.v).toBe(SCHEMA);
@@ -196,8 +190,7 @@ test("Aktualisierung 2.1 → aktuelle Version: Daten bleiben, Studio wird ergän
   await ready(page);
   await expect.poll(() => version(page)).toBe("2.1.0");
   await page.evaluate(async (s) => kvPut("state", s), v2State());
-  await page.reload();
-  await ready(page);
+  await reloadReady(page);
   await page.click('[data-a="met"][data-id="m_signups"]');
   await page.fill("#v-v", "21");
   await page.click('button[data-a="saveVal"]');
@@ -206,8 +199,7 @@ test("Aktualisierung 2.1 → aktuelle Version: Daten bleiben, Studio wird ergän
   const before = await state(page);
   expect(before.v).toBe(3);
   await serve(port, null);
-  await page.reload();
-  await ready(page);
+  await reloadReady(page);
   await expect.poll(() => version(page)).toBe(APP);
   const after = await state(page);
   expect(after.v).toBe(SCHEMA);
@@ -220,8 +212,7 @@ test("Aktualisierung 2.1 → aktuelle Version: Daten bleiben, Studio wird ergän
   expect((await kv(page, "safety-v3")).data).toEqual(before);
   await expect.poll(() => page.evaluate(async () => (await caches.keys()).sort())).toEqual([CACHE]);
   await stop();
-  await page.reload();
-  await ready(page);
+  await reloadReady(page);
   expect(await version(page)).toBe(APP);
   await page.click('nav button[data-id="studio"]');
   await expect(page.locator("h1")).toHaveText("Instagram-Studio");
@@ -237,8 +228,7 @@ test("Rückbau aktuelle Version → 2.1 → aktuelle Version: Instagram-Beiträg
   await page.goto(base);
   await ready(page);
   await page.evaluate(async (s) => kvPut("state", s), v2State());
-  await page.reload();
-  await ready(page);
+  await reloadReady(page);
   await page.evaluate(() => {
     S.studio.posts.push(makePost({ date: "2026-12-01", pillar: "tipps", type: "einzelbild", title: "Rückbau-Testbeitrag", slides: [{ template: "frage", title: "x" }] }, "manuell"));
     return save();
@@ -246,8 +236,7 @@ test("Rückbau aktuelle Version → 2.1 → aktuelle Version: Instagram-Beiträg
   await waitController(page);
   const v22 = await state(page);
   await serve(port, V21);
-  await page.reload();
-  await ready(page);
+  await reloadReady(page);
   await expect.poll(() => version(page)).toBe("2.1.0");
   await page.click('nav button[data-id="tasks"]');
   await page.click('button[data-a="newTask"]');
@@ -255,8 +244,7 @@ test("Rückbau aktuelle Version → 2.1 → aktuelle Version: Instagram-Beiträg
   await page.click('button[data-a="saveTask"]');
   await expect(page.locator("#app")).toContainText("In 2.1 während des Rückbaus angelegt");
   await serve(port, null);
-  await page.reload();
-  await ready(page);
+  await reloadReady(page);
   await expect.poll(() => version(page)).toBe(APP);
   const s = await state(page);
   expect(s.studio.posts.map((p) => p.title)).toEqual(["Rückbau-Testbeitrag"]);

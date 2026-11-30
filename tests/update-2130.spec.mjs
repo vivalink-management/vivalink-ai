@@ -5,7 +5,7 @@
 import { test, expect } from "@playwright/test";
 import { APP } from "./version.mjs";
 import { spawn } from "node:child_process";
-import { ready, state } from "./helpers.mjs";
+import { ready, reloadReady, state } from "./helpers.mjs";
 import { v2State } from "./fixtures.mjs";
 
 test.use({ serviceWorkers: "allow" });
@@ -32,8 +32,7 @@ const version = (page) => page.evaluate(() => APP_VERSION);
 async function waitController(page) {
   await page.evaluate(() => navigator.serviceWorker.ready);
   if (!(await page.evaluate(() => !!navigator.serviceWorker.controller))) {
-    await page.reload({ waitUntil: "commit" });
-    await ready(page);
+    await reloadReady(page);
   }
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 10_000 }).toBe(true);
 }
@@ -41,8 +40,7 @@ async function switchTo(page, port, root, v) {
   await serve(port, root);
   // WebKit: übernimmt der Service Worker die Seite während des Neuladens, bleibt „load“ gelegentlich aus (CI 30.11.2026);
   // geprüft wird danach ohnehin, dass die App bereit ist und die erwartete Version läuft
-  await page.reload({ waitUntil: "commit" });
-  await ready(page);
+  await reloadReady(page);
   await expect.poll(() => version(page), { timeout: 15_000 }).toBe(v);
   await waitController(page);
 }
@@ -60,8 +58,7 @@ test("2.12.1 → 2.13 → Rückbau → 2.13: Profil und Playbook-Freigabe, Chats
   await ready(page);
   expect(await version(page)).toBe("2.12.1");
   await page.evaluate(async (s) => kvPut("state", s), v2State());
-  await page.reload({ waitUntil: "commit" });
-  await ready(page);
+  await reloadReady(page);
   await page.evaluate(async () => {
     await kvPut("sync-config", { vid: "a".repeat(32), token: "b".repeat(64), mk: "c", kv: 1, version: 12, last: Date.now(), devices: { iPad: 1 } });
     await kvPut("ki-config", { on: false, freigaben: { kennzahlen: true } });
