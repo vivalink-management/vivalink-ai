@@ -32,14 +32,16 @@ const version = (page) => page.evaluate(() => APP_VERSION);
 async function waitController(page) {
   await page.evaluate(() => navigator.serviceWorker.ready);
   if (!(await page.evaluate(() => !!navigator.serviceWorker.controller))) {
-    await page.reload();
+    await page.reload({ waitUntil: "commit" });
     await ready(page);
   }
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 10_000 }).toBe(true);
 }
 async function switchTo(page, port, root, v) {
   await serve(port, root);
-  await page.reload();
+  // WebKit: übernimmt der Service Worker die Seite während des Neuladens, bleibt „load“ gelegentlich aus (CI 30.11.2026);
+  // geprüft wird danach ohnehin, dass die App bereit ist und die erwartete Version läuft
+  await page.reload({ waitUntil: "commit" });
   await ready(page);
   await expect.poll(() => version(page), { timeout: 15_000 }).toBe(v);
   await waitController(page);
@@ -58,7 +60,7 @@ test("2.11.1 → 2.12 → Rückbau → 2.12: Chats, Aufträge, Aufgaben, Gedäch
   await ready(page);
   expect(await version(page)).toBe("2.11.1");
   await page.evaluate(async (s) => kvPut("state", s), v2State());
-  await page.reload();
+  await page.reload({ waitUntil: "commit" });
   await ready(page);
   // Zustand in 2.11.1: Chat mit Auftrag (angelegt, dann rückgängig), gesprochene Nachricht, Kopplungen
   await page.evaluate(async () => {

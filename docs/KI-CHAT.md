@@ -116,6 +116,17 @@ Ein Assistent, ein Gesprächsverlauf: Schreiben und Sprechen landen im selben Ch
 - **Grenze:** Die Erkennung arbeitet mit Satzmustern; ungewöhnlich formulierte Entscheidungen erkennt sie nicht – dann
   die KI-Auswertung oder „Merken: …“ nutzen. Widersprüche erkennt sie nur bei Zahlen, Wochentagen und Verneinungen.
 
+## Antwortqualität (ab 2.15)
+- **Verlauf:** Die KI sieht den ganzen Verlauf jeder Kennzahl, auch historische Werte („Früherer Stand“) – diese gelten
+  nie als aktueller Wert.
+- **Teilfragen** werden erkannt, nummeriert beantwortet und auf Vollständigkeit geprüft.
+- **„Was fehlt:“** am Ende von Analyse und Beratung; fehlende Daten zur gefragten Sache müssen genannt werden.
+- **Kostenlos zuerst** mit vorhandenen Mitteln (App, Webseite, Instagram, ChatGPT Plus, Claude Pro); Beträge nur mit
+  Rechnung (Menge × Preis) oder „Kosten unbekannt – Angebot einholen“.
+- **Keine Wiederholung** früherer Empfehlungen aus anderen Chats; Allgemeinplätze werden nachgebessert.
+- Prüfungen laufen auf dem Gerät; höchstens ein Nachfass-Aufruf je Antwort (nicht im Sprachmodus).
+- **Befund → „💬 Lösung mit KI“** auf der Startseite (nur auf Tippen).
+
 ## Ehrliche Einschränkungen
 
 - **Kein Sprachmodell aktiv.** Ohne KI-Modell ist es kein „ChatGPT“: freie Fragen, Diskussionen und Texte schreiben
