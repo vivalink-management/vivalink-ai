@@ -1,6 +1,6 @@
 # Änderungsprotokoll
 
-## 2.17.1 (Entwicklungszweig, noch nicht veröffentlicht) – Synchronisierung KI-Chat: Datenkonflikte
+## 2.17.1 (veröffentlicht 30.11.2026, PR #19) – Synchronisierung KI-Chat: Datenkonflikte
 
 - **Synchronisierung KI-Chat (Datenkonflikte „chats“/„chatMsgs“):**
   - Ursachen: (1) Die Eingangsprüfung kannte die Auftragszustände „vorschlag“, „verworfen“, „doppelt“, „läuft“ und die Auftragsart „measure.add“ nicht – auf dem anderen Gerät wurde daraus „fehler“ bzw. der Auftrag fiel weg; außerdem gingen der Schutz gegen doppelte Ausführung (`key`) verloren und leere Notizfelder wurden ergänzt → dieselbe Nachricht galt als „unterschiedlich geändert“ (Konflikt mit identischem Zeitstempel). (2) Beim Hinzufügen einer Nachricht wurde der Änderungszeitpunkt des Chats direkt gesetzt → die Versionskette riss ab; jede Titeländerung (z. B. automatischer Titel nach der ersten Nachricht) wurde zum Konflikt. (3) Die Konfliktanzeige kannte Chats und Nachrichten nicht (leere Felder); „Andere Version übernehmen“ hatte bei Chats keine Wirkung.
