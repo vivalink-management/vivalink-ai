@@ -165,7 +165,7 @@ Stand: 30.11.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
   - Tests: lokal 761 bestanden; GitHub Actions (PR #16, Chromium und WebKit, iPhone und iPad) je 1.272 bestanden. Ein unzuverlässiger Update-Test (WebKit: ausbleibendes load-Ereignis beim Versionswechsel) wurde repariert, nicht wiederholt.
   - Nächstes: Freigabe 2.15.0; danach Phase-3-Schritte 1–4 (sicher, ohne Kosten) laut Plan.
 - **2.16.0 (Phase 3, Schritte 1–5, 30.11.2026):** ✅ 2.15.0 veröffentlicht (Freigabe Gründer). Umgesetzt laut CHANGELOG 2.16.0: Empfehlung → Maßnahme, Antworten von Claude/ChatGPT einlesen, Monatsrückblick, Langzeit-Trends, Störungsmeldung an Claude (Aufgaben-Postfach, Claude-Aufgabe „Vivalink: Störungsprüfung (zweimal täglich)“, 7:37 und 19:37 Uhr, angelegt am 30.11.2026 und pausiert – wird mit der Veröffentlichung von 2.16 eingeschaltet, weil sie den Befehl `alarm` auf main braucht).
-  - Tests: lokal 782 bestanden; echter Worker (wrangler dev) 4/4 inkl. Störungsmeldung.
+  - Tests: lokal 782 bestanden; echter Worker (wrangler dev) 4/4 inkl. Störungsmeldung; GitHub Actions (PR #17, Chromium und WebKit, iPhone und iPad, echter Worker) je 1.312 bestanden.
   - Zurückgestellt (Gründer): Instagram-Veröffentlichung, Modellvergleich.
 - **Offen (vorher):**
   - Gerätetest 2.12.1; danach Gerätetest: drei Fragen per Sprache. Erwartet: „Ich höre zu.“ beim Start, jede Antwort automatisch vorgelesen. Sonst Protokoll kopieren.; für die Fehlerbehebung nicht mehr zwingend, da der Worker die Form von 2.11.0 annimmt.
