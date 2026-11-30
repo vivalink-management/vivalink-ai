@@ -355,6 +355,19 @@ for (const small of [false, 375, 320]) {
       await page.locator("#incList").scrollIntoViewIfNeeded();
       await check("Autonomie/Störungsmeldungen", "#sheet");
       await page.click('#sheet button[data-a="close"]');
+      // Datenkonflikt bei einem KI-Chat (ab 2.17): Titel, Nachricht, Zeitpunkt, Unterschiede
+      await page.evaluate(async () => {
+        const c = newChat("Ein recht langer Chattitel zur Wochenplanung mit vielen Wörtern");
+        c.auto = false;
+        const m = addMsg(c, { role: "assistant", text: "Eine lange Antwort der KI mit Empfehlungen für das nächste Meetup und mehreren Sätzen Text.", engine: "ki", actions: [{ id: "lx", type: "task.add", args: { title: "Fotos" }, title: "Aufgabe anlegen: „Fotos vom Treffen sortieren und auswählen“", lvl: 1, status: "erledigt" }] });
+        S.conflicts.push({ id: "lc1", key: "chats:x", kind: "record", coll: "chats", ref: c.id, kept: clone(c), other: { ...clone(c), title: "Ganz anderer, ebenfalls recht langer Name für denselben Chat", updatedAt: c.updatedAt - 5 }, at: Date.now(), resolved: false });
+        S.conflicts.push({ id: "lc2", key: "chatMsgs:x", kind: "record", coll: "chatMsgs", ref: m.id, kept: clone(m), other: { ...clone(m), text: "Abweichender Text", actions: [{ ...m.actions[0], status: "verworfen" }], updatedAt: m.updatedAt - 5 }, at: Date.now(), resolved: false });
+        await save();
+      });
+      await nav(page, "more");
+      await page.locator('[data-conflict="lc2"]').scrollIntoViewIfNeeded();
+      await expect(page.locator('[data-conflict="lc2"] .cf-diff')).toContainText("Auftrag");
+      await check("Mehr/Datenkonflikte KI-Chat");
       expect(found).toEqual({});
       expect(g.errors).toEqual([]);
     });

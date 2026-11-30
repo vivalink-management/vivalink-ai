@@ -43,7 +43,7 @@ function addMsg(chat, o) {
   if (o.actions && o.actions.length) m.actions = o.actions;
   touch(m);
   S.chatMsgs.push(m);
-  chat.updatedAt = Date.now();
+  touch(chat); // Änderungsgeschichte fortschreiben (bis 2.17 direkt gesetzt → Versionskette riss ab, Scheinkonflikte)
   return m;
 }
 
@@ -333,6 +333,7 @@ async function chatAction(a, id, b) {
     window._cdel = null;
     const c = chatById(id);
     c.deleted = true;
+    c.deletedAt = Date.now(); // für die Synchronisierung: danach auf dem anderen Gerät Geschriebenes bleibt erhalten
     touch(c);
     S.chatMsgs = S.chatMsgs.filter((m) => m.chat !== id);
     chatOpen = null;

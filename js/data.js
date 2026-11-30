@@ -27,6 +27,8 @@ function migrate(T = S) {
   for (const o of ["brand", "settings"]) for (const k in sd[o]) if (T.studio[o][k] === undefined) (T.studio[o][k] = sd[o][k]), (ch = true);
   for (const k in sd.brand.colors) if (!T.studio.brand.colors[k]) (T.studio.brand.colors[k] = sd.brand.colors[k]), (ch = true);
   if (T.v !== SCHEMA) (T.v = SCHEMA), (ch = true);
+  // vor 2.17 entstandene Scheinkonflikte bei KI-Chats verlustfrei auflösen (Konflikte sind gerätelokal)
+  if (Array.isArray(T.conflicts) && Array.isArray(T.chats) && autoResolveChatConflicts(T)) ch = true;
   return ch;
 }
 
@@ -133,11 +135,13 @@ function cleanEntry(e) {
   };
 }
 /* KI-Chat: nur bekannte Felder, begrenzte Längen; Aufträge nur mit bekannten Arten und Zuständen */
-const CHAT_ACT_TYPES = ["task.add", "task.done", "drafts", "repair", "memory.add", "task.delete"];
-const CHAT_ACT_STATES = ["offen", "erledigt", "abgelehnt", "fehler", "rueckgaengig"];
+// Vollständige Listen (bis 2.17 fehlten u. a. „vorschlag“, „verworfen“, „doppelt“, „laeuft“ und „measure.add“ – beim
+// Empfang vom anderen Gerät wurde daraus „fehler“ bzw. der Auftrag fiel weg; das erzeugte auch Scheinkonflikte)
+const CHAT_ACT_TYPES = ["task.add", "task.done", "drafts", "repair", "memory.add", "task.delete", "measure.add"];
+const CHAT_ACT_STATES = ["offen", "vorschlag", "laeuft", "erledigt", "abgelehnt", "verworfen", "doppelt", "fehler", "rueckgaengig"];
 function cleanChat(r) {
   if (!r || typeof r !== "object" || !isId(r.id)) return null;
-  return { id: r.id, title: str(r.title, 80) || "Chat", createdAt: optNum(r.createdAt) || 0, updatedAt: optNum(r.updatedAt) || 0, deleted: !!r.deleted, auto: !!r.auto, summary: str(r.summary, 6000), summaryAt: optNum(r.summaryAt), topic: str(r.topic, 40), revs: revList(r.revs) };
+  return { id: r.id, title: str(r.title, 80) || "Chat", createdAt: optNum(r.createdAt) || 0, updatedAt: optNum(r.updatedAt) || 0, deleted: !!r.deleted, ...(optNum(r.deletedAt) ? { deletedAt: optNum(r.deletedAt) } : {}), auto: !!r.auto, summary: str(r.summary, 6000), summaryAt: optNum(r.summaryAt), topic: str(r.topic, 40), revs: revList(r.revs) };
 }
 function cleanChatMsg(r) {
   if (!r || typeof r !== "object" || !isId(r.id) || !isId(r.chat) || !["user", "assistant"].includes(r.role)) return null;
@@ -148,7 +152,7 @@ function cleanChatMsg(r) {
     o.actions = r.actions
       .slice(0, 10)
       .filter((x) => x && CHAT_ACT_TYPES.includes(x.type) && isId(x.id))
-      .map((x) => ({ id: x.id, type: x.type, title: str(x.title, 300), lvl: Number(x.lvl) || 0, status: CHAT_ACT_STATES.includes(x.status) ? x.status : "fehler", note: str(x.note, 300), args: x.args && typeof x.args === "object" ? JSON.parse(JSON.stringify(x.args).slice(0, 20000) || "{}") : {}, ...(x.undo && typeof x.undo === "object" ? { undo: x.undo } : {}) }));
+      .map((x) => ({ id: x.id, type: x.type, title: str(x.title, 300), lvl: Number(x.lvl) || 0, status: CHAT_ACT_STATES.includes(x.status) ? x.status : "fehler", ...(x.note ? { note: str(x.note, 300) } : {}), ...(typeof x.key === "string" && x.key ? { key: str(x.key, 400) } : {}), args: x.args && typeof x.args === "object" ? JSON.parse(JSON.stringify(x.args).slice(0, 20000) || "{}") : {}, ...(x.undo && typeof x.undo === "object" ? { undo: x.undo } : {}) }));
   return o;
 }
 function cleanMetric(r) {
@@ -354,7 +358,62 @@ function addConflict(T, rep, c) {
   rep.conflicts++;
 }
 
+/* ---------- KI-Chat: eindeutige Änderungen verlustfrei zusammenführen (ab 2.17) ----------
+   Chats und Nachrichten werden auf beiden Geräten oft gleichzeitig benutzt. Echte Konflikte sind selten: Nachrichtentext,
+   Rolle und Zuordnung ändern sich nie; Aufträge in einer Nachricht ändern nur ihren Zustand (Vorschlag → erledigt …).
+   Zusammengeführt wird feldweise; das Ergebnis ist auf beiden Geräten gleich (gleicher Stand, beide Vorgänger bekannt),
+   damit es kein Hin und Her gibt. Nur wirklich widersprüchliche Änderungen (verschiedener Text, zwei verschiedene
+   eigene Chat-Namen) brauchen eine Entscheidung. */
+const ACT_RANK = { offen: 1, vorschlag: 1, laeuft: 2, fehler: 2, doppelt: 3, abgelehnt: 3, verworfen: 3, erledigt: 4, rueckgaengig: 5 };
+function mergeAction(x, y, newer) {
+  let w;
+  if (x.status === y.status) w = newer;
+  else if (x.status === "fehler" || y.status === "fehler") w = x.status === "fehler" ? y : x; // „fehler“ kann ein Übertragungsfehler bis 2.17 sein
+  else w = (ACT_RANK[x.status] || 0) >= (ACT_RANK[y.status] || 0) ? x : y;
+  const o = w === x ? y : x;
+  const r = { ...o, ...w };
+  if (!r.undo && (x.undo || y.undo)) r.undo = x.undo || y.undo;
+  if (!r.key && (x.key || y.key)) r.key = x.key || y.key;
+  if (!r.note && (x.note || y.note)) r.note = x.note || y.note;
+  return r;
+}
+function mergeChatRec(coll, a, b) {
+  const bNewer = (b.updatedAt || 0) > (a.updatedAt || 0);
+  const n = bNewer ? b : a,
+    o = bNewer ? a : b;
+  const r = { ...o, ...n };
+  let real = false;
+  if (coll === "chats") {
+    if ((a.title || "") !== (b.title || "")) {
+      if (!a.auto && !b.auto) real = true; // zweimal von Hand unterschiedlich benannt
+      else if (!a.auto || !b.auto) (r.title = (!a.auto ? a : b).title), (r.auto = false); // eigener Name schlägt automatischen
+      else r.title = n.title;
+    }
+    if (a.deleted || b.deleted) (r.deleted = true), (r.deletedAt = Math.max(a.deletedAt || 0, b.deletedAt || 0) || (a.deleted ? a.updatedAt : b.updatedAt));
+  } else {
+    if ((a.text || "") !== (b.text || "") || a.role !== b.role || a.chat !== b.chat) real = true;
+    r.deleted = !!(a.deleted || b.deleted);
+    const A = a.actions || [],
+      B = b.actions || [];
+    if (A.length || B.length) {
+      const ids = [...new Set([...A, ...B].map((x) => x.id))];
+      r.actions = ids.map((id) => {
+        const x = A.find((y) => y.id === id),
+          y = B.find((z) => z.id === id);
+        return x && y ? mergeAction(x, y, bNewer ? y : x) : { ...(x || y) };
+      });
+    }
+    if (!(n.blocks && n.blocks.length) && o.blocks) r.blocks = o.blocks;
+  }
+  if (!r.deleted) delete r.deletedAt;
+  r.revs = [...new Set([...(a.revs || []), ...(b.revs || []), a.updatedAt, b.updatedAt].filter(Boolean))].sort((x, y) => x - y).slice(-30);
+  r.updatedAt = Math.max(a.updatedAt || 0, b.updatedAt || 0) + 1;
+  return { rec: r, real };
+}
+const chatNorm = (coll, r) => (coll === "chatMsgs" ? cleanChatMsg(r) || r : coll === "chats" ? cleanChat(r) || r : r);
+
 function mergeList(T, list, coll, incList, rep, ignore = []) {
+  const isChat = coll === "chats" || coll === "chatMsgs";
   for (const r of incList) {
     const i = list.findIndex((x) => x.id === r.id);
     if (i < 0) {
@@ -363,8 +422,17 @@ function mergeList(T, list, coll, incList, rep, ignore = []) {
       continue;
     }
     const loc = list[i],
-      res = compareRec(loc, r, ignore);
+      res = compareRec(isChat ? chatNorm(coll, loc) : loc, r, ignore);
     if (res === "same") continue;
+    if (isChat && (res === "conflict-take" || res === "conflict-local")) {
+      const m = mergeChatRec(coll, loc, r);
+      if (!m.real) {
+        list[i] = m.rec;
+        rep.updated++;
+        rep.autoMerged = (rep.autoMerged || 0) + 1;
+        continue;
+      }
+    }
     if (res === "take") {
       list[i] = r;
       rep.updated++;
@@ -412,6 +480,16 @@ function mergeInto(T, inc) {
   if (!Array.isArray(T.chatMsgs)) T.chatMsgs = [];
   mergeList(T, T.chats, "chats", inc.chats || [], rep, ["summary", "summaryAt", "topic"]);
   mergeList(T, T.chatMsgs, "chatMsgs", inc.chatMsgs || [], rep);
+  for (const c of T.chats.filter((x) => x.deleted)) {
+    const since = c.deletedAt || c.updatedAt || 0;
+    if (T.chatMsgs.some((m) => m.chat === c.id && !m.deleted && (m.at || 0) > since)) {
+      c.deleted = false;
+      delete c.deletedAt;
+      c.revs = [...new Set([...(c.revs || []), c.updatedAt].filter(Boolean))].slice(-30);
+      c.updatedAt = (c.updatedAt || 0) + 1;
+      logEvent("info", "sync.chat", "Gelöschter Chat wurde auf dem anderen Gerät weitergeführt – bleibt erhalten");
+    }
+  }
   const gone = new Set(T.chats.filter((c) => c.deleted).map((c) => c.id));
   if (gone.size) T.chatMsgs = T.chatMsgs.filter((m) => !gone.has(m.chat));
   if (!Array.isArray(T.grants)) T.grants = [];
@@ -469,6 +547,7 @@ function mergeInto(T, inc) {
     if (!T.suggest[k] || (r.at || 0) > (T.suggest[k].at || 0)) T.suggest[k] = r;
   }
   rep.forks = detectForks(T, rep);
+  autoResolveChatConflicts(T);
   return rep;
 }
 
@@ -515,7 +594,7 @@ function resolveConflict(id, choice) {
       touch(x);
       return x;
     };
-    if (c.coll === "tasks" || c.coll === "memory" || c.coll === "posts" || c.coll === "grants") {
+    if (["tasks", "memory", "posts", "grants", "chats", "chatMsgs"].includes(c.coll)) {
       const list = c.coll === "posts" ? S.studio.posts : S[c.coll],
         i = list.findIndex((x) => x.id === c.ref);
       lift(o);
@@ -546,6 +625,32 @@ function resolveConflict(id, choice) {
   return true;
 }
 const openConflicts = (T = S) => (T.conflicts || []).filter((c) => !c.resolved);
+/* Bestehende (vor 2.17 entstandene) Konflikte bei KI-Chats: eindeutig zusammenführbare werden automatisch gelöst –
+   der aktuelle Stand wird mit der anderen Version verlustfrei zusammengeführt (z. B. Auftragszustände wiederhergestellt).
+   Nur echte Widersprüche bleiben zur Entscheidung offen. */
+function autoResolveChatConflicts(T = S) {
+  let n = 0;
+  for (const c of openConflicts(T).filter((x) => x.kind === "record" && (x.coll === "chats" || x.coll === "chatMsgs"))) {
+    const list = T[c.coll] || [];
+    const i = list.findIndex((x) => x.id === c.ref);
+    const cur = i >= 0 ? list[i] : null;
+    const other = c.other && typeof c.other === "object" ? c.other : null;
+    if (!cur && c.coll === "chatMsgs" && other && (T.chats || []).some((x) => x.id === other.chat && x.deleted)) {
+      Object.assign(c, { resolved: true, resolvedAt: Date.now(), auto: "Chat inzwischen gelöscht", choice: "keep" });
+      n++;
+      continue;
+    }
+    if (!cur || !other) continue;
+    const m = mergeChatRec(c.coll, cur, other);
+    if (m.real) continue;
+    const curN = chatNorm(c.coll, cur);
+    if (!same(curN, chatNorm(c.coll, m.rec))) list[i] = m.rec;
+    Object.assign(c, { resolved: true, resolvedAt: Date.now(), auto: "automatisch verlustfrei zusammengeführt", choice: "merge" });
+    n++;
+  }
+  if (n) logEvent("info", "conflict.auto", n + " Chat-Konflikt(e) automatisch zusammengeführt");
+  return n;
+}
 
 /* ---------- Backup-Format mit Prüfsumme ---------- */
 async function sha256(text) {

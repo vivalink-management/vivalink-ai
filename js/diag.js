@@ -2,8 +2,28 @@
 let PREIMP = null, // Rückgängig-Punkt vor dem letzten Import oder der letzten Wiederherstellung
   PENDING = null; // geprüfter Backup-Text, der auf Bestätigung wartet
 
-const COLL = { tasks: "Aufgabe", memory: "Gedächtnis", "metric-entry": "Kennzahl-Wert", "metric-goal": "Kennzahl-Ziel", meetup: "Nächstes Meetup", posts: "Instagram-Beitrag", brand: "Markenprofil", settings: "Instagram-Rhythmus" };
+const COLL = { chats: "KI-Chat", chatMsgs: "Chat-Nachricht", grants: "Berechtigung", tasks: "Aufgabe", memory: "Gedächtnis", "metric-entry": "Kennzahl-Wert", "metric-goal": "Kennzahl-Ziel", meetup: "Nächstes Meetup", posts: "Instagram-Beitrag", brand: "Markenprofil", settings: "Instagram-Rhythmus" };
 const cut = (s, n) => (!s ? "" : s.length > n ? s.slice(0, n) + "…" : s);
+const whenDe = (t) => new Date(t).toLocaleString("de-DE", { day: "numeric", month: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" });
+const ACT_STATE_DE = { offen: "wartet auf Bestätigung", vorschlag: "Vorschlag", laeuft: "läuft", erledigt: "erledigt", abgelehnt: "abgelehnt", verworfen: "verworfen", doppelt: "Dublette, nicht angelegt", fehler: "Fehler", rueckgaengig: "rückgängig gemacht" };
+/* Konkrete Unterschiede zweier Versionen (verständlich, ohne Technikfelder) */
+const FIELD_DE = { title: "Titel", text: "Text", done: "erledigt", due: "Frist", prio: "Priorität", status: "Status", deleted: "gelöscht", value: "Wert", date: "Datum", goal: "Ziel", place: "Ort", auto: "Name automatisch", cat: "Bereich", area: "Bereich", note: "Notiz" };
+function diffText(coll, a, b) {
+  if (!a || !b) return "";
+  const out = [];
+  const show = (v) => (v === true ? "ja" : v === false || v == null || v === "" ? "nein/leer" : "„" + cut(String(v), 60) + "“");
+  for (const k of Object.keys(FIELD_DE)) if (k in a || k in b) if (JSON.stringify(a[k] ?? null) !== JSON.stringify(b[k] ?? null) && !(!a[k] && !b[k])) out.push(`${FIELD_DE[k]}: ${show(a[k])} ↔ ${show(b[k])}`);
+  if (coll === "chatMsgs") {
+    const B = b.actions || [];
+    for (const x of a.actions || []) {
+      const y = B.find((z) => z.id === x.id);
+      if (!y) out.push(`Auftrag „${cut(x.title, 50)}“ nur in „Gilt jetzt“`);
+      else if (x.status !== y.status) out.push(`Auftrag „${cut(x.title, 50)}“: ${ACT_STATE_DE[x.status] || x.status} ↔ ${ACT_STATE_DE[y.status] || y.status}`);
+    }
+    for (const y of B) if (!(a.actions || []).some((x) => x.id === y.id)) out.push(`Auftrag „${cut(y.title, 50)}“ nur in „Andere Version“`);
+  }
+  return out.length ? out.map(esc).join("<br>") : "keine inhaltlichen Unterschiede (nur technische Angaben)";
+}
 function recLine(coll, r, mid) {
   if (!r) return "–";
   if (coll === "tasks")
@@ -17,6 +37,15 @@ function recLine(coll, r, mid) {
     return `${m ? esc(m.name) + ": " : ""}${num(r.value)} <span class="mut">· ${r.date ? fmt(r.date) : "ohne Datum"}${r.deleted ? " · entfernt" : ""}</span>`;
   }
   if (coll === "metric-goal") return "Ziel " + (r.goal === "" || r.goal == null ? "(leer)" : esc(r.goal));
+  if (coll === "chats") {
+    const n = (S.chatMsgs || []).filter((m) => m.chat === r.id && !m.deleted).length;
+    return `„${esc(r.title || "Chat")}“ <span class="mut">· ${r.auto ? "Name automatisch" : "Name von dir"} · ${n} Nachricht(en)${r.deleted ? " · gelöscht" : ""}</span>`;
+  }
+  if (coll === "chatMsgs") {
+    const c = (S.chats || []).find((x) => x.id === r.chat);
+    const acts = (r.actions || []).map((x) => `${esc(cut(x.title, 60))}: <b>${esc(ACT_STATE_DE[x.status] || x.status)}</b>`).join("; ");
+    return `Chat „${esc(c ? c.title : "unbekannt")}“ · ${r.role === "user" ? "deine Nachricht" : "Antwort der KI"}${r.at ? " vom " + whenDe(r.at) : ""}<div class="mut">„${esc(cut(r.text || "", 140))}“</div>${acts ? `<div class="mut">Aufträge: ${acts}</div>` : ""}${r.deleted ? '<div class="mut">gelöscht</div>' : ""}`;
+  }
   if (coll === "meetup") return `${esc(r.place || "Ort fehlt")} <span class="mut">· ${r.date ? fmt(r.date) : "Datum fehlt"}${r.goal !== "" && r.goal != null ? " · Ziel " + esc(r.goal) : ""}</span>`;
   return "";
 }
@@ -33,7 +62,7 @@ function conflictHtml(c) {
       })
       .join("")}<button class="s" data-a="cfx" data-id="${esc(c.id)}" data-v="both">Beide als getrennte Einträge behalten</button></div>`;
   }
-  return `<div class="card rec warn" data-conflict="${esc(c.id)}"><b>${COLL[c.coll] || esc(c.coll)}: unterschiedlich geändert</b><div class="mut">erkannt ${when}</div><div><span class="mut">Gilt jetzt:</span> ${recLine(c.coll, c.kept, c.mid)}</div><div><span class="mut">Andere Version:</span> ${recLine(c.coll, c.other, c.mid)}</div><div class="row" style="margin-top:6px"><button class="s" data-a="cfx" data-id="${esc(c.id)}" data-v="keep">So lassen</button><button class="s p" data-a="cfx" data-id="${esc(c.id)}" data-v="other">Andere Version übernehmen</button></div></div>`;
+  return `<div class="card rec warn" data-conflict="${esc(c.id)}"><b>${COLL[c.coll] || esc(c.coll)}: unterschiedlich geändert</b><div class="mut">erkannt ${when}</div><div><span class="mut">Gilt jetzt${c.kept && c.kept.updatedAt ? " (geändert " + whenDe(c.kept.updatedAt) + ")" : ""}:</span> ${recLine(c.coll, c.kept, c.mid) || '<span class="mut">(keine Anzeige möglich)</span>'}</div><div><span class="mut">Andere Version${c.other && c.other.updatedAt ? " (geändert " + whenDe(c.other.updatedAt) + ")" : ""}:</span> ${recLine(c.coll, c.other, c.mid) || '<span class="mut">(keine Anzeige möglich)</span>'}</div><div class="cf-diff"><span class="mut">Unterschiede:</span><br>${diffText(c.coll, c.kept, c.other)}</div><div class="row" style="margin-top:6px"><button class="s" data-a="cfx" data-id="${esc(c.id)}" data-v="keep">So lassen</button><button class="s p" data-a="cfx" data-id="${esc(c.id)}" data-v="other">Andere Version übernehmen</button></div></div>`;
 }
 
 /* ---------- Backup prüfen / Import-Vorschau ---------- */
