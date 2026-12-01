@@ -425,7 +425,8 @@ function kpiFinding() {
   if (c.revoked) return { title: "Verwaltung: Zugang widerrufen", detail: "Kennzahlen werden nicht mehr automatisch übernommen. Unter „Mehr › Verwaltung“ neu koppeln." };
   const since = c.last || c.since;
   if ((c.fails || 0) >= 3 && Date.now() - since > 24 * 3600e3) return { title: "Verwaltung: Kennzahlen seit " + Math.round((Date.now() - since) / 3600e3) + " Stunden nicht abrufbar", detail: "Letzter Fehler: " + ((c.lastError && c.lastError.msg) || "unbekannt") + ". Die App versucht es automatisch weiter." };
-  if (c.last && c.format === 1)
+  // auch für Zugänge aus 2.17 (ohne Formatangabe), bis der erste v2-Abruf erfolgt ist
+  if (c.last && c.format !== 2)
     return { title: "Geschäftskennzahlen noch nicht geprüft – keine strategischen Empfehlungen", detail: "Die Verwaltung liefert nur das alte Format (v1). Diese Werte bleiben gespeichert, fließen aber in keine Empfehlung, Prognose oder Bewertung ein. Sobald die geprüften Kennzahlen (v2) bereitstehen, übernimmt die App sie automatisch." };
   if (c.format === 2 && c.v2 && c.v2.incomplete)
     return { title: "Verwaltung: Geschäftskennzahlen unvollständig", detail: "Es fehlen: " + (c.v2.missing || []).map((k) => KPI_V2_LABEL[k] || k).join(", ") + ". Fehlende Werte werden nicht geschätzt." };
