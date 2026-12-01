@@ -355,3 +355,115 @@ test("Rückbau eines Geräts auf 2.18.1 bei komprimiertem Tresor: Fehler wird an
   expect(await b.evaluate(() => JSON.stringify([S.memory, S.tasks, S.chats, S.chatMsgs, S.metrics]))).toBe(before);
   expect([...a.errors, ...b.errors]).toEqual([]);
 });
+
+test("Ältere Chat-Nachrichten: nie gelöscht, nicht übertragene deutlich angezeigt und als Befund erkannt", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const port = await freePort();
+  const base = `http://127.0.0.1:${port}`;
+  await serve(port);
+  const { a, b } = await twoDevices(browser, base);
+  await a.evaluate(async () => {
+    const c = newChat("Langer Chat");
+    for (let i = 0; i < 100; i++) addMsg(c, { role: i % 2 ? "assistant" : "user", text: "Nachricht " + i });
+    await save();
+  });
+  for (let i = 0; i < 3; i++) {
+    expect(await a.evaluate(() => syncOnce())).toMatchObject({ ok: true });
+    expect(await b.evaluate(() => syncOnce())).toMatchObject({ ok: true });
+  }
+  expect(await a.evaluate(() => S.chatMsgs.length)).toBe(100); // nichts gelöscht, auch nach mehreren Durchläufen
+  expect(await b.evaluate(() => S.chatMsgs.length)).toBe(80); // die neuesten 80
+  const r = await a.evaluate(async () => {
+    await loadSyncState();
+    const f = findings().find((x) => x.id === "sys-sync-chat");
+    await syncSheet();
+    return { f: f && { sev: f.sev, title: f.title, all: JSON.stringify(f) }, rest: (document.getElementById("syChatRest") || {}).textContent, size: (document.getElementById("sySize") || {}).textContent };
+  });
+  expect(r.f).toMatchObject({ sev: 1, title: "20 ältere Chat-Nachrichten nur auf diesem Gerät" });
+  expect(r.f.all).toContain("nichts wird gelöscht");
+  expect(r.rest).toContain("20 ältere Chat-Nachrichten nur auf diesem Gerät");
+  expect(r.size).toMatch(/Datenmenge: \d+ KB von höchstens 1758 KB/);
+  // Gerät ohne Rest: kein Befund
+  expect(await b.evaluate(async () => (await loadSyncState(), findings().some((x) => x.id === "sys-sync-chat")))).toBe(false);
+  expect([...a.errors, ...b.errors]).toEqual([]);
+});
+
+test("Neu gekoppeltes Gerät ohne Komprimierung (z. B. altes iOS): verständliche Meldung, nichts verändert; Gerät mit Komprimierung liest den Tresor", async ({ browser }) => {
+  test.setTimeout(150_000);
+  const port = await freePort();
+  const base = `http://127.0.0.1:${port}`;
+  await serve(port);
+  const { a, b } = await twoDevices(browser, base);
+  for (let i = 0; i < 2; i++) {
+    await a.evaluate(() => syncOnce());
+    await b.evaluate(() => syncOnce());
+  }
+  expect((await blobOf(base)).map((x) => x.v)).toContain(3);
+  // drittes Gerät mit Komprimierung: koppeln und lesen
+  const c = await device(browser, "iPad neu", base);
+  await pair(a, c);
+  expect(await c.evaluate(() => S.tasks.map((t) => t.title).sort())).toEqual(await a.evaluate(() => S.tasks.map((t) => t.title).sort()));
+  // viertes Gerät ohne Komprimierung (Browser ohne CompressionStream)
+  const ctx = await browser.newContext({ serviceWorkers: "block", baseURL: base });
+  ctxs.push(ctx);
+  await ctx.addInitScript((u) => {
+    window.VL_SYNC_URL = u;
+    delete window.CompressionStream;
+    delete window.DecompressionStream;
+  }, base);
+  const d = await ctx.newPage();
+  d.errors = [];
+  d.on("pageerror", (e) => d.errors.push("alt: " + e.message));
+  await d.goto("/");
+  await ready(d);
+  const before = await d.evaluate(() => JSON.stringify([S.memory, S.tasks]));
+  const server = await blobOf(base);
+  const code = await a.evaluate(async () => (await pairStart()).code);
+  const jd = await d.evaluate((x) => pairJoin(x), code);
+  expect((await a.evaluate(() => pairCheckA())).sas).toBe(jd.sas);
+  await a.evaluate(() => pairApprove());
+  await d.evaluate(() => pairCheckB());
+  const r = await d.evaluate(async () => {
+    const res = await syncOnce();
+    await loadSyncState();
+    return { res, f: syncFinding() };
+  });
+  expect(r.res.ok).toBe(false);
+  expect(r.res.error).toContain("Dieses Gerät kann die komprimierten Daten nicht lesen");
+  expect(r.res.error).toContain("nichts verändert");
+  expect(r.f).toMatchObject({ sev: 2, title: "Dieses Gerät kann die synchronisierten Daten nicht lesen" });
+  expect(await d.evaluate(() => JSON.stringify([S.memory, S.tasks]))).toBe(before);
+  expect(await blobOf(base)).toEqual(server);
+  expect([...a.errors, ...b.errors, ...c.errors, ...d.errors]).toEqual([]);
+});
+
+test("Prognose der Datenmenge: absehbare Grenze → Hinweis und Meldung an Claude; gleichbleibend → nichts", async ({ page }) => {
+  await page.addInitScript(() => (window.VL_SYNC_URL = "http://127.0.0.1:4173"));
+  await page.goto("/");
+  await ready(page);
+  const r = await page.evaluate(async () => {
+    await syncCreate();
+    const set = async (hist) => {
+      const c = await syncCfg();
+      c.sizeHist = hist;
+      c.devices = { a: { at: Date.now() }, b: { at: Date.now() } };
+      await saveCfg(c);
+      SYNC.size = hist[hist.length - 1].s;
+      SYNC.error = null;
+      await loadSyncState();
+      return { f: findings().find((x) => x.id === "sys-sync-trend") || null, scan: incidentScan().map((x) => x.key), t: syncTrend() };
+    };
+    const day = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+    const wachsend = await set([{ d: day(30), s: 100000 }, { d: day(0), s: 400000 }]); // +10.000 Zeichen/Tag
+    const flach = await set([{ d: day(30), s: 250000 }, { d: day(0), s: 260000 }]);
+    const kurz = await set([{ d: day(5), s: 100000 }, { d: day(0), s: 400000 }]); // unter 14 Tagen: keine Aussage
+    return { wachsend, flach, kurz };
+  });
+  expect(r.wachsend.t.days).toBeLessThan(120);
+  expect(r.wachsend.f).toMatchObject({ sev: 1 });
+  expect(r.wachsend.f.title).toMatch(/^Synchronisierte Daten wachsen: Warnschwelle in etwa \d+ Tagen$/);
+  expect(r.wachsend.scan).toContain("sync-prognose");
+  expect(r.flach.f).toBeNull();
+  expect(r.flach.scan).not.toContain("sync-prognose");
+  expect(r.kurz.t).toBeNull();
+});

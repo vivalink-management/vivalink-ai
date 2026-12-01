@@ -373,6 +373,10 @@ function findings() {
   if (kf) add("sys-kpi", "system", 2, "fakt", kf.title, kf.detail, ["Mehr › Verwaltung"], "more");
   const sf = typeof syncFinding === "function" ? syncFinding() : null;
   if (sf) add("sys-sync", "system", sf.sev, "fakt", sf.title, sf.detail, ["Mehr › Synchronisierung"], "more");
+  const scf = typeof syncChatFinding === "function" ? syncChatFinding() : null;
+  if (scf) add("sys-sync-chat", "system", scf.sev, "fakt", scf.title, scf.detail, ["Mehr › Synchronisierung"], "more");
+  const stf = typeof syncTrendFinding === "function" ? syncTrendFinding() : null;
+  if (stf) add("sys-sync-trend", "system", stf.sev, "fakt", stf.title, stf.detail, ["Mehr › Synchronisierung"], "more");
   if (typeof incidentFinding === "function") incidentFinding(add); // Störung an Claude gemeldet (ab 2.16)
   const md = typeof kpiMeetupFinding === "function" ? kpiMeetupFinding() : null;
   if (md) add("mt-verw", "meetup", 2, "fakt", md.title, md.detail, ["Quelle: Kennzahlen aus der Verwaltung"], null);

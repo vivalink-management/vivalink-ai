@@ -38,6 +38,9 @@ function incidentScan(now = Date.now()) {
   const sf = typeof syncFinding === "function" ? syncFinding(now) : null;
   // Programmfehler bzw. zu große Datenmenge sind schon als „sync.intern“/„sync.groesse“ erfasst – nicht doppelt melden
   if (sf && sf.sev >= 2 && !/gesperrt/.test(sf.title) && !by["sync.intern"] && !by["sync.groesse"]) out.push({ key: "sync", burst: false, title: sf.title, detail: str(sf.detail, 200) });
+  // Prognose: Speichergrenze absehbar (unter 120 Tagen) → Claude bereitet rechtzeitig eine kostenlose Lösung vor
+  const tf = typeof syncTrendFinding === "function" ? syncTrendFinding() : null;
+  if (tf) out.push({ key: "sync-prognose", burst: false, title: tf.title, detail: str(tf.detail, 200) });
   const kf = typeof kpiFinding === "function" ? kpiFinding() : null;
   if (kf && /nicht abrufbar/i.test(kf.title) && navigator.onLine !== false) out.push({ key: "kpi", burst: false, title: kf.title, detail: str(kf.detail, 200) });
   return out;

@@ -26,7 +26,7 @@ const SYNC_LIMIT = 1800000,
 let SYNC_STATE = null;
 const loadSyncState = async () => {
   const c = syncUrl() ? await kvGet("sync-config") : null;
-  SYNC_STATE = c && c.mk ? { revoked: !!c.revoked, last: c.last || null, since: c.since || null, devices: Object.keys(c.devices || {}).length, error: SYNC.error, errorAt: SYNC.errorAt || null, errorKind: SYNC.errorKind || null, size: SYNC.size || c.size || 0, zip: SYNC.zip != null ? SYNC.zip : !!c.zip, reduced: SYNC.reduced != null ? SYNC.reduced : c.reduced || 0 } : null;
+  SYNC_STATE = c && c.mk ? { revoked: !!c.revoked, last: c.last || null, since: c.since || null, devices: Object.keys(c.devices || {}).length, error: SYNC.error, errorAt: SYNC.errorAt || null, errorKind: SYNC.errorKind || null, size: SYNC.size || c.size || 0, zip: SYNC.zip != null ? SYNC.zip : !!c.zip, reduced: SYNC.reduced != null ? SYNC.reduced : c.reduced || 0, unsynced: c.unsynced || null, hist: c.sizeHist || [] } : null;
   return SYNC_STATE;
 };
 /* Befund, wenn die Synchronisierung gestört ist (nur wenn eingerichtet) */
@@ -41,6 +41,7 @@ function syncFinding(now = Date.now()) {
   // ohne erfolgreiche Synchronisierung (kurze Aussetzer unterwegs sind normal; bis 2.18.0 erst nach 2 Tagen).
   if (c.error && c.errorKind === "intern") return { sev: 2, title: "Synchronisierung gestört (Programmfehler)", detail: "Letzter Fehler: " + c.error + (days == null ? "" : " · letzte erfolgreiche Synchronisierung vor " + seit) + ". Daten bleiben auf diesem Gerät erhalten; die Störung wird automatisch gemeldet." };
   // Zu große Datenmenge heilt nicht von selbst: sofort melden (nichts hochgeladen, Daten bleiben auf dem Gerät)
+  if (c.error && c.errorKind === "kompat") return { sev: 2, title: "Dieses Gerät kann die synchronisierten Daten nicht lesen", detail: c.error + "." };
   if (c.error && c.errorKind === "groesse") return { sev: 2, title: "Synchronisierung angehalten: Datenmenge zu groß", detail: c.error + ". Die Störung wird automatisch an Claude gemeldet." };
   if (c.error && (hours == null || hours >= 24)) return { sev: 2, title: "Synchronisierung funktioniert seit " + seit + " nicht", detail: "Letzter Fehler: " + c.error + ". Die App versucht es automatisch weiter; Daten bleiben auf diesem Gerät erhalten." };
   // Datenumfang (ab 2.18.2 an der echten Grenze von Cloudflare D1): früh warnen, dringend als Störung melden
@@ -51,6 +52,44 @@ function syncFinding(now = Date.now()) {
   if (c.devices < 2 && c.last && now - (c.since || c.last) > 3 * 864e5) return { sev: 1, title: "Nur dieses Gerät ist mit der Synchronisierung verbunden", detail: "Falls dein anderes Gerät eine eigene Synchronisierung hat: „Mehr › Synchronisierung › Zusammenführen“." };
   return null;
 }
+
+/* Chat-Nachrichten, die nicht (mehr) übertragen werden: bleiben vollständig auf diesem Gerät – nie automatisch gelöscht –,
+   fehlen aber auf dem anderen Gerät. Deutlich anzeigen (ab 2.18.2). */
+function syncChatFinding() {
+  const u = SYNC_STATE && SYNC_STATE.unsynced;
+  if (!u || !u.n) return null;
+  return {
+    sev: SYNC_STATE.reduced ? 2 : 1,
+    title: u.n + " ältere Chat-Nachricht" + (u.n === 1 ? "" : "en") + " nur auf diesem Gerät",
+    detail: "In " + u.chats + " Chat" + (u.chats === 1 ? "" : "s") + ". Sie bleiben hier vollständig gespeichert (nichts wird gelöscht), werden aber nicht auf das andere Gerät übertragen – Grund: " + (SYNC_STATE.reduced ? "Speichergrenze der Synchronisierung" : "je Chat werden die neuesten " + CHAT_SYNC_PER_CHAT + " Nachrichten übertragen") + ". Die Zusammenfassung des Chats wird übertragen.",
+  };
+}
+/* Prognose der Datenmenge (ab 2.18.2): täglicher Höchstwert je Gerät, lineare Fortschreibung über mindestens 14 Tage.
+   Erreicht die Fortschreibung in weniger als 120 Tagen 75 % der Grenze, erscheint ein Hinweis und Claude wird gemeldet
+   (Störungsmeldung „sync-prognose“), damit rechtzeitig eine kostenlose Lösung vorbereitet wird. */
+function syncTrend(hist = (SYNC_STATE && SYNC_STATE.hist) || []) {
+  if (hist.length < 2) return null;
+  const a = hist[0],
+    b = hist[hist.length - 1];
+  const days = (Date.parse(b.d) - Date.parse(a.d)) / 864e5;
+  if (days < 14) return null;
+  const perDay = (b.s - a.s) / days;
+  const left = SYNC_CRIT * SYNC_LIMIT - b.s;
+  return { perDay: Math.round(perDay), days: perDay > 0 ? Math.max(0, Math.round(left / perDay)) : null };
+}
+function syncTrendFinding() {
+  const t = syncTrend();
+  if (!t || t.days == null || t.days >= 120) return null;
+  return { sev: t.days < 30 ? 2 : 1, title: "Synchronisierte Daten wachsen: Warnschwelle in etwa " + t.days + " Tagen", detail: "Zunahme rund " + Math.round(t.perDay / 1024) + " KB pro Tag. Noch funktioniert alles; Claude wird automatisch informiert und bereitet eine kostenlose Lösung vor." };
+}
+const syncHistAdd = (cfg, size) => {
+  const d = new Date().toISOString().slice(0, 10);
+  const h = Array.isArray(cfg.sizeHist) ? cfg.sizeHist.filter((x) => x && x.d && typeof x.s === "number") : [];
+  const last = h[h.length - 1];
+  if (last && last.d === d) last.s = Math.max(last.s, size);
+  else h.push({ d, s: size });
+  cfg.sizeHist = h.slice(-90);
+};
 
 /* ---------- Hilfen ---------- */
 const rnd = (n) => crypto.getRandomValues(new Uint8Array(n));
@@ -163,6 +202,14 @@ const syncData = (level = 0) => {
   if (Array.isArray(d.chatMsgs) && typeof chatSyncSlice === "function") d.chatMsgs = level ? chatSyncSlice(d, SYNC_CHAT_BUDGET[level]) : chatSyncSlice(d);
   return d;
 };
+
+/* Wie viele vorhandene Chat-Nachrichten (nicht gelöscht, Chat vorhanden) fehlen in der Übertragung? */
+function chatUnsynced(d) {
+  const live = new Set((S.chats || []).filter((c) => !c.deleted).map((c) => c.id));
+  const sent = new Set((d.chatMsgs || []).map((m) => m.id));
+  const miss = (S.chatMsgs || []).filter((m) => !m.deleted && live.has(m.chat) && !sent.has(m.id));
+  return { n: miss.length, chats: new Set(miss.map((m) => m.chat)).size };
+}
 
 /* ---------- Transport: HTTP gegen den Tresor-Server (später Cloudflare Worker); in Tests der lokale Testserver ---------- */
 /* Netzfehler (offline, abgebrochen) kennzeichnen – sie sind vorübergehend, anders als Programmfehler */
@@ -466,6 +513,7 @@ async function syncOnce(t = null) {
         try {
           payload = await unseal(K, remote.blob);
         } catch (e) {
+          if (/Komprimierte Daten/.test(e.message)) throw Object.assign(new Error("Dieses Gerät kann die komprimierten Daten nicht lesen – Browser bzw. iOS zu alt (mindestens iOS 16.4 nötig). Bitte das Gerät aktualisieren; nichts verändert"), { kind: "kompat" });
           throw new Error("Daten auf dem Server lassen sich nicht entschlüsseln (falscher Schlüssel oder beschädigt) – nichts verändert");
         }
         if (!payload || payload.format !== SYNC_FORMAT || !payload.data || !Array.isArray(payload.data.memory)) throw new Error("Unbekanntes Datenformat – nichts verändert");
@@ -498,7 +546,8 @@ async function syncOnce(t = null) {
         SYNC.error = SYNC.errorKind = null;
         SYNC.size = remote.blob.length;
         SYNC.zip = /^\{"v":3/.test(remote.blob);
-        Object.assign(cfg, { size: SYNC.size, zip: SYNC.zip });
+        Object.assign(cfg, { size: SYNC.size, zip: SYNC.zip, unsynced: chatUnsynced(data) });
+        syncHistAdd(cfg, SYNC.size);
         await saveCfg(cfg);
         return { ok: true, ...rep, version: remote.version };
       }
@@ -525,7 +574,8 @@ async function syncOnce(t = null) {
       SYNC.size = blob.length;
       SYNC.zip = zip;
       SYNC.reduced = level;
-      Object.assign(cfg, { size: blob.length, zip, reduced: level });
+      Object.assign(cfg, { size: blob.length, zip, reduced: level, unsynced: chatUnsynced(level ? syncData(level) : data) });
+      syncHistAdd(cfg, blob.length);
       await saveCfg(cfg);
       logEvent("info", "sync.ok", `übernommen ${rep.pulled}, Konflikte ${rep.conflicts}, Version ${res.version}, ${Math.round(blob.length / 1024)} KB`);
       return { ok: true, ...rep, version: res.version };
@@ -535,7 +585,7 @@ async function syncOnce(t = null) {
     SYNC.error = e.message;
     // Art des Fehlers: Netz/Server (vorübergehend), eigener Hinweis (Error mit Text) oder Programmfehler (RangeError u. a.)
     // 413 = Server lehnt die Größe ab (auch ältere Geräte/Server) – wie „zu groß“ behandeln
-    SYNC.errorKind = e.kind === "groesse" || e.status === 413 ? "groesse" : e.status || e.net ? "netz" : e.name && e.name !== "Error" ? "intern" : "hinweis";
+    SYNC.errorKind = e.kind === "kompat" ? "kompat" : e.kind === "groesse" || e.status === 413 ? "groesse" : e.status || e.net ? "netz" : e.name && e.name !== "Error" ? "intern" : "hinweis";
     if (e.status === 413) SYNC.error = "Server lehnt die Datenmenge ab (zu groß) – nichts hochgeladen, alle Daten bleiben auf diesem Gerät";
     logEvent("error", SYNC.errorKind === "intern" ? "sync.intern" : SYNC.errorKind === "groesse" ? "sync.groesse" : "sync.fail", (SYNC.errorKind === "intern" ? e.name + ": " : "") + SYNC.error);
     return { ok: false, error: SYNC.error, ...rep };
@@ -581,7 +631,7 @@ async function syncSheet(extra = "") {
   sheet(`<h1>Synchronisierung</h1><p class="mut">Ende-zu-Ende verschlüsselt mit einem zufälligen 256-Bit-Schlüssel, der nur auf deinen Geräten liegt. Der Server sieht nur verschlüsselte Daten.</p>${extra}
 ${
   cfg
-    ? `<div class="card"><div>Status: <b>${cfg.revoked ? "gesperrt – neu koppeln" : SYNC.error ? "Fehler" : "gekoppelt"}</b></div><div class="mut">Letzte Synchronisierung: ${cfg.last ? new Date(cfg.last).toLocaleString("de-DE") : "noch keine"}${SYNC.error ? " · " + esc(SYNC.error) : ""}</div>${devs.length ? `<div class="mut" style="margin-top:4px">Geräte: ${devs.map(([id, d]) => `${esc(d.name)}${id === S.dev ? " (dieses)" : ""} · ${new Date(d.at).toLocaleDateString("de-DE")}`).join(" · ")}</div>` : ""}<div class="mut">Wiederherstellungsschlüssel: ${cfg.recoveryAt ? "erstellt am " + new Date(cfg.recoveryAt).toLocaleDateString("de-DE") : "fehlt"}</div></div>
+    ? `<div class="card"><div>Status: <b>${cfg.revoked ? "gesperrt – neu koppeln" : SYNC.error ? "Fehler" : "gekoppelt"}</b></div><div class="mut">Letzte Synchronisierung: ${cfg.last ? new Date(cfg.last).toLocaleString("de-DE") : "noch keine"}${SYNC.error ? " · " + esc(SYNC.error) : ""}</div>${devs.length ? `<div class="mut" style="margin-top:4px">Geräte: ${devs.map(([id, d]) => `${esc(d.name)}${id === S.dev ? " (dieses)" : ""} · ${new Date(d.at).toLocaleDateString("de-DE")}`).join(" · ")}</div>` : ""}<div class="mut">Wiederherstellungsschlüssel: ${cfg.recoveryAt ? "erstellt am " + new Date(cfg.recoveryAt).toLocaleDateString("de-DE") : "fehlt"}</div>${cfg.size ? `<div class="mut" id="sySize">Datenmenge: ${Math.round(cfg.size / 1024)} KB von höchstens ${Math.round(SYNC_LIMIT / 1024)} KB (${Math.round((cfg.size / SYNC_LIMIT) * 100)} %)${cfg.zip ? ", komprimiert" : ""}</div>` : ""}${cfg.unsynced && cfg.unsynced.n ? `<div class="mut" id="syChatRest"><b>${cfg.unsynced.n} ältere Chat-Nachricht${cfg.unsynced.n === 1 ? "" : "en"} nur auf diesem Gerät</b> – bleiben hier gespeichert, werden nicht übertragen.</div>` : ""}</div>
 <div class="row"><button class="p" data-a="syNow">Jetzt synchronisieren</button><button data-a="syAdd">Weiteres Gerät koppeln</button></div>
 <div id="syPair"></div>
 ${devs.length < 2 && !cfg.revoked ? `<div class="card rec warn" id="syMergeCard"><b>Nur dieses Gerät ist verbunden</b><p>Hat dein anderes Gerät eine <b>eigene</b> Synchronisierung eingerichtet? Dann hier zusammenführen – es geht nichts verloren, beide Datenstände werden vereint:</p><ol style="margin:4px 0 8px 18px;padding:0"><li>Auf dem <b>anderen</b> Gerät: „Mehr › Synchronisierung › Weiteres Gerät koppeln“.</li><li>Den Code hier eingeben und „Zusammenführen“ tippen.</li><li>Prüfzahl vergleichen und auf dem anderen Gerät bestätigen.</li></ol><input id="syMergeIn" placeholder="XXXX-XXXX" autocapitalize="characters" autocomplete="off"><button data-a="syMerge">Zusammenführen</button></div>` : ""}

@@ -28,6 +28,11 @@
   - Echter Worker (`wrangler dev`): Grenze und 413 mit CORS-Kopf.
   - Live gegen den echten Server mit neuen Zufalls-Tresoren: `tests/live-sync-grenzen.spec.mjs`, Ablauf „Live-Prüfung Speichergrenze“.
   - Eigene Test-Server nutzen jetzt freie Ports; Browser-Kontexte werden nach jedem Test geschlossen.
+- **Zusätzliche Sicherheitsanforderungen (Freigabe 01.12.2026, vor der Veröffentlichung umgesetzt):**
+  - **Chat-Nachrichten werden nie automatisch gelöscht.** Was nicht übertragen wird (je Chat die neuesten 80, bei der Speichergrenze weniger), bleibt vollständig auf dem Gerät.
+  - Die Anzahl dieser Nachrichten wird deutlich angezeigt: als Befund „N ältere Chat-Nachrichten nur auf diesem Gerät“ und in „Mehr › Synchronisierung“. Bei der Speichergrenze wird sie dringend und automatisch an Claude gemeldet.
+  - **Neu gekoppelte Geräte:** Die App 2.18.2 liest komprimierte Tresore. Ein Gerät, dessen Browser keine Komprimierung kann (iOS unter 16.4), erhält „Dieses Gerät kann die komprimierten Daten nicht lesen – … mindestens iOS 16.4 nötig … nichts verändert“ statt einer irreführenden Meldung. Das wird sofort als Störung erkannt.
+  - **Prognose der Datenmenge:** Die App speichert je Tag den Höchstwert und schreibt ihn ab 14 Tagen Verlauf fort. Ist die Warnschwelle (75 %) in weniger als 120 Tagen absehbar, erscheint ein Hinweis, und Claude wird automatisch gemeldet („sync-prognose“), um eine kostenlose Lösung vorzubereiten.
 - **Live-Messung am echten Server (01.12.2026, neue Zufalls-Tresore, danach gesperrt):**
   - Angenommen und unverändert zurückgelesen wurden 0,3 / 1,0 / 1,8 / 1,95 / 2,1 / 3,0 / 3,9 Mio. Zeichen, in jeweils etwa 1,3 bis 2,1 s.
   - 4,2 Mio. Zeichen lehnt der heutige Server mit 413 ab (nichts angelegt).
