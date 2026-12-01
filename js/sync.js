@@ -16,7 +16,7 @@ let SYNC = { busy: false, last: null, error: null, running: Promise.resolve(), a
 let SYNC_STATE = null;
 const loadSyncState = async () => {
   const c = syncUrl() ? await kvGet("sync-config") : null;
-  SYNC_STATE = c && c.mk ? { revoked: !!c.revoked, last: c.last || null, since: c.since || null, devices: Object.keys(c.devices || {}).length, error: SYNC.error, errorAt: SYNC.errorAt || null } : null;
+  SYNC_STATE = c && c.mk ? { revoked: !!c.revoked, last: c.last || null, since: c.since || null, devices: Object.keys(c.devices || {}).length, error: SYNC.error, errorAt: SYNC.errorAt || null, errorKind: SYNC.errorKind || null, size: SYNC.size || 0 } : null;
   return SYNC_STATE;
 };
 /* Befund, wenn die Synchronisierung gestört ist (nur wenn eingerichtet) */
@@ -25,7 +25,14 @@ function syncFinding(now = Date.now()) {
   if (!c) return null;
   if (c.revoked) return { sev: 2, title: "Synchronisierung gesperrt – dieses Gerät neu koppeln", detail: "Der Schlüssel wurde auf einem anderen Gerät erneuert. Unter „Mehr › Synchronisierung“ neu koppeln; die Daten auf diesem Gerät bleiben erhalten." };
   const days = c.last ? Math.floor((now - c.last) / 864e5) : null;
-  if (c.error && (days == null || days >= 2)) return { sev: 2, title: "Synchronisierung funktioniert seit " + (days == null ? "der Einrichtung" : days + " Tagen") + " nicht", detail: "Letzter Fehler: " + c.error + ". Die App versucht es automatisch weiter; Daten bleiben auf diesem Gerät erhalten." };
+  const hours = c.last ? Math.floor((now - c.last) / 36e5) : null;
+  const seit = days == null ? "der Einrichtung" : days >= 2 ? days + " Tagen" : hours + " Stunden";
+  // Programmfehler (z. B. RangeError) heilen nicht von selbst: sofort melden. Netz- und Serverfehler erst nach 24 Stunden
+  // ohne erfolgreiche Synchronisierung (kurze Aussetzer unterwegs sind normal; bis 2.18.0 erst nach 2 Tagen).
+  if (c.error && c.errorKind === "intern") return { sev: 2, title: "Synchronisierung gestört (Programmfehler)", detail: "Letzter Fehler: " + c.error + (days == null ? "" : " · letzte erfolgreiche Synchronisierung vor " + seit) + ". Daten bleiben auf diesem Gerät erhalten; die Störung wird automatisch gemeldet." };
+  if (c.error && (hours == null || hours >= 24)) return { sev: 2, title: "Synchronisierung funktioniert seit " + seit + " nicht", detail: "Letzter Fehler: " + c.error + ". Die App versucht es automatisch weiter; Daten bleiben auf diesem Gerät erhalten." };
+  // Datenumfang: Server nimmt höchstens 4 MB verschlüsselte Daten an – rechtzeitig vorher warnen (ab 3 MB)
+  if (c.size > 3 * 1024 * 1024) return { sev: 1, title: "Synchronisierte Daten werden groß (" + (c.size / 1048576).toFixed(1) + " MB von höchstens 4 MB)", detail: "Noch funktioniert alles. Claude sollte vor Erreichen der Grenze ältere Kennzahl-Verläufe oder Chats aus der Übertragung nehmen (bleiben auf dem Gerät)." };
   if (c.devices < 2 && c.last && now - (c.since || c.last) > 3 * 864e5) return { sev: 1, title: "Nur dieses Gerät ist mit der Synchronisierung verbunden", detail: "Falls dein anderes Gerät eine eigene Synchronisierung hat: „Mehr › Synchronisierung › Zusammenführen“." };
   return null;
 }
@@ -36,7 +43,15 @@ const hexOfBytes = (u8) => [...u8].map((x) => x.toString(16).padStart(2, "0")).j
 async function hexOf(s) {
   return hexOfBytes(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))));
 }
-const b64 = (u8) => btoa(String.fromCharCode(...u8));
+/* Base64 in Abschnitten: String.fromCharCode(...u8) übergibt jedes Byte als eigenes Argument. Safari/WebKit (iOS) erlaubt
+   höchstens 65.536 Argumente, Chromium je nach Stapeltiefe mehr – darüber „Maximum call stack size exceeded“ (bis 2.18.0: keine
+   Synchronisierung mehr, sobald die verschlüsselten Daten 64 KB überschritten). Ergebnis byte-gleich wie bisher. */
+const B64_CHUNK = 0x2000;
+function b64(u8) {
+  let s = "";
+  for (let i = 0; i < u8.length; i += B64_CHUNK) s += String.fromCharCode.apply(null, u8.subarray(i, i + B64_CHUNK));
+  return btoa(s);
+}
 const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 /* Base32 ohne Verwechslungszeichen; 5 Bit je Zeichen (gleichverteilt) */
 function b32(u8) {
@@ -116,10 +131,15 @@ const syncData = () => {
 };
 
 /* ---------- Transport: HTTP gegen den Tresor-Server (später Cloudflare Worker); in Tests der lokale Testserver ---------- */
+/* Netzfehler (offline, abgebrochen) kennzeichnen – sie sind vorübergehend, anders als Programmfehler */
+const fetchNet = (...a) =>
+  fetch(...a).catch((e) => {
+    throw Object.assign(e instanceof Error ? e : new Error(String(e)), { net: true });
+  });
 function httpTransport(base) {
   const root = base.replace(/\/$/, "");
   const call = async (method, path, body, token) => {
-    const r = await fetch(root + path, { method, cache: "no-store", headers: { ...(token ? { authorization: "Bearer " + token } : {}), ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    const r = await fetchNet(root + path, { method, cache: "no-store", headers: { ...(token ? { authorization: "Bearer " + token } : {}), ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
     const j = await r.json().catch(() => ({}));
     return { status: r.status, j };
   };
@@ -440,7 +460,8 @@ async function syncOnce(t = null) {
         Object.assign(cfg, { last: Date.now(), version: remote.version, devices });
         await saveCfg(cfg);
         SYNC.last = cfg.last;
-        SYNC.error = null;
+        SYNC.error = SYNC.errorKind = null;
+        SYNC.size = remote.blob.length;
         return { ok: true, ...rep, version: remote.version };
       }
       devices[S.dev] = { name: devName(), at: Date.now() };
@@ -451,14 +472,17 @@ async function syncOnce(t = null) {
       Object.assign(cfg, { last: Date.now(), version: res.version, devices });
       await saveCfg(cfg);
       SYNC.last = cfg.last;
-      SYNC.error = null;
-      logEvent("info", "sync.ok", `übernommen ${rep.pulled}, Konflikte ${rep.conflicts}, Version ${res.version}`);
+      SYNC.error = SYNC.errorKind = null;
+      SYNC.size = blob.length;
+      logEvent("info", "sync.ok", `übernommen ${rep.pulled}, Konflikte ${rep.conflicts}, Version ${res.version}, ${Math.round(blob.length / 1024)} KB`);
       return { ok: true, ...rep, version: res.version };
     }
     throw new Error("Zu viele gleichzeitige Änderungen – später erneut versuchen");
   } catch (e) {
     SYNC.error = e.message;
-    logEvent("error", "sync.fail", e.message);
+    // Art des Fehlers: Netz/Server (vorübergehend), eigener Hinweis (Error mit Text) oder Programmfehler (RangeError u. a.)
+    SYNC.errorKind = e.status || e.net ? "netz" : e.name && e.name !== "Error" ? "intern" : "hinweis";
+    logEvent("error", SYNC.errorKind === "intern" ? "sync.intern" : "sync.fail", (SYNC.errorKind === "intern" ? e.name + ": " : "") + e.message);
     return { ok: false, error: e.message, ...rep };
   } finally {
     SYNC.busy = false;

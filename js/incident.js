@@ -10,7 +10,7 @@
    - keine KI-Aufrufe der App; Meldungen enthalten nur technische Angaben (Fehlercode, gekürzte Meldung, Version),
      keine Unternehmensdaten; Fehlermeldungen sind bereits beim Protokollieren bereinigt (redact). */
 const INC_LIM = { persistMs: 30 * 60e3, repeatMs: 7 * 864e5, afterAckMs: 864e5, maxWeek: 3, gapMs: 6 * 3600e3, staleMs: 864e5 };
-const INC_CRIT = /^(storage\.(save|load|corrupt|probe)|migration\.safety|sync\.merge|render|undo\.snapshot)$/;
+const INC_CRIT = /^(storage\.(save|load|corrupt|probe)|migration\.safety|sync\.(merge|intern|selbsttest)|render|undo\.snapshot)$/;
 const INC_BURST = /^(js\.(error|promise)|cycle|csp|kpi\.reject)$/;
 let INC = null;
 async function incState() {
@@ -36,7 +36,8 @@ function incidentScan(now = Date.now()) {
     else if (INC_BURST.test(code) && x.n >= 3) out.push({ key: "err:" + code, burst: true, title: "Gehäufte Fehler „" + code + "“", detail: x.n + "× in 24 h; zuletzt: " + str(x.msg, 160) });
   }
   const sf = typeof syncFinding === "function" ? syncFinding(now) : null;
-  if (sf && sf.sev >= 2 && !/gesperrt/.test(sf.title)) out.push({ key: "sync", burst: false, title: sf.title, detail: str(sf.detail, 200) });
+  // Programmfehler der Synchronisierung ist schon als „sync.intern“ erfasst – nicht doppelt melden
+  if (sf && sf.sev >= 2 && !/gesperrt/.test(sf.title) && !by["sync.intern"]) out.push({ key: "sync", burst: false, title: sf.title, detail: str(sf.detail, 200) });
   const kf = typeof kpiFinding === "function" ? kpiFinding() : null;
   if (kf && /nicht abrufbar/i.test(kf.title) && navigator.onLine !== false) out.push({ key: "kpi", burst: false, title: kf.title, detail: str(kf.detail, 200) });
   return out;
@@ -72,7 +73,7 @@ async function incidentUpdate(now = Date.now()) {
   }
   st.sent = (st.sent || []).filter((t) => now - t < 7 * 864e5);
   const room = Math.max(0, INC_LIM.maxWeek - st.sent.length);
-  const gapOk = !st.sent.length || now - Math.max(...st.sent) >= INC_LIM.gapMs;
+  const gapOk = !st.sent.length || now - st.sent.reduce((a, b) => Math.max(a, b), 0) >= INC_LIM.gapMs;
   const go = gapOk ? due.slice(0, Math.min(1, room)) : [];
   for (const it of go) {
     it.sentAt = now;

@@ -1,5 +1,18 @@
 # Änderungsprotokoll
 
+## 2.18.1 (Entwicklungszweig, NICHT veröffentlicht – wartet auf Freigabe) – Synchronisierung bei großen Datenmengen
+
+- **Fehler:** Auf dem iPhone scheiterte jede Synchronisierung mit „Maximum call stack size exceeded“ (letzte erfolgreiche Synchronisierung 30.11.2026, 12:54 Uhr).
+- **Ursache:** Die Base64-Kodierung der verschlüsselten Daten (`b64` in `js/sync.js`) übergab jedes Byte als eigenes Funktionsargument (`String.fromCharCode(...bytes)`). Safari/WebKit erlaubt höchstens 65.536 Argumente (Chromium abhängig von der Stapeltiefe meist mehr als 100.000). Sobald die verschlüsselten Daten größer als 64 KB waren (vor allem durch KI-Chats), brach jeder Durchlauf vor dem Hochladen ab. Keine Rekursion, kein Verschlüsselungs-, Versionsketten- oder Konfliktfehler; Entschlüsseln war nicht betroffen. Der Fehler steckte seit 2.5 (24.11.2026) im Code und trat erst mit wachsender Datenmenge auf – 2.17.1 und 2.18.0 sind gleichermaßen betroffen (automatisch nachgewiesen).
+- **Lösung (dauerhaft, keine Unterdrückung):** Kodierung in Abschnitten zu 8.192 Byte; Ergebnis byte-gleich wie bisher – Datenformat, Schlüssel, Kopplungen und Server unverändert, ältere Geräte können weiter lesen. Weitere Argument-Ausbreitung über unbegrenzte Listen ersetzt (`incident.js`).
+- **Früherkennung verbessert:**
+  - Programmfehler der Synchronisierung (z. B. RangeError) werden von Netz- und Serverfehlern unterschieden, sofort als Befund angezeigt und als „sync.intern“ an die Störungsmeldung an Claude weitergegeben (bisher: nur ein allgemeiner Hinweis nach 2 Tagen, keine Störungsmeldung).
+  - Netz- und Serverfehler: Hinweis nach 24 Stunden ohne erfolgreiche Synchronisierung (bisher 2 Tage).
+  - Selbsttest beim Start und in „Mehr › Diagnose“: 300 KB kodieren und zurücklesen auf genau diesem Gerät; Anzeige der zuletzt übertragenen Datenmenge.
+  - Warnung ab 3 MB übertragener Daten (Server-Grenze 4 MB), lange bevor die Grenze erreicht ist.
+- **Tests:** `tests/sync-gross.spec.mjs` – große Datenmengen (über 500 KB, Umlaute, Emojis) zwischen iPhone und iPad in beide Richtungen mit getrennten Änderungen; Nachweis mit dem Originalcode von 2.17.1 und 2.18.0 (genau die iPhone-Meldung) und verlustfreie Behebung nach dem Update ohne neue Kopplung; Kodierung byte-gleich; Früherkennung. In Chromium wird die WebKit-Grenze exakt nachgebildet, in GitHub Actions laufen die Tests zusätzlich in WebKit. `tests/update-2180.spec.mjs` – 2.18.0 → 2.18.1 → Rückbau → 2.18.1 mit Service Worker: alle Daten, Kopplungen und Schlüssel unverändert. Unveränderter Stand 2.18.0 als `tests/fixtures/legacy-v2180`.
+- Datenversion unverändert (5). Keine Kosten. Kontrollabruf und Parallelbetrieb nicht berührt.
+
 ## 2.18.0 (veröffentlicht 01.12.2026, PR #20, Freigabe 3c) – Geprüfte Geschäftskennzahlen (Format v2), Parallelbetrieb
 
 Umsetzung der technischen Übergabe vom 30.11.2026 (Stufen A–C). Datenbank-Migration (Freigabe 2) und Edge Function v2 (Freigabe 3a) hat Rork am 01.12.2026 bereitgestellt; die App 2.18.0 ist seit 01.12.2026 veröffentlicht. Ein nur lesender Kontrollabruf (privates Repository, 3× täglich, kostenlos) führt den 7-tägigen Parallelbetrieb.
