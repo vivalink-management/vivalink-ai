@@ -96,3 +96,52 @@ test("Live: echte App-Daten (2.18.2, komprimiert und unkomprimiert) über den ec
     expect((await call("DELETE", id, token)).status).toBe(200);
   }
 });
+
+test("Live: veröffentlichte App koppelt zwei Geräte über den echten Server – komprimiert ab zwei Geräten, alles kommt an, Test-Tresor danach gesperrt", async ({ browser }) => {
+  const SITE = process.env.LIVE_APP || "https://vivalink-management.github.io/vivalink-ai/";
+  const errors = [];
+  const dev = async (name) => {
+    const ctx = await browser.newContext({ serviceWorkers: "block" });
+    const p = await ctx.newPage();
+    p.on("pageerror", (e) => errors.push(name + ": " + e.message));
+    await p.goto(SITE);
+    await p.waitForFunction(() => window.VL_READY, null, { timeout: 30_000 });
+    return p;
+  };
+  const a = await dev("iPhone");
+  const b = await dev("iPad");
+  expect(await a.evaluate(() => APP_VERSION)).toMatch(/^2\.18\.[2-9]|^2\.(19|[2-9]\d)\./);
+  // nur künstliche Daten in einem NEUEN Tresor
+  await a.evaluate(async () => {
+    S.tasks.push({ id: uid(), title: "Live-Test Aufgabe", prio: "hoch", area: "App", due: "", done: false, updatedAt: Date.now() });
+    const c = newChat("Live-Test Chat");
+    for (let i = 0; i < 90; i++) addMsg(c, { role: i % 2 ? "assistant" : "user", text: "Live-Test Nachricht " + i + " äöü 😀" });
+    await save();
+    return syncCreate();
+  });
+  const code = await a.evaluate(async () => (await pairStart()).code);
+  const jb = await b.evaluate((c) => pairJoin(c), code);
+  expect((await a.evaluate(() => pairCheckA())).sas).toBe(jb.sas);
+  expect((await a.evaluate(() => pairApprove())).ok).toBe(true);
+  expect(await b.evaluate(() => pairCheckB())).toMatchObject({ state: "done", ok: true });
+  for (let i = 0; i < 2; i++) {
+    expect(await a.evaluate(() => syncOnce())).toMatchObject({ ok: true });
+    expect(await b.evaluate(() => syncOnce())).toMatchObject({ ok: true });
+  }
+  const st = async (p) => p.evaluate(async () => ({ cfg: await syncCfg(), tasks: S.tasks.some((t) => t.title === "Live-Test Aufgabe"), msgs: S.chatMsgs.length }));
+  const [sa, sb] = [await st(a), await st(b)];
+  console.log("ERGEBNIS App live " + JSON.stringify({ a: { size: sa.cfg.size, zip: sa.cfg.zip, unsynced: sa.cfg.unsynced, msgs: sa.msgs }, b: { size: sb.cfg.size, zip: sb.cfg.zip, msgs: sb.msgs } }));
+  expect(sb.tasks).toBe(true);
+  expect(sa.msgs).toBe(90); // nichts gelöscht
+  expect(sb.msgs).toBe(80); // neueste 80 je Chat
+  expect(sa.cfg.unsynced).toEqual({ n: 10, chats: 1 });
+  expect(sa.cfg.zip || sb.cfg.zip).toBe(true); // ab zwei Geräten komprimiert
+  // Test-Tresor und Wiederherstellung sperren (keine Daten bleiben auf dem Server)
+  const r = await a.evaluate(async () => {
+    const c = await syncCfg();
+    const T = transport();
+    return [await T.revoke({ id: c.vid, token: c.token }), c.rid ? await T.revoke({ id: c.rid, token: c.rtok }) : true];
+  });
+  expect(r).toEqual([true, true]);
+  expect(errors).toEqual([]);
+});
