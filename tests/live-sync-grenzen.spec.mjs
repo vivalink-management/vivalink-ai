@@ -50,17 +50,21 @@ const zufall = (n) => randomBytes(Math.ceil((n * 3) / 4)).toString("base64").sli
 
 test("Live: Speichergrenze des echten Servers – sichere Grenze der App funktioniert, zu große Blöcke richten keinen Schaden an", async () => {
   const L = [];
-  for (const n of [300_000, 1_000_000, 1_800_000, 1_950_000, 2_100_000]) {
+  // Über 2.000.000: nur protokolliert – Cloudflare dokumentiert 2 MB je Eintrag, setzt das aber (01.12.2026) nicht hart
+  // durch; die App richtet sich trotzdem nach der dokumentierten Grenze. 4.200.000 liegt über der heutigen Server-Grenze.
+  for (const n of [300_000, 1_000_000, 1_800_000, 1_950_000, 2_100_000, 3_000_000, 3_900_000, 4_200_000]) {
     const r = await versuch(JSON.stringify({ v: 2, iv: zufall(16), ct: zufall(n - 40) }));
     L.push(r);
     console.log("ERGEBNIS " + JSON.stringify(r));
   }
   // Bis zur Grenze der App (1.800.000 Zeichen): angenommen, unverändert zurückgelesen, innerhalb der Rechenzeit
   for (const r of L.filter((x) => x.zeichen <= 1_800_000)) expect(r, JSON.stringify(r)).toMatchObject({ put: 200, get: 200, gleich: true, gesperrt: true });
-  // Über der Grenze von D1 (2.000.000 Byte): nie angenommen und nichts angelegt
-  const gross = L.find((x) => x.zeichen > 2_000_000);
-  expect(gross.put, JSON.stringify(gross)).not.toBe(200);
-  expect(gross.danach).toBe(404);
+  // Kein Fall richtet Schaden an: angenommen → unverändert zurückgelesen; abgelehnt → nichts angelegt; immer gesperrt
+  for (const r of L) {
+    if (r.put === 200) expect(r.gleich, JSON.stringify(r)).toBe(true);
+    else expect(r.danach, JSON.stringify(r)).toBe(404);
+    expect(r.gesperrt, JSON.stringify(r)).toBe(true);
+  }
 });
 
 test("Live: echte App-Daten (2.18.2, komprimiert und unkomprimiert) über den echten Server – Ende-zu-Ende verschlüsselt, unverändert zurück", async ({ page }) => {
