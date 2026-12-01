@@ -25,7 +25,7 @@ const allowed = /^\/(index\.html|sw\.js|manifest\.webmanifest|icon-\d+\.png|js\/
 
 // Nur für Tests: Tresor-Server (gleiche Logik wie der spätere Cloudflare Worker) und eine simulierte Verwaltung.
 // Gleicher Speicher-Adapter wie im Cloudflare Worker (D1), hier über SQLite im Arbeitsspeicher
-const d1 = sqliteD1(":memory:");
+const d1 = sqliteD1(process.env.VAULT_DB || ":memory:"); // VAULT_DB=Datei: Tresor übersteht einen Neustart (Update-Tests)
 const vstore = d1Store(d1);
 const readBody = (req) => new Promise((ok) => { let b = ""; req.on("data", (c) => (b += c)); req.on("end", () => ok(b)); });
 const KPI_TOKEN = "ab".repeat(32); // Format wie die echte Gegenstelle (64 Hex-Zeichen)

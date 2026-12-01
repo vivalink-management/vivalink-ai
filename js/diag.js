@@ -123,6 +123,21 @@ async function applyImport(text) {
 }
 
 /* ---------- Diagnose ---------- */
+/* Selbsttest: Verschlüsselungs-Kodierung großer Datenmengen auf genau diesem Gerät (Browser-Grenzen wie bei iOS/WebKit) */
+function syncSelfTest() {
+  if (typeof b64 !== "function") return "nicht verfügbar";
+  try {
+    const u = new Uint8Array(300000);
+    for (let i = 0; i < u.length; i++) u[i] = (i * 31 + 7) & 255;
+    const back = unb64(b64(u));
+    if (back.length === u.length && back.every((x, i) => x === u[i])) return "OK (300 KB kodiert und zurückgelesen)" + (SYNC && SYNC.size ? " · zuletzt übertragen " + Math.round(SYNC.size / 1024) + " KB" : "");
+    logEvent("error", "sync.selbsttest", "Kodierung großer Daten fehlerhaft");
+    return "FEHLER (Kodierung fehlerhaft)";
+  } catch (e) {
+    logEvent("error", "sync.selbsttest", e.name + ": " + e.message);
+    return "FEHLER (" + e.name + ": " + e.message + ")";
+  }
+}
 async function runChecks() {
   const c = {};
   c.app = APP_VERSION;
@@ -160,10 +175,11 @@ async function runChecks() {
   c.backup = S.lastBackup ? fmt(S.lastBackup) + " (vor " + ago(S.lastBackup) + " Tagen)" : "noch keines";
   c.safety = (SAFE ? "Sicherheitskopie vorhanden" : "keine Sicherheitskopie") + " · " + (PREIMP ? "Rückgängig-Punkt vorhanden" : "kein Rückgängig-Punkt") + " · " + ((await kvGet("snaps")) || []).length + " automatische Sicherungspunkte";
   c.conflicts = openConflicts().length + " offen, " + S.conflicts.filter((x) => x.resolved).length + " entschieden";
+  c.synccodec = syncSelfTest();
   c.integrity = integrity();
   return c;
 }
-const DL = { app: "App-Version", schema: "Datenversion", mode: "Anzeige", online: "Netz", sw: "Service Worker", caches: "Offline-Speicher", storage: "Speichertest", persist: "Vor Löschung geschützt", quota: "Speicherbelegung", gpu: "WebGPU", counts: "Datenumfang", backup: "Letztes Backup", safety: "Sicherungen", conflicts: "Datenkonflikte" };
+const DL = { app: "App-Version", schema: "Datenversion", mode: "Anzeige", online: "Netz", sw: "Service Worker", caches: "Offline-Speicher", storage: "Speichertest", persist: "Vor Löschung geschützt", quota: "Speicherbelegung", gpu: "WebGPU", counts: "Datenumfang", backup: "Letztes Backup", safety: "Sicherungen", conflicts: "Datenkonflikte", synccodec: "Synchronisierung (Selbsttest)" };
 function diagText(c) {
   const lines = ["Vivalink Management AI – Diagnosebericht (ohne Inhalte)", "Erstellt: " + new Date().toISOString(), ""];
   for (const k in DL) lines.push(DL[k] + ": " + c[k]);
