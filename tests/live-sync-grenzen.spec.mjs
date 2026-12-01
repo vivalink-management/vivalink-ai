@@ -52,13 +52,15 @@ test("Live: Speichergrenze des echten Servers – sichere Grenze der App funktio
   const L = [];
   // Über 2.000.000: nur protokolliert – Cloudflare dokumentiert 2 MB je Eintrag, setzt das aber (01.12.2026) nicht hart
   // durch; die App richtet sich trotzdem nach der dokumentierten Grenze. 4.200.000 liegt über der heutigen Server-Grenze.
-  for (const n of [300_000, 1_000_000, 1_800_000, 1_950_000, 2_100_000, 3_000_000, 3_900_000, 4_200_000]) {
+  for (const n of [300_000, 1_000_000, 1_800_000, 1_950_000, 1_950_100, 2_100_000, 4_200_000]) {
     const r = await versuch(JSON.stringify({ v: 2, iv: zufall(16), ct: zufall(n - 40) }));
     L.push(r);
     console.log("ERGEBNIS " + JSON.stringify(r));
   }
   // Bis zur Grenze der App (1.800.000 Zeichen): angenommen, unverändert zurückgelesen, innerhalb der Rechenzeit
   for (const r of L.filter((x) => x.zeichen <= 1_800_000)) expect(r, JSON.stringify(r)).toMatchObject({ put: 200, get: 200, gleich: true, gesperrt: true });
+  // Ab Worker 2.18.2 (bereitgestellt 01.12.2026): über 1.950.000 Zeichen 413 mit CORS-Kopf, nichts angelegt
+  for (const r of L.filter((x) => x.zeichen > 1_950_000)) expect(r, JSON.stringify(r)).toMatchObject({ put: 413, fehler: "too large", danach: 404, cors: "https://vivalink-management.github.io" });
   // Kein Fall richtet Schaden an: angenommen → unverändert zurückgelesen; abgelehnt → nichts angelegt; immer gesperrt
   for (const r of L) {
     if (r.put === 200) expect(r.gleich, JSON.stringify(r)).toBe(true);
