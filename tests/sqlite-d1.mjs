@@ -7,8 +7,12 @@ export function sqliteD1(file = ":memory:") {
     raw: db,
     prepare(sql) {
       let args = [];
+      // Grenzen von Cloudflare D1 wie in der Produktion (developers.cloudflare.com/d1/platform/limits):
+      // höchstens 2.000.000 Byte je Zeichenkette/BLOB/Zeile, SQL-Anweisung höchstens 100.000 Byte
+      if (Buffer.byteLength(sql) > 100000) throw new Error("D1_ERROR: statement too long: SQLITE_TOOBIG");
       const st = {
         bind(...a) {
+          for (const x of a) if (typeof x === "string" && Buffer.byteLength(x) > 2000000) throw new Error("D1_ERROR: string or blob too big: SQLITE_TOOBIG");
           args = a;
           return st;
         },

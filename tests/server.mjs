@@ -105,7 +105,14 @@ http
     if (path.startsWith("/v1/")) {
       // x-test-client: nur im Testserver, um die Begrenzung von Fehlversuchen je Absender zu prüfen
       const client = req.headers["x-test-client"] || ""; // ohne Kennung keine Begrenzung (Tests laufen alle von derselben Adresse)
-      const r = await handleVault({ method: req.method, path, auth: req.headers.authorization, taskToken: req.headers["x-vl-task-token"], body: ["PUT", "POST", "DELETE"].includes(req.method) ? await readBody(req) : null, client }, vstore);
+      // wie server/sync-worker.js: unerwartete Fehler (z. B. D1-Grenze) als lesbare Antwort
+      let r;
+      try {
+        r = await handleVault({ method: req.method, path, auth: req.headers.authorization, taskToken: req.headers["x-vl-task-token"], body: ["PUT", "POST", "DELETE"].includes(req.method) ? await readBody(req) : null, client }, vstore);
+      } catch (e) {
+        const big = /too big|too large|SQLITE_TOOBIG|length/i.test(String((e && e.message) || ""));
+        r = { status: big ? 413 : 500, headers: { "content-type": "application/json" }, body: JSON.stringify({ error: big ? "too large" : "server" }) };
+      }
       res.writeHead(r.status, r.headers).end(r.body);
       return;
     }

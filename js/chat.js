@@ -151,7 +151,7 @@ async function chatSend(text, via = "text", chatId = chatOpen) {
 }
 
 /* ---------- Synchronisierung: begrenzter Anteil der Chats ---------- */
-function chatSyncSlice(T) {
+function chatSyncSlice(T, budget = CHAT_SYNC_BYTES) {
   const keep = [],
     by = {};
   for (const m of [...(T.chatMsgs || [])].sort((a, b) => b.at - a.at)) {
@@ -165,7 +165,7 @@ function chatSyncSlice(T) {
   const out = [];
   for (const m of keep) {
     bytes += (m.text || "").length * 2 + 200;
-    if (bytes > CHAT_SYNC_BYTES) break;
+    if (bytes > budget) break;
     out.push(m);
   }
   return out;

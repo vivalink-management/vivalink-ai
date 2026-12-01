@@ -130,7 +130,10 @@ function syncSelfTest() {
     const u = new Uint8Array(300000);
     for (let i = 0; i < u.length; i++) u[i] = (i * 31 + 7) & 255;
     const back = unb64(b64(u));
-    if (back.length === u.length && back.every((x, i) => x === u[i])) return "OK (300 KB kodiert und zurückgelesen)" + (SYNC && SYNC.size ? " · zuletzt übertragen " + Math.round(SYNC.size / 1024) + " KB" : "");
+    const st = typeof SYNC_STATE !== "undefined" && SYNC_STATE ? SYNC_STATE : {};
+    const size = (SYNC && SYNC.size) || st.size || 0;
+    if (back.length === u.length && back.every((x, i) => x === u[i]))
+      return "OK (300 KB kodiert und zurückgelesen)" + (size ? " · zuletzt übertragen " + Math.round(size / 1024) + " KB von höchstens " + Math.round(SYNC_LIMIT / 1024) + " KB (" + Math.round((size / SYNC_LIMIT) * 100) + " %)" + (st.zip || SYNC.zip ? ", komprimiert" : "") : "") + (canGzip() ? "" : " · Komprimierung auf diesem Gerät nicht verfügbar");
     logEvent("error", "sync.selbsttest", "Kodierung großer Daten fehlerhaft");
     return "FEHLER (Kodierung fehlerhaft)";
   } catch (e) {

@@ -10,7 +10,7 @@
    - keine KI-Aufrufe der App; Meldungen enthalten nur technische Angaben (Fehlercode, gekürzte Meldung, Version),
      keine Unternehmensdaten; Fehlermeldungen sind bereits beim Protokollieren bereinigt (redact). */
 const INC_LIM = { persistMs: 30 * 60e3, repeatMs: 7 * 864e5, afterAckMs: 864e5, maxWeek: 3, gapMs: 6 * 3600e3, staleMs: 864e5 };
-const INC_CRIT = /^(storage\.(save|load|corrupt|probe)|migration\.safety|sync\.(merge|intern|selbsttest)|render|undo\.snapshot)$/;
+const INC_CRIT = /^(storage\.(save|load|corrupt|probe)|migration\.safety|sync\.(merge|intern|selbsttest|groesse)|render|undo\.snapshot)$/;
 const INC_BURST = /^(js\.(error|promise)|cycle|csp|kpi\.reject)$/;
 let INC = null;
 async function incState() {
@@ -36,8 +36,8 @@ function incidentScan(now = Date.now()) {
     else if (INC_BURST.test(code) && x.n >= 3) out.push({ key: "err:" + code, burst: true, title: "Gehäufte Fehler „" + code + "“", detail: x.n + "× in 24 h; zuletzt: " + str(x.msg, 160) });
   }
   const sf = typeof syncFinding === "function" ? syncFinding(now) : null;
-  // Programmfehler der Synchronisierung ist schon als „sync.intern“ erfasst – nicht doppelt melden
-  if (sf && sf.sev >= 2 && !/gesperrt/.test(sf.title) && !by["sync.intern"]) out.push({ key: "sync", burst: false, title: sf.title, detail: str(sf.detail, 200) });
+  // Programmfehler bzw. zu große Datenmenge sind schon als „sync.intern“/„sync.groesse“ erfasst – nicht doppelt melden
+  if (sf && sf.sev >= 2 && !/gesperrt/.test(sf.title) && !by["sync.intern"] && !by["sync.groesse"]) out.push({ key: "sync", burst: false, title: sf.title, detail: str(sf.detail, 200) });
   const kf = typeof kpiFinding === "function" ? kpiFinding() : null;
   if (kf && /nicht abrufbar/i.test(kf.title) && navigator.onLine !== false) out.push({ key: "kpi", burst: false, title: kf.title, detail: str(kf.detail, 200) });
   return out;

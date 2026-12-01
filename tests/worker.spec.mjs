@@ -128,3 +128,14 @@ test("Echter Worker: Störungsmeldung (ab 2.16) – App meldet, Claude-Aufgabe h
   expect(await alarm(W, "e".repeat(64))).toBeNull(); // fremdes Token sieht nichts
   expect(p.errors).toEqual([]);
 });
+
+test("Echter Worker (ab 2.18.2): Speichergrenze – bis 1.950.000 Zeichen angenommen, darüber 413 mit CORS-Kopf statt Absturz", async () => {
+  const hex = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((x) => x.toString(16).padStart(2, "0")).join("");
+  const put = (id, token, blob) => fetch(W + "/v1/vault/" + id, { method: "PUT", headers: { authorization: "Bearer " + token, "content-type": "application/json", origin: "http://127.0.0.1:4173" }, body: JSON.stringify({ blob, expected: 0 }) });
+  const ok = await put(hex(16), hex(32), "x".repeat(1_950_000));
+  expect(ok.status).toBe(200);
+  const big = await put(hex(16), hex(32), "x".repeat(1_950_001));
+  expect(big.status).toBe(413);
+  expect(big.headers.get("access-control-allow-origin")).toBe("http://127.0.0.1:4173");
+  expect(await big.json()).toEqual({ error: "too large" });
+});

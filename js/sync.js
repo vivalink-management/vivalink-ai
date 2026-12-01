@@ -12,11 +12,21 @@ const SYNC_FORMAT = "vivalink-sync";
 const B32 = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // ohne leicht verwechselbare Zeichen
 const syncUrl = () => window.VL_SYNC_URL || ""; // wird erst nach Freigabe gesetzt (js/config.js)
 let SYNC = { busy: false, last: null, error: null, running: Promise.resolve(), again: false };
+/* Speichergrenze des Synchronisierungs-Servers (ab 2.18.2). Cloudflare D1 (kostenloser Tarif) speichert höchstens
+   2.000.000 Byte je Eintrag (Zeichenkette bzw. Zeile). Gespeichert wird {th, version, blob, updatedAt} als JSON, also
+   der verschlüsselte Block plus rund 150 Byte. Der Block ist Base64 (4 Zeichen je 3 Byte) von (Daten + 16 Byte
+   Prüfwert) plus Kopf; Base64 und JSON sind reines ASCII (1 Zeichen = 1 Byte). Grenze der App mit 10 % Abstand:
+   1.800.000 Zeichen ≈ 1,35 MB (komprimierte bzw. unkomprimierte) Daten vor der Verschlüsselung.
+   Warnung ab 50 % (Hinweis), dringend ab 75 % (Störungsmeldung an Claude); darüber wird automatisch verkleinert
+   (ältere Chat-Nachrichten bleiben dann nur auf dem Gerät) und nie etwas Zu-Großes hochgeladen. */
+const SYNC_LIMIT = 1800000,
+  SYNC_WARN = 0.5,
+  SYNC_CRIT = 0.75;
 /* Zustand für Befunde (synchron lesbar im Regelmotor): Kopplung, letzter Erfolg, letzter Fehler, Geräte */
 let SYNC_STATE = null;
 const loadSyncState = async () => {
   const c = syncUrl() ? await kvGet("sync-config") : null;
-  SYNC_STATE = c && c.mk ? { revoked: !!c.revoked, last: c.last || null, since: c.since || null, devices: Object.keys(c.devices || {}).length, error: SYNC.error, errorAt: SYNC.errorAt || null, errorKind: SYNC.errorKind || null, size: SYNC.size || 0 } : null;
+  SYNC_STATE = c && c.mk ? { revoked: !!c.revoked, last: c.last || null, since: c.since || null, devices: Object.keys(c.devices || {}).length, error: SYNC.error, errorAt: SYNC.errorAt || null, errorKind: SYNC.errorKind || null, size: SYNC.size || c.size || 0, zip: SYNC.zip != null ? SYNC.zip : !!c.zip, reduced: SYNC.reduced != null ? SYNC.reduced : c.reduced || 0 } : null;
   return SYNC_STATE;
 };
 /* Befund, wenn die Synchronisierung gestört ist (nur wenn eingerichtet) */
@@ -30,9 +40,14 @@ function syncFinding(now = Date.now()) {
   // Programmfehler (z. B. RangeError) heilen nicht von selbst: sofort melden. Netz- und Serverfehler erst nach 24 Stunden
   // ohne erfolgreiche Synchronisierung (kurze Aussetzer unterwegs sind normal; bis 2.18.0 erst nach 2 Tagen).
   if (c.error && c.errorKind === "intern") return { sev: 2, title: "Synchronisierung gestört (Programmfehler)", detail: "Letzter Fehler: " + c.error + (days == null ? "" : " · letzte erfolgreiche Synchronisierung vor " + seit) + ". Daten bleiben auf diesem Gerät erhalten; die Störung wird automatisch gemeldet." };
+  // Zu große Datenmenge heilt nicht von selbst: sofort melden (nichts hochgeladen, Daten bleiben auf dem Gerät)
+  if (c.error && c.errorKind === "groesse") return { sev: 2, title: "Synchronisierung angehalten: Datenmenge zu groß", detail: c.error + ". Die Störung wird automatisch an Claude gemeldet." };
   if (c.error && (hours == null || hours >= 24)) return { sev: 2, title: "Synchronisierung funktioniert seit " + seit + " nicht", detail: "Letzter Fehler: " + c.error + ". Die App versucht es automatisch weiter; Daten bleiben auf diesem Gerät erhalten." };
-  // Datenumfang: Server nimmt höchstens 4 MB verschlüsselte Daten an – rechtzeitig vorher warnen (ab 3 MB)
-  if (c.size > 3 * 1024 * 1024) return { sev: 1, title: "Synchronisierte Daten werden groß (" + (c.size / 1048576).toFixed(1) + " MB von höchstens 4 MB)", detail: "Noch funktioniert alles. Claude sollte vor Erreichen der Grenze ältere Kennzahl-Verläufe oder Chats aus der Übertragung nehmen (bleiben auf dem Gerät)." };
+  // Datenumfang (ab 2.18.2 an der echten Grenze von Cloudflare D1): früh warnen, dringend als Störung melden
+  const pct = Math.round((c.size / SYNC_LIMIT) * 100);
+  const umfang = Math.round(c.size / 1024) + " KB von höchstens " + Math.round(SYNC_LIMIT / 1024) + " KB (" + pct + " %)";
+  if (c.size >= SYNC_CRIT * SYNC_LIMIT || c.reduced >= 2) return { sev: 2, title: "Synchronisierte Daten nahe an der Speichergrenze", detail: umfang + (c.reduced ? "; ältere Chat-Nachrichten werden schon nur auf dem Gerät behalten" : "") + ". Noch funktioniert alles; die Störung wird automatisch an Claude gemeldet." };
+  if (c.size >= SYNC_WARN * SYNC_LIMIT || c.reduced) return { sev: 1, title: "Synchronisierte Daten werden groß", detail: umfang + (c.zip ? ", komprimiert" : ", noch nicht komprimiert (erst wenn alle Geräte 2.18.2 haben)") + (c.reduced ? "; ältere Chat-Nachrichten werden nur auf dem Gerät behalten" : "") + ". Noch funktioniert alles." };
   if (c.devices < 2 && c.last && now - (c.since || c.last) > 3 * 864e5) return { sev: 1, title: "Nur dieses Gerät ist mit der Synchronisierung verbunden", detail: "Falls dein anderes Gerät eine eigene Synchronisierung hat: „Mehr › Synchronisierung › Zusammenführen“." };
   return null;
 }
@@ -85,16 +100,32 @@ function newVaultCfg(kv = 1) {
 async function vaultAccess(cfg) {
   return { id: cfg.vid, token: cfg.token, aad: "vault|" + cfg.vid + "|" + cfg.kv, key: await hkdfKey(unb64(cfg.mk), "vivalink-vault|" + cfg.vid, "vivalink-sync-data|" + cfg.kv) };
 }
-async function seal(K, obj) {
+/* Komprimierung (ab 2.18.2, gzip des Browsers, kostenlos): Daten werden vor der Verschlüsselung komprimiert (Format 3).
+   Geschrieben wird Format 3 nur, wenn alle Geräte des Tresors es lesen können (Vermerk „gz“ je Gerät) – ein Gerät mit
+   2.18.1 oder älter liest nur Format 2. Lesen können ab 2.18.2 beide Formate. */
+const canGzip = () => typeof CompressionStream === "function" && typeof DecompressionStream === "function";
+const pipeBytes = async (u8, ts) => new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(ts)).arrayBuffer());
+async function seal(K, obj, zip = false) {
   const iv = rnd(12);
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: new TextEncoder().encode(K.aad) }, K.key, new TextEncoder().encode(JSON.stringify(obj))));
-  return JSON.stringify({ v: 2, iv: b64(iv), ct: b64(ct) });
+  let pt = new TextEncoder().encode(JSON.stringify(obj));
+  if (zip) pt = await pipeBytes(pt, new CompressionStream("gzip"));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: new TextEncoder().encode(K.aad) }, K.key, pt));
+  return JSON.stringify(zip ? { v: 3, z: "gzip", iv: b64(iv), ct: b64(ct) } : { v: 2, iv: b64(iv), ct: b64(ct) });
 }
 async function unseal(K, blob) {
   const o = JSON.parse(blob);
-  const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(o.iv), additionalData: new TextEncoder().encode(K.aad) }, K.key, unb64(o.ct));
+  if (o.v === 3 && (o.z !== "gzip" || !canGzip())) throw new Error("Komprimierte Daten können auf diesem Gerät nicht gelesen werden");
+  let pt = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(o.iv), additionalData: new TextEncoder().encode(K.aad) }, K.key, unb64(o.ct)));
+  if (o.v === 3) pt = await pipeBytes(pt, new DecompressionStream("gzip"));
   return JSON.parse(new TextDecoder().decode(pt));
 }
+/* Darf komprimiert geschrieben werden? Nur wenn mindestens zwei Geräte bekannt sind und alle in den letzten 90 Tagen
+   gesehenen Geräte Format 3 lesen können. Ein Tresor mit nur einem Gerät bleibt unkomprimiert, damit ein neu
+   gekoppeltes Gerät (auch mit älterer Version) ihn sicher lesen kann. */
+const zipAllowed = (devices, now = Date.now()) => {
+  const L = Object.values(devices || {});
+  return canGzip() && L.length >= 2 && L.every((d) => !!d && typeof d === "object" && ((d.at || 0) < now - 90 * 864e5 || d.gz === true));
+};
 /* Wiederherstellungsschlüssel: 160 Bit Zufall, 32 Zeichen in Vierergruppen */
 const newRecoveryKey = () => group(b32(rnd(20)));
 const validRecovery = (c) => normCode(c).length === 32 && [...normCode(c)].every((x) => B32.includes(x));
@@ -121,12 +152,15 @@ function canon(x) {
   }
   return x;
 }
-const syncData = () => {
+/* Stufe 0: normal. Stufe 1/2 (nur wenn die Daten sonst zu groß wären): weniger Chat-Text in der Übertragung – ältere
+   Nachrichten bleiben unverändert auf dem Gerät (beim Zusammenführen gilt Fehlen nie als Löschen). */
+const SYNC_CHAT_BUDGET = [null, 400000, 60000];
+const syncData = (level = 0) => {
   const d = clone(S);
   for (const k of ["conflicts", "lastBackup", "dev", "accent"]) delete d[k];
   if (d.studio) delete d.studio.learned;
   // KI-Chat: nur der neueste Teil je Chat und insgesamt begrenzt (js/chat.js) – Älteres bleibt auf dem Gerät
-  if (Array.isArray(d.chatMsgs) && typeof chatSyncSlice === "function") d.chatMsgs = chatSyncSlice(d);
+  if (Array.isArray(d.chatMsgs) && typeof chatSyncSlice === "function") d.chatMsgs = level ? chatSyncSlice(d, SYNC_CHAT_BUDGET[level]) : chatSyncSlice(d);
   return d;
 };
 
@@ -454,7 +488,8 @@ async function syncOnce(t = null) {
       const data = syncData();
       const devices = { ...((remotePayload && remotePayload.devices) || {}) };
       const mine = devices[S.dev];
-      const same = remote && remotePayload && JSON.stringify(canon(data)) === JSON.stringify(canon(remotePayload.data)) && mine && Date.now() - mine.at < 864e5;
+      // Gerätevermerk „gz“ muss stimmen (sonst schreibt das andere Gerät nie komprimiert)
+      const same = remote && remotePayload && JSON.stringify(canon(data)) === JSON.stringify(canon(remotePayload.data)) && mine && Date.now() - mine.at < 864e5 && !!mine.gz === canGzip();
       if (same) {
         // Inhalt identisch: nichts schreiben (kein Hin und Her zwischen den Geräten)
         Object.assign(cfg, { last: Date.now(), version: remote.version, devices });
@@ -462,10 +497,24 @@ async function syncOnce(t = null) {
         SYNC.last = cfg.last;
         SYNC.error = SYNC.errorKind = null;
         SYNC.size = remote.blob.length;
+        SYNC.zip = /^\{"v":3/.test(remote.blob);
+        Object.assign(cfg, { size: SYNC.size, zip: SYNC.zip });
+        await saveCfg(cfg);
         return { ok: true, ...rep, version: remote.version };
       }
-      devices[S.dev] = { name: devName(), at: Date.now() };
-      const blob = await seal(K, { format: SYNC_FORMAT, schema: SCHEMA, app: APP_VERSION, device: S.dev, at: Date.now(), devices, data, aitest: (await aiLoad()) || [] });
+      devices[S.dev] = { name: devName(), at: Date.now(), app: APP_VERSION, gz: canGzip() };
+      // Größe vor dem Hochladen prüfen: nie mehr als die Speichergrenze senden; bei Bedarf automatisch verkleinern
+      const zip = zipAllowed(devices);
+      const aitest = (await aiLoad()) || [];
+      let blob = null,
+        level = 0;
+      for (; level < SYNC_CHAT_BUDGET.length; level++) {
+        blob = await seal(K, { format: SYNC_FORMAT, schema: SCHEMA, app: APP_VERSION, device: S.dev, at: Date.now(), devices, data: level ? syncData(level) : data, aitest }, zip);
+        if (blob.length <= SYNC_LIMIT) break;
+      }
+      if (blob.length > SYNC_LIMIT)
+        throw Object.assign(new Error("Datenmenge zu groß für die Synchronisierung (" + Math.round(blob.length / 1024) + " KB, höchstens " + Math.round(SYNC_LIMIT / 1024) + " KB) – nichts hochgeladen, alle Daten bleiben auf diesem Gerät"), { kind: "groesse" });
+      if (level) logEvent("warn", "sync.reduziert", "Stufe " + level + ": ältere Chat-Nachrichten nur auf dem Gerät (" + Math.round(blob.length / 1024) + " KB)");
       const res = await T.put(K, blob, remote ? remote.version : 0);
       if (res.conflict) continue; // anderes Gerät hat zwischendurch geschrieben → erneut holen und zusammenführen
       rep.pushed = true;
@@ -474,6 +523,10 @@ async function syncOnce(t = null) {
       SYNC.last = cfg.last;
       SYNC.error = SYNC.errorKind = null;
       SYNC.size = blob.length;
+      SYNC.zip = zip;
+      SYNC.reduced = level;
+      Object.assign(cfg, { size: blob.length, zip, reduced: level });
+      await saveCfg(cfg);
       logEvent("info", "sync.ok", `übernommen ${rep.pulled}, Konflikte ${rep.conflicts}, Version ${res.version}, ${Math.round(blob.length / 1024)} KB`);
       return { ok: true, ...rep, version: res.version };
     }
@@ -481,9 +534,11 @@ async function syncOnce(t = null) {
   } catch (e) {
     SYNC.error = e.message;
     // Art des Fehlers: Netz/Server (vorübergehend), eigener Hinweis (Error mit Text) oder Programmfehler (RangeError u. a.)
-    SYNC.errorKind = e.status || e.net ? "netz" : e.name && e.name !== "Error" ? "intern" : "hinweis";
-    logEvent("error", SYNC.errorKind === "intern" ? "sync.intern" : "sync.fail", (SYNC.errorKind === "intern" ? e.name + ": " : "") + e.message);
-    return { ok: false, error: e.message, ...rep };
+    // 413 = Server lehnt die Größe ab (auch ältere Geräte/Server) – wie „zu groß“ behandeln
+    SYNC.errorKind = e.kind === "groesse" || e.status === 413 ? "groesse" : e.status || e.net ? "netz" : e.name && e.name !== "Error" ? "intern" : "hinweis";
+    if (e.status === 413) SYNC.error = "Server lehnt die Datenmenge ab (zu groß) – nichts hochgeladen, alle Daten bleiben auf diesem Gerät";
+    logEvent("error", SYNC.errorKind === "intern" ? "sync.intern" : SYNC.errorKind === "groesse" ? "sync.groesse" : "sync.fail", (SYNC.errorKind === "intern" ? e.name + ": " : "") + SYNC.error);
+    return { ok: false, error: SYNC.error, ...rep };
   } finally {
     SYNC.busy = false;
     doneRun();
