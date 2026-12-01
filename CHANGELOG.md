@@ -1,8 +1,8 @@
 # Änderungsprotokoll
 
-## 2.18.0 (Entwicklungszweig, NICHT veröffentlicht) – Geprüfte Geschäftskennzahlen (Format v2), Parallelbetrieb
+## 2.18.0 (veröffentlicht 01.12.2026, PR #20, Freigabe 3c) – Geprüfte Geschäftskennzahlen (Format v2), Parallelbetrieb
 
-Umsetzung der technischen Übergabe vom 30.11.2026 (Stufen B und C; Stufe A = Datenbank-Migration liegt nur im privaten Repository). Nichts davon ist bereitgestellt.
+Umsetzung der technischen Übergabe vom 30.11.2026 (Stufen A–C). Datenbank-Migration (Freigabe 2) und Edge Function v2 (Freigabe 3a) hat Rork am 01.12.2026 bereitgestellt; die App 2.18.0 ist seit 01.12.2026 veröffentlicht. Ein nur lesender Kontrollabruf (privates Repository, 3× täglich, kostenlos) führt den 7-tägigen Parallelbetrieb.
 - **Regel:** Strategische Analysen, Empfehlungen, Prognosen, Berichte und Instagram-Schwerpunkte verwenden ausschließlich **geprüfte Geschäftskennzahlen (Format v2)**. Werte der alten Schnittstelle (Format v1, auch die im Bericht enthaltenen Vergleichswerte „legacy“) fließen nirgends mehr ein – technisch erzwungen über die Quelle der gespeicherten Werte (`verwaltung-v2` geprüft, `verwaltung` nie verwendet; `verified()` in `js/metrics.js`). Gespeicherte alte Werte bleiben erhalten (nichts gelöscht). Eigene Eingaben bleiben gültig.
 - **App:** fordert v2 über den Header `Accept: application/vnd.vivalink-kpis.v2+json` an (Adresse bleibt ohne Parameter). Antwortet die Verwaltung nur im Format v1, bleibt die App dabei und zeigt „Geschäftskennzahlen noch nicht geprüft – keine strategischen Empfehlungen“. Strenge Prüfung der v2-Antwort (nur bekannte Felder, Status `ok`/`nicht_verfuegbar`, Vergleichswerte nur mit `strategic_use: false`, keine Personendaten) – sonst wird die ganze Antwort abgelehnt.
 - **Nie geschätzt, nie 0:** Nicht verfügbare Werte (z. B. Annahmequote ohne Einladungen, steuerlicher Nettoumsatz ohne Steuersatz) werden nicht gespeichert und ausdrücklich genannt; unvollständige Antworten nennen die fehlenden Kennzahlen; Prüffälle bei Registrierungen werden genannt; Hinweis „Zahlungseingang abzüglich Erstattungen ist kein steuerlicher Nettoumsatz“ in Analyse, Assistent und Wochenbericht.
