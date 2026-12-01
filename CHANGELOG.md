@@ -28,6 +28,11 @@
   - Echter Worker (`wrangler dev`): Grenze und 413 mit CORS-Kopf.
   - Live gegen den echten Server mit neuen Zufalls-Tresoren: `tests/live-sync-grenzen.spec.mjs`, Ablauf „Live-Prüfung Speichergrenze“.
   - Eigene Test-Server nutzen jetzt freie Ports; Browser-Kontexte werden nach jedem Test geschlossen.
+- **Live-Messung am echten Server (01.12.2026, neue Zufalls-Tresore, danach gesperrt):**
+  - Angenommen und unverändert zurückgelesen wurden 0,3 / 1,0 / 1,8 / 1,95 / 2,1 / 3,0 / 3,9 Mio. Zeichen, in jeweils etwa 1,3 bis 2,1 s.
+  - 4,2 Mio. Zeichen lehnt der heutige Server mit 413 ab (nichts angelegt).
+  - Cloudflare setzt die dokumentierte 2-MB-Grenze also derzeit nicht hart durch. Die App richtet sich trotzdem nach der dokumentierten Grenze und hat damit doppelte Reserve gegenüber dem gemessenen Verhalten.
+  - Echte App-Daten (künstlich, 0,75 MB): unkomprimiert 1,19 Mio. Zeichen, komprimiert 7.338 Zeichen; beide fehlerfrei hin und zurück übertragen.
 - Datenversion unverändert (5). Keine Kosten. Kontrollabruf und Parallelbetrieb nicht berührt.
 
 ## 2.18.1 (veröffentlicht 01.12.2026, PR #21) – Synchronisierung bei großen Datenmengen
