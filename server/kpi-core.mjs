@@ -45,6 +45,11 @@ export const V2_KEYS = [
   "zahlungseingang_live_30_tage_eur", "erstattungen_live_30_tage_eur", "zahlungseingang_abzueglich_erstattungen_live_30_tage_eur",
   "steuerlicher_nettoumsatz_30_tage_eur", "erstattungen_offen_anzahl", "zahlungseingang_live_gesamt_eur", "erstattungen_live_gesamt_eur",
   "konten_echt", "konten_pruefen", "konten_test", "zahlungen_ohne_modus",
+  // Betriebs- und Meetup-Kennzahlen (Ergänzung 01.12.2026, vom Gründer freigegeben)
+  "aktive_nutzer_30_tage", "einladungsbereite_nutzer",
+  "anmeldungen_naechstes_meetup", "plaetze_naechstes_meetup", "tage_bis_naechstes_meetup", "auslastung_naechstes_meetup_pct", "warteliste_naechstes_meetup",
+  "absagen_letztes_meetup", "meetups_durchgefuehrt_30_tage", "meetups_abgesagt_30_tage", "anmeldungen_meetups_30_tage", "auslastung_meetups_30_tage_pct",
+  "absagen_30_tage", "feedback_anzahl_30_tage", "feedback_bewertung_30_tage", "feedback_wieder_dabei_pct", "kunden_wiederkehrend", "wiederkaufrate_pct",
 ];
 // Kennzahlen mit Tagesverlauf (32 Tage); alle übrigen nur als heutiger Stand
 export const V2_HISTORY_KEYS = [
@@ -57,9 +62,10 @@ export const V2_QUALITY_KEYS = ["konten_echt", "konten_pruefen", "konten_test", 
 export const V2_COMPARISON = {
   art: ["vergleich", "invariante"],
   kennzahl: ["registrierungen_gesamt", "zahlungen_30_tage_eur", "erstattungen_30_tage_eur", "einladungen_7_tage", "annahmequote_30_tage",
+    "aktive_nutzer_30_tage", "anmeldungen_naechstes_meetup", "absagen_letztes_meetup",
     "live_zahlungen_hoechstens_alte_zahlungen", "kernfunktion_gleich_verlauf_heute", "klassen_summe_gleich_profile", "live_plus_test_gleich_alle_bezahlten",
     "keine_registrierung_vor_zaehlbeginn", "steuersatz_nicht_geschaetzt"],
-  ursache: ["gleich", "testmodus", "zaehlbeginn", "testkonto_automatisch", "doppelzaehlung", "erstattungsbetrag", "definition_annahmequote", "unerklaert"],
+  ursache: ["gleich", "testmodus", "zaehlbeginn", "testkonto_automatisch", "doppelzaehlung", "erstattungsbetrag", "definition_annahmequote", "definition_einladung", "zeitfenster", "unerklaert"],
   ergebnis: ["ok", "fehler", "info"],
 };
 export const V2_REAL_SINCE = "2026-11-30";

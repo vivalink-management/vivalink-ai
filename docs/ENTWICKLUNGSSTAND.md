@@ -8,8 +8,8 @@ Stand: 30.11.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
 - **Stufe A (Datenbank):** Migration, Rückbau und Prüf-SQL fertig und auf PostgreSQL 17 mit synthetischen Daten getestet – **nur im privaten Repository** (`kennzahlen-2026-11-30/`, mit Bericht und Testprotokollen). Nicht eingespielt.
 - **Stufe B (Edge Function):** Format v2 nur auf Anforderung (`?format=2`), v1 unverändert, Vollständigkeitsprüfung, Rechte-Erzeugung. Öffentliche `mapping.json` ohne interne Namen (v2 erst mit privater Zuordnung aktiv). Nicht bereitgestellt.
 - **Stufe C (App 2.18.0):** Strategische Auswertungen nur noch mit geprüften v2-Werten (Quelle `verwaltung-v2`); Werte der alten Schnittstelle bleiben gespeichert, fließen aber nie ein (Hinweis „Geschäftskennzahlen noch nicht geprüft – keine strategischen Empfehlungen“). Nicht verfügbare Werte nie als 0; Prüffälle und „kein steuerlicher Nettoumsatz“ werden genannt; Parallelbetrieb „Tag x/7“ (nur Tage mit Kontrollabruf); einmalige 503 wird wiederholt.
-- **Wartet auf:** Abstimmung mit Rork (lesend) → Freigabe 2 (Migration) → Freigabe 3 (Edge Function + App, Merge) → 7 Tage Parallelbetrieb → Freigabe 4/5. **Entscheidung offen:** Betriebskennzahlen (aktive Nutzer, Anmeldungen, Absagen) in die Allowlist?
-- Wichtig für den Parallelbetrieb: App mindestens einmal täglich öffnen (sonst fehlt der Kontrollabruf und die Zählung beginnt neu).
+- **Ergänzung 01.12.2026:** 18 Betriebs- und Meetup-Kennzahlen freigegeben und umgesetzt (aktive Nutzer, Anmeldungen, Absagen, Auslastung, Rückmeldungen, wiederkehrende Kunden u. a.); neue Karten Kunden/Auslastung/Bewertung; alle geprüften Werte fließen in Analysen ein. Automatischer täglicher Kontrollabruf für den Parallelbetrieb als kostenloser GitHub-Ablauf im privaten Repository vorbereitet (nicht aktiv). Index auf `stripe_events.payment_intent` als eigene, rückbaubare Migration mit Leistungsnachweis (privat).
+- **Wartet auf:** Abstimmung mit Rork (lesend) → Freigabe 2 (Migration + Index) → Freigabe 3 (Edge Function + App, Merge, Kontrollabruf aktivieren) → 7 Tage Parallelbetrieb → Freigabe 4/5.
 
 ## 1. Umgesetzt und getestet (noch nicht veröffentlicht)
 
@@ -230,7 +230,7 @@ Stand: 30.11.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
 7. ✅ Version 2.7.1 freigegeben und veröffentlicht (25.11.2026); ✅ Version 2.8.1 freigegeben und veröffentlicht (26.11.2026).
 8. **Instagram:** Business-Konto bestätigen, Anmeldeweg (Empfehlung: Instagram Login).
 9. Später: ob eine kostenpflichtige KI-API für Echtzeit-Reaktionen gewünscht ist.
-10. **Geschäftskennzahlen v2:** Freigabe 2 (Migration durch Rork), Freigabe 3 (Edge Function v2 + App 2.18.0); ob Betriebskennzahlen (aktive Nutzer, Anmeldungen, Absagen nach Klassenregel) in die Allowlist sollen.
+10. **Geschäftskennzahlen v2:** Freigabe 2 (Migration und Index durch Rork), Freigabe 3 (Edge Function v2 + App 2.18.0 + automatischer Kontrollabruf). Betriebskennzahlen sind freigegeben (01.12.2026).
 
 ## 5. Nächste Arbeiten (Reihenfolge)
 0. KI-Entwicklung: ✅ Phase 2 (2.14.0) veröffentlicht; 2.15.0 (Praxistest 2.14) zur Freigabe; Phase 3 laut `docs/PHASE3-PLAN.md` Datenverknüpfung, Phase 4 Modellvergleich, Phase 5 Eigenständigkeit (`docs/ENTWICKLUNGSPLAN-KI.md`).

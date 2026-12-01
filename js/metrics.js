@@ -17,6 +17,10 @@ const MT = [
   { k: "invite_rate", n: "Annahmequote Einladungen", u: "%", d: "up" },
   { k: "payments", n: "Zahlungen", u: "€", d: "up" },
   { k: "refunds", n: "Erstattungen", u: "€", d: "down" },
+  // ab 2.18: automatisch aus den geprüften Geschäftskennzahlen der Verwaltung (Verlauf entsteht aus den täglichen Abrufen)
+  { k: "customers", n: "Kunden (zahlend, seit Zählbeginn)", u: "", d: "up" },
+  { k: "util", n: "Auslastung der Meetups (30 Tage)", u: "%", d: "up" },
+  { k: "rating", n: "Bewertung der Meetups (1–5)", u: "", d: "up" },
 ];
 const VS = { confirmed: "✅ Aktuell", estimate: "💭 Schätzung", old: "🕓 Früherer Stand" };
 let SAFE = null;

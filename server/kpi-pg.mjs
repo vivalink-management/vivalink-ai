@@ -19,7 +19,9 @@ const IDENT = /^[a-z_][a-z0-9_]{0,62}$/;
 const SOURCE = /^([a-z_][a-z0-9_]{0,62}\.)?[a-z_][a-z0-9_]{0,62}(\(\))?$/;
 // Funktionen, die die v2-Sichten beim Lesen aufrufen (nur für die Rechte): schema.name(typ, typ)
 const FN_SIG = /^[a-z_][a-z0-9_]{0,62}\.[a-z_][a-z0-9_]{0,62}\(([a-z ]{1,40}(, ?[a-z ]{1,40}){0,5})?\)$/;
-export const V2_PARTS = ["aktuell", "verlauf", "testmodus", "qualitaet", "abgleich"];
+export const V2_PARTS = ["aktuell", "betrieb", "verlauf", "testmodus", "qualitaet", "abgleich"];
+// Spalten der Betriebs-/Meetup-Kennzahlen (Teil „betrieb“) – alle übrigen v2-Kennzahlen kommen aus „aktuell“
+export const V2_BETRIEB = V2_KEYS.slice(V2_KEYS.indexOf("aktive_nutzer_30_tage"));
 
 /* Prüft mapping.json; liefert {entries:[{key, source, fn, date, value, snapshot}], meta, errors} */
 export function parseMapping(mapping, keys) {
@@ -142,15 +144,19 @@ export function pgRepo(sql, mapping, keys, { onError = () => {} } = {}) {
             })
           : Promise.resolve(null);
       const STATUS = ["quoten_status", "steuerlicher_nettoumsatz_status"];
-      const [cur, hist, test, qual, comp] = await Promise.all([
-        one("aktuell", async (t) => (await t`select ${t([...V2_KEYS, ...STATUS])} from ${t(S.aktuell)} as q limit 1`)[0] || null),
+      const AKT = V2_KEYS.filter((k) => !V2_BETRIEB.includes(k));
+      const [cur, bet, hist, test, qual, comp] = await Promise.all([
+        one("aktuell", async (t) => (await t`select ${t([...AKT, ...STATUS])} from ${t(S.aktuell)} as q limit 1`)[0] || null),
+        one("betrieb", async (t) => (await t`select ${t(V2_BETRIEB)} from ${t(S.betrieb)} as q limit 1`)[0] || null),
         one("verlauf", (t) => t`select to_char(${t(M.v2.historyDate)}::date, 'YYYY-MM-DD') as date, ${t(V2_HISTORY_KEYS)} from ${t(S.verlauf)} as q where ${t(M.v2.historyDate)}::date >= (${berlinDay(now)}::date - 31) order by 1 desc limit 32`),
         one("testmodus", async (t) => (await t`select ${t(Object.keys(TEST_COLS))} from ${t(S.testmodus)} as q limit 1`)[0] || null),
         one("qualitaet", async (t) => (await t`select ${t(V2_QUALITY_KEYS)} from ${t(S.qualitaet)} as q limit 1`)[0] || null),
         one("abgleich", (t) => t`select art, kennzahl, alt, neu, differenz, ursache, ergebnis from ${t(S.abgleich)} as q limit 50`),
       ]);
       const testData = test ? Object.fromEntries(Object.entries(TEST_COLS).map(([c, k]) => [k, test[c] === null ? NaN : Number(test[c])])) : null;
-      return { current: cur, history: hist ? [...hist] : null, testData, quality: qual, comparison: comp ? [...comp] : null };
+      // aktuell + betrieb zu EINEM heutigen Stand; fehlt ein Teil, fehlen genau seine Schlüssel (→ meta.missing)
+      const current = cur || bet ? { ...(cur || {}), ...(bet || {}) } : null;
+      return { current, history: hist ? [...hist] : null, testData, quality: qual, comparison: comp ? [...comp] : null };
     },
     // Kennzahlen aus den VORHANDENEN Auswertungen: nur lesend, nur Datum und Wert, letzte 31 Tage
     aggregates: async (now = Date.now()) => {

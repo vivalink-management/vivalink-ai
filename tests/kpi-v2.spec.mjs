@@ -151,7 +151,12 @@ test("App fordert v2 an: nur geprüfte Werte als Quelle „verwaltung-v2“, nic
   expect(entries(s, "invite_rate").map((e) => e.value)).toEqual([37.5]);
   // legacy-Werte (46, 12,34) erscheinen nirgends als Kennzahl-Eintrag
   expect(s.metrics.flatMap((m) => m.entries).some((e) => e.src === "verwaltung")).toBe(false);
-  expect(s.meetup.goal).toBe("15"); // Meetup-Karte (Datum/Plätze) aus legacy – keine Bewertung
+  expect(s.meetup.goal).toBe("5"); // Meetup-Karte (Plätze) jetzt aus den geprüften Betriebskennzahlen (legacy: 15)
+  // Betriebskennzahlen mit Karte (Verlauf entsteht aus den täglichen Abrufen): geprüft, Quelle verwaltung-v2
+  // (künstliche Werte der Test-Gegenstelle: 10 + Position in der Freigabeliste)
+  for (const [k, v] of [["active_users", 10 + V2_KEYS.indexOf("aktive_nutzer_30_tage")], ["signups", 3], ["customers", 10 + V2_KEYS.indexOf("kunden_gesamt")], ["rating", 4.5]])
+    expect(entries(s, k).sort((x, y) => x.date.localeCompare(y.date)).map((e) => [e.src, e.value]).at(-1), k).toEqual(["verwaltung-v2", v]);
+  expect(entries(s, "customers").length).toBe(4); // Kunden gesamt mit Verlauf (heute + 3 Vortage)
   const cfg = await kv(p, "kpi-config");
   expect(cfg).toMatchObject({ format: 2, v2: { incomplete: false, missing: [] } });
   expect(cfg.v2.current.steuerlicher_nettoumsatz_30_tage_eur).toMatchObject({ value: null, status: "nicht_verfuegbar" });
@@ -166,6 +171,12 @@ test("App fordert v2 an: nur geprüfte Werte als Quelle „verwaltung-v2“, nic
   expect(lage).toContain("Annahmequote (30 Tage, %) (noch keine Einladungen im Zeitraum)");
   expect(lage).toContain("Steuerlicher Nettoumsatz (30 Tage, €) (kein Umsatzsteuersatz hinterlegt)");
   expect(lage).toContain("KEIN steuerlicher Nettoumsatz");
+  // Betriebskennzahlen im Startzustand: kein nächstes Meetup, keine Rückmeldungen → nicht verfügbar mit Grund, nie 0
+  expect(lage).toContain("Anmeldungen nächstes Meetup (kein nächstes Meetup veröffentlicht)");
+  expect(lage).toContain("Bewertung der Meetups (1–5, 30 Tage) (keine Rückmeldungen in den letzten 30 Tagen)");
+  expect(entries(s2, "signups")).toEqual([]);
+  expect(entries(s2, "rating")).toEqual([]);
+  expect(entries(s2, "active_users").map((e) => e.value)).toEqual([0]); // echte Null
   await ctx.close();
   await st.ctx.close();
 });
@@ -195,6 +206,22 @@ test("Strategische Analysen nutzen nur v2-values: absichtlich abweichende legacy
   const { p, ctx } = await dev(browser, "ok");
   const f = await p.evaluate(() => kpiStrategic({ ok: true, values: [{ key: "kunden_gesamt", value: 3, status: "ok" }, { key: "kunden_gesamt", value: null, status: "nicht_verfuegbar" }, { key: "reg_total", value: 9, status: "ok" }, { key: "kunden_30_tage", value: 1, status: "ok", strategic_use: false }] }).map((x) => x.key));
   expect(f).toEqual(["kunden_gesamt"]);
+  await ctx.close();
+});
+
+test("Alle geprüften Kennzahlen erreichen die Analysen (auch ohne eigene Karte); nicht verfügbare nur als Lücke; keine Altwerte", async ({ browser }) => {
+  const { ctx, p } = await dev(browser, "ok");
+  await p.evaluate(() => kpiSync());
+  const r = await p.evaluate(() => ({ ki: kiKennzahlen().map((b) => b.t).join("\n"), lokal: TOOLS.kennzahlen.run().map((b) => b.t).join("\n") }));
+  for (const t of [r.ki, r.lokal]) {
+    expect(t).toContain("Weitere geprüfte Geschäftskennzahlen (Verwaltung");
+    for (const l of ["Neue Kunden (30 Tage): ", "Wiederkaufrate (%): ", "Nutzer mit aktivierten Einladungen: ", "Meetups durchgeführt (30 Tage): ", "Auslastung nächstes Meetup (%): 60 %"]) expect(t, l).toContain(l);
+    expect(t).not.toContain("Steuerlicher Nettoumsatz (30 Tage, €): "); // nicht verfügbar → nur als Lücke genannt
+    expect(t).toContain("Steuerlicher Nettoumsatz (30 Tage, €) (kein Umsatzsteuersatz hinterlegt)");
+  }
+  // Kennzahlen mit Karte erscheinen mit Verlauf/Zeitraum statt doppelt in der Sammelzeile
+  expect(r.ki).toMatch(/Aktive Nutzer \(30 Tage\): \d+ .*Zeitraum: in den 30 Tagen bis zum Stand aktiv \(ohne Test-, Review- und Admin-Konten/);
+  expect(r.ki).not.toMatch(/Weitere geprüfte[^\n]*Aktive Nutzer \(30 Tage\)/);
   await ctx.close();
 });
 

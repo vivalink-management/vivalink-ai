@@ -9,8 +9,10 @@ import { ready, reloadReady, state } from "./helpers.mjs";
 import { v2State } from "./fixtures.mjs";
 
 test.use({ serviceWorkers: "allow" });
-// ab 2.14 ergänzt die Migration die Kennzahl „reg_hist“ (historische Registrierungen); bestehende Kennzahlen bleiben unverändert
-const oldMetrics = (s) => ({ ...s, metrics: s.metrics.filter((m) => m.key !== "reg_hist") });
+// ab 2.14 ergänzt die Migration die Kennzahl „reg_hist“ (historische Registrierungen), ab 2.18 „customers“, „util“, „rating“
+// (geprüfte Geschäftskennzahlen); bestehende Kennzahlen bleiben unverändert
+const NEUE_KENNZAHLEN = ["reg_hist", "customers", "util", "rating"];
+const oldMetrics = (s) => ({ ...s, metrics: s.metrics.filter((m) => !NEUE_KENNZAHLEN.includes(m.key)) });
 const V2121 = "tests/fixtures/legacy-v2121";
 let srv = null;
 async function serve(port, root) {

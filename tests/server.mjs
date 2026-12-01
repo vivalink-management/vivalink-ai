@@ -48,6 +48,11 @@ const kpiBodyV2 = (variant, now = Date.now()) => {
   const cur = Object.fromEntries(V2_KEYS.map((k, i) => [k, start ? 0 : 10 + i]));
   cur.steuerlicher_nettoumsatz_30_tage_eur = null;
   cur.registrierungen_gesamt = start ? 0 : 42;
+  // Betriebskennzahlen: nächstes Meetup in 4 Tagen mit 5 Plätzen; im Startzustand kein Meetup, keine Rückmeldungen, keine Kunden
+  Object.assign(cur, start
+    ? { anmeldungen_naechstes_meetup: null, plaetze_naechstes_meetup: null, tage_bis_naechstes_meetup: null, auslastung_naechstes_meetup_pct: null, warteliste_naechstes_meetup: null,
+        absagen_letztes_meetup: null, auslastung_meetups_30_tage_pct: null, feedback_bewertung_30_tage: null, feedback_wieder_dabei_pct: null, wiederkaufrate_pct: null }
+    : { tage_bis_naechstes_meetup: 4, plaetze_naechstes_meetup: 5, anmeldungen_naechstes_meetup: 3, auslastung_naechstes_meetup_pct: 60, feedback_bewertung_30_tage: 4.5 });
   cur.annahmequote_30_tage = start ? null : 37.5;
   if (start) for (const k of ["antwortquote_30_tage", "annahmequote_beantwortet_30_tage", "registrierung_zu_kunde_pct"]) cur[k] = null;
   const day = (d) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date(now - d * 864e5));

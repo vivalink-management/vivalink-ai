@@ -73,8 +73,10 @@ test("Update 2.9.0 → aktuell → Rückbau → aktuell: Werte aus der Verwaltun
   await switchTo(page, port, null, APP);
   let s = await state(page);
   expect(s.tasks).toEqual(v290.tasks);
-  // Daten unverändert (keine Umschreibung); ab 2.14 kommt nur die Kennzahl „reg_hist“ (historische Registrierungen) hinzu
-  expect(s.metrics.filter((m) => m.key !== "reg_hist")).toEqual(v290.metrics);
+  // Daten unverändert (keine Umschreibung); hinzu kommen nur neue, leere Kennzahlen: ab 2.14 „reg_hist“ (historische
+  // Registrierungen), ab 2.18 „customers“, „util“, „rating“ (geprüfte Geschäftskennzahlen)
+  expect(s.metrics.filter((m) => !["reg_hist", "customers", "util", "rating"].includes(m.key))).toEqual(v290.metrics);
+  expect(s.metrics.filter((m) => ["customers", "util", "rating"].includes(m.key)).every((m) => m.entries.length === 0)).toBe(true);
   expect(s.metrics.some((m) => m.key === "reg_hist")).toBe(true);
   let r = await page.evaluate(() => ({ reg: cur(S.metrics.find((m) => m.key === "reg_total")), ig: cur(S.metrics.find((m) => m.key === "ig_fol")).value }));
   expect(r.reg).toBeNull();

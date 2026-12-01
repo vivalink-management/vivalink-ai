@@ -25,9 +25,22 @@ const KPI_V2_KEYS = [
   "zahlungseingang_live_30_tage_eur", "erstattungen_live_30_tage_eur", "zahlungseingang_abzueglich_erstattungen_live_30_tage_eur",
   "steuerlicher_nettoumsatz_30_tage_eur", "erstattungen_offen_anzahl", "zahlungseingang_live_gesamt_eur", "erstattungen_live_gesamt_eur",
   "konten_echt", "konten_pruefen", "konten_test", "zahlungen_ohne_modus",
+  // Betriebs- und Meetup-Kennzahlen (Ergänzung 01.12.2026)
+  "aktive_nutzer_30_tage", "einladungsbereite_nutzer",
+  "anmeldungen_naechstes_meetup", "plaetze_naechstes_meetup", "tage_bis_naechstes_meetup", "auslastung_naechstes_meetup_pct", "warteliste_naechstes_meetup",
+  "absagen_letztes_meetup", "meetups_durchgefuehrt_30_tage", "meetups_abgesagt_30_tage", "anmeldungen_meetups_30_tage", "auslastung_meetups_30_tage_pct",
+  "absagen_30_tage", "feedback_anzahl_30_tage", "feedback_bewertung_30_tage", "feedback_wieder_dabei_pct", "kunden_wiederkehrend", "wiederkaufrate_pct",
 ];
 // v2-Kennzahlen mit eigener Kennzahl-Karte in der App (gleiche Bedeutung wie bisher, jetzt geprüft)
-const KPI_V2_MAP = { registrierungen_gesamt: "reg_total", registrierungen_7_tage: "reg_week", einladungen_7_tage: "invites", annahmequote_30_tage: "invite_rate", zahlungseingang_live_30_tage_eur: "payments", erstattungen_live_30_tage_eur: "refunds" };
+// (Verlauf entsteht automatisch aus den täglichen Abrufen; Trends, Vergleiche und Prognosen nutzen ihn)
+const KPI_V2_MAP = {
+  registrierungen_gesamt: "reg_total", registrierungen_7_tage: "reg_week", einladungen_7_tage: "invites", annahmequote_30_tage: "invite_rate",
+  zahlungseingang_live_30_tage_eur: "payments", erstattungen_live_30_tage_eur: "refunds",
+  aktive_nutzer_30_tage: "active_users", anmeldungen_naechstes_meetup: "signups", absagen_letztes_meetup: "noshow",
+  kunden_gesamt: "customers", auslastung_meetups_30_tage_pct: "util", feedback_bewertung_30_tage: "rating",
+};
+// Angaben zum nächsten Meetup (Meetup-Karte), jetzt geprüft aus v2
+const KPI_V2_MEETUP = { tage_bis_naechstes_meetup: "meetup_days", plaetze_naechstes_meetup: "meetup_capacity" };
 const KPI_V2_LABEL = {
   registrierungen_gesamt: "Registrierungen gesamt (seit Zählbeginn 30.11.2026)", registrierungen_7_tage: "Registrierungen (7 Tage)", registrierungen_30_tage: "Registrierungen (30 Tage)",
   registrierungen_zeitraum: "Registrierungen (Zeitraum 30 Tage)", registrierungen_vorzeitraum: "Registrierungen (vorherige 30 Tage)", registrierungen_zur_pruefung: "Registrierungen mit Prüfhinweis",
@@ -40,16 +53,31 @@ const KPI_V2_LABEL = {
   zahlungseingang_abzueglich_erstattungen_live_30_tage_eur: "Zahlungseingang abzüglich Erstattungen (30 Tage, €)", steuerlicher_nettoumsatz_30_tage_eur: "Steuerlicher Nettoumsatz (30 Tage, €)",
   erstattungen_offen_anzahl: "Erstattungen offen (Anzahl)", zahlungseingang_live_gesamt_eur: "Zahlungseingang live seit Zählbeginn (€)", erstattungen_live_gesamt_eur: "Erstattungen live seit Zählbeginn (€)",
   konten_echt: "Konten echt", konten_pruefen: "Konten zur Prüfung", konten_test: "Testkonten", zahlungen_ohne_modus: "Zahlungen ohne Stripe-Modus",
+  aktive_nutzer_30_tage: "Aktive Nutzer (30 Tage)", einladungsbereite_nutzer: "Nutzer mit aktivierten Einladungen",
+  anmeldungen_naechstes_meetup: "Anmeldungen nächstes Meetup", plaetze_naechstes_meetup: "Plätze nächstes Meetup", tage_bis_naechstes_meetup: "Tage bis zum nächsten Meetup",
+  auslastung_naechstes_meetup_pct: "Auslastung nächstes Meetup (%)", warteliste_naechstes_meetup: "Warteliste nächstes Meetup",
+  absagen_letztes_meetup: "Absagen letztes Meetup", meetups_durchgefuehrt_30_tage: "Meetups durchgeführt (30 Tage)", meetups_abgesagt_30_tage: "Meetups abgesagt (30 Tage)",
+  anmeldungen_meetups_30_tage: "Anmeldungen durchgeführter Meetups (30 Tage)", auslastung_meetups_30_tage_pct: "Auslastung der Meetups (30 Tage, %)",
+  absagen_30_tage: "Absagen von Anmeldungen (30 Tage)", feedback_anzahl_30_tage: "Rückmeldungen nach Meetups (30 Tage)",
+  feedback_bewertung_30_tage: "Bewertung der Meetups (1–5, 30 Tage)", feedback_wieder_dabei_pct: "„Wieder dabei“ (30 Tage, %)",
+  kunden_wiederkehrend: "Wiederkehrende Kunden (≥ 2 Zahlungen)", wiederkaufrate_pct: "Wiederkaufrate (%)",
 };
 // Warum ein Wert „nicht verfügbar“ ist (feste Gründe; nie geschätzt, nie 0)
-const KPI_V2_WHY = { steuerlicher_nettoumsatz_30_tage_eur: "kein Umsatzsteuersatz hinterlegt", annahmequote_30_tage: "noch keine Einladungen im Zeitraum", antwortquote_30_tage: "noch keine Einladungen im Zeitraum", annahmequote_beantwortet_30_tage: "noch keine beantworteten Einladungen", registrierung_zu_kunde_pct: "noch keine Registrierungen" };
+const KPI_NO_MEETUP = "kein nächstes Meetup veröffentlicht";
+const KPI_V2_WHY = {
+  steuerlicher_nettoumsatz_30_tage_eur: "kein Umsatzsteuersatz hinterlegt", annahmequote_30_tage: "noch keine Einladungen im Zeitraum", antwortquote_30_tage: "noch keine Einladungen im Zeitraum",
+  annahmequote_beantwortet_30_tage: "noch keine beantworteten Einladungen", registrierung_zu_kunde_pct: "noch keine Registrierungen",
+  anmeldungen_naechstes_meetup: KPI_NO_MEETUP, plaetze_naechstes_meetup: KPI_NO_MEETUP, tage_bis_naechstes_meetup: KPI_NO_MEETUP, auslastung_naechstes_meetup_pct: KPI_NO_MEETUP,
+  warteliste_naechstes_meetup: KPI_NO_MEETUP, absagen_letztes_meetup: "noch kein Meetup seit dem Zählbeginn", auslastung_meetups_30_tage_pct: "keine Meetups in den letzten 30 Tagen",
+  feedback_bewertung_30_tage: "keine Rückmeldungen in den letzten 30 Tagen", feedback_wieder_dabei_pct: "keine Rückmeldungen in den letzten 30 Tagen", wiederkaufrate_pct: "noch keine Kunden",
+};
 const KPI_V2_TOP = ["format", "version", "generatedAt", "meta", "values", "legacy"];
 const KPI_V2_META = ["timezone", "realSince", "vatRate", "testData", "quality", "comparison", "incomplete", "missing"];
 const KPI_V2_QUAL = ["konten_echt", "konten_pruefen", "konten_test", "zahlungen_ohne_modus", "einladungen_zusammengefuehrt"];
 const KPI_CMP = {
   art: ["vergleich", "invariante"],
-  kennzahl: ["registrierungen_gesamt", "zahlungen_30_tage_eur", "erstattungen_30_tage_eur", "einladungen_7_tage", "annahmequote_30_tage", "live_zahlungen_hoechstens_alte_zahlungen", "kernfunktion_gleich_verlauf_heute", "klassen_summe_gleich_profile", "live_plus_test_gleich_alle_bezahlten", "keine_registrierung_vor_zaehlbeginn", "steuersatz_nicht_geschaetzt"],
-  ursache: ["gleich", "testmodus", "zaehlbeginn", "testkonto_automatisch", "doppelzaehlung", "erstattungsbetrag", "definition_annahmequote", "unerklaert"],
+  kennzahl: ["registrierungen_gesamt", "zahlungen_30_tage_eur", "erstattungen_30_tage_eur", "einladungen_7_tage", "annahmequote_30_tage", "aktive_nutzer_30_tage", "anmeldungen_naechstes_meetup", "absagen_letztes_meetup", "live_zahlungen_hoechstens_alte_zahlungen", "kernfunktion_gleich_verlauf_heute", "klassen_summe_gleich_profile", "live_plus_test_gleich_alle_bezahlten", "keine_registrierung_vor_zaehlbeginn", "steuersatz_nicht_geschaetzt"],
+  ursache: ["gleich", "testmodus", "zaehlbeginn", "testkonto_automatisch", "doppelzaehlung", "erstattungsbetrag", "definition_annahmequote", "definition_einladung", "zeitfenster", "unerklaert"],
   ergebnis: ["ok", "fehler", "info"],
 };
 const kpiNum = (v) => typeof v === "number" && isFinite(v);
@@ -142,6 +170,14 @@ function kpiParCheck(meta) {
   const unerklaert = C.filter((r) => r.ursache && r.ursache.split(",").includes("unerklaert")).map((r) => r.kennzahl);
   const ok = meta.incomplete === false && inv.length > 0 && !fehler.length && !unerklaert.length;
   return { ok, fehler, unerklaert, incomplete: meta.incomplete === true };
+}
+/* Alle übrigen geprüften Geschäftskennzahlen (ohne eigene Karte) als Fakten für Analysen, Prognosen und Empfehlungen.
+   Nur Status „ok“ (nicht verfügbare nennt kpiLageV2 ausdrücklich); nur aus v2, nie aus legacy/v1. */
+function kpiV2Facts(cfg = KPI_STATE) {
+  if (!cfg || cfg.format !== 2 || !cfg.v2 || !cfg.v2.current) return [];
+  const cur = cfg.v2.current;
+  const items = KPI_V2_KEYS.filter((k) => !KPI_V2_MAP[k] && cur[k] && cur[k].status === "ok" && cur[k].value !== null).map((k) => `${KPI_V2_LABEL[k] || k}: ${kpiFmtV2(k, cur[k].value)}`);
+  return items.length ? [{ k: "fakt", t: `Weitere geprüfte Geschäftskennzahlen (Verwaltung, Stand ${fmt(cfg.v2.date)}; ohne Test-, Review- und Admin-Konten, Zählbeginn 30.11.2026): ${items.join("; ")}.` }] : [];
 }
 /* Lage der geprüften Geschäftskennzahlen für Analysen, Assistent und Wochenbericht: Lücken, Prüffälle, Steuerhinweis */
 function kpiLageV2(cfg = KPI_STATE) {
@@ -300,7 +336,9 @@ async function kpiSyncV2(cfg, j) {
     const m = mk && S.metrics.find((y) => y.key === mk);
     if (m && addVal(m.id, { date: x.date, value: Math.round(x.value * 100) / 100, status: "confirmed", src: "verwaltung-v2", real: true })) n++;
   }
-  const mu = await kpiMeetup(v.legacy);
+  // Meetup-Karte: geprüfte Angaben aus v2; nur wenn der Betriebsteil fehlt, wie bisher aus den Vergleichswerten (keine Bewertung)
+  const hasBetrieb = v.values.some((x) => x.key in KPI_V2_MEETUP);
+  const mu = await kpiMeetup(hasBetrieb ? strat.filter((x) => KPI_V2_MEETUP[x.key]).map((x) => ({ ...x, key: KPI_V2_MEETUP[x.key] })) : v.legacy);
   const latest = v.values.reduce((d, x) => (x.date > d ? x.date : d), "");
   const current = {};
   for (const x of v.values) if (x.date === latest) current[x.key] = { value: x.value, status: x.status, date: x.date };
@@ -417,6 +455,7 @@ function kpiFmtV2(k, v) {
   if (v === null || v === undefined) return "nicht verfügbar";
   if (/_eur$/.test(k)) return Number(v).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
   if (/quote|_pct$/.test(k)) return Number(v).toLocaleString("de-DE", { maximumFractionDigits: 1 }) + " %";
+  if (k === "feedback_bewertung_30_tage") return Number(v).toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + " von 5";
   return num(v);
 }
 function kpiV2Html(cfg) {

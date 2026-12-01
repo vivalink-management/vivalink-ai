@@ -44,6 +44,7 @@ const TOOLS = {
       }
       const unv = S.metrics.filter((m) => !cur(m) && m.entries.some((e) => !e.deleted && !verified(e))).map((m) => m.name);
       if (unv.length) B.push({ k: "hinweis", t: "Nicht verwendet (nur ungeprüfte Werte der alten Schnittstelle): " + unv.join(", ") + "." });
+      if (typeof kpiV2Facts === "function") B.push(...kpiV2Facts());
       if (typeof kpiLageV2 === "function") B.push(...kpiLageV2());
       const td = typeof KPI_STATE !== "undefined" && KPI_STATE && KPI_STATE.meta && KPI_STATE.meta.testData;
       if (td) B.push({ k: "test", t: `Getrennt, nicht in den Kennzahlen: ${num(td.accounts)} Testkonten, ${num(td.bookings)} Buchungen, ${num(td.invitations)} Einladungen, Zahlungen ${nf(td.payments, "€")}, Erstattungen ${nf(td.refunds, "€")}.` });
@@ -177,10 +178,13 @@ const TOOLS = {
 const KPI_PERIOD = {
   reg_total: "Bestand seit Zählbeginn 30.11.2026 in der NEUEN App (geprüft, ohne Test-, Review- und Admin-Konten) – nicht die historischen Registrierungen der früheren Plattform und keine früheren Forms-Anmeldungen",
   reg_week: "neue in den 7 Tagen bis zum Stand",
-  active_users: "in den 30 Tagen bis zum Stand aktiv",
-  signups: "gültige Anmeldungen für das nächste Meetup",
+  active_users: "in den 30 Tagen bis zum Stand aktiv (ohne Test-, Review- und Admin-Konten, nur aktive Konten)",
+  signups: "gültige Anmeldungen für das nächste veröffentlichte Meetup (ohne Testkonten, ohne Stripe-Testmodus, ohne Beispiel-Meetups)",
   attend: "beim letzten Meetup",
-  noshow: "Absagen beim letzten Meetup",
+  noshow: "Absagen beim letzten Meetup seit dem Zählbeginn (ohne Testkonten und Testmodus)",
+  customers: "zahlende Kunden seit dem Zählbeginn (nur Live-Zahlungen, ohne Testkonten)",
+  util: "gültige Anmeldungen ÷ Plätze der in den letzten 30 Tagen durchgeführten Meetups",
+  rating: "Durchschnitt der Rückmeldungen nach Meetups der letzten 30 Tage (1–5)",
   invites: "verschickte Einladungen in den 7 Tagen bis zum Stand (ohne Doppelzählung)",
   invite_rate: "angenommene ÷ verschickte Einladungen der letzten 30 Tage (ohne Doppelzählung)",
   payments: "Zahlungseingang live (brutto, nur Stripe-Livemodus, nie Testzahlungen) in den 30 Tagen bis zum Stand – kein steuerlicher Nettoumsatz",
@@ -206,6 +210,7 @@ function kiKennzahlen() {
     if (ks.meta && !ks.meta.excludesTestAccounts) B.push({ k: "hinweis", t: "Die Verwaltung schließt Testkonten noch nicht aus – ihre Werte werden deshalb nicht verwendet (unsicher)." });
     if (typeof kpiLageV2 === "function") B.push(...kpiLageV2(ks));
   }
+  if (typeof kpiV2Facts === "function") B.push(...kpiV2Facts(ks));
   const none = [],
     unv = [];
   for (const m of S.metrics) {
