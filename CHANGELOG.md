@@ -39,6 +39,7 @@
   - Webseiten-Worker unverändert.
   - Die veröffentlichte App koppelt und synchronisiert zwei Geräte über den echten Server: komprimiert 3,7 KB, alle Daten angekommen, nichts gelöscht, 10 nicht übertragene Chat-Nachrichten richtig angezeigt. Danach wurde der Test-Tresor gesperrt.
   - Rückweg Worker: Version 33044b48 (`wrangler rollback`).
+- **Auf echten Geräten bestätigt (Gründer, 01.12.2026):** iPhone und iPad 2.18.2, Komprimierung aktiv, 41 KB statt 273/279 KB (2 % der Grenze), Selbsttests bestanden, 0 offene Konflikte, Kopplungen vorhanden. Damit ist die Fehlerbehebung der Synchronisierung abgeschlossen.
 - **Live-Messung am echten Server (01.12.2026, neue Zufalls-Tresore, danach gesperrt):**
   - Angenommen und unverändert zurückgelesen wurden 0,3 / 1,0 / 1,8 / 1,95 / 2,1 / 3,0 / 3,9 Mio. Zeichen, in jeweils etwa 1,3 bis 2,1 s.
   - 4,2 Mio. Zeichen lehnt der heutige Server mit 413 ab (nichts angelegt).

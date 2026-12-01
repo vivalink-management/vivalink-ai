@@ -17,10 +17,13 @@ Stand: 01.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
   - iPhone: 2.18.1, Selbsttest OK, 227 KB übertragen, 0 offene Konflikte, letzte Synchronisierung 16:13:41 Uhr, 193 Einträge übernommen.
   - iPad: 2.18.1, Selbsttest OK, 279 KB übertragen, 0 offene Konflikte, letzte Synchronisierung 16:11:03 Uhr.
   - Reihenfolge iPhone → iPad → iPhone erfolgreich.
-- ✅ **2.18.2 veröffentlicht (01.12.2026, PR #22, Freigabe des Gründers, mit Worker):** live geprüft (App-Dateien identisch; Worker-Grenze und 413 mit CORS; Webseiten-Worker unverändert; veröffentlichte App koppelt und synchronisiert zwei Geräte über den echten Server, komprimiert). Rückweg Worker: Version 33044b48. **Offen:** Bestätigung auf iPhone und iPad.
+- ✅ **2.18.2 veröffentlicht (01.12.2026, PR #22, Freigabe des Gründers, mit Worker):** live geprüft (App-Dateien identisch; Worker-Grenze und 413 mit CORS; Webseiten-Worker unverändert; veröffentlichte App koppelt und synchronisiert zwei Geräte über den echten Server, komprimiert). Rückweg Worker: Version 33044b48.
+  - ✅ **Auf echten Geräten bestätigt (Gründer, 01.12.2026):** iPhone und iPad mit 2.18.2, Synchronisierung erfolgreich, Komprimierung aktiv, beide 41 KB von höchstens 1758 KB (2 %) – vorher iPhone 273 KB, iPad 279 KB (Faktor etwa 6,7). Selbsttests bestanden, 0 offene Konflikte, Kopplungen vorhanden.
+  - ✅ **Fehlerbehebung der Synchronisierung abgeschlossen (2.18.1 + 2.18.2).**
 - **Kapazitätsplan Synchronisierung (Stand 01.12.2026):**
-  - Heute rund 230–280 KB unkomprimiert, das sind etwa 15 % der App-Grenze von 1.800.000 Zeichen.
-  - Mit Komprimierung erwartet ein Bruchteil davon (bestätigt sich nach der ersten komprimierten Synchronisierung in der Diagnose).
+  - **Gemessen auf den Geräten (01.12.2026):** 41 KB komprimiert, das sind 2 % der App-Grenze von 1.800.000 Zeichen (unkomprimiert waren es 273–279 KB, etwa 15 %).
+  - **Schätzung, noch nicht gemessen:** Wachstum unkomprimiert etwa 5–10 KB pro Tag (Kennzahl-Verlauf und Chats), komprimiert also etwa 1–2 KB pro Tag. Bis zur Warnschwelle (75 % ≈ 1,3 MB) wären das grob 2 bis 3 Jahre; 50 % (Hinweis) frühestens nach rund 1,5 Jahren. Lange KI-Chats können das Wachstum deutlich erhöhen; die Chat-Übertragung ist aber auf die neuesten 80 Nachrichten je Chat begrenzt.
+  - Die Prognose der App ersetzt diese Schätzung automatisch, sobald 14 Tage Messwerte je Gerät vorliegen (frühestens ab 15.12.2026).
   - Die App führt täglich den Höchstwert und meldet automatisch, wenn die Warnschwelle (75 %) in unter 120 Tagen absehbar ist (Befund und Meldung „sync-prognose“ an Claude).
   - Kostenlose nächste Stufen, in dieser Reihenfolge, je mit eigener Freigabe:
     1. automatisch erzeugte Kennzahl-Werte älter als 12 Monate nur noch monatlich übertragen (bleiben auf dem Gerät);
