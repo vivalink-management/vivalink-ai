@@ -35,7 +35,7 @@ const TOOLS = {
         const c = cur(m),
           w = cmp(m, 7),
           mo = cmp(m, 30);
-        const src = c.src === "verwaltung" ? "Verwaltung, ohne Testkonten" : c.src === "manual" ? "eigene Eingabe" : c.src;
+        const src = isVw(c) ? "Verwaltung, geprüfte Geschäftskennzahlen" : c.src === "manual" ? "eigene Eingabe" : c.src;
         const k = c.status === "confirmed" ? "fakt" : "annahme";
         const goal = m.goal !== "" && m.goal != null ? Number(m.goal) : null;
         const dir = (MT.find((x) => x.k === m.key) || {}).d;
@@ -43,7 +43,9 @@ const TOOLS = {
         B.push({ k, t: `${m.name}: ${nf(c.value, m.unit)} (Stand ${fmt(c.date)}, ${src}${c.status === "estimate" ? ", Einschätzung" : ""})${w ? " · 7 Tage: " + cs(w) : ""}${mo ? " · 30 Tage: " + cs(mo) : ""}${goal != null ? " · Ziel " + nf(goal, m.unit) + (gap == null ? "" : gap > 0 ? " (noch " + nf(gap, m.unit) + " entfernt)" : " (erreicht)") : ""}` });
       }
       const unv = S.metrics.filter((m) => !cur(m) && m.entries.some((e) => !e.deleted && !verified(e))).map((m) => m.name);
-      if (unv.length) B.push({ k: "hinweis", t: "Nicht verwendet (möglicherweise mit Testkonten): " + unv.join(", ") + "." });
+      if (unv.length) B.push({ k: "hinweis", t: "Nicht verwendet (nur ungeprüfte Werte der alten Schnittstelle): " + unv.join(", ") + "." });
+      if (typeof kpiV2Facts === "function") B.push(...kpiV2Facts());
+      if (typeof kpiLageV2 === "function") B.push(...kpiLageV2());
       const td = typeof KPI_STATE !== "undefined" && KPI_STATE && KPI_STATE.meta && KPI_STATE.meta.testData;
       if (td) B.push({ k: "test", t: `Getrennt, nicht in den Kennzahlen: ${num(td.accounts)} Testkonten, ${num(td.bookings)} Buchungen, ${num(td.invitations)} Einladungen, Zahlungen ${nf(td.payments, "€")}, Erstattungen ${nf(td.refunds, "€")}.` });
       return B;
@@ -174,16 +176,19 @@ const TOOLS = {
    Admin-Konten). Ungeprüfte Werte (Testkonten nicht ausgeschlossen) und Testdaten fließen nicht ein, werden aber genannt.
    Veraltete und widersprüchliche Werte werden ausdrücklich gekennzeichnet. */
 const KPI_PERIOD = {
-  reg_total: "Bestand gesamt in der NEUEN App (Verwaltung/Supabase) – nicht die historischen Registrierungen der früheren Plattform",
+  reg_total: "Bestand seit Zählbeginn 30.11.2026 in der NEUEN App (geprüft, ohne Test-, Review- und Admin-Konten) – nicht die historischen Registrierungen der früheren Plattform und keine früheren Forms-Anmeldungen",
   reg_week: "neue in den 7 Tagen bis zum Stand",
-  active_users: "in den 30 Tagen bis zum Stand aktiv",
-  signups: "gültige Anmeldungen für das nächste Meetup",
+  active_users: "in den 30 Tagen bis zum Stand aktiv (ohne Test-, Review- und Admin-Konten, nur aktive Konten)",
+  signups: "gültige Anmeldungen für das nächste veröffentlichte Meetup (ohne Testkonten, ohne Stripe-Testmodus, ohne Beispiel-Meetups)",
   attend: "beim letzten Meetup",
-  noshow: "Absagen beim letzten Meetup",
-  invites: "Einladungen in den 7 Tagen bis zum Stand",
-  invite_rate: "Annahmequote der Einladungen der letzten 30 Tage",
-  payments: "Zahlungen (brutto) in den 30 Tagen bis zum Stand",
-  refunds: "Erstattungen in den 30 Tagen bis zum Stand",
+  noshow: "Absagen beim letzten Meetup seit dem Zählbeginn (ohne Testkonten und Testmodus)",
+  customers: "zahlende Kunden seit dem Zählbeginn (nur Live-Zahlungen, ohne Testkonten)",
+  util: "gültige Anmeldungen ÷ Plätze der in den letzten 30 Tagen durchgeführten Meetups",
+  rating: "Durchschnitt der Rückmeldungen nach Meetups der letzten 30 Tage (1–5)",
+  invites: "verschickte Einladungen in den 7 Tagen bis zum Stand (ohne Doppelzählung)",
+  invite_rate: "angenommene ÷ verschickte Einladungen der letzten 30 Tage (ohne Doppelzählung)",
+  payments: "Zahlungseingang live (brutto, nur Stripe-Livemodus, nie Testzahlungen) in den 30 Tagen bis zum Stand – kein steuerlicher Nettoumsatz",
+  refunds: "Erstattungen live in den 30 Tagen bis zum Stand",
 };
 const KPI_STALE_DAYS = 7;
 function ageDays(d) {
@@ -203,7 +208,9 @@ function kiKennzahlen() {
     const h = last ? Math.round((Date.now() - ks.last) / 36e5) : null;
     B.push({ k: "fakt", t: `Verwaltung: zuletzt erfolgreich abgerufen ${last ? last.toLocaleString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) + (h > 48 ? " (VERALTET – vor " + Math.round(h / 24) + " Tagen)" : "") : "noch nie"}${ks.lastError ? "; letzter Abruf FEHLGESCHLAGEN: " + ks.lastError : ""}.` });
     if (ks.meta && !ks.meta.excludesTestAccounts) B.push({ k: "hinweis", t: "Die Verwaltung schließt Testkonten noch nicht aus – ihre Werte werden deshalb nicht verwendet (unsicher)." });
+    if (typeof kpiLageV2 === "function") B.push(...kpiLageV2(ks));
   }
+  if (typeof kpiV2Facts === "function") B.push(...kpiV2Facts(ks));
   const none = [],
     unv = [];
   for (const m of S.metrics) {
@@ -215,8 +222,8 @@ function kiKennzahlen() {
       else (m.entries.some((e) => !e.deleted && !verified(e)) ? unv : none).push(m.name);
       continue;
     }
-    const ver = c.src === "verwaltung";
-    const src = ver ? "Verwaltung (Supabase, ohne Test- und Admin-Konten)" : c.src === "manual" ? "eigene Eingabe" : c.src;
+    const ver = isVw(c);
+    const src = ver ? "Verwaltung (geprüfte Geschäftskennzahlen v2: ohne Test-, Review- und Admin-Konten, nur Live-Zahlungen)" : c.src === "manual" ? "eigene Eingabe" : c.src;
     const per = ver && KPI_PERIOD[m.key] ? KPI_PERIOD[m.key] : m.key === "reg_hist" ? "historisch, frühere Vivalink-Plattform (eigene Eingabe) – nicht mit der neuen App vermischen" : "laut Eingabe";
     const w = cmp(m, 7),
       mo = cmp(m, 30);
@@ -227,7 +234,7 @@ function kiKennzahlen() {
     const stat = c.status === "confirmed" ? "geprüft" : "Einschätzung (unsicher)";
     B.push({ k: c.status === "confirmed" && ageDays(c.date) <= KPI_STALE_DAYS ? "fakt" : "annahme", t: `${m.name}: ${nf(c.value, m.unit)}${zero} · Zeitraum: ${per} · Quelle: ${src} · Stand ${fmt(c.date)} (${ageText(c.date)}) · ${stat}${w ? " · 7 Tage: " + cs(w) : ""}${mo ? " · 30 Tage: " + cs(mo) : ""}${goal != null ? " · Ziel " + nf(goal, m.unit) + (gap == null ? "" : gap > 0 ? " (noch " + nf(gap, m.unit) + " entfernt)" : " (erreicht)") : ""}${hist.points.length >= 3 || (hist.points.length >= 2 && ageDays(hist.points[0].date) > 30) ? " · Verlauf: " + hist.text : ""}` });
     // Widerspruch: Verwaltung und eigene Eingabe innerhalb von 14 Tagen mit unterschiedlichem Wert
-    const latest = (src_) => m.entries.filter((e) => !e.deleted && e.status !== "old" && e.date && verified(e) && (src_ === "verwaltung" ? e.src === "verwaltung" : e.src !== "verwaltung")).sort((x, y) => x.date.localeCompare(y.date)).pop();
+    const latest = (src_) => m.entries.filter((e) => !e.deleted && e.status !== "old" && e.date && verified(e) && (src_ === "verwaltung" ? isVw(e) : !isVw(e))).sort((x, y) => x.date.localeCompare(y.date)).pop();
     const a1 = latest("verwaltung"),
       a2 = latest("eigen");
     if (a1 && a2 && a1.value !== a2.value && Math.abs(ageDays(a1.date) - ageDays(a2.date)) <= 14)
@@ -240,7 +247,7 @@ function kiKennzahlen() {
     B.push({ k: "test", t: `Testdaten (getrennt, NICHT in den Kennzahlen): ${num(td.accounts)} Testkonten, ${num(td.bookings)} Buchungen, ${num(td.invitations)} Einladungen, Zahlungen ${nf(td.payments, "€")}, Erstattungen ${nf(td.refunds, "€")} (Gesamtbestand).` });
     const rt = S.metrics.find((x) => x.key === "reg_total"),
       rc = rt && cur(rt);
-    if (rc && rc.src === "verwaltung" && rc.value === 0 && td.accounts > 0) B.push({ k: "fakt", t: `Laut Verwaltung gibt es bisher keine echten Registrierungen außerhalb der ${num(td.accounts)} gekennzeichneten Testkonten (Stand ${fmt(rc.date)}).` });
+    if (rc && isVw(rc) && rc.value === 0 && td.accounts > 0) B.push({ k: "fakt", t: `Laut Verwaltung gibt es bisher keine echten Registrierungen außerhalb der ${num(td.accounts)} gekennzeichneten Testkonten (Stand ${fmt(rc.date)}).` });
   }
   return B;
 }

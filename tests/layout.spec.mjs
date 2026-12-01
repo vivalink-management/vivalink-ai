@@ -168,7 +168,22 @@ for (const small of [false, 375, 320]) {
         await check(name);
         await page.click('#sheet button[data-a="close"]');
       }
-      await page.evaluate(async () => ((window.VL_KPI_URL = ""), await kvPut("kpi-config", null)));
+      // Verwaltung: geprüfte Geschäftskennzahlen (v2) mit allen Werten, Lücken, Prüffällen und Parallelbetrieb (14 Tage)
+      await page.evaluate(async () => {
+        window.VL_KPI_URL = "http://127.0.0.1:4173/kpi2/ok";
+        const d = today();
+        const current = Object.fromEntries(KPI_V2_KEYS.map((k, i) => [k, { value: i % 7 === 3 ? null : 123456.78 + i, status: i % 7 === 3 ? "nicht_verfuegbar" : "ok", date: d }]));
+        await kvPut("kpi-config", { token: "ab".repeat(32), since: 1, last: Date.now(), fails: 0, lastError: null, format: 2, meta: { excludesTestAccounts: true, excludesDemoMeetups: true, testData: { accounts: 3, bookings: 2, invitations: 1, payments: 12.34, refunds: 5.67 } }, v2: { at: Date.now(), date: d, incomplete: true, missing: ["verlauf", "comparison"], current, quality: { konten_echt: 1, konten_pruefen: 3, konten_test: 5, zahlungen_ohne_modus: 0, einladungen_zusammengefuehrt: 2 }, realSince: "2026-11-30" } });
+        const log = [];
+        for (let i = 13; i >= 0; i--) if (i !== 9) log.push({ at: Date.now() - i * 864e5, ok: i !== 6, fehler: i === 6 ? ["klassen_summe_gleich_profile"] : [], unerklaert: [], incomplete: false, comparison: [] });
+        await kvPut("kpi-parallel", log);
+        await loadKpiState();
+      });
+      await page.click('button[data-a="kpi"]');
+      await expect(page.locator("#kpPar")).toBeVisible();
+      await check("Verwaltung/geprüfte Kennzahlen und Parallelbetrieb");
+      await page.click('#sheet button[data-a="close"]');
+      await page.evaluate(async () => ((window.VL_KPI_URL = ""), await kvPut("kpi-config", null), await kvPut("kpi-parallel", null), await loadKpiState()));
       await page.click('button[data-a="diag"]');
       await page.waitForTimeout(400);
       await check("Diagnose");

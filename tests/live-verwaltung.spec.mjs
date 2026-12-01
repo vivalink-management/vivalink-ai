@@ -7,7 +7,7 @@ import { randomBytes } from "node:crypto";
 
 const URL_KPI = process.env.LIVE_KPI_URL || "https://frzeeylzbhpyimqoggzj.supabase.co/functions/v1/management-kpis";
 const ORIGIN = "https://vivalink-management.github.io";
-const BUILD = process.env.LIVE_KPI_BUILD || "1f7175d2c58f6458601568434bd2d75f17ba8dba47a2abb62cd42ef7795a49ee";
+const BUILD = process.env.LIVE_KPI_BUILD || "969f75731789ce7409ad877b0b1043fdb36b08b49ad823d9fe3e1b90bba75e54"; // Edge Function v2, bereitgestellt 01.12.2026 (Freigabe 3)
 test.skip(!process.env.LIVE, "nur mit LIVE=1");
 
 const get = (path, headers = {}, method = "GET") => fetch(URL_KPI + path, { method, headers: { origin: ORIGIN, ...headers } });
@@ -48,6 +48,14 @@ test("Live: Version, CORS und Ablehnung ohne gültigen Gerätezugang (nur lesend
   }
   r = await get("/kpis?token=" + randomBytes(32).toString("hex"));
   expect(r.status, "Zugang in der Adresse wird ignoriert").toBe(401);
+  // Format v2 (ab 01.12.2026): ohne gültigen Zugang ebenso abgelehnt, keine Daten
+  for (const [name, path, h] of [["v2 per Accept", "/kpis", { accept: "application/vnd.vivalink-kpis.v2+json" }], ["v2 per Parameter", "/kpis?format=2", {}], ["v2 mit falschem Zugang", "/kpis", { accept: "application/vnd.vivalink-kpis.v2+json", authorization: "Bearer " + randomBytes(32).toString("hex") }]]) {
+    r = await get(path, h);
+    const t = await r.text();
+    clean(t);
+    expect(r.status, name).toBe(401);
+    expect(t, name).toBe('{"error":"unauthorized"}');
+  }
 
   // fremde Webseiten: abgewiesen, ohne CORS-Freigabe
   r = await get("/kpis", { origin: "https://example.com", authorization: "Bearer " + randomBytes(32).toString("hex") });
@@ -60,6 +68,7 @@ test("Live: Version, CORS und Ablehnung ohne gültigen Gerätezugang (nur lesend
   expect(r.status).toBe(204);
   expect(r.headers.get("access-control-allow-origin")).toBe(ORIGIN);
   expect(r.headers.get("access-control-allow-headers")).toContain("authorization");
+  expect(r.headers.get("access-control-allow-headers")).toContain("accept"); // v2 per Accept-Header
   // unbekannte Pfade und Methoden
   for (const [m, p] of [["GET", "/daten"], ["GET", "/pair"], ["DELETE", "/kpis"], ["PUT", "/pair"]]) {
     r = await get(p, {}, m);

@@ -68,11 +68,11 @@ test("Chats: neu, automatisch benannt, umbenennen, früheren Chat fortsetzen, l�
 
 test("Gesprächskontext: Folgefragen beziehen sich auf den Verlauf; Antworten trennen Fakten, Testdaten, Annahmen, Empfehlungen", async ({ page }) => {
   await setup(page, async () => {
-    // echte (verifizierte) und ungeprüfte Werte aus der Verwaltung, Testdaten getrennt
+    // geprüfte (Format v2) und ungeprüfte Werte (alte Schnittstelle) aus der Verwaltung, Testdaten getrennt
     const m = (k) => S.metrics.find((x) => x.key === k);
-    addVal(m("reg_total").id, { date: "2026-03-09", value: 120, status: "confirmed", src: "verwaltung", real: true });
-    addVal(m("active_users").id, { date: "2026-03-09", value: 99, status: "confirmed", src: "verwaltung", real: false });
-    await kvPut("kpi-config", { token: "ab".repeat(32), since: 1, last: Date.now(), fails: 0, meta: { excludesTestAccounts: true, excludesDemoMeetups: true, testData: { accounts: 4, bookings: 3, invitations: 2, payments: 27, refunds: 0 } } });
+    addVal(m("reg_total").id, { date: "2026-03-09", value: 120, status: "confirmed", src: "verwaltung-v2", real: true });
+    addVal(m("active_users").id, { date: "2026-03-09", value: 99, status: "confirmed", src: "verwaltung", real: true });
+    await kvPut("kpi-config", { token: "ab".repeat(32), since: 1, last: Date.now(), fails: 0, format: 2, v2: { at: Date.now(), date: "2026-03-09", incomplete: false, missing: [], current: { registrierungen_gesamt: { value: 120, status: "ok", date: "2026-03-09" } }, quality: { konten_echt: 120, konten_pruefen: 0, konten_test: 4, zahlungen_ohne_modus: 0, einladungen_zusammengefuehrt: 0 } }, meta: { excludesTestAccounts: true, excludesDemoMeetups: true, testData: { accounts: 4, bookings: 3, invitations: 2, payments: 27, refunds: 0 } } });
     await loadKpiState();
     await save();
   });
@@ -81,7 +81,8 @@ test("Gesprächskontext: Folgefragen beziehen sich auf den Verlauf; Antworten tr
   const a = lastAi(page);
   await expect(a.locator(".cb-fakt")).toContainText(["Gesamtzahl der Registrierungen: 120"]);
   await expect(a.locator(".cb-test")).toContainText("4 Testkonten");
-  await expect(a).toContainText("Nicht verwendet (möglicherweise mit Testkonten): Aktive Nutzer");
+  await expect(a).toContainText("Nicht verwendet (nur ungeprüfte Werte der alten Schnittstelle): Aktive Nutzer");
+  await expect(a).toContainText("Zahlungseingang abzüglich Erstattungen ist KEIN steuerlicher Nettoumsatz");
   await expect(a).not.toContainText("99");
   // Folgefrage ohne Thema → bezieht sich auf das letzte Thema (Kennzahlen)
   await send(page, "Warum?");

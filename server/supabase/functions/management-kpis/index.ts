@@ -23,13 +23,15 @@ const repo = pgRepo(sql, mapping, KPI_KEYS, { onError: (key: string) => console.
 
 Deno.serve(async (req: Request) => {
   const origin = req.headers.get("origin");
-  const cors: Record<string, string> = { "access-control-allow-origin": ORIGIN, "access-control-allow-headers": "authorization, content-type", "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-max-age": "600", vary: "origin" };
+  const cors: Record<string, string> = { "access-control-allow-origin": ORIGIN, "access-control-allow-headers": "authorization, content-type, accept", "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-max-age": "600", vary: "origin" };
   if (origin && origin !== ORIGIN) return new Response('{"error":"forbidden"}', { status: 403, headers: { "content-type": "application/json" } });
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
   // Nur zur Kontrolle nach der Bereitstellung: welche Fassung läuft (keine Daten, keine Datenbankabfrage)
   if (req.method === "GET" && new URL(req.url).pathname.replace(/\/+$/, "").endsWith("/version"))
     return new Response(JSON.stringify({ format: "vivalink-kpis-version", build: BUILD }), { status: 200, headers: { "content-type": "application/json", "cache-control": "no-store", ...cors } });
   const body = req.method === "POST" ? (await req.text()).slice(0, 2000) : null;
-  const r = await handleKpi({ method: req.method, path: new URL(req.url).pathname, auth: req.headers.get("authorization") ?? "", body }, repo);
+  // query/accept: nur für die Wahl des Formats (v2 auf Anforderung; ohne Anforderung unverändert v1)
+  const u = new URL(req.url);
+  const r = await handleKpi({ method: req.method, path: u.pathname, query: u.search.slice(0, 200), accept: (req.headers.get("accept") ?? "").slice(0, 200), auth: req.headers.get("authorization") ?? "", body }, repo);
   return new Response(r.body, { status: r.status, headers: { ...r.headers, ...cors, "x-content-type-options": "nosniff" } });
 });

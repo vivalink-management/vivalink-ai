@@ -254,7 +254,8 @@ test("App ↔ echte Gegenstelle: Kopplung in der Oberfläche, Historie, automati
   await p.evaluate((u) => (window.VL_KPI_URL = u), base);
   await p.clock.setFixedTime(new Date((t += 9 * 3600e3)));
   expect(await dead()).toContain("Kennzahlen aus der Verwaltung");
-  expect(await p.evaluate(() => findings().some((f) => f.id === "sys-kpi"))).toBe(false);
+  // erholt: kein Abruf-Problem mehr; die Gegenstelle liefert hier nur Format v1 → Hinweis „noch nicht geprüft“ (ab 2.18)
+  expect(await p.evaluate(() => findings().find((f) => f.id === "sys-kpi")?.title)).toBe("Geschäftskennzahlen noch nicht geprüft – keine strategischen Empfehlungen");
   // Widerruf in der Verwaltung → App erkennt es, ruft nicht weiter ab, Kennzahlen bleiben, Hinweis erscheint
   await env.sql`update management_ai.devices set revoked_at = now()`;
   await p.clock.setFixedTime(new Date((t += 7 * 3600e3)));
@@ -273,7 +274,7 @@ test("App ↔ echte Gegenstelle: Kopplung in der Oberfläche, Historie, automati
   await p.fill("#kpCode", await env.code());
   await p.click('button[data-a="kpPair"]');
   await expectToast(p, "Gekoppelt ·");
-  expect(await p.evaluate(() => findings().some((f) => f.id === "sys-kpi"))).toBe(false);
+  expect(await p.evaluate(() => findings().find((f) => f.id === "sys-kpi")?.title)).toBe("Geschäftskennzahlen noch nicht geprüft – keine strategischen Empfehlungen");
   await ctx.close();
 });
 

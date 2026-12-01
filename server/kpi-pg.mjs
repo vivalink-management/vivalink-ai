@@ -10,11 +10,18 @@
 //   und maskiert. buildKpis verwirft danach alles, was keine Zahl mit Tagesdatum ist.
 // - Fehler einzelner Auswertungen überspringen nur diesen Schlüssel; Einzelheiten gehen nicht nach außen.
 
+import { V2_KEYS, V2_HISTORY_KEYS, V2_QUALITY_KEYS } from "./kpi-core.mjs";
+
 export const ROLE = "management_ai";
 // Spalten der Testdaten-Auswertung → Felder in meta.testData (nur Anzahlen und Summen, keine Einzelangaben)
 export const TEST_COLS = { konten: "accounts", buchungen: "bookings", einladungen: "invitations", zahlungen_eur: "payments", erstattungen_eur: "refunds" };
 const IDENT = /^[a-z_][a-z0-9_]{0,62}$/;
 const SOURCE = /^([a-z_][a-z0-9_]{0,62}\.)?[a-z_][a-z0-9_]{0,62}(\(\))?$/;
+// Funktionen, die die v2-Sichten beim Lesen aufrufen (nur für die Rechte): schema.name(typ, typ)
+const FN_SIG = /^[a-z_][a-z0-9_]{0,62}\.[a-z_][a-z0-9_]{0,62}\(([a-z ]{1,40}(, ?[a-z ]{1,40}){0,5})?\)$/;
+export const V2_PARTS = ["aktuell", "betrieb", "verlauf", "testmodus", "qualitaet", "abgleich"];
+// Spalten der Betriebs-/Meetup-Kennzahlen (Teil „betrieb“) – alle übrigen v2-Kennzahlen kommen aus „aktuell“
+export const V2_BETRIEB = V2_KEYS.slice(V2_KEYS.indexOf("aktive_nutzer_30_tage"));
 
 /* Prüft mapping.json; liefert {entries:[{key, source, fn, date, value, snapshot}], meta, errors} */
 export function parseMapping(mapping, keys) {
@@ -41,7 +48,24 @@ export function parseMapping(mapping, keys) {
     if (!SOURCE.test(t) || t.endsWith("()")) errors.push("_meta.testdaten: ungültige Quelle");
     else testSource = t;
   }
-  return { entries, meta: { excludesTestAccounts: meta.excludesTestAccounts === true, excludesDemoMeetups: meta.excludesDemoMeetups === true, testSource }, errors };
+  // Format v2 (optional): Quellen der geprüften Geschäftskennzahlen – nur Sichten, keine Funktionsaufrufe aus der Edge Function
+  const v2 = { sources: {}, functions: [], historyDate: "tag" };
+  const m2 = mapping && mapping._v2 ? mapping._v2 : {};
+  for (const part of V2_PARTS) {
+    const src = m2[part];
+    if (src == null || src === "") continue; // nicht zugeordnet → in v2 als fehlend gemeldet
+    if (!SOURCE.test(String(src)) || String(src).endsWith("()")) errors.push("_v2." + part + ": ungültige Quelle");
+    else v2.sources[part] = String(src);
+  }
+  if (m2.verlaufDatum != null && m2.verlaufDatum !== "") {
+    if (!IDENT.test(String(m2.verlaufDatum))) errors.push("_v2.verlaufDatum: ungültige Spalte");
+    else v2.historyDate = String(m2.verlaufDatum);
+  }
+  for (const f of Array.isArray(m2.funktionen) ? m2.funktionen : []) {
+    if (!FN_SIG.test(String(f))) errors.push("_v2.funktionen: ungültige Signatur");
+    else v2.functions.push(String(f));
+  }
+  return { entries, meta: { excludesTestAccounts: meta.excludesTestAccounts === true, excludesDemoMeetups: meta.excludesDemoMeetups === true, testSource }, v2, errors };
 }
 
 /* Tagesdatum in Europe/Berlin (für Momentaufnahmen ohne eigenes Datum) */
@@ -106,6 +130,33 @@ export function pgRepo(sql, mapping, keys, { onError = () => {} } = {}) {
         onError("testdaten", err);
       }
       return out;
+    },
+    // Format v2: je Teil EINE Lesetransaktion (eigene 5-s-Grenze), nur die benannten Spalten. Scheitert ein Teil
+    // (z. B. fehlendes Recht), ist er null → die Antwort meldet ihn als fehlend (meta.incomplete), nichts wird verschwiegen.
+    // nur wenn mindestens eine v2-Quelle zugeordnet ist; sonst bleibt die Gegenstelle bei v1 (wie ein Server ohne v2)
+    v2: !Object.keys(M.v2.sources).length ? undefined : async (now = Date.now()) => {
+      const S = M.v2.sources;
+      const one = (part, fn) =>
+        S[part]
+          ? read(fn).catch((err) => {
+              onError("v2:" + part, err);
+              return null;
+            })
+          : Promise.resolve(null);
+      const STATUS = ["quoten_status", "steuerlicher_nettoumsatz_status"];
+      const AKT = V2_KEYS.filter((k) => !V2_BETRIEB.includes(k));
+      const [cur, bet, hist, test, qual, comp] = await Promise.all([
+        one("aktuell", async (t) => (await t`select ${t([...AKT, ...STATUS])} from ${t(S.aktuell)} as q limit 1`)[0] || null),
+        one("betrieb", async (t) => (await t`select ${t(V2_BETRIEB)} from ${t(S.betrieb)} as q limit 1`)[0] || null),
+        one("verlauf", (t) => t`select to_char(${t(M.v2.historyDate)}::date, 'YYYY-MM-DD') as date, ${t(V2_HISTORY_KEYS)} from ${t(S.verlauf)} as q where ${t(M.v2.historyDate)}::date >= (${berlinDay(now)}::date - 31) order by 1 desc limit 32`),
+        one("testmodus", async (t) => (await t`select ${t(Object.keys(TEST_COLS))} from ${t(S.testmodus)} as q limit 1`)[0] || null),
+        one("qualitaet", async (t) => (await t`select ${t(V2_QUALITY_KEYS)} from ${t(S.qualitaet)} as q limit 1`)[0] || null),
+        one("abgleich", (t) => t`select art, kennzahl, alt, neu, differenz, ursache, ergebnis from ${t(S.abgleich)} as q limit 50`),
+      ]);
+      const testData = test ? Object.fromEntries(Object.entries(TEST_COLS).map(([c, k]) => [k, test[c] === null ? NaN : Number(test[c])])) : null;
+      // aktuell + betrieb zu EINEM heutigen Stand; fehlt ein Teil, fehlen genau seine Schlüssel (→ meta.missing)
+      const current = cur || bet ? { ...(cur || {}), ...(bet || {}) } : null;
+      return { current, history: hist ? [...hist] : null, testData, quality: qual, comparison: comp ? [...comp] : null };
     },
     // Kennzahlen aus den VORHANDENEN Auswertungen: nur lesend, nur Datum und Wert, letzte 31 Tage
     aggregates: async (now = Date.now()) => {

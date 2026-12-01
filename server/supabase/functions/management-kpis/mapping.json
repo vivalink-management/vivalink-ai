@@ -5,6 +5,17 @@
     "excludesDemoMeetups": false,
     "_hinweis": "Erst auf true setzen, wenn der Gründer bestätigt hat, dass die zugeordneten Auswertungen Testkonten bzw. Demo-Meetups ausschließen."
   },
+  "_v2": {
+    "_hinweis": "Format v2 (geprüfte Geschäftskennzahlen): Quellen je Teil (nur Sichten, schema.name). Leer = nicht zugeordnet → v2 meldet den Teil als fehlend (meta.incomplete). funktionen: Signaturen der Funktionen, die diese Sichten aufrufen (nur für die Rechte).",
+    "aktuell": "",
+    "betrieb": "",
+    "verlauf": "",
+    "verlaufDatum": "tag",
+    "testmodus": "",
+    "qualitaet": "",
+    "abgleich": "",
+    "funktionen": []
+  },
   "reg_total": {
     "source": "",
     "date": "",
