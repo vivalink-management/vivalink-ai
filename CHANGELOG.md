@@ -1,6 +1,6 @@
 # Änderungsprotokoll
 
-## 2.18.2 (Entwicklungszweig, NICHT veröffentlicht – wartet auf Freigabe) – Synchronisierung: echte Speichergrenze, Komprimierung, Schutz vor Überlauf
+## 2.18.2 (veröffentlicht 01.12.2026, PR #22, mit Worker-Version 19d874e0) – Synchronisierung: echte Speichergrenze, Komprimierung, Schutz vor Überlauf
 
 - **Tatsächliche Grenzen (Cloudflare-Dokumentation, kostenloser Tarif, geprüft 01.12.2026):**
   - D1: höchstens 2.000.000 Byte je Zeichenkette bzw. Zeile; SQL-Anweisung höchstens 100.000 Byte; Datenbank höchstens 500 MB.
@@ -33,6 +33,12 @@
   - Die Anzahl dieser Nachrichten wird deutlich angezeigt: als Befund „N ältere Chat-Nachrichten nur auf diesem Gerät“ und in „Mehr › Synchronisierung“. Bei der Speichergrenze wird sie dringend und automatisch an Claude gemeldet.
   - **Neu gekoppelte Geräte:** Die App 2.18.2 liest komprimierte Tresore. Ein Gerät, dessen Browser keine Komprimierung kann (iOS unter 16.4), erhält „Dieses Gerät kann die komprimierten Daten nicht lesen – … mindestens iOS 16.4 nötig … nichts verändert“ statt einer irreführenden Meldung. Das wird sofort als Störung erkannt.
   - **Prognose der Datenmenge:** Die App speichert je Tag den Höchstwert und schreibt ihn ab 14 Tagen Verlauf fort. Ist die Warnschwelle (75 %) in weniger als 120 Tagen absehbar, erscheint ein Hinweis, und Claude wird automatisch gemeldet („sync-prognose“), um eine kostenlose Lösung vorzubereiten.
+- **Nach der Veröffentlichung live geprüft (01.12.2026):**
+  - App: alle 31 Dateien identisch mit `main`.
+  - Worker: Version 19d874e0. Bis 1.949.999 Zeichen angenommen und unverändert zurückgelesen; ab 1.950.099 Zeichen Antwort 413 mit CORS-Kopf, nichts angelegt. Fremde Herkunft wird mit 403 abgewiesen.
+  - Webseiten-Worker unverändert.
+  - Die veröffentlichte App koppelt und synchronisiert zwei Geräte über den echten Server: komprimiert 3,7 KB, alle Daten angekommen, nichts gelöscht, 10 nicht übertragene Chat-Nachrichten richtig angezeigt. Danach wurde der Test-Tresor gesperrt.
+  - Rückweg Worker: Version 33044b48 (`wrangler rollback`).
 - **Live-Messung am echten Server (01.12.2026, neue Zufalls-Tresore, danach gesperrt):**
   - Angenommen und unverändert zurückgelesen wurden 0,3 / 1,0 / 1,8 / 1,95 / 2,1 / 3,0 / 3,9 Mio. Zeichen, in jeweils etwa 1,3 bis 2,1 s.
   - 4,2 Mio. Zeichen lehnt der heutige Server mit 413 ab (nichts angelegt).
