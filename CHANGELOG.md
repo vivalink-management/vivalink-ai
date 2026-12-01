@@ -1,6 +1,46 @@
 # Änderungsprotokoll
 
-## 2.18.1 (Entwicklungszweig, NICHT veröffentlicht – wartet auf Freigabe) – Synchronisierung bei großen Datenmengen
+## 2.18.2 (Entwicklungszweig, NICHT veröffentlicht – wartet auf Freigabe) – Synchronisierung: echte Speichergrenze, Komprimierung, Schutz vor Überlauf
+
+- **Tatsächliche Grenzen (Cloudflare-Dokumentation, kostenloser Tarif, geprüft 01.12.2026):**
+  - D1: höchstens 2.000.000 Byte je Zeichenkette bzw. Zeile; SQL-Anweisung höchstens 100.000 Byte; Datenbank höchstens 500 MB.
+  - Worker: 10 ms Rechenzeit je Anfrage, 128 MB Arbeitsspeicher, Anfragegröße 100 MB.
+  - Größenkette: App-Daten (JSON, UTF-8) → optional gzip → AES-GCM (+16 Byte) → Base64 (×4/3) → Hülle `{"v":…,"iv":…,"ct":…}` → Server-Eintrag `{th, version, blob, updatedAt}` (+ rund 150 Byte).
+  - Wirksame Grenze damit rund 1,99 Mio. Zeichen je Block. Die bisher angenommenen 4 MB des Servers galten nicht. Darüber stürzte der Worker ohne CORS-Kopf ab, und die App sah nur einen „Netzfehler“.
+- **Grenze der App:** 1.800.000 Zeichen je verschlüsseltem Block, also 10 % Abstand. Vor jedem Hochladen wird die Größe geprüft.
+- **Automatische Verkleinerung:** Wäre der Block zu groß, werden ältere Chat-Nachrichten nur auf dem Gerät behalten (2 Stufen). Beim Zusammenführen gilt Fehlen nie als Löschen. Gedächtnis, Aufgaben, Kennzahlen und Einstellungen werden immer vollständig übertragen.
+- **Nie zu groß hochladen:** Reicht auch die Verkleinerung nicht, wird nichts hochgeladen. Server-Stand und Gerätedaten bleiben unverändert, und der Fehler „Datenmenge zu groß“ wird sofort angezeigt und an Claude gemeldet (`sync.groesse`).
+- **Komprimierung (gzip des Browsers, kostenlos, Format 3):**
+  - Sie verkleinert typische Daten auf etwa ein Fünftel bis ein Zehntel.
+  - Geschrieben wird komprimiert nur, wenn mindestens zwei Geräte bekannt sind und alle in den letzten 90 Tagen gesehenen Geräte Format 3 lesen können (Vermerk je Gerät).
+  - Solange ein Gerät noch 2.18.1 hat, bleibt alles unkomprimiert. Lesen kann 2.18.2 beide Formate.
+  - Wiederherstellungsschlüssel und Kopplung bleiben unkomprimiert.
+- **Warnstufen:**
+  - ab 50 % der Grenze ein Hinweis;
+  - ab 75 % oder bei Verkleinerungsstufe 2 dringend, mit automatischer Störungsmeldung an Claude.
+  - In der Diagnose erscheinen „übertragen X KB von höchstens 1758 KB (Y %), komprimiert“. Die Werte werden je Gerät gespeichert und überstehen einen Neustart.
+- **Fehlererkennung:** Antwort 413 und zu große Daten werden als „zu groß“ erkannt, nicht als Netzfehler, und sofort gemeldet.
+- **Server (vorbereitet, Bereitstellung nur mit Freigabe):** Grenze 1.950.000 Zeichen mit Antwort 413. Unerwartete Fehler werden als lesbare Antwort mit CORS-Kopf zurückgegeben statt als Absturz.
+- **Tests:**
+  - Die Test-Datenbank bildet die D1-Grenzen exakt nach.
+  - `tests/sync-groesse.spec.mjs`: Grenzen, Komprimierung, gemischter Betrieb mit dem Originalcode 2.18.1, automatische Verkleinerung ohne Datenverlust, zu groß ohne Upload, 413, Warnstufen, Rückbau eines Geräts auf 2.18.1 bei komprimiertem Tresor.
+  - `tests/update-2181.spec.mjs`: 2.18.1 → 2.18.2 → Rückbau → 2.18.2 mit Service Worker.
+  - Echter Worker (`wrangler dev`): Grenze und 413 mit CORS-Kopf.
+  - Live gegen den echten Server mit neuen Zufalls-Tresoren: `tests/live-sync-grenzen.spec.mjs`, Ablauf „Live-Prüfung Speichergrenze“.
+  - Eigene Test-Server nutzen jetzt freie Ports; Browser-Kontexte werden nach jedem Test geschlossen.
+- **Zusätzliche Sicherheitsanforderungen (Freigabe 01.12.2026, vor der Veröffentlichung umgesetzt):**
+  - **Chat-Nachrichten werden nie automatisch gelöscht.** Was nicht übertragen wird (je Chat die neuesten 80, bei der Speichergrenze weniger), bleibt vollständig auf dem Gerät.
+  - Die Anzahl dieser Nachrichten wird deutlich angezeigt: als Befund „N ältere Chat-Nachrichten nur auf diesem Gerät“ und in „Mehr › Synchronisierung“. Bei der Speichergrenze wird sie dringend und automatisch an Claude gemeldet.
+  - **Neu gekoppelte Geräte:** Die App 2.18.2 liest komprimierte Tresore. Ein Gerät, dessen Browser keine Komprimierung kann (iOS unter 16.4), erhält „Dieses Gerät kann die komprimierten Daten nicht lesen – … mindestens iOS 16.4 nötig … nichts verändert“ statt einer irreführenden Meldung. Das wird sofort als Störung erkannt.
+  - **Prognose der Datenmenge:** Die App speichert je Tag den Höchstwert und schreibt ihn ab 14 Tagen Verlauf fort. Ist die Warnschwelle (75 %) in weniger als 120 Tagen absehbar, erscheint ein Hinweis, und Claude wird automatisch gemeldet („sync-prognose“), um eine kostenlose Lösung vorzubereiten.
+- **Live-Messung am echten Server (01.12.2026, neue Zufalls-Tresore, danach gesperrt):**
+  - Angenommen und unverändert zurückgelesen wurden 0,3 / 1,0 / 1,8 / 1,95 / 2,1 / 3,0 / 3,9 Mio. Zeichen, in jeweils etwa 1,3 bis 2,1 s.
+  - 4,2 Mio. Zeichen lehnt der heutige Server mit 413 ab (nichts angelegt).
+  - Cloudflare setzt die dokumentierte 2-MB-Grenze also derzeit nicht hart durch. Die App richtet sich trotzdem nach der dokumentierten Grenze und hat damit doppelte Reserve gegenüber dem gemessenen Verhalten.
+  - Echte App-Daten (künstlich, 0,75 MB): unkomprimiert 1,19 Mio. Zeichen, komprimiert 7.338 Zeichen; beide fehlerfrei hin und zurück übertragen.
+- Datenversion unverändert (5). Keine Kosten. Kontrollabruf und Parallelbetrieb nicht berührt.
+
+## 2.18.1 (veröffentlicht 01.12.2026, PR #21) – Synchronisierung bei großen Datenmengen
 
 - **Fehler:** Auf dem iPhone scheiterte jede Synchronisierung mit „Maximum call stack size exceeded“ (letzte erfolgreiche Synchronisierung 30.11.2026, 12:54 Uhr).
 - **Ursache:** Die Base64-Kodierung der verschlüsselten Daten (`b64` in `js/sync.js`) übergab jedes Byte als eigenes Funktionsargument (`String.fromCharCode(...bytes)`). Safari/WebKit erlaubt höchstens 65.536 Argumente (Chromium abhängig von der Stapeltiefe meist mehr als 100.000). Sobald die verschlüsselten Daten größer als 64 KB waren (vor allem durch KI-Chats), brach jeder Durchlauf vor dem Hochladen ab. Keine Rekursion, kein Verschlüsselungs-, Versionsketten- oder Konfliktfehler; Entschlüsseln war nicht betroffen. Der Fehler steckte seit 2.5 (24.11.2026) im Code und trat erst mit wachsender Datenmenge auf – 2.17.1 und 2.18.0 sind gleichermaßen betroffen (automatisch nachgewiesen).
@@ -9,7 +49,7 @@
   - Programmfehler der Synchronisierung (z. B. RangeError) werden von Netz- und Serverfehlern unterschieden, sofort als Befund angezeigt und als „sync.intern“ an die Störungsmeldung an Claude weitergegeben (bisher: nur ein allgemeiner Hinweis nach 2 Tagen, keine Störungsmeldung).
   - Netz- und Serverfehler: Hinweis nach 24 Stunden ohne erfolgreiche Synchronisierung (bisher 2 Tage).
   - Selbsttest beim Start und in „Mehr › Diagnose“: 300 KB kodieren und zurücklesen auf genau diesem Gerät; Anzeige der zuletzt übertragenen Datenmenge.
-  - Warnung ab 3 MB übertragener Daten (Server-Grenze 4 MB), lange bevor die Grenze erreicht ist.
+  - Warnung ab 3 MB übertragener Daten. **Nachtrag:** Die wirksame Grenze ist niedriger als die 4 MB des Servers, weil die Datenbank (Cloudflare D1) höchstens 2 MB je Eintrag speichert; die Warnschwelle wird mit 2.18.2 angepasst (siehe `docs/ENTWICKLUNGSSTAND.md`).
 - **Tests:** `tests/sync-gross.spec.mjs` – große Datenmengen (über 500 KB, Umlaute, Emojis) zwischen iPhone und iPad in beide Richtungen mit getrennten Änderungen; Nachweis mit dem Originalcode von 2.17.1 und 2.18.0 (genau die iPhone-Meldung) und verlustfreie Behebung nach dem Update ohne neue Kopplung; Kodierung byte-gleich; Früherkennung. In Chromium wird die WebKit-Grenze exakt nachgebildet, in GitHub Actions laufen die Tests zusätzlich in WebKit. `tests/update-2180.spec.mjs` – 2.18.0 → 2.18.1 → Rückbau → 2.18.1 mit Service Worker: alle Daten, Kopplungen und Schlüssel unverändert. Unveränderter Stand 2.18.0 als `tests/fixtures/legacy-v2180`.
 - Datenversion unverändert (5). Keine Kosten. Kontrollabruf und Parallelbetrieb nicht berührt.
 

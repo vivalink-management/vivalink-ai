@@ -15,12 +15,19 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     const url = new URL(request.url);
     if (url.pathname === "/" || url.pathname === "/v1/health") return new Response(JSON.stringify({ ok: true, service: "vivalink-sync" }), { headers: { "content-type": "application/json", ...cors } });
-    const body = ["PUT", "POST", "DELETE"].includes(request.method) ? await request.text() : null;
-    const r = await handleVault(
-      { method: request.method, path: url.pathname, auth: request.headers.get("authorization"), taskToken: request.headers.get("x-vl-task-token"), body, client: request.headers.get("cf-connecting-ip") || "" },
-      d1Store(env.DB),
-    );
-    return new Response(r.body, { status: r.status, headers: { ...r.headers, ...cors } });
+    // Unerwartete Fehler (z. B. Grenze der Datenbank) als lesbare Antwort mit CORS-Kopf – sonst sähe die App nur einen
+    // Netzfehler und würde die Störung erst nach 24 Stunden melden
+    try {
+      const body = ["PUT", "POST", "DELETE"].includes(request.method) ? await request.text() : null;
+      const r = await handleVault(
+        { method: request.method, path: url.pathname, auth: request.headers.get("authorization"), taskToken: request.headers.get("x-vl-task-token"), body, client: request.headers.get("cf-connecting-ip") || "" },
+        d1Store(env.DB),
+      );
+      return new Response(r.body, { status: r.status, headers: { ...r.headers, ...cors } });
+    } catch (e) {
+      const big = /too big|too large|SQLITE_TOOBIG|length/i.test(String((e && e.message) || ""));
+      return new Response(JSON.stringify({ error: big ? "too large" : "server" }), { status: big ? 413 : 500, headers: { "content-type": "application/json", "cache-control": "no-store", ...cors } });
+    }
   },
   // Täglich: abgelaufene Einträge löschen (Kopplungsplätze, Fehlversuchszähler, alte Postfächer)
   async scheduled(event, env) {

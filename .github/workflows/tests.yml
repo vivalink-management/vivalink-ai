@@ -18,7 +18,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 30 # Suite mit ~1.400 Läufen (Chromium + WebKit) braucht ~21 Min.
+    timeout-minutes: 45 # Suite mit ~1.500 Läufen (Chromium + WebKit) braucht ~21 Min.; zwei gleichzeitige Läufe (Push + PR) brauchten am 01.12.2026 über 30 Min.
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

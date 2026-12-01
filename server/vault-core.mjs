@@ -25,7 +25,10 @@
 //   box = out (Auftrag der App) | in (Ergebnis der Aufgabe). Ort = Hash des Tokens; Ablauf nach 21 Tagen.
 //   Das Token liegt in der App und als geschützter Netzwerkschlüssel der Claude-Umgebung (nie im Klartext in einer Sitzung).
 
-export const MAX_BLOB = 4 * 1024 * 1024; // 4 MB verschlüsselte Daten
+// Cloudflare D1 speichert höchstens 2.000.000 Byte je Eintrag; gespeichert wird {th, version, blob, updatedAt} als JSON
+// (blob + rund 150 Byte). Größere Blöcke werden mit 413 abgelehnt statt in der Datenbank zu scheitern (bis 2.18.1: 4 MB,
+// dann Absturz des Workers ohne CORS-Kopf → die App sah nur einen „Netzfehler“). Die App bleibt selbst unter 1.800.000.
+export const MAX_BLOB = 1950000;
 export const PAIR_TTL = 10 * 60; // Sekunden
 export const RL_MAX = 30; // Fehlversuche je Absender …
 export const RL_WINDOW = 10 * 60; // … in 10 Minuten

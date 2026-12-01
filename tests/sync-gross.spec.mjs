@@ -6,7 +6,7 @@
 // Nur künstliche Daten, lokaler Test-Server (Ende-zu-Ende verschlüsselt).
 import { test, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
-import { ready, reloadReady } from "./helpers.mjs";
+import { ready, reloadReady, freePort } from "./helpers.mjs";
 import { APP } from "./version.mjs";
 import { v2State } from "./fixtures.mjs";
 
@@ -55,7 +55,9 @@ async function stop(p) {
     p.kill();
   });
 }
+const ctxs = []; // eigene Browser-Kontexte: nach jedem Test schließen (sonst synchronisieren sie im nächsten Test weiter)
 test.afterEach(async () => {
+  while (ctxs.length) await ctxs.pop().close().catch(() => {});
   while (procs.length) await stop(procs.pop());
 });
 
@@ -64,6 +66,7 @@ async function device(browser, name, base) {
     serviceWorkers: "block",
     baseURL: base,
   });
+  ctxs.push(ctx);
   await ctx.addInitScript(webkitLimit, WEBKIT_ARGS);
   await ctx.addInitScript((u) => (window.VL_SYNC_URL = u), base);
   const p = await ctx.newPage();
@@ -97,6 +100,7 @@ async function twoDevices(browser, base) {
 const grow = (p, tag, chats = 5, per = 70) =>
   p.evaluate(
     async ([tag, chats, per]) => {
+      const zufall = (n) => b64(crypto.getRandomValues(new Uint8Array(n))).slice(0, n);
       const satz =
         "Größere Testantwort über Meetups, Auslastung und Kundenbindung – äöüß € „Zitat“ 😀🎉 <b>&amp;</b> \\ \" ' ";
       for (let c = 0; c < chats; c++) {
@@ -104,9 +108,11 @@ const grow = (p, tag, chats = 5, per = 70) =>
         for (let i = 0; i < per; i++)
           addMsg(ch, {
             role: i % 2 ? "assistant" : "user",
+            // Zufallsanteil: bleibt auch mit Komprimierung (ab 2.18.2) weit über der WebKit-Grenze
             text:
               (tag + " " + c + "/" + i + ": ").padEnd(40, ".") +
-              satz.repeat(10),
+              satz.repeat(4) +
+              zufall(1000),
           });
       }
       for (let i = 0; i < 60; i++) {
@@ -191,7 +197,7 @@ test("iPhone und iPad mit großen Datenmengen: hin und zurück, getrennte Änder
   browser,
 }, info) => {
   test.setTimeout(120_000);
-  const port = 4480 + info.parallelIndex;
+  const port = await freePort();
   await serve(port);
   const { a, b } = await twoDevices(browser, `http://127.0.0.1:${port}`);
   const sizeA = await grow(a, "iPhone");
@@ -250,7 +256,7 @@ for (const [LV, ROOT] of LEGACY)
     browser,
   }, info) => {
     test.setTimeout(150_000);
-    const port = (LV === "2.17.1" ? 4490 : 4500) + info.parallelIndex;
+    const port = await freePort();
     const base = `http://127.0.0.1:${port}`;
     const db = info.outputPath("tresor.sqlite"); // Tresor bleibt beim Update erhalten (wie der echte Server)
     let srv = await serve(port, ROOT, db);
@@ -369,7 +375,7 @@ test.describe("Früherkennung", () => {
       (await find({ ...base, last: now - 25 * h }, "Load failed", "netz"))
         .title,
     ).toBe("Synchronisierung funktioniert seit 25 Stunden nicht");
-    // Datenumfang: Warnung rechtzeitig vor der Server-Grenze (4 MB)
+    // Datenumfang: ab 2.18.2 an der echten Grenze (Cloudflare D1, 1.800.000 Zeichen in der App) – 3,5 MB ist längst dringend
     const big = await page.evaluate(async () => {
       SYNC.size = 3.5 * 1048576;
       SYNC.error = null;
@@ -378,8 +384,9 @@ test.describe("Früherkennung", () => {
       SYNC.size = 0;
       return f;
     });
-    expect(big).toMatchObject({ sev: 1 });
-    expect(big.title).toContain("3.5 MB von höchstens 4 MB");
+    expect(big).toMatchObject({ sev: 2 });
+    expect(big.title).toBe("Synchronisierte Daten nahe an der Speichergrenze");
+    expect(big.detail).toContain("von höchstens 1758 KB");
     // Fehlerart wird im echten Durchlauf richtig erkannt
     const kinds = await page.evaluate(async () => {
       const out = {};

@@ -78,3 +78,15 @@ export async function waitClip(page) {
   await expect.poll(() => clip(page)).toBeTruthy();
   return clip(page);
 }
+/* Freier Port für eigene Test-Server (statt fester Nummern je Arbeitsprozess – vermeidet Überschneidungen) */
+export async function freePort() {
+  const { createServer } = await import("node:net");
+  return new Promise((ok, no) => {
+    const s = createServer();
+    s.once("error", no);
+    s.listen(0, "127.0.0.1", () => {
+      const p = s.address().port;
+      s.close(() => ok(p));
+    });
+  });
+}
