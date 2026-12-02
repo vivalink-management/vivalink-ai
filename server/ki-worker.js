@@ -2,7 +2,7 @@
 // KI-Chat und Spracherkennung über Workers AI (Bindung „AI“, kein API-Schlüssel), Zugang nur für gekoppelte Geräte
 // (Tresor-Zugang der Synchronisierung aus derselben D1-Datenbank, nur lesend; zusätzlich Tageszähler „ki:…“).
 // Konfiguration: server/ki-wrangler.toml · Logik und Grenzen: server/ki-core.mjs
-import { handleKi } from "./ki-core.mjs";
+import { handleKi, parseOwners } from "./ki-core.mjs";
 import { d1Store } from "./d1-store.mjs";
 
 export default {
@@ -17,7 +17,8 @@ export default {
     const models = String(env.KI_MODELS || "").split(",").map((x) => x.trim()).filter((x) => /^@cf\/[\w.\/-]+$/.test(x));
     const r = await handleKi(
       { method: request.method, path: url.pathname, auth: request.headers.get("authorization"), body: request.method === "POST" ? await request.text() : null, client: request.headers.get("cf-connecting-ip") || "" },
-      { ai: env.AI, store: d1Store(env.DB), ...(models.length ? { models } : {}) },
+      // Eigentümer: Worker-Secret KI_OWNER (immer übergeben – ohne Eintrag wird jede Anfrage abgelehnt)
+      { ai: env.AI, store: d1Store(env.DB), owners: parseOwners(env.KI_OWNER), ...(models.length ? { models } : {}) },
     );
     return new Response(r.body, { status: r.status, headers: { ...r.headers, ...cors } });
   },

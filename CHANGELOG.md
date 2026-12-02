@@ -1,5 +1,21 @@
 # Änderungsprotokoll
 
+## Server-Absicherung KI-Worker (02.12.2026, Freigabe des Gründers; App unverändert 2.19.0)
+
+- **Befund:** Den Synchronisierungs-Server kann jeder erreichen und dort einen eigenen Tresor anlegen. Damit hätte jeder den KI-Worker nutzen und das kostenlose Tageskontingent verbrauchen können. Kosten waren dabei nicht möglich, die Kontingentgrenze war hart.
+- **Lösung:**
+  - Der Worker `vivalink-ki` nimmt nur noch den Tresor des Gründers an. Die Prüfsumme liegt als Worker-Secret `KI_OWNER` vor; es ist dieselbe Zuordnung wie beim Hintergrund-Agenten.
+  - Fremde, auch gültige Tresore erhalten 403 – ohne Modellaufruf und ohne Verbrauch. Ihre wiederholten Versuche werden begrenzt.
+  - Ohne Eintrag lehnt der Worker jede Anfrage ab.
+- **Unverändert:** KI-Chat, Spracherkennung, Kopplungen, Budget- und Stundengrenzen, Herkunftsprüfung.
+- **Bereitgestellt:** Version c7193f44 (vorher b6f2a4b5 = Rückweg). Agent, Synchronisierung und Webseite sind nachweislich unverändert.
+- **Tests:**
+  - Neuer Test der Gegenstelle für Chat und Spracherkennung: fremder Tresor 403, eigener Tresor nutzbar, leere Zuordnung lehnt ab, Fehlversuche begrenzt.
+  - Alle App-Tests zu KI und Sprachmodus laufen jetzt mit der Absicherung.
+  - Live-Prüfung ohne KI-Aufruf: `tests/live-ki-schutz.spec.mjs`.
+  - Ergebnis: lokal 961 bestanden, GitHub Actions 1.617 bestanden.
+- **Testaufbau:** Die lokalen Worker starten in GitHub Actions jetzt nacheinander (behebt gelegentliches „database is locked“).
+
 ## 2.19.0 (veröffentlicht 02.12.2026, PR #23, Freigabe des Gründers) – Hintergrund-Agent (Baustein A)
 
 - **Bereitgestellt:** Worker `vivalink-agent`, Version 0b98e516, mit eigener D1-Datenbank im EU-Rechtsraum. Die Stufen sind serverseitig auf höchstens 2 begrenzt (Beobachten, Vorbereiten). Bedienbar nur mit dem Tresor des Gründers. Der Agent wird nur von der veröffentlichten App-Adresse angesprochen.
