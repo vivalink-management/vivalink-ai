@@ -112,3 +112,38 @@ Es gibt keine bezahlten Dienste. Echtzeit-KI mit einem stärkeren Modell wäre k
 - Ein erster ungefährlicher Kanal zum Testen: der tägliche technische Gesundheitscheck. Er bildet zugleich den ersten Teil von Baustein B.
 - Tests mit `wrangler dev`, Attrappen, WebKit sowie iPhone- und iPad-Größen.
 - Danach: Vorlage der Architektur zur Freigabe.
+
+
+## 10. Überarbeitung vom 03.12.2026: Stand, parallele Arbeitsstränge, frühere Fertigstellung
+
+**Erledigt seit dem Plan:**
+- Baustein A (Hintergrund-Agent) ist in Betrieb.
+- Der KI-Worker ist abgesichert.
+- Version 2.20.0 bringt die Antwortqualität für Aufgaben und Ziele.
+
+**Unabhängige Stränge.** Sie können parallel entwickelt werden, jeweils auf einem eigenen Zweig und mit Attrappen getestet:
+
+| Strang | Inhalt | Abhängig von | frühestens produktiv |
+|---|---|---|---|
+| 1 Antwortqualität II | Kennzahlen- und Entscheidungsbezug in Beratung; Prognose-Trefferquote; lokale Analysen (Phase-4-Bausteine 1, 2, 4) | nichts | laufend |
+| 2 E-Mail (Metadaten) | Konnektor im Agenten, Eingangskorb in der App, „Google verbinden“ | Ihre Google-Einrichtung (Teil A, etwa 10 Min.) und Freigabe | wenige Tage nach der Einrichtung |
+| 3 Instagram | Veröffentlichung freigegebener Beiträge, Statistiken | Meta-App (Ihr Schritt) und Freigabe | nach der Meta-Einrichtung |
+| 4 Selbstständige Fehlerbehebung (Baustein B) | Live-Gesundheitscheck mit automatischem Pull Request und Ergebnis zurück in die App | nichts | sofort |
+| 5 Finanzen | Einnahmen aus geprüften Kennzahlen, Belege per Foto oder CSV auf dem Gerät, Liquidität | nichts (nur lokal) | sofort |
+| 6 Webseite | Besucherzahlen und Anfragen | Angaben zur neuen Webseite (Plattform, Formular) | nach Ihrer Angabe |
+| 7 Kundenservice | gemeinsamer Eingang aus E-Mail, Instagram und Formular | Stränge 2, 3 und 6 | danach |
+
+**Feste Reihenfolge nur dort, wo nötig:**
+- Strang 7 braucht 2, 3 und 6.
+- Freigabe 4/5 hängt am Ende des Parallelbetriebs (frühestens 07.12.).
+
+**Vorschlag zur Beschleunigung:**
+- Die Stränge 1, 4 und 5 sofort gemeinsam umsetzen; sie brauchen keine Zugänge.
+- Parallel bereiten Sie die Google-Einrichtung (Teil A) und die Meta-App vor.
+- Damit wäre eine weitgehend vollständige Version realistisch **um den 20.12.2026**, sofern die Zugänge rechtzeitig vorliegen.
+
+**Ihre Schritte, gebündelt (einmalig, zusammen etwa 30 Minuten):**
+1. Google-Einrichtung Teil A (`docs/EMAIL-DATENSPARSAM.md`).
+2. Meta-Entwickler-App (`docs/INSTAGRAM-AUTOMATIK.md`).
+3. Angaben zur neuen Webseite (Plattform, Kontaktformular).
+4. Ein neues Cloudflare-Token vor dem 09.12., wenn bis dahin Worker-Änderungen anstehen.

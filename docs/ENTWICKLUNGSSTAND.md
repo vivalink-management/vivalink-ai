@@ -31,6 +31,8 @@ Stand: 01.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
     - Die Einstellungen sind unverändert: alle Bereiche höchstens Stufe 2, Webseite und Finanzen auf 1.
     - Nächster automatischer Lauf um 22:45:26 Uhr erfolgreich (Lauf 5).
   - **Stand Baustein A:** abgeschlossen und in Betrieb.
+- ✅ **Geräteprüfung KI-Absicherung (Gründer, iPhone, 02.12.2026):** KI-Chat und Spracheingabe funktionieren. Serverseitig bestätigt: 8 angenommene Anfragen in der Stunde nach der Bereitstellung (nur der eigene Tresor kann angenommen werden); Tagesverbrauch 807 Neurons.
+- **2.20.0 Antwortqualität (Freigabe 03.12.2026):** konkrete Aufgaben in begründeter Rangfolge, Zielhierarchie, Prüfung gegen allgemeine Antworten (`CHANGELOG.md`). Überarbeiteter Plan mit parallelen Strängen in `docs/PLAN-AUTONOMIE-2026-12.md` (Abschnitt 10).
 - ✅ **KI-Worker abgesichert (02.12.2026, Freigabe des Gründers):**
   - Nur der Tresor des Gründers wird angenommen (`KI_OWNER`). Fremde Tresore erhalten 403 ohne Modellaufruf.
   - Version c7193f44, Rückweg b6f2a4b5.
