@@ -22,6 +22,107 @@ const nf = (v, u) => num(Math.round(Number(v) * 100) / 100) + (u ? " " + u : "")
 const kpiReal = () => typeof KPI_STATE !== "undefined" && KPI_STATE && KPI_STATE.meta && KPI_STATE.meta.excludesTestAccounts === true;
 
 /* ---------- Werkzeuge (lesen nur; jedes liefert Blöcke {k, t} und eine Datenkategorie für Freigaben) ---------- */
+/* ---------- Antwortqualität (ab 2.20): Schwerpunkt der Frage, Aufgaben-Rangfolge, Zielhierarchie ----------
+   Ursache der Schwächen bis 2.19: Bei „Welche Aufgaben stehen an?“ (Antwortart „Gespräch“) erhielt das Modell keine
+   Aufgabenliste, und selbst die Werkzeugliste enthielt nur Titel und Frist; bei Zielfragen gab es keine Datenlage und
+   keine Trennung von Zweck, langfristigen und aktuellen Zielen. Jetzt erhält das Modell zum Schwerpunkt der Frage
+   gezielt aufbereitete Fakten (lokal berechnet, keine Kontaktdaten, nichts Vertrauliches). */
+const FOCUS_RE = {
+  aufgaben: /\b(aufgaben?|to-?dos?|ansteh|steht an|stehen an|erledigen|priorisier|was (soll|muss|sollte) ich|womit (soll|sollte) ich|n[äa]chsten? schritte?|heute (tun|machen|erledigen)|diese woche|wichtigste[ns]? (aufgabe|schritt)|was ist (dringend|wichtig))/i,
+  // auch zusammengesetzt („Unternehmensziel“, „Quartalsziele“), aber nicht „Zielgruppe“ oder „zielführend“
+  ziele: /(ziele?(?![a-zäöüß])|zielsetzung|\bstrategi\w*|\bfokus|\bausrichtung|\bvision|\bmission|\bzweck|\bwohin (wollen|soll))/i,
+};
+function kiFocus(text) {
+  const t = String(text || "");
+  return { aufgaben: FOCUS_RE.aufgaben.test(t), ziele: FOCUS_RE.ziele.test(t) };
+}
+/* Aktuelle operative Ziele vs. langfristige Ziele vs. Unternehmenszweck (nur bestätigte bzw. als Einschätzung markierte,
+   nicht vertrauliche Einträge; Kennzahl-Ziele mit Abstand) */
+function goalLevels(T = S) {
+  const now = today();
+  const mem = (T.memory || []).filter((m) => m.active !== false && !m.deleted && !m.kind && !m.private && typeof memArt === "function" && memArt(m) === "ziel");
+  const hasDeadline = (m) => /\b(bis|zum|ende|mitte|anfang|q[1-4]|quartal|monat|woche|20\d\d)\b/i.test(m.title + " " + (m.text || ""));
+  const recent = (m) => m.date && (Date.parse(now) - Date.parse(m.date)) / 864e5 <= 120;
+  const sorted = mem.sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.updatedAt || 0) - (a.updatedAt || 0));
+  const aktuell = sorted.filter((m) => recent(m) || hasDeadline(m));
+  const lang = sorted.filter((m) => !aktuell.includes(m));
+  const b = (T.studio && T.studio.brand) || {};
+  const kz = (T.metrics || [])
+    .filter((m) => m.goal !== "" && m.goal != null && isFinite(Number(m.goal)))
+    .map((m) => {
+      const c = typeof cur === "function" ? cur(m) : null;
+      return { name: m.name, goal: Number(m.goal), unit: m.unit, value: c ? c.value : null, date: c ? c.date : null };
+    });
+  return { aktuell, lang, brandGoals: b.goals || [], zweck: b.concept || "", kz };
+}
+function kiZiele(T = S) {
+  const g = goalLevels(T);
+  const line = (m) => m.title + (m.text ? " – " + redact(m.text).replace(/\s+/g, " ").slice(0, 160) : "") + (m.date ? " (festgehalten " + fmt(m.date) + ")" : "");
+  const B = [];
+  if (g.aktuell.length) {
+    B.push({ k: g.aktuell[0].status === "confirmed" ? "fakt" : "annahme", t: "WICHTIGSTES AKTUELLES (OPERATIVES) ZIEL: " + line(g.aktuell[0]) });
+    for (const m of g.aktuell.slice(1, 4)) B.push({ k: m.status === "confirmed" ? "fakt" : "annahme", t: "Weiteres aktuelles Ziel: " + line(m) });
+  } else B.push({ k: "hinweis", t: "Kein aktuelles operatives Ziel im Gedächtnis hinterlegt (kein Ziel mit Frist oder aus den letzten 120 Tagen)." });
+  for (const k of g.kz.slice(0, 4)) B.push({ k: "fakt", t: "Kennzahl-Ziel: " + k.name + " " + nf(k.goal, k.unit) + (k.value != null ? " (aktuell " + nf(k.value, k.unit) + ", Stand " + fmt(k.date) + ")" : " (aktueller Wert: keine Daten)") });
+  const lang = [...g.brandGoals, ...g.lang.slice(0, 3).map(line)];
+  if (lang.length) B.push({ k: "fakt", t: "Langfristige Ziele (Richtung, kein aktueller Schwerpunkt): " + lang.join("; ") });
+  if (g.zweck) B.push({ k: "fakt", t: "Unternehmenszweck (dauerhaft – KEIN aktuelles Ziel): " + str(g.zweck, 240) });
+  return B;
+}
+/* Rangfolge offener Aufgaben: Frist, Priorität, Abhängigkeiten, laufende Maßnahme, Bezug zu aktuellen Zielen */
+const STOP_W = /^(und|oder|der|die|das|den|dem|des|ein|eine|einen|für|mit|von|bis|zum|zur|auf|aus|bei|nach|über|unter|neue[nrs]?|mehr|alle|noch|sowie|aktuelle[nrs]?|ziel|ziele)$/i;
+const keyWords = (t) => [...new Set(String(t || "").toLowerCase().match(/[a-zäöüß0-9]{4,}/g) || [])].filter((w) => !STOP_W.test(w));
+function taskRank(T = S) {
+  const t = today();
+  const open = (T.tasks || []).filter((x) => !x.done && !x.deleted);
+  const goals = goalLevels(T).aktuell.slice(0, 3);
+  const gw = goals.map((m) => ({ m, w: keyWords(m.title + " " + (m.text || "")) }));
+  const days = (d) => Math.round((Date.parse(d + "T12:00") - Date.parse(t + "T12:00")) / 864e5);
+  const L = open.map((x) => {
+    let sc = 0;
+    const why = [];
+    if (x.due) {
+      const d = days(x.due);
+      if (d < 0) (sc += 60 + Math.min(30, -d)), why.push("überfällig seit " + -d + (d === -1 ? " Tag" : " Tagen"));
+      else if (d === 0) (sc += 50), why.push("heute fällig");
+      else if (d <= 3) (sc += 40), why.push("fällig in " + d + (d === 1 ? " Tag" : " Tagen"));
+      else if (d <= 7) (sc += 25), why.push("fällig am " + fmt(x.due));
+      else why.push("Frist " + fmt(x.due));
+    } else why.push("ohne Frist");
+    const pr = { hoch: 30, mittel: 15, niedrig: 0 }[x.prio] ?? 10;
+    sc += pr;
+    why.push("Priorität " + (x.prio || "mittel"));
+    const waiting = open.filter((y) => y.after === x.id).length;
+    if (waiting) (sc += Math.min(30, waiting * 10)), why.push(waiting + (waiting === 1 ? " weitere Aufgabe wartet" : " weitere Aufgaben warten") + " darauf");
+    const blk = typeof blockedBy === "function" ? blockedBy(x, T) : null;
+    if (blk) (sc -= 50), why.push("wartet auf „" + blk.title + "“ (noch nicht beginnbar)");
+    if (x.measure && !x.measure.outcome) (sc += 10), why.push("laufende Maßnahme");
+    const tw = keyWords(x.title + " " + (x.area || ""));
+    const hit = gw.find((g) => g.w.some((w) => tw.some((v) => v.slice(0, 5) === w.slice(0, 5))));
+    if (hit) (sc += 20), why.push("zahlt auf das Ziel „" + str(hit.m.title, 60) + "“ ein");
+    if (x.area) why.push("Bereich " + x.area);
+    return { x, sc, why, blocked: !!blk };
+  });
+  return L.sort((a, b) => b.sc - a.sc || (a.x.due || "9").localeCompare(b.x.due || "9"));
+}
+function kiAufgaben(a = {}, T = S) {
+  const R = taskRank(T);
+  if (!R.length) return [{ k: "fakt", t: "Keine offenen Aufgaben." }];
+  const t = today();
+  const od = R.filter((r) => r.x.due && r.x.due < t).length;
+  const B = [{ k: "fakt", t: `${R.length} offene Aufgaben${od ? `, davon ${od} überfällig` : ""}. Rangfolge der App (Frist, Priorität, Abhängigkeiten, Bezug zu aktuellen Zielen) – höchster Rang zuerst:` }];
+  const act = R.filter((r) => !r.blocked).slice(0, 10);
+  act.forEach((r, i) => B.push({ k: "fakt", t: `${i + 1}. „${redact(r.x.title)}“ – ${r.why.join(" · ")}` }));
+  const bl = R.filter((r) => r.blocked).slice(0, 4);
+  if (bl.length) B.push({ k: "fakt", t: "Noch blockiert: " + bl.map((r) => "„" + redact(r.x.title) + "“ (" + r.why.find((w) => w.startsWith("wartet auf")) + ")").join("; ") });
+  if (R.length - act.length - bl.length > 0) B.push({ k: "hinweis", t: R.length - act.length - bl.length + " weitere offene Aufgaben mit niedrigerem Rang." });
+  return B;
+}
+const FOCUS_NOTE = {
+  aufgaben: "SCHWERPUNKT AUFGABEN: Nenne die konkreten Aufgaben mit ihrem Titel in der Rangfolge der Datenlage (die wichtigsten 3–5), je mit einem kurzen Grund (Frist, Priorität, Abhängigkeit oder Zielbezug). Sag, womit ich heute anfangen sollte. Keine allgemeinen Ratschläge anstelle der Aufgabenliste. Blockierte Aufgaben als solche kennzeichnen.",
+  ziele: "SCHWERPUNKT ZIELE: Unterscheide Unternehmenszweck (dauerhaft), langfristige Ziele und aktuelle operative Ziele. Fragt der Gründer nach dem aktuellen oder wichtigsten Ziel, nenne das aktuelle operative Ziel aus der Datenlage (mit Frist und Stand der zugehörigen Kennzahl, falls vorhanden) – nicht den Unternehmenszweck. Fehlt ein aktuelles Ziel, sag das und schlage vor, eines festzulegen.",
+};
+
 const TOOLS = {
   kennzahlen: {
     cat: "kennzahlen",
@@ -91,8 +192,9 @@ const TOOLS = {
   },
   aufgaben: {
     cat: "aufgaben",
-    d: "Offene Aufgaben (überfällig, diese Woche, später)",
-    run(a = {}) {
+    d: "Offene Aufgaben in Rangfolge (Frist, Priorität, Abhängigkeiten, Zielbezug) mit Begründung",
+    run(a = {}, o = {}) {
+      if (o.ki && a.woche !== "diese" && a.woche !== "naechste") return kiAufgaben(a);
       const [mo, so] = weekBounds(a.woche === "naechste" ? 1 : 0),
         t = today();
       const open = orderTasks(S.tasks.filter((x) => !x.done && !x.deleted));
@@ -108,6 +210,13 @@ const TOOLS = {
       if (wk.length) B.push({ k: "fakt", t: (a.woche === "naechste" ? "Nächste Woche fällig: " : "Diese Woche fällig: ") + L(wk) });
       if (rest > 0) B.push({ k: "fakt", t: rest + " weitere ohne Frist in diesem Zeitraum." });
       return B;
+    },
+  },
+  ziele: {
+    cat: "gedaechtnis",
+    d: "Ziele getrennt nach aktuellem operativem Ziel, Kennzahl-Zielen, langfristigen Zielen und Unternehmenszweck",
+    run() {
+      return kiZiele();
     },
   },
   meetup: {
@@ -765,19 +874,30 @@ const SYS_MAX = 7600; // Worker lehnt Nachrichten über 8.000 Zeichen ab
 /* Datenlage vorab: bei Beratung/Analyse oder Fragen nach Daten die FREIGEGEBENEN Bereiche lokal zusammenstellen
    (keine Kosten außer etwas mehr Text; vertrauliche Gedächtniseinträge nie; höchstens 3.500 Zeichen) */
 const DATA_RE = /registr|nutzer|mitglied|zahlung|umsatz|einnahm|kennzahl|anmeld|absag|meetup|treffen|instagram|beitr[äa]g|aufgabe|einladung|wachs|entwickl|zahlen/i;
-async function kiDatenlage(cfg, mode, text) {
-  if (!(mode === "beratung" || mode === "analyse" || DATA_RE.test(text))) return { text: "", used: [] };
-  const parts = [],
+async function kiDatenlage(cfg, mode, text, intent = null) {
+  // Aufträge („Lege eine Aufgabe an …“) sind keine Frage nach dem Aufgabenstand
+  const focus = intent && intent.kind === "auftrag" ? { aufgaben: false, ziele: false } : kiFocus(text);
+  const any = focus.aufgaben || focus.ziele;
+  if (!(any || mode === "beratung" || mode === "analyse" || DATA_RE.test(text))) return { text: "", used: [], focus };
+  const first = [],
+    parts = [],
     used = [];
-  const add = async (name, args = {}) => {
+  const add = async (name, args = {}, into = parts) => {
     const cat = TOOLS[name].cat;
     if (!cfg.freigaben[cat]) return;
+    if ([...first, ...parts].some((p) => p.startsWith("### " + name + "\n"))) return;
     const B = await TOOLS[name].run(args, { ki: true });
-    parts.push("### " + name + "\n" + B.map((b) => "[" + (AS_LABEL[b.k] || b.k) + "] " + b.t).join("\n"));
+    into.push("### " + name + "\n" + B.map((b) => "[" + (AS_LABEL[b.k] || b.k) + "] " + b.t).join("\n"));
     if (!used.includes(cat)) used.push(cat);
   };
-  await add("kennzahlen");
-  await add("meetup");
+  // Schwerpunkt der Frage zuerst und vollständig (wird nie gekürzt); danach die übrige Lage
+  if (focus.aufgaben) await add("aufgaben", {}, first);
+  if (focus.ziele) await add("ziele", {}, first);
+  if (focus.aufgaben && !focus.ziele) await add("ziele", {}, first); // Zielbezug der Rangfolge nachvollziehbar
+  if (!any || mode === "beratung" || mode === "analyse") {
+    await add("kennzahlen");
+    await add("meetup");
+  }
   if (mode === "beratung" || mode === "analyse") {
     await add("probleme");
     await add("aufgaben");
@@ -795,10 +915,14 @@ async function kiDatenlage(cfg, mode, text) {
         if (!used.includes("gedaechtnis")) used.push("gedaechtnis");
       }
     }
-  }
-  let t = parts.join("\n\n");
-  if (t.length > 3500) t = t.slice(0, 3500).replace(/\n[^\n]*$/, "") + "\n…";
-  return { text: t, used };
+  } else if (any && DATA_RE.test(text.replace(FOCUS_RE.aufgaben, ""))) await add("kennzahlen");
+  // Begrenzung: Schwerpunkt bis 3.000 Zeichen, gesamt höchstens 5.000 (die Gegenstelle nimmt je Nachricht 8.000 an)
+  let head = first.join("\n\n");
+  if (head.length > 3000) head = head.slice(0, 3000).replace(/\n[^\n]*$/, "") + "\n…";
+  let rest = parts.join("\n\n");
+  const room = 5000 - head.length - 2;
+  if (rest.length > room) rest = room > 200 ? rest.slice(0, room).replace(/\n[^\n]*$/, "") + "\n…" : "";
+  return { text: [head, rest].filter(Boolean).join("\n\n"), used, focus };
 }
 /* Qualitätsregeln für die Systemnachricht – je Antwortart nur das Nötige (Platz für das Profil bleibt erhalten) */
 function qualityExtra(mode, voice, room = SYS_MAX) {
@@ -839,12 +963,14 @@ async function kiAnswer(chat, text, history, opt = {}) {
   if (profile) sys.push("UNTERNEHMENSPROFIL (vom Gründer geprüft und freigegeben):\n" + profile + "\nRichte jede Empfehlung an diesem Profil aus (Zielgruppe, Ziele, Rahmen wie Zeit und Budget, frühere Entscheidungen) und nenne den Bezug in einem Halbsatz. Was dort „noch offen“ ist, höchstens mit einer gezielten Rückfrage klären.");
   if (playbookApproved()) sys.push("Für allgemeines Fachwissen über Community- und Event-Angebote steht das Werkzeug „wissen“ (Vivalink-Playbook) bereit. Daraus Abgeleitetes ist [Annahme] oder [Empfehlung], nie [Fakt].");
   // Datenlage vorab (freigegebene Bereiche), damit das Modell nicht vorschnell „fehlt“ meldet
-  const dl = await kiDatenlage(cfg, mode, text);
-  if (dl.text) sys.push("Eine DATENLAGE aus der App ist der Frage beigefügt (freigegebene Bereiche). Werkzeuge nur für darüber hinausgehende Daten.");
-  // Qualitätsregeln je Antwortart (kostenlos zuerst, Kosten mit Rechnung, Verlauf, „Was fehlt“) – Platz nach dem Profil
+  const dl = await kiDatenlage(cfg, mode, text, intent);
+  // Qualitätsregeln je Antwortart (kostenlos zuerst, Kosten mit Rechnung, Verlauf, „Was fehlt“) – Platz nach dem Profil;
+  // der Hinweis auf die Datenlage nur, wenn danach noch Platz ist (die Datenlage selbst steht ohnehin in der Frage)
+  const DL_NOTE = "Eine DATENLAGE aus der App ist der Frage beigefügt (freigegebene Bereiche). Werkzeuge nur für darüber hinausgehende Daten.";
   let room = SYS_MAX - sys.join("\n\n").length - 4;
   const qx = qualityExtra(mode, voice, room);
   if (qx) sys.push(qx), (room -= qx.length + 2);
+  if (dl.text && room >= DL_NOTE.length + 2) sys.push(DL_NOTE), (room -= DL_NOTE.length + 2);
   // Gesprächsgedächtnis: relevante Erinnerungen lokal ausgewählt (nicht das ganze Gedächtnis; nur freigegeben, nie vertraulich);
   // reicht der Platz nicht, werden die am wenigsten passenden Zeilen weggelassen (Profil bleibt immer vollständig)
   const mem = memContext(text, history, cfg, mode, profile);
@@ -872,7 +998,8 @@ async function kiAnswer(chat, text, history, opt = {}) {
   for (const m of history.slice(-14)) msgs.push({ role: m.role === "user" ? "user" : "assistant", content: m.role === "user" ? m.text.slice(0, 2000) : m.engine === "ki" ? kiHistText(m) : "(Antwort des lokalen Assistenten mit App-Daten – nicht übermittelt)" });
   const parts = voice ? [] : splitParts(text);
   const partNote = parts.length >= 2 ? "\n\n(Hinweis der App: Die Nachricht enthält " + parts.length + " Teilfragen – beantworte jede einzeln unter eigener Nummer: " + parts.map((p, i) => i + 1 + ") " + p).join(" ") + ")" : "";
-  msgs.push({ role: "user", content: text.slice(0, 4000) + partNote + (dl.text ? "\n\n---\nDATENLAGE (automatisch aus der App beigefügt, freigegebene Bereiche – nicht von mir geschrieben):\n" + dl.text : "") });
+  const focusNote = dl.focus ? ["aufgaben", "ziele"].filter((k) => dl.focus[k] && dl.text.includes("### " + k + "\n")).map((k) => FOCUS_NOTE[k]).join("\n") : "";
+  msgs.push({ role: "user", content: text.slice(0, 4000) + partNote + (dl.text ? "\n\n---\nDATENLAGE (automatisch aus der App beigefügt, freigegebene Bereiche – nicht von mir geschrieben):\n" + dl.text : "") + (focusNote ? "\n\n---\n" + focusNote : "") });
   const used = new Set([...dl.used, ...(mem.n ? ["gedaechtnis"] : [])]),
     actions = [],
     toolOut = [dl.text, mem.text];
@@ -902,7 +1029,7 @@ async function kiAnswer(chat, text, history, opt = {}) {
     if (!calls.length) {
       let t = String(j.text || "").trim();
       if (!t) return { blocks: [{ k: "ki", t: "(Die KI hat keine Antwort geliefert – bitte die Frage anders stellen.)" }], actions, topic: chat.topic || null, used: [...used], mode };
-      t = await kiReview(t, { msgs, mode, voice, history, until, profile, datenlage: dl.text, question: text, parts, past: past.texts, ctx: [toolOut.join("\n"), profile, ...history.map((m) => m.text)].join("\n"), hasActions: actions.length > 0 });
+      t = await kiReview(t, { msgs, mode, voice, history, until, profile, datenlage: dl.text, focus: dl.focus, question: text, parts, past: past.texts, ctx: [toolOut.join("\n"), profile, ...history.map((m) => m.text)].join("\n"), hasActions: actions.length > 0 });
       return { blocks: [{ k: "ki", t: t.slice(0, 8000) }], actions, topic: chat.topic || null, used: [...used], mode };
     }
     msgs.push({ role: "assistant", content: "(Ich rufe Werkzeuge auf: " + calls.map((c) => String(c.name || "")).join(", ") + ")" });
@@ -936,6 +1063,26 @@ async function kiAnswer(chat, text, history, opt = {}) {
   return { blocks: [{ k: "hinweis", t: "Die KI hat zu viele Zwischenschritte gebraucht – bitte die Frage vereinfachen." }], actions, topic: chat.topic || null, used: [...used] };
 }
 
+/* Nennt die Antwort die konkreten Aufgaben bzw. das aktuelle Ziel aus der Datenlage? (Titel über markante Wörter) */
+const mentions = (answer, title) => {
+  const w = keyWords(title).slice(0, 4);
+  const a = String(answer || "").toLowerCase();
+  return w.length ? w.filter((x) => a.includes(x.slice(0, Math.max(4, x.length - 2)))).length >= Math.min(2, w.length) : false;
+};
+function focusFlaws(x, focus, datenlage) {
+  const f = [];
+  if (!focus || !datenlage) return f;
+  if (focus.aufgaben && datenlage.includes("### aufgaben\n")) {
+    const top = (datenlage.match(/^\[Fakt\] [1-5]\. „([^“]+)“/gm) || []).map((l) => l.replace(/^\[Fakt\] \d\. „/, "").replace(/“$/, "")).slice(0, 3);
+    const hit = top.filter((t) => mentions(x, t)).length;
+    if (top.length && hit < Math.min(2, top.length)) f.push("Nenne die konkreten offenen Aufgaben aus der Datenlage mit Titel, in ihrer Rangfolge (mindestens: „" + top.join("“, „") + "“), je mit kurzem Grund, und sag, womit ich anfangen soll. Keine allgemeinen Ratschläge anstelle der Liste.");
+  }
+  if (focus.ziele && datenlage.includes("### ziele\n")) {
+    const g = (datenlage.match(/WICHTIGSTES AKTUELLES \(OPERATIVES\) ZIEL: ([^\n–(]+)/) || [])[1];
+    if (g && !mentions(x, g)) f.push("Nenne als aktuelles Ziel das operative Ziel aus der Datenlage („" + g.trim() + "“) – nicht den allgemeinen Unternehmenszweck. Grenze es vom Zweck und von langfristigen Zielen ab.");
+  }
+  return f;
+}
 /* Prüfung nach der Antwort: Kennzeichnung korrigieren; bei starker Wiederholung oder unvollständiger Beratung genau EIN
    Nachfass-Aufruf (nicht im Sprachmodus – dort zählt die Antwortzeit). Schlägt er fehl, bleibt die erste Antwort. */
 async function kiReview(t, o) {
@@ -975,6 +1122,9 @@ async function kiReview(t, o) {
       if (o.datenlage) have.push("Datenlage mit " + (o.datenlage.match(/^### (\w+)/gm) || []).map((h) => h.slice(4)).join(", "));
       f.push("Du schreibst, dass Informationen fehlen. Vorhanden sind: " + have.join("; ") + ". Nutze diese Angaben und nenne nur das als fehlend, was dort wirklich nicht steht.");
     }
+    // Schwerpunkt Aufgaben/Ziele: konkrete Inhalte statt Allgemeinplätzen
+    const fq = focusFlaws(x, o.focus, o.datenlage);
+    if (fq.length) f.push(...fq);
     f.score += f.length;
     return f;
   };

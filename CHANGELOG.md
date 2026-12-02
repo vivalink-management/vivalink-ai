@@ -1,5 +1,25 @@
 # Änderungsprotokoll
 
+## 2.20.0 (Freigabe des Gründers 03.12.2026) – Antwortqualität: konkrete Aufgaben, klare Ziele
+
+- **Ursachen (nachgewiesen):**
+  - Bei „Welche Aufgaben stehen an?“ (Antwortart „Gespräch“) erhielt das Modell **keine Aufgabenliste**, nur Kennzahlen und Meetup. Auch das Werkzeug lieferte nur Titel und Frist, ohne Priorität, Abhängigkeiten und Zielbezug. Ergebnis: Anzahl plus allgemeine Ratschläge.
+  - Bei Zielfragen gab es **keine Datenlage**. Ziele kamen nur zufällig über die Stichwortsuche an, ohne Trennung von Zweck, langfristigen und aktuellen Zielen.
+  - „Unternehmensziel“ wurde als Zielfrage nicht erkannt (zusammengesetztes Wort).
+- **Lösung:**
+  - **Schwerpunkt der Frage:** Aufgaben- und Zielfragen bekommen ihre Daten zuerst und vollständig; ein Auftrag („Lege eine Aufgabe an …“) zählt nicht als Aufgabenfrage.
+  - **Rangfolge der Aufgaben:** lokal berechnet aus Frist (überfällig, heute, bald), Priorität, wartenden Folgeaufgaben, laufender Maßnahme und Bezug zu aktuellen Zielen, je mit Begründung. Blockierte Aufgaben werden getrennt aufgeführt.
+  - **Zielhierarchie:** wichtigstes aktuelles operatives Ziel, weitere aktuelle Ziele, Kennzahl-Ziele mit aktuellem Wert, langfristige Ziele und Unternehmenszweck, ausdrücklich als „kein aktuelles Ziel“ gekennzeichnet. Fehlt ein aktuelles Ziel, sagt die Datenlage das.
+  - **Prüfung der Antwort:** Fehlen die konkreten Aufgaben bzw. das aktuelle Ziel, folgt genau eine gezielte Überarbeitung (nicht im Sprachmodus). Gute Antworten brauchen keinen zweiten Aufruf.
+  - **Datensparsam:** nur die nötigen Felder; Kontaktdaten werden entfernt; vertrauliche Einträge nie.
+  - Die Datenlage ist auf höchstens 5.000 Zeichen begrenzt; der Schwerpunkt wird nie gekürzt. Die Qualitätsregeln haben Vorrang vor dem Datenlage-Hinweis in der Systemnachricht.
+- **Tests:** `tests/antwortqualitaet.spec.mjs` prüft den Inhalt:
+  - Rangfolge und Begründungen, Zielhierarchie, Datenschutz;
+  - Erkennung allgemeiner Antworten und gezielte Überarbeitung, gute Antworten ohne Nachfass;
+  - Wort-Erkennung.
+- Google-Workspace-Einrichtung konkret ausgearbeitet (`docs/EMAIL-DATENSPARSAM.md`). Kein E-Mail-Zugriff aktiviert.
+- Datenversion unverändert (5). Keine Kosten. Keine Änderung an Workern, Stufen oder Rechten.
+
 ## Server-Absicherung KI-Worker (02.12.2026, Freigabe des Gründers; App unverändert 2.19.0)
 
 - **Befund:** Den Synchronisierungs-Server kann jeder erreichen und dort einen eigenen Tresor anlegen. Damit hätte jeder den KI-Worker nutzen und das kostenlose Tageskontingent verbrauchen können. Kosten waren dabei nicht möglich, die Kontingentgrenze war hart.
