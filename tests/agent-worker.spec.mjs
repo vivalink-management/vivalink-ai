@@ -9,6 +9,9 @@ const A = process.env.AGENT_URL,
   W = process.env.WORKER_URL;
 const ORIGIN = "http://127.0.0.1:4173";
 test.skip(!A || !W, "AGENT_URL/WORKER_URL nicht gesetzt (echte Worker laufen nicht)");
+// prüft nur den Server (kein Browser): einmal je Lauf, damit sich parallele Projekte nicht gegenseitig den gemeinsamen
+// Not-Aus und die Stundengrenze für manuelle Läufe verstellen
+test.beforeEach(({}, info) => test.skip(info.project.name !== "chromium-desktop", "nur einmal (Server-Test)"));
 test.describe.configure({ mode: "serial" });
 
 const hex = (n) => randomBytes(n).toString("hex");
