@@ -395,6 +395,7 @@ for (const small of [false, 375, 320]) {
       await page.addInitScript(() => ((window.VL_SYNC_URL = "http://127.0.0.1:4173"), (window.VL_AGENT_URL = "http://127.0.0.1:4173/agent")));
       await seed(page, { state: rich() });
       await page.evaluate(() => syncCreate());
+      await page.evaluate(async () => fetch("/__agent-owner?add=" + (await hexOf("agent:" + (await syncCfg()).vid))));
       const lang = "Sehr langer Titel eines Vorgangs mit Fachbegriffen wie Synchronisierungs-Server-Erreichbarkeitsprüfung";
       for (const [i, o] of [
         [1, { area: "technik", titel: lang + " " + Math.random(), detail: "Empfehlung: " + "Worker prüfen und Protokoll ansehen. ".repeat(6), sev: 3, action: { type: "hinweis" } }],

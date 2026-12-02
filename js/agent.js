@@ -31,6 +31,17 @@ async function agentRefresh() {
   } catch (err) {
     AGENT.error = err.message;
     AGENT.errorCode = err.code || err.status || "";
+    // Agent noch nicht diesem Gerätespeicher zugeordnet: Prüfsumme über das geschützte Aufgaben-Postfach an Claude
+    // übermitteln (höchstens alle 6 Stunden); Claude trägt sie im Worker ein – kein Schritt für den Gründer
+    if (err.status === 403 && err.j && /zugeordnet|fremder/.test(err.j.error || "")) {
+      AGENT.error = err.j.error === "nicht zugeordnet" ? "Wird gerade diesem Gerätespeicher zugeordnet (automatisch, kann einige Stunden dauern)" : "Der Agent gehört einem anderen Gerätespeicher – Claude wurde informiert";
+      AGENT.errorCode = "zuordnung";
+      const last = (await kvGet("agent-owner-sent").catch(() => 0)) || 0;
+      if (Date.now() - last > 6 * 3600e3 && typeof taskPublish === "function") {
+        const r = await taskPublish().catch(() => null);
+        if (r && r.ok) await kvPut("agent-owner-sent", Date.now()).catch(() => {});
+      }
+    }
     if (!AGENT.status) {
       const c = await kvGet("agent-cache").catch(() => null);
       if (c) Object.assign(AGENT, { status: c.status, items: c.items || [], at: c.at });
@@ -42,7 +53,7 @@ async function agentRefresh() {
 function agentFinding(now = Date.now()) {
   const st = AGENT.status;
   if (!agentUrl()) return null;
-  if (!st) return AGENT.error && AGENT.errorCode !== "kopplung" && AGENT.errorCode !== "aus" ? { sev: 1, title: "Hintergrund-Agent nicht erreichbar", detail: AGENT.error } : null;
+  if (!st) return AGENT.errorCode === "zuordnung" ? { sev: 1, title: "Hintergrund-Agent wird eingerichtet", detail: AGENT.error } : AGENT.error && AGENT.errorCode !== "kopplung" && AGENT.errorCode !== "aus" ? { sev: 1, title: "Hintergrund-Agent nicht erreichbar", detail: AGENT.error } : null;
   if (st.abgeschaltet || (st.einstellungen && st.einstellungen.notaus)) return { sev: 1, title: "Hintergrund-Agent angehalten (Not-Aus)", detail: "Es laufen keine Aufgaben und keine Aktionen. Unter „Mehr › Hintergrund-Agent“ wieder einschalten." };
   if (!st.letzterLauf || now - st.letzterLauf > 2 * 3600e3) return { sev: 2, title: "Hintergrund-Agent arbeitet nicht", detail: "Letzter Lauf: " + (st.letzterLauf ? new Date(st.letzterLauf).toLocaleString("de-DE") : "noch keiner") + ". Erwartet alle 15 Minuten. Die Störung wird automatisch gemeldet." };
   const open = AGENT.items.filter((i) => i.status === "offen");
@@ -93,7 +104,7 @@ async function agentSheet(msg = "") {
 ${conf === "notausAus" ? `<div class="card rec warn" id="agConfirm"><b>Agent wieder einschalten?</b><p>Aufgaben laufen wieder; Aktionen nur im Rahmen deiner Stufen.</p><div class="row"><button class="p" data-a="agNotaus" data-v="aus">Ja, einschalten</button><button data-a="agCancel">Abbrechen</button></div></div>` : `<button class="${s.notaus ? "p" : "danger"}" id="agNotausBtn" data-a="agNotaus" data-v="${s.notaus ? "frage" : "ein"}" style="width:100%">${s.notaus ? "Agent wieder einschalten" : "⏹ Not-Aus: alles sofort anhalten"}</button>`}
 <h2>Eingang${open.length ? " (" + open.length + ")" : ""}</h2>${open.length ? open.map(agentItemHtml).join("") : `<p class="mut" id="agEmpty">Nichts zu entscheiden.</p>`}
 <div class="row"><button data-a="agRun">Gesundheitscheck jetzt ausführen</button></div>
-<h2>Autonomiestufen</h2><p class="mut">0 Aus · 1 Beobachten (nur lesen) · 2 Vorbereiten (Entwürfe, keine Außenwirkung) · 3 Ausführen nach deiner Freigabe · 4 selbstständig nach Regeln (nur interne Vorgänge, nie aus externen Quellen). Zahlungen sind nie erlaubt.</p>${lv}
+<h2>Autonomiestufen</h2><p class="mut">0 Aus · 1 Beobachten (nur lesen) · 2 Vorbereiten (Entwürfe, keine Außenwirkung) · 3 Ausführen nach deiner Freigabe · 4 selbstständig nach Regeln (nur interne Vorgänge, nie aus externen Quellen). Zahlungen sind nie erlaubt.${st.stufenGrenze < 4 ? " Derzeit auf dem Server freigegeben: höchstens Stufe " + st.stufenGrenze + " (" + esc(st.stufen[st.stufenGrenze]) + ")." : ""}</p>${lv}
 ${conf && conf.startsWith("stufe:") ? `<div class="card rec warn" id="agConfirm"><b>Stufe erhöhen?</b><p>${esc(conf.slice(6))}</p><div class="row"><button class="p" data-a="agLevels" data-v="ok">Ja, übernehmen</button><button data-a="agCancel">Abbrechen</button></div></div>` : `<button data-a="agLevels">Stufen speichern</button>`}
 <h2>Kontingente (kostenlos)</h2><p class="mut" id="agQuota">Heute: ${q.req || 0} Anfragen von ${(q.grenzen && q.grenzen.anfragen) || "–"} (eigene Grenze; kostenlos ${(q.grenzen && q.grenzen.kostenlos) || 100000}), ${q.writes || 0} Schreibvorgänge, ${q.runs || 0} Läufe, ${q.exec || 0} Aktionen. Der Agent hält weit vor dem kostenlosen Kontingent selbst an.</p>
 <h2>Protokoll</h2><button data-a="agLog">Protokoll anzeigen</button><div id="agLogBox"></div>

@@ -208,6 +208,9 @@ async function taskPublish(api = null) {
   const pkg = taskPackage();
   pkg.analyse.previous = ((await kvGet("reports")) || []).slice(0, 4).map((r) => r.text);
   pkg.alarme = typeof incidentAlarms === "function" ? await incidentAlarms() : []; // offene Störungsmeldungen (nur technisch)
+  // Zuordnung des Hintergrund-Agenten: nur die Prüfsumme des eigenen Tresors (keine Schlüssel, keine Daten)
+  const sc = typeof syncCfg === "function" ? await syncCfg() : null;
+  if (sc && sc.vid && typeof hexOf === "function") pkg.agentOwner = await hexOf("agent:" + sc.vid);
   for (let i = 0; i < 3; i++) {
     const cur = await A.get("out");
     const r = await A.put("out", JSON.stringify(pkg), cur ? cur.version : 0);

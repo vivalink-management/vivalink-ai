@@ -17,6 +17,10 @@ SYNC_URL = "https://vivalink-sync.hidden-art-0326.workers.dev"
 KI_URL = "https://vivalink-ki.hidden-art-0326.workers.dev"
 # Not-Aus auf Server-Ebene: "1" hält alle Läufe und Aktionen an (zusätzlich zum Not-Aus in der App)
 AGENT_AUS = "0"
+# Höchste erlaubte Autonomiestufe für alle Bereiche (Freigabe 02.12.2026: zunächst nur Beobachten und Vorbereiten)
+AGENT_MAX_STUFE = "2"
+# AGENT_OWNER (Prüfsumme des Tresors des Gründers) wird als Worker-Secret gesetzt, nicht hier – ohne ihn lehnt der Agent
+# jede Bedienung ab.
 
 # Eigene Datenbank des Agenten (Warteschlange, Protokoll, Einstellungen)
 [[d1_databases]]

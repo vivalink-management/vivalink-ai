@@ -91,13 +91,20 @@ export function externText(s, n = 2000) {
 export function defaultSettings() {
   return { levels: Object.fromEntries(Object.entries(AREAS).map(([k, a]) => [k, a.def])), notaus: false, auto: {}, gesundheitStunde: 4 };
 }
-export function normSettings(s) {
+/* Obergrenze aller Stufen auf dem Server (Worker-Variable AGENT_MAX_STUFE, z. B. "2" = nur Beobachten und Vorbereiten) –
+   gilt zusätzlich zu den Grenzen je Bereich und lässt sich in der App nicht überschreiten */
+export const stufenCap = (env = {}) => {
+  const n = Number(env.AGENT_MAX_STUFE);
+  return Number.isInteger(n) && n >= 0 && n <= 4 ? n : 4;
+};
+export function normSettings(s, env = {}) {
   const d = defaultSettings();
+  const cap = stufenCap(env);
   const o = s && typeof s === "object" ? s : {};
   const levels = {};
   for (const [k, a] of Object.entries(AREAS)) {
     const v = Number(o.levels && o.levels[k]);
-    levels[k] = Number.isInteger(v) && v >= 0 ? Math.min(v, a.max) : d.levels[k];
+    levels[k] = Math.min(Number.isInteger(v) && v >= 0 ? v : d.levels[k], a.max, cap);
   }
   const auto = {};
   for (const [t, v] of Object.entries(o.auto || {})) if (ACTIONS[t] && ACTIONS[t].klasse === "ausfuehren" && v === true) auto[t] = true;
@@ -113,7 +120,7 @@ export function permit({ type, approved = false, extern = false }, settings, env
   if (settings.notaus) return { ok: false, why: "Not-Aus aktiv" };
   if (def.klasse === "verboten") return { ok: false, why: "nie erlaubt" };
   const area = def.area || "technik";
-  const lvl = settings.levels[area] ?? 0;
+  const lvl = Math.min(settings.levels[area] ?? 0, stufenCap(env));
   if (lvl < NEED[def.klasse]) return { ok: false, why: "Stufe " + lvl + " (" + LEVELS[lvl] + ") reicht nicht" };
   if (def.klasse !== "ausfuehren") return { ok: true };
   if (approved) return { ok: true, via: "freigabe" };
@@ -153,7 +160,7 @@ async function addQuota(c, add) {
 }
 async function settingsOf(c) {
   const s = await c.store.getMeta("settings");
-  return { s: normSettings(s && s.v), ver: s ? s.ver : 0 };
+  return { s: normSettings(s && s.v, c.env), ver: s ? s.ver : 0 };
 }
 
 /* ---------- Vorgänge ---------- */
@@ -394,15 +401,19 @@ async function authorize(vaultStore, b, auth) {
   if (!b || !ID_RE.test(String(b.vault || "")) || !/^[0-9a-f]{64}$/.test(tok)) return null;
   const cur = await vaultStore.get("v:" + b.vault);
   if (!cur || cur.revoked || cur.th !== (await sha256hex(tok))) return null;
-  return "geraet:" + (await sha256hex("agent:" + b.vault)).slice(0, 12);
+  return { owner: await sha256hex("agent:" + b.vault) };
 }
+/* Eigentümer: nur der Tresor des Gründers (Worker-Variable AGENT_OWNER = Prüfsumme „agent:<Tresor-Kennung>“, mehrere
+   durch Komma). Ohne Eintrag lehnt der Agent jede Bedienung ab – den Synchronisierungs-Server kann jeder erreichen und
+   einen eigenen Tresor anlegen; ein gültiger Tresor allein genügt deshalb nicht. */
+const owners = (env = {}) => String(env.AGENT_OWNER || "").split(",").map((x) => x.trim()).filter((x) => /^[0-9a-f]{64}$/.test(x));
 
 export async function handleAgent({ method, path, auth, body, client = "", now = Date.now() }, deps) {
   const { store, vaultStore } = deps;
   if (method === "GET" && path === "/v1/agent/health") {
     // öffentlich, ohne Unternehmensdaten: lebt der Agent, Not-Aus, offene technische Störungen (nur Kennungen)
     const run = await store.getMeta("run");
-    const s = normSettings(((await store.getMeta("settings")) || {}).v);
+    const s = normSettings(((await store.getMeta("settings")) || {}).v, deps.env);
     const open = (await store.listItems({ statuses: ["offen"], limit: 100 })).filter((i) => i.idem.startsWith("gesundheit:")).map((i) => i.idem.slice(11));
     const age = run ? Math.round((now - run.v.at) / 60e3) : null;
     return json(200, { ok: run ? now - run.v.at < LIMITS.staleRunMs : false, service: "vivalink-agent", version: AGENT_VERSION, letzterLaufMin: age, notaus: s.notaus || (deps.env || {}).AGENT_AUS === "1", stoerungen: open });
@@ -416,11 +427,16 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
   } catch {
     return json(400, { error: "bad json" });
   }
-  const wer = await authorize(vaultStore, b, auth);
-  if (!wer) {
+  const a = await authorize(vaultStore, b, auth);
+  if (!a) {
     await authFailed(store, client, now);
     return json(401, { error: "unauthorized" });
   }
+  if (!owners(deps.env).includes(a.owner)) {
+    await authFailed(store, client, now);
+    return json(403, { error: owners(deps.env).length ? "fremder Speicher" : "nicht zugeordnet" });
+  }
+  const wer = "geraet:" + a.owner.slice(0, 12);
   const c = ctxOf(deps, now);
   const what = path.slice(10);
   const { s, ver } = await settingsOf(c);
@@ -435,7 +451,8 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
         abgeschaltet: c.env.AGENT_AUS === "1",
         einstellungen: s,
         einstellungenVer: ver,
-        bereiche: AREAS,
+        bereiche: Object.fromEntries(Object.entries(AREAS).map(([k, x]) => [k, { ...x, max: Math.min(x.max, stufenCap(c.env)) }])),
+        stufenGrenze: stufenCap(c.env),
         stufen: LEVELS,
         aktionen: Object.fromEntries(Object.entries(ACTIONS).map(([k, a]) => [k, { titel: a.titel, klasse: a.klasse, bereich: a.area }])),
         letzterLauf: run ? run.v.at : null,
@@ -455,7 +472,7 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
     if (what === "einstellungen") {
       if (!b.neu) return json(200, { einstellungen: s, ver });
       if (!Number.isInteger(b.ver) || b.ver !== ver) return json(409, { error: "geändert", ver });
-      const n = normSettings(b.neu);
+      const n = normSettings(b.neu, c.env);
       if (!(await c.store.casMeta("settings", n, ver))) return json(409, { error: "geändert", ver: (await settingsOf(c)).ver });
       const diff = [];
       for (const k of Object.keys(AREAS)) if (n.levels[k] !== s.levels[k]) diff.push(AREAS[k].name + ": " + s.levels[k] + " → " + n.levels[k]);

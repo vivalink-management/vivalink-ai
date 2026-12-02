@@ -35,7 +35,8 @@ function fakeNet(over = {}) {
   return f;
 }
 const ENV = { APP_URL: "https://app.test/", SYNC_URL: "https://sync.test", KI_URL: "https://ki.test", ALLOWED_ORIGIN: "https://vivalink-management.github.io" };
-async function setup(net = fakeNet(), env = ENV) {
+async function setup(net = fakeNet(), env0 = ENV) {
+  const env = { AGENT_OWNER: await sha256hex("agent:" + VID), ...env0 };
   const db = sqliteD1();
   const vs = d1Store(db);
   await vs.put("v:" + VID, { th: await sha256hex(TOK), version: 1, blob: "{}" });
@@ -76,6 +77,33 @@ test("Zugang: nur gekoppelte Geräte (Tresor-Zugang), gesperrte abgewiesen, Fehl
   expect((await raw({ path: "/v1/agent/loeschen", body: "{}" })).status).toBe(404);
   expect((await raw({ body: "x".repeat(20001) })).status).toBe(413);
   expect((await raw({ body: "{kaputt" })).status).toBe(400);
+});
+
+test("Nur der Tresor des Gründers: andere gültige Tresore und fehlende Zuordnung werden abgewiesen; Stufen-Obergrenze des Servers", async () => {
+  const { deps, call } = await setup();
+  const other = "f".repeat(32),
+    otok = "9".repeat(64);
+  // jeder kann auf dem Synchronisierungs-Server einen eigenen Tresor anlegen – das genügt nicht
+  const db = sqliteD1();
+  const vs = d1Store(db);
+  await vs.put("v:" + VID, { th: await sha256hex(TOK), version: 1 });
+  await vs.put("v:" + other, { th: await sha256hex(otok), version: 1 });
+  deps.vaultStore = readOnlyVault(db);
+  expect((await call("status")).status).toBe(200);
+  const f = await call("status", {}, { vault: other, tok: otok, client: "5.5.5.5" });
+  expect(f).toMatchObject({ status: 403, j: { error: "fremder Speicher" } });
+  for (const what of ["einstellungen", "entscheiden", "ausfuehren", "eingang", "protokoll"]) expect((await call(what, { neu: { notaus: false }, ver: 1, job: "gesundheit" }, { vault: other, tok: otok, client: "5.5.5.6" })).status).toBe(403);
+  deps.env = { ...deps.env, AGENT_OWNER: "" };
+  expect((await call("status")).j.error).toBe("nicht zugeordnet");
+  // Obergrenze: AGENT_MAX_STUFE = 2 → nur Beobachten und Vorbereiten, auch wenn höhere Stufen gespeichert würden
+  deps.env = { ...deps.env, AGENT_OWNER: await sha256hex("agent:" + VID), AGENT_MAX_STUFE: "2" };
+  const cur = (await call("einstellungen")).j;
+  const r = await call("einstellungen", { ver: cur.ver, neu: { ...cur.einstellungen, levels: { email: 4, technik: 3 }, auto: { "email.senden": true } } });
+  expect(r.j.einstellungen.levels).toMatchObject({ email: 2, technik: 2 });
+  expect(permit({ type: "email.senden", approved: true }, normSettings({ levels: { email: 3 } }), { AGENT_MAX_STUFE: "2" }).ok).toBe(false);
+  const st = (await call("status")).j;
+  expect(st.stufenGrenze).toBe(2);
+  expect(Object.values(st.bereiche).every((b) => b.max <= 2)).toBe(true);
 });
 
 test("Berechtigungen: lesen / vorbereiten / ausführen / verboten je Stufe; Not-Aus; Obergrenzen; externe Quelle braucht immer Freigabe", async () => {

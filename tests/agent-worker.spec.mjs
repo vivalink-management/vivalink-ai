@@ -19,16 +19,22 @@ const post = (path, body, token, origin = ORIGIN) => fetch(A + path, { method: "
 
 test("Echter Agent: Zugang über den Tresor der Synchronisierung, zeitgesteuerter Lauf, Gesundheitscheck, Freigabe, Protokoll, Not-Aus, Herkunftsprüfung", async () => {
   // Tresor anlegen wie ein gekoppeltes Gerät (Synchronisierungs-Worker, gleiche lokale Datenbank)
-  const vault = hex(16),
-    token = hex(32);
+  // feste Test-Tresor-Kennung: ihre Prüfsumme ist beim Start des Test-Workers als AGENT_OWNER gesetzt (wie im Betrieb)
+  const vault = "0e2e0e2e0e2e0e2e0e2e0e2e0e2e0e2e",
+    token = "7e57".repeat(16); // nur lokaler Test-Worker
   const put = await fetch(W + "/v1/vault/" + vault, { method: "PUT", headers: { "content-type": "application/json", authorization: "Bearer " + token, origin: ORIGIN }, body: JSON.stringify({ blob: '{"v":2,"iv":"x","ct":"y"}', expected: 0 }) });
-  expect(put.status).toBe(200);
+  expect([200, 409]).toContain(put.status); // 409: aus einem früheren Lauf derselben lokalen Datenbank vorhanden
   // Herkunft: fremde Webseite 403, ohne Herkunft nur die öffentliche Statusabfrage
   expect((await post("/v1/agent/status", { vault }, token, "https://example.com")).status).toBe(403);
   expect((await post("/v1/agent/status", { vault }, token, null)).status).toBe(403);
   expect((await fetch(A + "/v1/agent/health")).status).toBe(200);
   // Zugang
   expect((await post("/v1/agent/status", { vault }, hex(32))).status).toBe(401);
+  // anderer, gültiger Tresor (jeder kann einen anlegen) → 403
+  const v2 = hex(16),
+    t2 = hex(32);
+  expect((await fetch(W + "/v1/vault/" + v2, { method: "PUT", headers: { "content-type": "application/json", authorization: "Bearer " + t2, origin: ORIGIN }, body: JSON.stringify({ blob: "{}", expected: 0 }) })).status).toBe(200);
+  expect((await post("/v1/agent/status", { vault: v2 }, t2)).status).toBe(403);
   const st = await post("/v1/agent/status", { vault }, token);
   expect(st.status).toBe(200);
   expect(st.headers.get("access-control-allow-origin")).toBe(ORIGIN);
@@ -65,6 +71,6 @@ test("Echter Agent: Zugang über den Tresor der Synchronisierung, zeitgesteuerte
   expect(JSON.stringify(log)).not.toContain(token);
   // Der Agent schreibt nie in die Datenbank der Synchronisierung: Tresor unverändert
   const g = await (await fetch(W + "/v1/vault/" + vault, { headers: { authorization: "Bearer " + token, origin: ORIGIN } })).json();
-  expect(g).toMatchObject({ version: 1, blob: '{"v":2,"iv":"x","ct":"y"}' });
+  expect(g).toMatchObject({ blob: '{"v":2,"iv":"x","ct":"y"}' });
   void createHash;
 });

@@ -107,6 +107,16 @@ http
       const r = await createItem(c, b);
       return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(r));
     }
+    if (path === "/__agent-owner") {
+      // nur Testumgebung: Eigentümer setzen wie später per Worker-Secret (Prüfsumme „agent:<Tresor-Kennung>“)
+      const q = new URL(req.url, "http://x").searchParams;
+      agentDeps.env.AGENT_OWNER = q.has("add") ? [agentDeps.env.AGENT_OWNER, q.get("add")].filter(Boolean).join(",") : q.get("h") || "";
+      return res.writeHead(200).end("ok");
+    }
+    if (path === "/__agent-cap") {
+      agentDeps.env.AGENT_MAX_STUFE = new URL(req.url, "http://x").searchParams.get("n") || "";
+      return res.writeHead(200).end("ok");
+    }
     if (path === "/__agent-sent") return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(agentSent));
     // Nur für Tests: Weiterleitung an den echten Worker (wrangler dev), damit die App ihn unter ihrer eigenen Adresse erreicht
     if (process.env.WORKER_URL && path.startsWith("/worker/")) {

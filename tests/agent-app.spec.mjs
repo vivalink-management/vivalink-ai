@@ -30,6 +30,11 @@ async function open(page, base, agent = true) {
 }
 const item = (base, o) => fetch(base + "/__agent-item", { method: "POST", body: JSON.stringify(o) }).then((r) => r.json());
 const cron = (base) => fetch(base + "/__agent-cron").then((r) => r.json());
+/* wie nach der Bereitstellung: Prüfsumme des eigenen Tresors als Eigentümer eintragen (im Betrieb per Worker-Secret) */
+const own = async (page, base) => {
+  const h = await page.evaluate(async () => hexOf("agent:" + (await syncCfg()).vid));
+  await fetch(base + "/__agent-owner?add=" + h);
+};
 const openAgent = async (page) => {
   await page.click('nav button[data-id="more"]');
   await page.click('button[data-a="agent"]');
@@ -53,6 +58,11 @@ test("Eingang, Stufen, Freigabe, Ausführung durch den Agenten, Not-Aus, Protoko
   const base = await serve();
   const ext = await open(page, base);
   await page.evaluate(async (s) => ((S = s), migrate(), await save(), syncCreate()), v2State());
+  // noch nicht zugeordnet: Hinweis „wird eingerichtet“, Prüfsumme geht an Claude (hier: kein Postfach eingerichtet)
+  await page.evaluate(() => agentRefresh());
+  expect(await page.evaluate(() => (findings().find((f) => f.id === "sys-agent") || {}).title)).toBe("Hintergrund-Agent wird eingerichtet");
+  expect(await page.evaluate(async () => taskPackage().agentOwner === undefined)).toBe(true); // Paket ergänzt erst beim Veröffentlichen
+  await own(page, base);
   // noch kein Lauf → Befund „arbeitet nicht“
   await page.evaluate(() => agentRefresh());
   expect(await page.evaluate(() => (findings().find((f) => f.id === "sys-agent") || {}).title)).toBe("Hintergrund-Agent arbeitet nicht");
@@ -116,10 +126,27 @@ test("Eingang, Stufen, Freigabe, Ausführung durch den Agenten, Not-Aus, Protoko
   expect(page.errs).toEqual([]);
 });
 
+test("Zuordnung: das Aufgaben-Postfach enthält nur die Prüfsumme des eigenen Tresors (keine Schlüssel)", async ({ page }) => {
+  const base = await serve();
+  await open(page, base);
+  const r = await page.evaluate(async () => {
+    await syncCreate();
+    await kvPut("task-config", { token: "a".repeat(64) });
+    let body = null;
+    const api = { get: async () => null, put: async (box, b) => ((body = JSON.parse(b)), { version: 1 }) };
+    await taskPublish(api);
+    const cfg = await syncCfg();
+    return { owner: body.agentOwner, expect: await hexOf("agent:" + cfg.vid), leak: JSON.stringify(body).includes(cfg.token) || JSON.stringify(body).includes(cfg.mk) || JSON.stringify(body).includes(cfg.vid) };
+  });
+  expect(r.owner).toBe(r.expect);
+  expect(r.leak).toBe(false);
+});
+
 test("Agent nicht erreichbar: letzter bekannter Stand mit Hinweis, keine Fehler", async ({ page }) => {
   const base = await serve();
   await open(page, base);
   await page.evaluate(async (s) => ((S = s), migrate(), await save(), syncCreate()), v2State());
+  await own(page, base);
   await cron(base);
   await page.evaluate(() => agentRefresh());
   await page.context().route((u) => u.href.includes("/agent/v1/"), (r) => r.abort());
