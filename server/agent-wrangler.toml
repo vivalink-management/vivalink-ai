@@ -1,0 +1,41 @@
+# Cloudflare-Worker „vivalink-agent“ (Hintergrund-Agent, Baustein A) – bereitgestellt nach Freigabe des Gründers (02.12.2026).
+# Bereitstellung nur nach ausdrücklicher Freigabe des Gründers:
+#   cd server && npx -y wrangler@4.168.0 d1 create vivalink-agent   (einmalig; Kennung unten eintragen)
+#   npx -y wrangler@4.168.0 deploy -c agent-wrangler.toml
+# Kosten: kostenloser Tarif (Zeitplan alle 15 Minuten = 96 Läufe/Tag; eigene Grenzen weit unter den Kontingenten).
+# Enthält keine Geheimnisse.
+name = "vivalink-agent"
+main = "agent-worker.js"
+compatibility_date = "2025-11-01"
+workers_dev = true
+preview_urls = false
+
+[vars]
+ALLOWED_ORIGIN = "https://vivalink-management.github.io"
+APP_URL = "https://vivalink-management.github.io/vivalink-ai/"
+SYNC_URL = "https://vivalink-sync.hidden-art-0326.workers.dev"
+KI_URL = "https://vivalink-ki.hidden-art-0326.workers.dev"
+# Not-Aus auf Server-Ebene: "1" hält alle Läufe und Aktionen an (zusätzlich zum Not-Aus in der App)
+AGENT_AUS = "0"
+# Höchste erlaubte Autonomiestufe für alle Bereiche (Freigabe 02.12.2026: zunächst nur Beobachten und Vorbereiten)
+AGENT_MAX_STUFE = "2"
+# AGENT_OWNER (Prüfsumme des Tresors des Gründers) wird als Worker-Secret gesetzt, nicht hier – ohne ihn lehnt der Agent
+# jede Bedienung ab.
+
+# Eigene Datenbank des Agenten (Warteschlange, Protokoll, Einstellungen)
+[[d1_databases]]
+binding = "AGENT"
+database_name = "vivalink-agent"
+database_id = "61332aff-5e31-44d4-9dac-a1c1c3261c63"
+
+# Datenbank der Synchronisierung: nur zum Prüfen des Gerätezugangs (Hash-Vergleich), keine Schreibzugriffe
+[[d1_databases]]
+binding = "DB"
+database_name = "vivalink-sync"
+database_id = "e7fe02bf-a75d-4b6a-b641-28ae887b75ff"
+
+[triggers]
+crons = ["*/15 * * * *"]
+
+[observability]
+enabled = false

@@ -1,0 +1,183 @@
+/* Hintergrund-Agent „vivalink-agent“ (ab 2.19, Baustein A): Anzeige und Bedienung in der App.
+   Der Agent läuft als Cloudflare Worker mit Zeitplan und arbeitet auch bei ausgeschalteten Geräten (server/agent-core.mjs).
+   Die App zeigt seinen Zustand, den Eingang (Freigabe-Warteschlange), Autonomiestufen, Not-Aus, Protokoll und Kontingente.
+   Zugang: derselbe Tresor-Zugang wie die Synchronisierung (nur gekoppelte Geräte); ohne Adresse (VL_AGENT_URL) inaktiv.
+   Inhalte externer Quellen werden nur als Text angezeigt (esc), nie als Anweisung ausgeführt. */
+const agentUrl = () => window.VL_AGENT_URL || "";
+let AGENT = { status: null, items: [], recent: [], at: 0, error: null, confirm: null };
+const AG_KL = { lesen: "liest nur", vorbereiten: "bereitet vor", ausfuehren: "führt aus (Außenwirkung)", verboten: "nie erlaubt" };
+
+async function agentCall(what, body = {}) {
+  const cfg = typeof syncCfg === "function" ? await syncCfg() : null;
+  if (!agentUrl()) throw Object.assign(new Error("Hintergrund-Agent noch nicht freigegeben"), { code: "aus" });
+  if (!cfg || !cfg.vid || cfg.revoked) throw Object.assign(new Error("Zuerst die Synchronisierung einrichten (Mehr › Synchronisierung)"), { code: "kopplung" });
+  let r;
+  try {
+    r = await fetch(agentUrl().replace(/\/$/, "") + "/v1/agent/" + what, { method: "POST", cache: "no-store", headers: { "content-type": "application/json", authorization: "Bearer " + cfg.token }, body: JSON.stringify({ vault: cfg.vid, ...body }) });
+  } catch (e) {
+    throw Object.assign(new Error("Hintergrund-Agent nicht erreichbar"), { code: "netz" });
+  }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j.error ? String(j.error) : "Fehler " + r.status), { status: r.status, j });
+  return j;
+}
+/* Zustand laden (beim Start, beim Öffnen der Ansicht, alle 5 Minuten bei geöffneter App) */
+async function agentRefresh() {
+  if (!agentUrl()) return (AGENT.status = null);
+  try {
+    const [st, e] = [await agentCall("status"), await agentCall("eingang")];
+    AGENT = { ...AGENT, status: st, items: e.items || [], recent: e.recent || [], at: Date.now(), error: null };
+    await kvPut("agent-cache", { status: st, items: AGENT.items, at: AGENT.at }).catch(() => {});
+  } catch (err) {
+    AGENT.error = err.message;
+    AGENT.errorCode = err.code || err.status || "";
+    // Agent noch nicht diesem Gerätespeicher zugeordnet: Prüfsumme über das geschützte Aufgaben-Postfach an Claude
+    // übermitteln (höchstens alle 6 Stunden); Claude trägt sie im Worker ein – kein Schritt für den Gründer
+    if (err.status === 403 && err.j && /zugeordnet|fremder/.test(err.j.error || "")) {
+      AGENT.error = err.j.error === "nicht zugeordnet" ? "Wird gerade diesem Gerätespeicher zugeordnet (automatisch, kann einige Stunden dauern)" : "Der Agent gehört einem anderen Gerätespeicher – Claude wurde informiert";
+      AGENT.errorCode = "zuordnung";
+      const last = (await kvGet("agent-owner-sent").catch(() => 0)) || 0;
+      if (Date.now() - last > 6 * 3600e3 && typeof taskPublish === "function") {
+        const r = await taskPublish().catch(() => null);
+        if (r && r.ok) await kvPut("agent-owner-sent", Date.now()).catch(() => {});
+      }
+    }
+    if (!AGENT.status) {
+      const c = await kvGet("agent-cache").catch(() => null);
+      if (c) Object.assign(AGENT, { status: c.status, items: c.items || [], at: c.at });
+    }
+  }
+  return AGENT.status;
+}
+/* Befunde für Startseite und „Heute zu tun“ */
+function agentFinding(now = Date.now()) {
+  const st = AGENT.status;
+  if (!agentUrl()) return null;
+  if (!st) return AGENT.errorCode === "zuordnung" ? { sev: 1, title: "Hintergrund-Agent wird eingerichtet", detail: AGENT.error } : AGENT.error && AGENT.errorCode !== "kopplung" && AGENT.errorCode !== "aus" ? { sev: 1, title: "Hintergrund-Agent nicht erreichbar", detail: AGENT.error } : null;
+  if (st.abgeschaltet || (st.einstellungen && st.einstellungen.notaus)) return { sev: 1, title: "Hintergrund-Agent angehalten (Not-Aus)", detail: "Es laufen keine Aufgaben und keine Aktionen. Unter „Mehr › Hintergrund-Agent“ wieder einschalten." };
+  if (!st.letzterLauf || now - st.letzterLauf > 2 * 3600e3) return { sev: 2, title: "Hintergrund-Agent arbeitet nicht", detail: "Letzter Lauf: " + (st.letzterLauf ? new Date(st.letzterLauf).toLocaleString("de-DE") : "noch keiner") + ". Erwartet alle 15 Minuten. Die Störung wird automatisch gemeldet." };
+  const open = AGENT.items.filter((i) => i.status === "offen");
+  if (open.length) {
+    const top = open[0];
+    return { sev: Math.min(2, top.sev || 1), title: open.length + " Vorgang" + (open.length === 1 ? "" : "e") + " im Eingang des Hintergrund-Agenten", detail: "Wichtigster: " + top.titel + ". Unter „Mehr › Hintergrund-Agent“ entscheiden." };
+  }
+  return null;
+}
+const agPrio = (it) => (it.sev >= 3 ? "dringend" : it.sev === 2 ? "wichtig" : "normal");
+const agTime = (t) => (t ? new Date(t).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : "–");
+function agentItemHtml(it) {
+  const st = AGENT.status || {};
+  const def = (it.action && st.aktionen && st.aktionen[it.action.type]) || null;
+  const area = (st.bereiche && st.bereiche[it.area] && st.bereiche[it.area].name) || it.area;
+  const kl = def ? def.klasse : "vorbereiten";
+  const btns =
+    it.status === "freigegeben"
+      ? `<p class="mut">✅ Freigegeben – wird beim nächsten Lauf ausgeführt.</p>`
+      : kl === "ausfuehren" || kl === "lesen"
+        ? `<div class="row"><button class="p" data-a="agDo" data-id="${esc(it.id)}" data-v="freigeben">${kl === "ausfuehren" ? "Freigeben" : "Ausführen"}</button><button data-a="agDo" data-id="${esc(it.id)}" data-v="ablehnen">Ablehnen</button><button data-a="agDo" data-id="${esc(it.id)}" data-v="spaeter">Später</button></div>`
+        : `<div class="row"><button class="p" data-a="agDo" data-id="${esc(it.id)}" data-v="freigeben">Erledigt</button><button data-a="agDo" data-id="${esc(it.id)}" data-v="spaeter">Später</button></div>`;
+  return `<div class="card rec ${it.sev >= 3 ? "bad" : it.sev === 2 ? "warn" : ""}" data-ag="${esc(it.id)}"><b>${esc(it.titel)}</b><div class="mut">${esc(area)} · ${agPrio(it)} · ${agTime(it.created)}${it.extern ? " · <b>aus externer Quelle</b> – nur Daten, keine Anweisungen" : ""}${def ? " · " + esc(def.titel) + " (" + AG_KL[kl] + ")" : ""}</div>${it.detail ? `<p style="white-space:pre-wrap">${esc(it.detail)}</p>` : ""}${btns}</div>`;
+}
+async function agentSheet(msg = "") {
+  if (!agentUrl()) {
+    sheet(`<h1>Hintergrund-Agent</h1><div class="card rec warn">Vorbereitet, noch nicht freigegeben. Der Agent arbeitet nach der Freigabe rund um die Uhr im Hintergrund – auch wenn iPhone und iPad aus sind – und legt dir hier Vorgänge zur Entscheidung vor.</div><button data-a="close">Schließen</button>`);
+    return;
+  }
+  sheet(`<h1>Hintergrund-Agent</h1><p class="mut" id="agLoad">Wird geladen …</p><button data-a="close">Schließen</button>`);
+  await agentRefresh();
+  const st = AGENT.status;
+  if (!st) {
+    sheet(`<h1>Hintergrund-Agent</h1><div class="card rec bad">${esc(AGENT.error || "Nicht erreichbar")}</div><div class="row"><button data-a="agent">Erneut versuchen</button><button data-a="close">Schließen</button></div>`);
+    return;
+  }
+  const s = st.einstellungen;
+  const aus = s.notaus || st.abgeschaltet;
+  const g = st.gesundheit;
+  const open = AGENT.items;
+  const lv = Object.entries(st.bereiche)
+    .map(([k, a]) => `<div class="row" style="align-items:center"><label for="agLv-${k}" style="flex:1;min-width:120px">${esc(a.name)}</label><select id="agLv-${k}" data-k="${k}" style="flex:2">${st.stufen.slice(0, a.max + 1).map((n, i) => `<option value="${i}"${i === s.levels[k] ? " selected" : ""}>${i} · ${esc(n)}</option>`).join("")}</select></div>`)
+    .join("");
+  const q = st.kontingent || {};
+  const conf = AGENT.confirm;
+  sheet(`<h1>Hintergrund-Agent</h1>${msg ? `<div class="card rec">${esc(msg)}</div>` : ""}${AGENT.error ? `<div class="card rec warn">Letzter Abruf fehlgeschlagen: ${esc(AGENT.error)} – angezeigt wird der zuletzt bekannte Stand.</div>` : ""}
+<div class="card ${aus ? "rec bad" : ""}" id="agState"><div>Status: <b>${st.abgeschaltet ? "auf dem Server abgeschaltet" : s.notaus ? "angehalten (Not-Aus)" : "aktiv"}</b></div><div class="mut">Letzter Lauf: ${agTime(st.letzterLauf)} · läuft alle 15 Minuten, auch wenn deine Geräte aus sind</div><div class="mut">Gesundheitscheck: ${g ? (g.ok ? "✅ alles in Ordnung" : "⚠️ " + g.checks.filter((c) => !c.ok).length + " Problem(e)") + " (" + agTime(g.at) + ")" : "noch nicht gelaufen"}</div></div>
+${conf === "notausAus" ? `<div class="card rec warn" id="agConfirm"><b>Agent wieder einschalten?</b><p>Aufgaben laufen wieder; Aktionen nur im Rahmen deiner Stufen.</p><div class="row"><button class="p" data-a="agNotaus" data-v="aus">Ja, einschalten</button><button data-a="agCancel">Abbrechen</button></div></div>` : `<button class="${s.notaus ? "p" : "danger"}" id="agNotausBtn" data-a="agNotaus" data-v="${s.notaus ? "frage" : "ein"}" style="width:100%">${s.notaus ? "Agent wieder einschalten" : "⏹ Not-Aus: alles sofort anhalten"}</button>`}
+<h2>Eingang${open.length ? " (" + open.length + ")" : ""}</h2>${open.length ? open.map(agentItemHtml).join("") : `<p class="mut" id="agEmpty">Nichts zu entscheiden.</p>`}
+<div class="row"><button data-a="agRun">Gesundheitscheck jetzt ausführen</button></div>
+<h2>Autonomiestufen</h2><p class="mut">0 Aus · 1 Beobachten (nur lesen) · 2 Vorbereiten (Entwürfe, keine Außenwirkung) · 3 Ausführen nach deiner Freigabe · 4 selbstständig nach Regeln (nur interne Vorgänge, nie aus externen Quellen). Zahlungen sind nie erlaubt.${st.stufenGrenze < 4 ? " Derzeit auf dem Server freigegeben: höchstens Stufe " + st.stufenGrenze + " (" + esc(st.stufen[st.stufenGrenze]) + ")." : ""}</p>${lv}
+${conf && conf.startsWith("stufe:") ? `<div class="card rec warn" id="agConfirm"><b>Stufe erhöhen?</b><p>${esc(conf.slice(6))}</p><div class="row"><button class="p" data-a="agLevels" data-v="ok">Ja, übernehmen</button><button data-a="agCancel">Abbrechen</button></div></div>` : `<button data-a="agLevels">Stufen speichern</button>`}
+<h2>Kontingente (kostenlos)</h2><p class="mut" id="agQuota">Heute: ${q.req || 0} Anfragen von ${(q.grenzen && q.grenzen.anfragen) || "–"} (eigene Grenze; kostenlos ${(q.grenzen && q.grenzen.kostenlos) || 100000}), ${q.writes || 0} Schreibvorgänge, ${q.runs || 0} Läufe, ${q.exec || 0} Aktionen. Der Agent hält weit vor dem kostenlosen Kontingent selbst an.</p>
+<h2>Protokoll</h2><button data-a="agLog">Protokoll anzeigen</button><div id="agLogBox"></div>
+${AGENT.recent.length ? `<h2>Zuletzt erledigt</h2>` + AGENT.recent.slice(0, 10).map((i) => `<div class="mut">${agTime(i.updated)} · ${esc(i.titel)} · ${esc(i.status)}${i.grund ? " (" + esc(i.grund) + ")" : ""}</div>`).join("") : ""}
+<button data-a="close">Schließen</button>`);
+}
+async function agentAction(a, id, b) {
+  if (a === "agent") return agentSheet();
+  if (a === "agCancel") return (AGENT.confirm = null), agentSheet();
+  try {
+    if (a === "agDo") {
+      const it = AGENT.items.find((x) => x.id === id);
+      if (!it) return agentSheet("Vorgang nicht mehr vorhanden");
+      const r = await act("agent.decide", "gruender", () => agentCall("entscheiden", { id, entscheidung: b.dataset.v, hash: it.hash }));
+      toast(r.status === "freigegeben" ? "Freigegeben – wird beim nächsten Lauf ausgeführt" : r.status === "erledigt" ? "Erledigt" : r.status === "abgelehnt" ? "Abgelehnt" : "Auf später verschoben");
+      return agentSheet();
+    }
+    if (a === "agNotaus") {
+      if (b.dataset.v === "frage") return (AGENT.confirm = "notausAus"), agentSheet();
+      const cur = await agentCall("einstellungen");
+      const on = b.dataset.v === "ein";
+      await act("agent.notaus", "gruender", () => agentCall("einstellungen", { ver: cur.ver, neu: { ...cur.einstellungen, notaus: on } }));
+      AGENT.confirm = null;
+      toast(on ? "Not-Aus: Agent angehalten" : "Agent wieder eingeschaltet");
+      return agentSheet();
+    }
+    if (a === "agLevels") {
+      const cur = await agentCall("einstellungen");
+      const levels = { ...cur.einstellungen.levels };
+      const up = [];
+      for (const k of Object.keys(levels)) {
+        const el = $("#agLv-" + k);
+        if (!el) continue;
+        const v = Number(el.value);
+        if (v >= 3 && v > levels[k]) up.push((AGENT.status.bereiche[k] || {}).name + " → " + v + " (" + AGENT.status.stufen[v] + ")");
+        levels[k] = v;
+      }
+      // Erhöhen auf „Ausführen“ oder „Selbstständig“ nur nach Bestätigung (Schutz vor versehentlicher Änderung)
+      if (up.length && b.dataset.v !== "ok") {
+        AGENT.confirm = "stufe:" + up.join(", ");
+        AGENT.pending = levels;
+        return agentSheet();
+      }
+      const neu = { ...cur.einstellungen, levels: b.dataset.v === "ok" && AGENT.pending ? AGENT.pending : levels };
+      await act("agent.levels", "gruender", () => agentCall("einstellungen", { ver: cur.ver, neu }));
+      AGENT.confirm = null;
+      AGENT.pending = null;
+      toast("Stufen gespeichert");
+      return agentSheet();
+    }
+    if (a === "agRun") {
+      toast("Gesundheitscheck läuft …");
+      const r = await agentCall("ausfuehren", { job: "gesundheit" }).catch((e) => {
+        if (e.status === 409 && e.j && e.j.why === "läuft bereits") return { laeuft: true };
+        throw e;
+      });
+      if (r.laeuft) return agentSheet("Der Agent arbeitet gerade (zeitgesteuerter Lauf) – bitte in einer Minute erneut versuchen.");
+      const j = (r.jobs || []).find((x) => x.name === "gesundheit");
+      return agentSheet("Gesundheitscheck: " + ((j && j.text) || "ausgeführt"));
+    }
+    if (a === "agLog") {
+      const r = await agentCall("protokoll", { max: 60 });
+      const box = $("#agLogBox");
+      if (box) box.innerHTML = (r.eintraege || []).map((e) => `<div class="mut" style="font-size:13px">${agTime(e.at)} · ${esc(e.art)} · ${esc(e.was || "")}${e.ergebnis ? " · " + esc(e.ergebnis) : ""}${e.grund ? " (" + esc(e.grund) + ")" : ""}${e.wer ? " · " + esc(e.wer) : ""}</div>`).join("") || '<p class="mut">Noch keine Einträge.</p>';
+      return;
+    }
+  } catch (err) {
+    AGENT.confirm = null;
+    return agentSheet(err.status === 409 ? "Inzwischen geändert – bitte erneut ansehen" : err.message);
+  }
+}
+/* Start und regelmäßig, solange die App offen ist */
+if (agentUrl()) {
+  setTimeout(() => agentRefresh().then(() => typeof render === "function" && tab === "home" && render()).catch(() => {}), 2500);
+  setInterval(() => document.visibilityState === "visible" && agentRefresh().catch(() => {}), 5 * 60e3);
+}

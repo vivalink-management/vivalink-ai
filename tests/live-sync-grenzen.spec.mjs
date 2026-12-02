@@ -52,13 +52,15 @@ test("Live: Speichergrenze des echten Servers – sichere Grenze der App funktio
   const L = [];
   // Über 2.000.000: nur protokolliert – Cloudflare dokumentiert 2 MB je Eintrag, setzt das aber (01.12.2026) nicht hart
   // durch; die App richtet sich trotzdem nach der dokumentierten Grenze. 4.200.000 liegt über der heutigen Server-Grenze.
-  for (const n of [300_000, 1_000_000, 1_800_000, 1_950_000, 2_100_000, 3_000_000, 3_900_000, 4_200_000]) {
+  for (const n of [300_000, 1_000_000, 1_800_000, 1_950_000, 1_950_100, 2_100_000, 4_200_000]) {
     const r = await versuch(JSON.stringify({ v: 2, iv: zufall(16), ct: zufall(n - 40) }));
     L.push(r);
     console.log("ERGEBNIS " + JSON.stringify(r));
   }
   // Bis zur Grenze der App (1.800.000 Zeichen): angenommen, unverändert zurückgelesen, innerhalb der Rechenzeit
   for (const r of L.filter((x) => x.zeichen <= 1_800_000)) expect(r, JSON.stringify(r)).toMatchObject({ put: 200, get: 200, gleich: true, gesperrt: true });
+  // Ab Worker 2.18.2 (bereitgestellt 01.12.2026): über 1.950.000 Zeichen 413 mit CORS-Kopf, nichts angelegt
+  for (const r of L.filter((x) => x.zeichen > 1_950_000)) expect(r, JSON.stringify(r)).toMatchObject({ put: 413, fehler: "too large", danach: 404, cors: "https://vivalink-management.github.io" });
   // Kein Fall richtet Schaden an: angenommen → unverändert zurückgelesen; abgelehnt → nichts angelegt; immer gesperrt
   for (const r of L) {
     if (r.put === 200) expect(r.gleich, JSON.stringify(r)).toBe(true);
@@ -93,4 +95,53 @@ test("Live: echte App-Daten (2.18.2, komprimiert und unkomprimiert) über den ec
     expect(await page.evaluate(async (b) => JSON.stringify((await unseal(window.__k, b)).data) === window.__d, get.j.blob)).toBe(true);
     expect((await call("DELETE", id, token)).status).toBe(200);
   }
+});
+
+test("Live: veröffentlichte App koppelt zwei Geräte über den echten Server – komprimiert ab zwei Geräten, alles kommt an, Test-Tresor danach gesperrt", async ({ browser }) => {
+  const SITE = process.env.LIVE_APP || "https://vivalink-management.github.io/vivalink-ai/";
+  const errors = [];
+  const dev = async (name) => {
+    const ctx = await browser.newContext({ serviceWorkers: "block" });
+    const p = await ctx.newPage();
+    p.on("pageerror", (e) => errors.push(name + ": " + e.message));
+    await p.goto(SITE);
+    await p.waitForFunction(() => window.VL_READY, null, { timeout: 30_000 });
+    return p;
+  };
+  const a = await dev("iPhone");
+  const b = await dev("iPad");
+  expect(await a.evaluate(() => APP_VERSION)).toMatch(/^2\.18\.[2-9]|^2\.(19|[2-9]\d)\./);
+  // nur künstliche Daten in einem NEUEN Tresor
+  await a.evaluate(async () => {
+    S.tasks.push({ id: uid(), title: "Live-Test Aufgabe", prio: "hoch", area: "App", due: "", done: false, updatedAt: Date.now() });
+    const c = newChat("Live-Test Chat");
+    for (let i = 0; i < 90; i++) addMsg(c, { role: i % 2 ? "assistant" : "user", text: "Live-Test Nachricht " + i + " äöü 😀" });
+    await save();
+    return syncCreate();
+  });
+  const code = await a.evaluate(async () => (await pairStart()).code);
+  const jb = await b.evaluate((c) => pairJoin(c), code);
+  expect((await a.evaluate(() => pairCheckA())).sas).toBe(jb.sas);
+  expect((await a.evaluate(() => pairApprove())).ok).toBe(true);
+  expect(await b.evaluate(() => pairCheckB())).toMatchObject({ state: "done", ok: true });
+  for (let i = 0; i < 2; i++) {
+    expect(await a.evaluate(() => syncOnce())).toMatchObject({ ok: true });
+    expect(await b.evaluate(() => syncOnce())).toMatchObject({ ok: true });
+  }
+  const st = async (p) => p.evaluate(async () => ({ cfg: await syncCfg(), tasks: S.tasks.some((t) => t.title === "Live-Test Aufgabe"), msgs: S.chatMsgs.length }));
+  const [sa, sb] = [await st(a), await st(b)];
+  console.log("ERGEBNIS App live " + JSON.stringify({ a: { size: sa.cfg.size, zip: sa.cfg.zip, unsynced: sa.cfg.unsynced, msgs: sa.msgs }, b: { size: sb.cfg.size, zip: sb.cfg.zip, msgs: sb.msgs } }));
+  expect(sb.tasks).toBe(true);
+  expect(sa.msgs).toBe(90); // nichts gelöscht
+  expect(sb.msgs).toBe(80); // neueste 80 je Chat
+  expect(sa.cfg.unsynced).toEqual({ n: 10, chats: 1 });
+  expect(sa.cfg.zip || sb.cfg.zip).toBe(true); // ab zwei Geräten komprimiert
+  // Test-Tresor und Wiederherstellung sperren (keine Daten bleiben auf dem Server)
+  const r = await a.evaluate(async () => {
+    const c = await syncCfg();
+    const T = transport();
+    return [await T.revoke({ id: c.vid, token: c.token }), c.rid ? await T.revoke({ id: c.rid, token: c.rtok }) : true];
+  });
+  expect(r).toEqual([true, true]);
+  expect(errors).toEqual([]);
 });

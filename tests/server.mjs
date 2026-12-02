@@ -6,6 +6,8 @@ import { handleVault } from "../server/vault-core.mjs";
 import { d1Store } from "../server/d1-store.mjs";
 import { sqliteD1 } from "./sqlite-d1.mjs";
 import { handleKpi, memoryRepo, buildKpisV2, V2_KEYS, V2_HISTORY_KEYS } from "../server/kpi-core.mjs";
+import { handleAgent, runCron } from "../server/agent-core.mjs";
+import { agentStore, readOnlyVault } from "../server/agent-store.mjs";
 // Nur für Tests: Gegenstelle der Verwaltung (gleiche Logik wie die spätere Edge Function) mit künstlichen Kennzahlen
 const kpiRepo = memoryRepo([
   { key: "reg_total", date: "2026-03-09", value: 321 },
@@ -74,9 +76,48 @@ const kpiBodyV2 = (variant, now = Date.now()) => {
   return out;
 };
 
+/* Nur für Tests: Hintergrund-Agent (gleiche Logik wie der Worker „vivalink-agent“) unter /agent, eigener Speicher,
+   Gerätezugang aus dem Tresor dieses Test-Servers (nur lesend); Gesundheitscheck gegen diesen Test-Server.
+   Anbindung „email“ ist eine Attrappe (zählt nur). /__agent-cron löst einen zeitgesteuerten Lauf aus. */
+const agentSent = [];
+const agentDeps = {
+  store: agentStore(sqliteD1()),
+  vaultStore: readOnlyVault(d1),
+  env: { APP_URL: `http://127.0.0.1:${port}/`, SYNC_URL: `http://127.0.0.1:${port}/agent-test-sync`, ALLOWED_ORIGIN: `http://127.0.0.1:${port}` },
+  connectors: { email: { run: async (type, args) => (agentSent.push({ type, args }), { ok: true, text: "gesendet (Testattrappe)" }) } },
+};
 http
   .createServer(async (req, res) => {
     const path = decodeURIComponent(new URL(req.url, "http://x").pathname);
+    if (path === "/agent-test-sync/v1/health") return res.writeHead(200, { "content-type": "application/json" }).end('{"ok":true,"service":"vivalink-sync"}');
+    if (path.startsWith("/agent/v1/agent/")) {
+      const r = await handleAgent({ method: req.method, path: path.slice(6), auth: req.headers.authorization, body: req.method === "POST" ? await readBody(req) : null, client: req.headers["x-test-client"] || "" }, agentDeps);
+      return res.writeHead(r.status, r.headers).end(r.body);
+    }
+    if (path === "/__agent-cron") {
+      const q = new URL(req.url, "http://x").searchParams;
+      const r = await runCron(agentDeps, { now: Number(q.get("now")) || Date.now() });
+      return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(r));
+    }
+    if (path === "/__agent-item" && req.method === "POST") {
+      // künstlicher Vorgang (z. B. aus einer externen Quelle) – nur Testumgebung
+      const { createItem } = await import("../server/agent-core.mjs");
+      const b = JSON.parse(await readBody(req));
+      const c = { store: agentDeps.store, created: 0, steps: 0, now: Date.now(), env: {}, protokoll: (e) => agentDeps.store.log(e) };
+      const r = await createItem(c, b);
+      return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(r));
+    }
+    if (path === "/__agent-owner") {
+      // nur Testumgebung: Eigentümer setzen wie später per Worker-Secret (Prüfsumme „agent:<Tresor-Kennung>“)
+      const q = new URL(req.url, "http://x").searchParams;
+      agentDeps.env.AGENT_OWNER = q.has("add") ? [agentDeps.env.AGENT_OWNER, q.get("add")].filter(Boolean).join(",") : q.get("h") || "";
+      return res.writeHead(200).end("ok");
+    }
+    if (path === "/__agent-cap") {
+      agentDeps.env.AGENT_MAX_STUFE = new URL(req.url, "http://x").searchParams.get("n") || "";
+      return res.writeHead(200).end("ok");
+    }
+    if (path === "/__agent-sent") return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(agentSent));
     // Nur für Tests: Weiterleitung an den echten Worker (wrangler dev), damit die App ihn unter ihrer eigenen Adresse erreicht
     if (process.env.WORKER_URL && path.startsWith("/worker/")) {
       const body = ["PUT", "POST", "DELETE"].includes(req.method) ? await readBody(req) : undefined;

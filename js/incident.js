@@ -38,6 +38,9 @@ function incidentScan(now = Date.now()) {
   const sf = typeof syncFinding === "function" ? syncFinding(now) : null;
   // Programmfehler bzw. zu große Datenmenge sind schon als „sync.intern“/„sync.groesse“ erfasst – nicht doppelt melden
   if (sf && sf.sev >= 2 && !/gesperrt/.test(sf.title) && !by["sync.intern"] && !by["sync.groesse"]) out.push({ key: "sync", burst: false, title: sf.title, detail: str(sf.detail, 200) });
+  // Hintergrund-Agent arbeitet nicht (ohne Lauf seit 2 Stunden) → Claude analysiert
+  const agf = typeof agentFinding === "function" ? agentFinding(now) : null;
+  if (agf && agf.sev >= 2 && /arbeitet nicht/.test(agf.title) && navigator.onLine !== false) out.push({ key: "agent", burst: false, title: agf.title, detail: str(agf.detail, 200) });
   // Prognose: Speichergrenze absehbar (unter 120 Tagen) → Claude bereitet rechtzeitig eine kostenlose Lösung vor
   const tf = typeof syncTrendFinding === "function" ? syncTrendFinding() : null;
   if (tf) out.push({ key: "sync-prognose", burst: false, title: tf.title, detail: str(tf.detail, 200) });

@@ -1,0 +1,30 @@
+# Live-Prüfung des Hintergrund-Agenten (nur Status und Zugriffsschutz; keine Unternehmensdaten, keine Zugangsdaten).
+name: Live-Prüfung Agent
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - tests/live-agent.spec.mjs
+      - .github/workflows/live-agent.yml
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Live-Test Agent
+        run: npx playwright test tests/live-agent.spec.mjs --project=chromium-desktop --reporter=list
+        env:
+          CI: "1"
+          LIVE: "1"

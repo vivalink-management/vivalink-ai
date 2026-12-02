@@ -1,0 +1,116 @@
+# Hintergrund-Agent „vivalink-agent“ (Baustein A) – Architektur
+
+Stand: 02.12.2026 · **bereitgestellt nach Freigabe des Gründers** (Worker-Version 45d554c8, D1 `vivalink-agent` im EU-Rechtsraum) · App 2.19.0 · Stufen serverseitig auf höchstens 2 (Beobachten, Vorbereiten) begrenzt · bedienbar nur mit dem Tresor des Gründers (`AGENT_OWNER`)
+
+## 1. Zweck
+Der Agent arbeitet rund um die Uhr im Hintergrund, auch wenn iPhone und iPad ausgeschaltet sind:
+- Er prüft zeitgesteuert.
+- Er erkennt notwendige Maßnahmen, priorisiert sie und legt sie in einer Freigabe-Warteschlange („Eingang“) vor.
+- Er führt nur aus, was der Gründer freigegeben oder per Regel ausdrücklich erlaubt hat.
+
+Erster Anwendungsfall ist der tägliche technische Gesundheitscheck. E-Mail, Webseite, Instagram, Kundenservice und Finanzen werden später als Anbindungen („Konnektoren“) angeschlossen.
+
+## 2. Aufbau
+
+```
+iPhone / iPad (App)                         Cloudflare (kostenloser Tarif)
+┌───────────────────────┐   HTTPS, nur     ┌──────────────────────────────────────────────┐
+│ Mehr › Hintergrund-   │   eigene App     │ Worker vivalink-agent  (Zeitplan alle 15 min) │
+│ Agent: Eingang,       │ ───────────────► │  agent-core.mjs: Berechtigung, Warteschlange, │
+│ Stufen, Not-Aus,      │   Zugang =        │  Aufgaben, Ausführung, Kontingente, Protokoll │
+│ Protokoll; Befund     │   Tresor-Zugang   │  ├─ D1 „vivalink-agent“ (eigene Datenbank)    │
+│ auf der Startseite    │   der Synchroni-  │  └─ D1 „vivalink-sync“ NUR LESEN: Gerätezugang│
+└───────────────────────┘   sierung         │     prüfen (Hash-Vergleich), sonst nichts     │
+                                            └──────────────────────────────────────────────┘
+GitHub Actions „Wächter“ (alle 3 h) ── öffentliche Statusabfrage ──► Störung → E-Mail an den Gründer
+Claude-Aufgaben (Störungsprüfung) ── wie bisher über die App-Meldungen; der Agent ist zusätzlich gemeldet, wenn er stillsteht
+```
+
+**Dateien:**
+- `server/agent-core.mjs`: Logik.
+- `server/agent-store.mjs`: Speicher und Gerätezugang, nur lesend.
+- `server/agent-worker.js`: Worker.
+- `server/agent-wrangler.toml`: Konfiguration.
+- `js/agent.js`: App.
+- `.github/workflows/agent-waechter.yml`: Wächter.
+
+## 3. Sicherheit
+
+| Anforderung | Umsetzung |
+|---|---|
+| Unberechtigter Zugriff | **Nur der Tresor des Gründers** (Worker-Secret `AGENT_OWNER`, Prüfsumme der Tresor-Kennung; ohne Eintrag wird jede Bedienung abgelehnt – den Synchronisierungs-Server kann jeder erreichen und einen eigenen Tresor anlegen, ein gültiger Tresor allein genügt daher nicht). Die Zuordnung geschieht automatisch: Die App übermittelt die Prüfsumme über das geschützte Aufgaben-Postfach. Zusätzlich gekoppelte Geräte: Tresor-Kennung und -Zugang der Synchronisierung, geprüft als Hash und nur lesend. Gesperrte Tresore werden abgewiesen. 30 Fehlversuche je Absender in 10 Minuten → 429. Browser: nur die eigene App-Adresse (CORS/Origin), sonst 403. Ohne Herkunft ist nur die öffentliche Statusabfrage erreichbar. Diese liefert keine Unternehmensdaten. |
+| Verschlüsselung unverändert | Der Tresor bleibt Ende-zu-Ende verschlüsselt. Der Agent liest aus der Synchronisierungs-Datenbank ausschließlich den Hash eines Tresor-Eintrags (`readOnlyVault`, nur `SELECT` auf `v:<id>`) und schreibt dort nie. |
+| Trennung lesen / vorbereiten / ausführen | Abschließende Aktionsliste. Jede Aktion hat genau eine Klasse: `lesen`, `vorbereiten`, `ausfuehren` oder `verboten` (z. B. Zahlungen). Eine einzige Prüfstelle `permit()` entscheidet. |
+| Autonomiestufen je Bereich | 0 Aus · 1 Beobachten · 2 Vorbereiten · 3 Ausführen nach Freigabe · 4 selbstständig nach Regel. Obergrenzen: Finanzen und Webseite höchstens 3, Management 3. Standard: höchstens 2. |
+| Manipulation über externe Inhalte | Externe Texte werden nur als gekennzeichnete, bereinigte Daten gespeichert (`externText`: Steuer- und Richtungszeichen entfernt, gekürzt). Sie können keine Aktion auswählen oder auslösen. Vorgänge aus externen Quellen brauchen immer eine Freigabe, auch auf Stufe 4. Die App zeigt sie nur als Text an. |
+| Freigabe gilt genau dem Gezeigten | Prüfsumme über Aktion, Ziel und Text. Wurde der Inhalt geändert, wird die Freigabe abgewiesen (409). |
+| Doppelte Aktionen | Schlüssel je Vorgang („idem“): Ein offener Vorgang entsteht nur einmal. Statuswechsel erfolgen nur aus dem erwarteten Status. Der Ausführungsvermerk wird vor der Wirkung gesetzt. Ein fehlgeschlagener Versuch wird verzögert wiederholt, höchstens 3-mal, danach Status „fehler“. |
+| Endlosschleifen | Sperre je Lauf (10 Minuten). Höchstens 10 Ausführungen und 20 neue Vorgänge je Lauf, 50 Ausführungen und 100 Vorgänge je Tag. Aktionen erzeugen keine Aufgaben. Eine Aufgabe mit 5 Fehlschlägen in Folge wird angehalten und gemeldet. Manuelle Läufe: höchstens 6 pro Stunde. |
+| Unbeabsichtigte Änderungen | Einstellungen nur mit Versionsprüfung (zwei Geräte überschreiben sich nicht). Das Erhöhen auf Stufe 3 oder 4 und das Wiedereinschalten nach dem Not-Aus verlangen eine Bestätigung. Der Not-Aus selbst braucht einen Fingertipp. Jede Änderung wird mit vorher → nachher protokolliert. |
+| Zentraler Not-Aus | In der App (ein Fingertipp) und auf dem Server (`AGENT_AUS = "1"`). Danach laufen keine Aufgaben und keine Aktionen mehr; der Herzschlag bleibt zur Überwachung. |
+| Protokoll | Jede Anlage, Entscheidung (wer, wann), Ausführung (über Freigabe oder Regel), Verweigerung, Einstellung und Aufgabe wird protokolliert. Ohne Geheimnisse und ohne Inhalte externer Nachrichten; 180 Tage. |
+
+## 4. Kostenlose Kontingente
+
+| | Kostenloser Tarif | Verbrauch des Agenten |
+|---|---|---|
+| Worker-Anfragen | 100.000/Tag | rund 96 Läufe/Tag + Aufrufe der App; eigene Grenze 20.000 |
+| D1 geschriebene Zeilen | 100.000/Tag | rund 10 je Lauf; eigene Grenze 20.000 |
+| Unteranfragen | 50 je Aufruf | höchstens 30 je Lauf (Gesundheitscheck: 5) |
+| Zeitpläne (Cron) | 5 je Konto | +1 |
+
+Der Agent zählt mit. Ab 80 % der eigenen Grenze legt er einen Hinweis an, darüber führt er nur noch die Selbstprüfung aus. Es fallen keine Kosten an.
+
+## 5. Selbstüberwachung
+- **Herzschlag:** Jeder Lauf wird vermerkt.
+- **Selbstprüfung bei jedem Lauf:** Kontingente, angehaltene Aufgaben, freigegebene Vorgänge, die länger als 1 Stunde nicht ausgeführt wurden.
+- **App:** Kommt seit 2 Stunden kein Lauf, erscheint der Befund „arbeitet nicht“, und die Störung wird automatisch an Claude gemeldet.
+- **Wächter in GitHub Actions** (alle 3 Stunden, unabhängig von den Geräten): Ist der Agent nicht erreichbar oder läuft nicht, schlägt der Lauf fehl, und GitHub schickt eine E-Mail.
+
+## 6. Täglicher Gesundheitscheck (erster Anwendungsfall)
+Läuft täglich ab 4 Uhr UTC; die Uhrzeit ist einstellbar. Er prüft:
+- die veröffentlichte App: erreichbar, Version in `core.js`, `sw.js` und `index.html` einheitlich;
+- den Synchronisierungs-Server;
+- die KI-Gegenstelle.
+
+Probleme werden zu priorisierten Vorgängen mit Empfehlung, ohne Doppelungen. Ist ein Problem behoben, wird der Vorgang automatisch „erledigt“. Die Kennzahl-Schnittstelle der Verwaltung wird bewusst **nicht** abgefragt, damit der Parallelbetrieb unberührt bleibt.
+
+## 7. Vorbereitung der Anbindungen
+Für E-Mail, Instagram, Webseite und Kundenservice sind Aktionen mit Klasse und Bereich festgelegt. Zahlungen sind verboten. Ohne Konnektor melden sie „nicht verbunden“.
+
+Ein Konnektor ist ein Modul `run(type, args)`. Seine Zugänge liegen nur als Worker-Secrets vor. Externe Inhalte laufen über `externText` und tragen das Kennzeichen `extern`.
+
+**Google Workspace:** Der Weg wurde nach Prüfung geändert, siehe `docs/EMAIL-DATENSPARSAM.md`.
+- Statt domainweiter Delegation, die technisch nicht auf ein Postfach begrenzbar ist, wird eine **interne OAuth-App** verwendet. Sie ist an genau das Geschäftspostfach gebunden.
+- Im Hintergrund werden nur Metadaten verarbeitet, Inhalte nur auf dem Gerät.
+
+## 8. Tests
+- **`tests/agent-core.spec.mjs`** (9 Tests):
+  - Zugang und Fehlversuche;
+  - Berechtigungsmatrix je Klasse und Stufe sowie Obergrenzen;
+  - Gesundheitscheck: einmal täglich, priorisiert, ohne Doppelung, behobene Probleme erledigt;
+  - Warteschlange: zur Kenntnis nehmen, ablehnen, später; veralteter Inhalt abgewiesen; zwei gleichzeitige Läufe führen genau eine Aktion aus;
+  - Stufe 4 mit Regel: intern ja, extern nie; Anweisungen in externen Texten bleiben wirkungslos; Grenze je Lauf; Not-Aus;
+  - fehlende Anbindung: begrenzte Versuche; fehlerhafte Aufgabe wird angehalten, manueller Neustart möglich;
+  - Versionsprüfung der Einstellungen; Verfall offener Vorgänge;
+  - Herzschlag, öffentliche Statusabfrage ohne Daten, Kontingentbremse, Server-Abschaltung;
+  - Bereinigung externer Texte.
+- **`tests/agent-worker.spec.mjs`:** echter Worker in der Cloudflare-Laufzeit (`wrangler dev`) mit dem Synchronisierungs-Worker. Geprüft werden Zugang über einen echten Tresor, Herkunftsprüfung, zeitgesteuerter Lauf, Gesundheitscheck, Freigabe, Not-Aus, Protokoll, und dass der Tresor unverändert bleibt.
+  - Dieser Test fand einen Fehler, den nur die echte Laufzeit zeigt: ungebundenes `fetch` → „Illegal invocation“. Er ist behoben.
+- **`tests/agent-app.spec.mjs`:** App-Bedienung, Stufen mit Bestätigung, Freigabe → genau eine Ausführung, Not-Aus, Protokoll, externe Inhalte nur als Text (keine Skriptausführung), nicht erreichbarer Agent.
+- **`tests/layout.spec.mjs`:** neue Ansicht auf Desktop, iPhone (auch 375 und 320 px) und iPad, ohne Überlauf, abgeschnittene Texte oder zu kleine Tippflächen.
+- In GitHub Actions laufen alle Tests zusätzlich in WebKit (Safari-Technik), und der echte Agent-Worker wird mitgestartet.
+
+## 9. Bereitstellung (nur nach Freigabe)
+1. **Neues Cloudflare-Token:** Das bisherige galt bis 02.12.2026. Anleitung in `docs/SYNCHRONISIERUNG.md`, zusätzlich mit dem Recht „D1: Edit“ für die neue Datenbank.
+2. Claude legt die Datenbank `vivalink-agent` an, trägt ihre Kennung ein und stellt den Worker bereit (`wrangler deploy -c agent-wrangler.toml`). Danach Prüfung: Die anderen Worker und die Webseite bleiben unverändert (Version vorher = nachher).
+3. App 2.19.0 mit eingetragener Agent-Adresse veröffentlichen (Merge mit Freigabe). Ab dann ist der Wächter automatisch aktiv.
+4. Live-Prüfung: erster Lauf, Gesundheitscheck, Freigabe eines Testhinweises, Not-Aus ein und aus.
+
+**Rückbau:** In der App den Not-Aus betätigen, auf dem Server `AGENT_AUS = "1"` setzen oder den Worker löschen. Die App zeigt ohne Adresse nur „vorbereitet“; Daten und Synchronisierung bleiben unberührt.
+
+## 10. Grenzen und Restrisiken
+- **Gesundheitscheck mit Lücken:** Er prüft nur die Erreichbarkeit und die Version, nicht jede Funktion. Tiefere Prüfungen bleiben bei der wöchentlichen Wartung und dem Kontrollabruf.
+- **Zeitplan nicht garantiert:** Cloudflare kann Zeitpläne in seltenen Fällen auslassen. Der Wächter und der Befund in der App melden das.
+- **Kein Ende-zu-Ende-Schutz für Konnektor-Daten:** Inhalte späterer Anbindungen (z. B. E-Mails) verarbeitet der Agent serverseitig. Sie liegen in der EU-Datenbank, nicht Ende-zu-Ende verschlüsselt wie der Tresor. Das gehört in die Datenschutzerklärung; das ist eine Entscheidung des Gründers.
+- **Kein Ersatz für echte Geräte:** Die automatischen Tests garantieren das Verhalten auf echten Geräten nicht.

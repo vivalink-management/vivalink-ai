@@ -1,6 +1,32 @@
 # Änderungsprotokoll
 
-## 2.18.2 (Entwicklungszweig, NICHT veröffentlicht – wartet auf Freigabe) – Synchronisierung: echte Speichergrenze, Komprimierung, Schutz vor Überlauf
+## 2.19.0 (veröffentlicht 02.12.2026, PR #23, Freigabe des Gründers) – Hintergrund-Agent (Baustein A)
+
+- **Bereitgestellt:** Worker `vivalink-agent`, Version 0b98e516, mit eigener D1-Datenbank im EU-Rechtsraum. Die Stufen sind serverseitig auf höchstens 2 begrenzt (Beobachten, Vorbereiten). Bedienbar nur mit dem Tresor des Gründers. Der Agent wird nur von der veröffentlichten App-Adresse angesprochen.
+- **Sicherheitsbefund vor der Bereitstellung, behoben:** Jeder kann auf dem Synchronisierungs-Server einen Tresor anlegen; ein gültiger Tresor allein genügt daher nicht. Neu ist die Eigentümerbindung `AGENT_OWNER`, die automatisch über das Aufgaben-Postfach zugeordnet wird.
+- **Live geprüft:**
+  - Zeitgesteuerte Läufe laufen; der Gesundheitscheck ist in Ordnung.
+  - Ein fremder Tresor wird abgewiesen (403), eine fremde Herkunft ebenfalls (403).
+  - Der Not-Aus auf dem Server stoppt die Läufe und ist wieder aufhebbar.
+  - Die anderen Worker und die Webseite sind unverändert.
+  - Zeitpläne: 2 von 5 kostenlosen.
+
+- **Neuer Worker `vivalink-agent`** (Cloudflare, kostenloser Tarif, Zeitplan alle 15 Minuten). Er arbeitet auch bei ausgeschalteten Geräten. Architektur, Sicherheit und Tests: `docs/AGENT.md`.
+- **Freigabe-Warteschlange („Eingang“)** mit priorisierten Vorgängen und den Knöpfen Freigeben, Ablehnen und Später.
+- **Autonomiestufen 0–4** je Bereich: Technik, Management, E-Mail, Kundenservice, Instagram, Webseite, Finanzen. Für Finanzen und Webseite gilt eine Obergrenze.
+- **Strikte Trennung lesen / vorbereiten / ausführen / verboten.** Externe Inhalte sind nur Daten.
+- **Schutzmechanismen:**
+  - Schutz vor Schleifen und Doppelaktionen;
+  - zentraler Not-Aus;
+  - vollständiges Protokoll;
+  - Zählung der kostenlosen Kontingente mit Selbstbremse;
+  - Selbstüberwachung mit Befund, Störungsmeldung und Wächter in GitHub Actions.
+- **Erster Anwendungsfall:** täglicher technischer Gesundheitscheck (App-Version, Synchronisierung, KI-Gegenstelle).
+- **App:** neue Ansicht „Mehr › Hintergrund-Agent“ und ein Befund auf der Startseite. Ohne eingetragene Adresse ist sie ohne Wirkung.
+- **Tests:** Kernlogik (9), echter Worker in der Cloudflare-Laufzeit, App-Bedienung, Layout auf iPhone und iPad. In GitHub Actions läuft der echte Agent-Worker mit.
+- Datenversion unverändert (5). Keine Kosten. Verschlüsselung und Synchronisierung unverändert; der Parallelbetrieb ist nicht berührt.
+
+## 2.18.2 (veröffentlicht 01.12.2026, PR #22, mit Worker-Version 19d874e0) – Synchronisierung: echte Speichergrenze, Komprimierung, Schutz vor Überlauf
 
 - **Tatsächliche Grenzen (Cloudflare-Dokumentation, kostenloser Tarif, geprüft 01.12.2026):**
   - D1: höchstens 2.000.000 Byte je Zeichenkette bzw. Zeile; SQL-Anweisung höchstens 100.000 Byte; Datenbank höchstens 500 MB.
@@ -33,6 +59,13 @@
   - Die Anzahl dieser Nachrichten wird deutlich angezeigt: als Befund „N ältere Chat-Nachrichten nur auf diesem Gerät“ und in „Mehr › Synchronisierung“. Bei der Speichergrenze wird sie dringend und automatisch an Claude gemeldet.
   - **Neu gekoppelte Geräte:** Die App 2.18.2 liest komprimierte Tresore. Ein Gerät, dessen Browser keine Komprimierung kann (iOS unter 16.4), erhält „Dieses Gerät kann die komprimierten Daten nicht lesen – … mindestens iOS 16.4 nötig … nichts verändert“ statt einer irreführenden Meldung. Das wird sofort als Störung erkannt.
   - **Prognose der Datenmenge:** Die App speichert je Tag den Höchstwert und schreibt ihn ab 14 Tagen Verlauf fort. Ist die Warnschwelle (75 %) in weniger als 120 Tagen absehbar, erscheint ein Hinweis, und Claude wird automatisch gemeldet („sync-prognose“), um eine kostenlose Lösung vorzubereiten.
+- **Nach der Veröffentlichung live geprüft (01.12.2026):**
+  - App: alle 31 Dateien identisch mit `main`.
+  - Worker: Version 19d874e0. Bis 1.949.999 Zeichen angenommen und unverändert zurückgelesen; ab 1.950.099 Zeichen Antwort 413 mit CORS-Kopf, nichts angelegt. Fremde Herkunft wird mit 403 abgewiesen.
+  - Webseiten-Worker unverändert.
+  - Die veröffentlichte App koppelt und synchronisiert zwei Geräte über den echten Server: komprimiert 3,7 KB, alle Daten angekommen, nichts gelöscht, 10 nicht übertragene Chat-Nachrichten richtig angezeigt. Danach wurde der Test-Tresor gesperrt.
+  - Rückweg Worker: Version 33044b48 (`wrangler rollback`).
+- **Auf echten Geräten bestätigt (Gründer, 01.12.2026):** iPhone und iPad 2.18.2, Komprimierung aktiv, 41 KB statt 273/279 KB (2 % der Grenze), Selbsttests bestanden, 0 offene Konflikte, Kopplungen vorhanden. Damit ist die Fehlerbehebung der Synchronisierung abgeschlossen.
 - **Live-Messung am echten Server (01.12.2026, neue Zufalls-Tresore, danach gesperrt):**
   - Angenommen und unverändert zurückgelesen wurden 0,3 / 1,0 / 1,8 / 1,95 / 2,1 / 3,0 / 3,9 Mio. Zeichen, in jeweils etwa 1,3 bis 2,1 s.
   - 4,2 Mio. Zeichen lehnt der heutige Server mit 413 ab (nichts angelegt).

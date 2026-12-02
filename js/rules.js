@@ -371,6 +371,8 @@ function findings() {
   // Anbindung der Verwaltung gestört (nur wenn eingerichtet)
   const kf = typeof kpiFinding === "function" ? kpiFinding() : null;
   if (kf) add("sys-kpi", "system", 2, "fakt", kf.title, kf.detail, ["Mehr › Verwaltung"], "more");
+  const agf = typeof agentFinding === "function" ? agentFinding() : null;
+  if (agf) add("sys-agent", "system", agf.sev, "fakt", agf.title, agf.detail, ["Mehr › Hintergrund-Agent"], "more");
   const sf = typeof syncFinding === "function" ? syncFinding() : null;
   if (sf) add("sys-sync", "system", sf.sev, "fakt", sf.title, sf.detail, ["Mehr › Synchronisierung"], "more");
   const scf = typeof syncChatFinding === "function" ? syncChatFinding() : null;

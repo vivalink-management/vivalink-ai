@@ -386,6 +386,44 @@ for (const small of [false, 375, 320]) {
       expect(found).toEqual({});
       expect(g.errors).toEqual([]);
     });
+
+    test("Hintergrund-Agent (ab 2.19): Eingang mit langen Texten, Stufen, Bestätigung, Protokoll", async ({ page }) => {
+      const g = await guard(page);
+      // Beim Einrichten der Synchronisierung fragt die App den neuen Tresor ab: 404 („noch leer“) ist dort gewollt
+      const n404 = [];
+      page.on("response", (r) => r.status() === 404 && n404.push(r.url()));
+      await page.addInitScript(() => ((window.VL_SYNC_URL = "http://127.0.0.1:4173"), (window.VL_AGENT_URL = "http://127.0.0.1:4173/agent")));
+      await seed(page, { state: rich() });
+      await page.evaluate(() => syncCreate());
+      await page.evaluate(async () => fetch("/__agent-owner?add=" + (await hexOf("agent:" + (await syncCfg()).vid))));
+      const lang = "Sehr langer Titel eines Vorgangs mit Fachbegriffen wie Synchronisierungs-Server-Erreichbarkeitsprüfung";
+      for (const [i, o] of [
+        [1, { area: "technik", titel: lang + " " + Math.random(), detail: "Empfehlung: " + "Worker prüfen und Protokoll ansehen. ".repeat(6), sev: 3, action: { type: "hinweis" } }],
+        [2, { area: "email", titel: "Antwort an Kundin mit einem sehr langen Namen Beispielhausen-Musterfrau " + Math.random(), detail: "x".repeat(300), sev: 2, extern: true, action: { type: "email.senden", args: {} } }],
+      ])
+        await page.evaluate(async (o) => fetch("/__agent-item", { method: "POST", body: JSON.stringify(o) }), o), void i;
+      const found = {};
+      const check = async (name) => {
+        await page.waitForTimeout(200);
+        const i = await issues(page, "#sheet");
+        if (i.length) found[name] = i;
+      };
+      await nav(page, "more");
+      await page.click('button[data-a="agent"]');
+      await expect(page.locator("#agState")).toBeVisible();
+      await check("Hintergrund-Agent");
+      await page.selectOption("#agLv-email", "3");
+      await page.click('button[data-a="agLevels"]');
+      await expect(page.locator("#agConfirm")).toBeVisible();
+      await check("Hintergrund-Agent/Bestätigung");
+      await page.click('button[data-a="agCancel"]');
+      await page.click('button[data-a="agLog"]');
+      await expect(page.locator("#agLogBox")).not.toBeEmpty();
+      await check("Hintergrund-Agent/Protokoll");
+      expect(found).toEqual({});
+      expect(n404.filter((u) => !/\/v1\/vault\/[0-9a-f]{32}$/.test(u))).toEqual([]);
+      expect(g.errors.filter((e) => !/status of 404/.test(e) || n404.length === 0)).toEqual([]);
+    });
   });
 }
 
