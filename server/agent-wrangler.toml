@@ -1,4 +1,4 @@
-# Cloudflare-Worker „vivalink-agent“ (Hintergrund-Agent, Baustein A) – VORBEREITET, NICHT BEREITGESTELLT.
+# Cloudflare-Worker „vivalink-agent“ (Hintergrund-Agent, Baustein A) – bereitgestellt nach Freigabe des Gründers (02.12.2026).
 # Bereitstellung nur nach ausdrücklicher Freigabe des Gründers:
 #   cd server && npx -y wrangler@4.168.0 d1 create vivalink-agent   (einmalig; Kennung unten eintragen)
 #   npx -y wrangler@4.168.0 deploy -c agent-wrangler.toml
@@ -26,7 +26,7 @@ AGENT_MAX_STUFE = "2"
 [[d1_databases]]
 binding = "AGENT"
 database_name = "vivalink-agent"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "61332aff-5e31-44d4-9dac-a1c1c3261c63"
 
 # Datenbank der Synchronisierung: nur zum Prüfen des Gerätezugangs (Hash-Vergleich), keine Schreibzugriffe
 [[d1_databases]]
