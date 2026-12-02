@@ -23,7 +23,14 @@ Stand: 01.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
 - ✅ **Baustein A – Hintergrund-Agent bereitgestellt (02.12.2026, Freigabe des Gründers; App 2.19.0, PR #23):**
   - Worker `vivalink-agent` (Version 0b98e516, D1 EU), Stufen auf höchstens 2.
   - Live geprüft: Läufe, Gesundheitscheck, Zugriffsschutz, Herkunft, Not-Aus; andere Worker unverändert (`docs/AGENT.md`).
-  - **Offen:** Zuordnung zum Tresor des Gründers. Sie geschieht automatisch beim ersten Öffnen der App 2.19.0; Claude trägt danach `AGENT_OWNER` ein.
+  - ✅ **Zuordnung zum Tresor des Gründers abgeschlossen (02.12.2026, 22:32 Uhr):** Die Prüfsumme kam automatisch über das Aufgaben-Postfach und ist als Worker-Secret `AGENT_OWNER` gesetzt.
+    - Danach live geprüft: Ein fremder Tresor wird bei allen Funktionen abgewiesen (403), falscher Zugang mit 401, fremde Herkunft mit 403.
+    - Die übrigen Worker und die Webseite sind unverändert.
+  - ✅ **Geräteprüfung (Gründer, iPhone, 02.12.2026):** Not-Aus in der App aktiviert (22:37 Uhr), Sicherheitsabfrage zum Wiedereinschalten erschienen (22:38 Uhr), wieder eingeschaltet (22:39 Uhr); Status aktiv, Stufen unverändert.
+    - Serverseitig bestätigt: Das Protokoll enthält „Not-Aus EIN“ (22:37:46) und „Not-Aus aus“ (22:39:27) von derselben Gerätekennung.
+    - Die Einstellungen sind unverändert: alle Bereiche höchstens Stufe 2, Webseite und Finanzen auf 1.
+    - Nächster automatischer Lauf um 22:45:26 Uhr erfolgreich (Lauf 5).
+  - **Stand Baustein A:** abgeschlossen und in Betrieb. Externe Aktionen bleiben auf Beobachten und Vorbereiten begrenzt; eine Erhöhung nur mit Freigabe.
   - E-Mail: Prüfung zur datensparsamen Lösung in `docs/EMAIL-DATENSPARSAM.md` (OAuth „Intern“, nur Metadaten im Hintergrund); noch nicht freigegeben. Der Plan bis 31.12. steht in `docs/PLAN-AUTONOMIE-2026-12.md`; das E-Mail-Konto läuft über Google Workspace (Weg: Dienstkonto mit domainweiter Delegation).
 - **Kapazitätsplan Synchronisierung (Stand 01.12.2026):**
   - **Gemessen auf den Geräten (01.12.2026):** 41 KB komprimiert, das sind 2 % der App-Grenze von 1.800.000 Zeichen (unkomprimiert waren es 273–279 KB, etwa 15 %).
