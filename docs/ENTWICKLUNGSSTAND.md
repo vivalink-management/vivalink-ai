@@ -30,7 +30,11 @@ Stand: 01.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
     - Serverseitig bestätigt: Das Protokoll enthält „Not-Aus EIN“ (22:37:46) und „Not-Aus aus“ (22:39:27) von derselben Gerätekennung.
     - Die Einstellungen sind unverändert: alle Bereiche höchstens Stufe 2, Webseite und Finanzen auf 1.
     - Nächster automatischer Lauf um 22:45:26 Uhr erfolgreich (Lauf 5).
-  - **Stand Baustein A:** abgeschlossen und in Betrieb. Externe Aktionen bleiben auf Beobachten und Vorbereiten begrenzt; eine Erhöhung nur mit Freigabe.
+  - **Stand Baustein A:** abgeschlossen und in Betrieb.
+- ✅ **KI-Worker abgesichert (02.12.2026, Freigabe des Gründers):**
+  - Nur der Tresor des Gründers wird angenommen (`KI_OWNER`). Fremde Tresore erhalten 403 ohne Modellaufruf.
+  - Version c7193f44, Rückweg b6f2a4b5.
+  - **Hinweis:** Die manuellen Live-Qualitätstests der KI (`live-ki*.spec.mjs` mit Test-Tresor) erhalten jetzt 403. Für sie bräuchte es eine eigene, freigegebene Test-Zuordnung. Externe Aktionen bleiben auf Beobachten und Vorbereiten begrenzt; eine Erhöhung nur mit Freigabe.
   - E-Mail: Prüfung zur datensparsamen Lösung in `docs/EMAIL-DATENSPARSAM.md` (OAuth „Intern“, nur Metadaten im Hintergrund); noch nicht freigegeben. Der Plan bis 31.12. steht in `docs/PLAN-AUTONOMIE-2026-12.md`; das E-Mail-Konto läuft über Google Workspace (Weg: Dienstkonto mit domainweiter Delegation).
 - **Kapazitätsplan Synchronisierung (Stand 01.12.2026):**
   - **Gemessen auf den Geräten (01.12.2026):** 41 KB komprimiert, das sind 2 % der App-Grenze von 1.800.000 Zeichen (unkomprimiert waren es 273–279 KB, etwa 15 %).
