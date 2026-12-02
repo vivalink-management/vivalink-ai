@@ -1,6 +1,15 @@
 # Änderungsprotokoll
 
-## 2.19.0 (Entwicklungszweig `claude/vivalink-agent`, NICHT veröffentlicht – wartet auf Freigabe) – Hintergrund-Agent (Baustein A)
+## 2.19.0 (veröffentlicht 02.12.2026, PR #23, Freigabe des Gründers) – Hintergrund-Agent (Baustein A)
+
+- **Bereitgestellt:** Worker `vivalink-agent`, Version 0b98e516, mit eigener D1-Datenbank im EU-Rechtsraum. Die Stufen sind serverseitig auf höchstens 2 begrenzt (Beobachten, Vorbereiten). Bedienbar nur mit dem Tresor des Gründers. Der Agent wird nur von der veröffentlichten App-Adresse angesprochen.
+- **Sicherheitsbefund vor der Bereitstellung, behoben:** Jeder kann auf dem Synchronisierungs-Server einen Tresor anlegen; ein gültiger Tresor allein genügt daher nicht. Neu ist die Eigentümerbindung `AGENT_OWNER`, die automatisch über das Aufgaben-Postfach zugeordnet wird.
+- **Live geprüft:**
+  - Zeitgesteuerte Läufe laufen; der Gesundheitscheck ist in Ordnung.
+  - Ein fremder Tresor wird abgewiesen (403), eine fremde Herkunft ebenfalls (403).
+  - Der Not-Aus auf dem Server stoppt die Läufe und ist wieder aufhebbar.
+  - Die anderen Worker und die Webseite sind unverändert.
+  - Zeitpläne: 2 von 5 kostenlosen.
 
 - **Neuer Worker `vivalink-agent`** (Cloudflare, kostenloser Tarif, Zeitplan alle 15 Minuten). Er arbeitet auch bei ausgeschalteten Geräten. Architektur, Sicherheit und Tests: `docs/AGENT.md`.
 - **Freigabe-Warteschlange („Eingang“)** mit priorisierten Vorgängen und den Knöpfen Freigeben, Ablehnen und Später.
