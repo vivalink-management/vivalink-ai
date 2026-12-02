@@ -3,7 +3,8 @@
 // Ausweichen auf den lokalen Assistenten. Nichts wird an einen echten KI-Dienst gesendet.
 import { test, expect } from "@playwright/test";
 import { createHash } from "node:crypto";
-import { handleKi, BUDGET, KI_MODEL, KI_MODELS, STT_MODEL, estimateChat } from "../server/ki-core.mjs";
+import { handleKi, BUDGET, KI_MODEL, KI_MODELS, STT_MODEL, estimateChat, parseOwners } from "../server/ki-core.mjs";
+import { readFileSync } from "node:fs";
 import { seed, state } from "./helpers.mjs";
 import { v2State } from "./fixtures.mjs";
 
@@ -99,6 +100,40 @@ test("Gegenstelle: nur gekoppelte Geräte, Budget unter dem kostenlosen Kontinge
   expect((await handleKi(req({ vault: VID, audio: "<script>" }, undefined, "/v1/ki/stt"), { ai, store })).status).toBe(400);
 });
 
+test("Gegenstelle (ab 02.12.2026): nur der Tresor des Gründers – fremde, gültige Tresore und fehlende Zuordnung werden abgewiesen, ohne KI-Aufruf und ohne Verbrauch", async () => {
+  const store = memStore();
+  const OTHER = "fedcba9876543210fedcba9876543210",
+    OTOK = "cd".repeat(32);
+  await store.put("v:" + VID, { th: sha(TOK), version: 3 });
+  await store.put("v:" + OTHER, { th: sha(OTOK), version: 1 }); // jeder kann einen eigenen Tresor anlegen
+  const own = [sha("agent:" + VID)];
+  const ai = fakeAi([{ response: "Hallo", usage: { prompt_tokens: 100, completion_tokens: 10 } }, { text: "Hallo Welt" }]);
+  const other = (path = "/v1/ki/chat", body = { messages: msgs }) => handleKi({ ...req({ vault: OTHER, ...body }, "Bearer " + OTOK, path), client: "7.7.7.7" }, { ai, store, owners: own });
+  // fremder Tresor: Chat und Spracherkennung 403, kein Modellaufruf, kein Budget verbraucht
+  for (const r of [await other(), await other("/v1/ki/stt", { audio: Buffer.from("x".repeat(3000)).toString("base64"), type: "audio/mp4" })]) {
+    expect(r.status).toBe(403);
+    expect(JSON.parse(r.body)).toEqual({ error: "fremder Speicher" });
+  }
+  expect(ai.calls.length).toBe(0);
+  expect([...store.m.keys()].some((k) => k.startsWith("ki:tag:"))).toBe(false);
+  // eigener Tresor: unverändert nutzbar (Chat und Spracherkennung)
+  expect((await handleKi(req({ vault: VID, messages: msgs, tools: [] }), { ai, store, owners: own })).status).toBe(200);
+  expect((await handleKi(req({ vault: VID, audio: Buffer.from("x".repeat(3000)).toString("base64"), type: "audio/mp4" }, undefined, "/v1/ki/stt"), { ai, store, owners: own })).status).toBe(200);
+  // keine Zuordnung (leere Liste) → niemand
+  const r0 = await handleKi(req({ vault: VID, messages: msgs }), { ai, store, owners: [] });
+  expect(r0.status).toBe(403);
+  expect(JSON.parse(r0.body)).toEqual({ error: "nicht zugeordnet" });
+  // wiederholte Fehlversuche eines Fremden werden begrenzt (wie falsche Zugänge)
+  for (let i = 0; i < 40; i++) await other();
+  expect((await other()).status).toBe(429);
+  // Prüfsummen aus dem Secret: Komma-Liste, ungültige Einträge ignoriert
+  expect(parseOwners(" " + own[0] + ",kaputt, ," + "a".repeat(64))).toEqual([own[0], "a".repeat(64)]);
+  expect(parseOwners(undefined)).toEqual([]);
+  // Der Worker übergibt die Eigentümer immer (leer → abgelehnt), nie „ohne Prüfung“
+  const w = readFileSync(new URL("../server/ki-worker.js", import.meta.url), "utf8");
+  expect(w).toMatch(/owners: parseOwners\(env\.KI_OWNER\)/);
+});
+
 test("App mit KI-Modell (Attrappe): Werkzeuge liefern nur freigegebene Daten, vertrauliches nie, Aufträge bleiben unter der Freigabelogik, Ausweichen auf lokal", async ({ page }) => {
   const store = memStore();
   await store.put("v:" + VID, { th: sha(TOK), version: 1 });
@@ -108,7 +143,7 @@ test("App mit KI-Modell (Attrappe): Werkzeuge liefern nur freigegebene Daten, ve
   await page.route("**/ki-test/**", async (route) => {
     const r = route.request();
     sent.push(r.postData());
-    const out = await handleKi({ method: r.method(), path: new URL(r.url()).pathname.replace("/ki-test", ""), auth: await r.headerValue("authorization"), body: r.postData() }, { ai, store });
+    const out = await handleKi({ method: r.method(), path: new URL(r.url()).pathname.replace("/ki-test", ""), auth: await r.headerValue("authorization"), body: r.postData() }, { ai, store, owners: [sha("agent:" + VID)] }); // wie der echte Worker: nur dieser Tresor (KI_OWNER)
     await route.fulfill({ status: out.status, headers: out.headers, body: out.body });
   });
   await page.clock.setFixedTime(new Date("2026-03-10T09:00:00"));
@@ -310,7 +345,7 @@ test("App: ruft das Modell immer wieder Werkzeuge auf, kommt im letzten Schritt 
   await page.route("**/ki-test/**", async (route) => {
     const r = route.request();
     sent.push(JSON.parse(r.postData()));
-    const out = await handleKi({ method: r.method(), path: new URL(r.url()).pathname.replace("/ki-test", ""), auth: await r.headerValue("authorization"), body: r.postData() }, { ai, store });
+    const out = await handleKi({ method: r.method(), path: new URL(r.url()).pathname.replace("/ki-test", ""), auth: await r.headerValue("authorization"), body: r.postData() }, { ai, store, owners: [sha("agent:" + VID)] }); // wie der echte Worker: nur dieser Tresor (KI_OWNER)
     await route.fulfill({ status: out.status, headers: out.headers, body: out.body });
   });
   await page.clock.setFixedTime(new Date("2026-03-10T09:00:00"));

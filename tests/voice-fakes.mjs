@@ -241,7 +241,7 @@ export async function setupVoice(page, o = {}) {
       const f = plan;
       ai.run = async (_m, input) => (calls.inputs.push(input), f(input));
     }
-    const out = await handleKi({ method: r.method(), path, auth: await r.headerValue("authorization"), body: r.postData() }, { ai, store });
+    const out = await handleKi({ method: r.method(), path, auth: await r.headerValue("authorization"), body: r.postData() }, { ai, store, owners: [sha("agent:" + VID)] }); // wie der echte Worker: nur dieser Tresor (KI_OWNER)
     await route.fulfill({ status: out.status, headers: out.headers, body: out.body });
   });
   await page.addInitScript(FAKES, o);

@@ -131,7 +131,13 @@ function cleanTools(t) {
   return t.filter((x) => x && x.type === "function" && x.function && /^[a-z_]{2,40}$/.test(x.function.name));
 }
 
-export async function handleKi({ method, path, auth, body, client = "", now = Date.now() }, { ai, store, models = KI_MODELS }) {
+/* Eigentümer (ab 02.12.2026): Nur der Tresor des Gründers darf die KI nutzen. Den Synchronisierungs-Server kann jeder
+   erreichen und dort einen eigenen Tresor anlegen – ein gültiger Tresor allein genügt daher nicht. owners: Prüfsummen
+   sha256("agent:" + Tresor-Kennung), wie beim Hintergrund-Agenten (Worker-Secret KI_OWNER). Der Worker übergibt immer
+   eine Liste; ist sie leer, wird jede Anfrage abgelehnt. */
+export const ownerHash = (vault) => sha256hex("agent:" + vault);
+export const parseOwners = (s) => String(s || "").split(",").map((x) => x.trim()).filter((x) => /^[0-9a-f]{64}$/.test(x));
+export async function handleKi({ method, path, auth, body, client = "", now = Date.now() }, { ai, store, models = KI_MODELS, owners }) {
   try {
     // Erreichbarkeit für die App (ohne Zugang, ohne Daten, ohne KI-Aufruf)
     if (method === "GET" && path === "/v1/ki/status") return json(200, { ok: true, service: "vivalink-ki", budget: BUDGET });
@@ -147,6 +153,10 @@ export async function handleKi({ method, path, auth, body, client = "", now = Da
     if (!(await authorize(store, b, auth))) {
       await authFailed(store, client, now);
       return json(401, { error: "unauthorized" });
+    }
+    if (owners !== undefined && !(Array.isArray(owners) && owners.includes(await ownerHash(b.vault)))) {
+      await authFailed(store, client, now);
+      return json(403, { error: Array.isArray(owners) && owners.length ? "fremder Speicher" : "nicht zugeordnet" });
     }
     if (path.endsWith("/stt")) {
       if (typeof b.audio !== "string" || !b.audio.length || b.audio.length > 2_500_000 || !/^[A-Za-z0-9+/=]+$/.test(b.audio)) return json(400, { error: "bad audio" });

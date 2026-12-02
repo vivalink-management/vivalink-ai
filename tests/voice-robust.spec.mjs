@@ -134,7 +134,7 @@ async function setup(page, o = {}) {
     if (plan === "haengt") return; // Antwort kommt nie (Verbindungsproblem)
     if (plan && plan.status) return route.fulfill({ status: plan.status, body: JSON.stringify({ error: "unavailable" }) });
     const ai = { run: async () => plan };
-    const out = await handleKi({ method: r.method(), path, auth: await r.headerValue("authorization"), body: r.postData() }, { ai, store });
+    const out = await handleKi({ method: r.method(), path, auth: await r.headerValue("authorization"), body: r.postData() }, { ai, store, owners: [sha("agent:" + VID)] }); // wie der echte Worker: nur dieser Tresor (KI_OWNER)
     await route.fulfill({ status: out.status, headers: out.headers, body: out.body });
   });
   await page.addInitScript(FAKES, o);
