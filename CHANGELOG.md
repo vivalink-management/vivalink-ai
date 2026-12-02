@@ -10,6 +10,10 @@
   - Der Not-Aus auf dem Server stoppt die Läufe und ist wieder aufhebbar.
   - Die anderen Worker und die Webseite sind unverändert.
   - Zeitpläne: 2 von 5 kostenlosen.
+- **Zuordnung und Geräteprüfung abgeschlossen (02.12.2026):**
+  - Der Tresor des Gründers ist automatisch über das Aufgaben-Postfach zugeordnet.
+  - Not-Aus in der App auf dem iPhone geprüft (ein und aus) und serverseitig im Protokoll bestätigt.
+  - Der nächste zeitgesteuerte Lauf war erfolgreich.
 
 - **Neuer Worker `vivalink-agent`** (Cloudflare, kostenloser Tarif, Zeitplan alle 15 Minuten). Er arbeitet auch bei ausgeschalteten Geräten. Architektur, Sicherheit und Tests: `docs/AGENT.md`.
 - **Freigabe-Warteschlange („Eingang“)** mit priorisierten Vorgängen und den Knöpfen Freigeben, Ablehnen und Später.
