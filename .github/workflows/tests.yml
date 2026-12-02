@@ -38,6 +38,8 @@ jobs:
           WRANGLER_SEND_METRICS: "false"
         run: |
           npx -y wrangler@4.168.0 dev --local --port 8787 --ip 127.0.0.1 --inspector-port 9231 --var ALLOWED_ORIGIN:http://127.0.0.1:4173 > ../wrangler.log 2>&1 &
+          # nacheinander starten: beide nutzen denselben lokalen D1-Speicher (gleichzeitiger Start → „database is locked“)
+          for i in $(seq 1 90); do curl -sf http://127.0.0.1:8787/v1/health >/dev/null && break; sleep 2; done
           # Hintergrund-Agent (gleicher lokaler D1-Speicher für den Gerätezugang; Gesundheitscheck gegen den Test-Server)
           npx -y wrangler@4.168.0 dev -c agent-wrangler.toml --local --port 8788 --ip 127.0.0.1 --inspector-port 9232 --test-scheduled --var ALLOWED_ORIGIN:http://127.0.0.1:4173 --var APP_URL:http://127.0.0.1:4173/ --var SYNC_URL:http://127.0.0.1:8787 --var KI_URL:http://127.0.0.1:4173/ki-gibt-es-nicht --var AGENT_OWNER:7984c22af7552967bf8bebacdb6153885c2b9afbe05d86b22287fa802413c885 --var AGENT_MAX_STUFE:2 > ../wrangler-agent.log 2>&1 &
           for i in $(seq 1 90); do curl -sf http://127.0.0.1:8787/v1/health && curl -sf http://127.0.0.1:8788/v1/agent/health && exit 0; sleep 2; done
