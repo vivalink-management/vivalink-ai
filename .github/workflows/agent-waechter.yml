@@ -1,0 +1,31 @@
+# Wächter für den Hintergrund-Agenten „vivalink-agent“ – prüft unabhängig von iPhone und iPad, ob der Agent arbeitet.
+# Kostenlos (öffentliches Repository). Liest nur die öffentliche Statusabfrage (keine Unternehmensdaten, kein Zugang).
+# Aktiv erst, wenn die App die Adresse des Agenten enthält (js/config.js, nach der Freigabe der Bereitstellung);
+# bis dahin endet jeder Lauf sofort ohne Fehler. Bei einer Störung schlägt der Lauf fehl → GitHub schickt eine E-Mail.
+name: Wächter Hintergrund-Agent
+
+on:
+  schedule:
+    - cron: "23 */3 * * *" # alle 3 Stunden
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  waechter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: js/config.js
+      - name: Status des Agenten prüfen
+        run: |
+          URL=$(grep -o 'VL_AGENT_URL ?? "[^"]*"' js/config.js | sed 's/.*"\(.*\)"/\1/')
+          if [ -z "$URL" ]; then echo "Agent noch nicht bereitgestellt – nichts zu prüfen."; exit 0; fi
+          J=$(curl -fsS --max-time 20 "$URL/v1/agent/health") || { echo "::error::Agent nicht erreichbar"; exit 1; }
+          echo "$J"
+          echo "$J" | grep -q '"ok":true' || { echo "::error::Agent arbeitet nicht (kein Lauf seit über 2 Stunden)"; exit 1; }
+          echo "$J" | grep -q '"notaus":true' && echo "::warning::Not-Aus ist aktiv"
+          echo "$J" | grep -q '"stoerungen":\[\]' || echo "::warning::Offene technische Störungen: $J"

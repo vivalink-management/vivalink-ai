@@ -10,3 +10,6 @@ window.VL_KPI_URL = window.VL_KPI_URL ?? "https://frzeeylzbhpyimqoggzj.supabase.
 /* KI-Gegenstelle (Cloudflare Workers AI, kostenloses Kontingent) – Worker „vivalink-ki“, wird erst nach Freigabe bereitgestellt.
    Ohne Wirkung, bis du in „KI-Chat › KI-Einstellungen“ das KI-Modell einschaltest (nur möglich, wenn erreichbar). */
 window.VL_KI_URL = window.VL_KI_URL ?? "https://vivalink-ki.hidden-art-0326.workers.dev";
+/* Hintergrund-Agent (Cloudflare Worker „vivalink-agent“, kostenlos) – vorbereitet; die Adresse wird erst nach der Freigabe
+   der Bereitstellung eingetragen. Bis dahin ist die Ansicht „Hintergrund-Agent“ ohne Wirkung. */
+window.VL_AGENT_URL = window.VL_AGENT_URL ?? "";

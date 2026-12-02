@@ -1,5 +1,22 @@
 # Änderungsprotokoll
 
+## 2.19.0 (Entwicklungszweig `claude/vivalink-agent`, NICHT veröffentlicht – wartet auf Freigabe) – Hintergrund-Agent (Baustein A)
+
+- **Neuer Worker `vivalink-agent`** (Cloudflare, kostenloser Tarif, Zeitplan alle 15 Minuten). Er arbeitet auch bei ausgeschalteten Geräten. Architektur, Sicherheit und Tests: `docs/AGENT.md`.
+- **Freigabe-Warteschlange („Eingang“)** mit priorisierten Vorgängen und den Knöpfen Freigeben, Ablehnen und Später.
+- **Autonomiestufen 0–4** je Bereich: Technik, Management, E-Mail, Kundenservice, Instagram, Webseite, Finanzen. Für Finanzen und Webseite gilt eine Obergrenze.
+- **Strikte Trennung lesen / vorbereiten / ausführen / verboten.** Externe Inhalte sind nur Daten.
+- **Schutzmechanismen:**
+  - Schutz vor Schleifen und Doppelaktionen;
+  - zentraler Not-Aus;
+  - vollständiges Protokoll;
+  - Zählung der kostenlosen Kontingente mit Selbstbremse;
+  - Selbstüberwachung mit Befund, Störungsmeldung und Wächter in GitHub Actions.
+- **Erster Anwendungsfall:** täglicher technischer Gesundheitscheck (App-Version, Synchronisierung, KI-Gegenstelle).
+- **App:** neue Ansicht „Mehr › Hintergrund-Agent“ und ein Befund auf der Startseite. Ohne eingetragene Adresse ist sie ohne Wirkung.
+- **Tests:** Kernlogik (9), echter Worker in der Cloudflare-Laufzeit, App-Bedienung, Layout auf iPhone und iPad. In GitHub Actions läuft der echte Agent-Worker mit.
+- Datenversion unverändert (5). Keine Kosten. Verschlüsselung und Synchronisierung unverändert; der Parallelbetrieb ist nicht berührt.
+
 ## 2.18.2 (veröffentlicht 01.12.2026, PR #22, mit Worker-Version 19d874e0) – Synchronisierung: echte Speichergrenze, Komprimierung, Schutz vor Überlauf
 
 - **Tatsächliche Grenzen (Cloudflare-Dokumentation, kostenloser Tarif, geprüft 01.12.2026):**
