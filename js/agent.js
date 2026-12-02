@@ -157,7 +157,11 @@ async function agentAction(a, id, b) {
     }
     if (a === "agRun") {
       toast("Gesundheitscheck läuft …");
-      const r = await agentCall("ausfuehren", { job: "gesundheit" });
+      const r = await agentCall("ausfuehren", { job: "gesundheit" }).catch((e) => {
+        if (e.status === 409 && e.j && e.j.why === "läuft bereits") return { laeuft: true };
+        throw e;
+      });
+      if (r.laeuft) return agentSheet("Der Agent arbeitet gerade (zeitgesteuerter Lauf) – bitte in einer Minute erneut versuchen.");
       const j = (r.jobs || []).find((x) => x.name === "gesundheit");
       return agentSheet("Gesundheitscheck: " + ((j && j.text) || "ausgeführt"));
     }

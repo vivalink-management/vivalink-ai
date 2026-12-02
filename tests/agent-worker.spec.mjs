@@ -44,7 +44,9 @@ test("Echter Agent: Zugang über den Tresor der Synchronisierung, zeitgesteuerte
   expect(sch.status).toBe(200);
   await expect.poll(async () => (await (await post("/v1/agent/status", { vault }, token)).json()).letzterLauf, { timeout: 15_000 }).not.toBeNull();
   // manuell erneut (gleiche Logik; unabhängig davon, ob der Tagescheck schon lief)
-  const man = await post("/v1/agent/ausfuehren", { vault, job: "gesundheit" }, token);
+  // läuft der zeitgesteuerte Lauf noch, lehnt die Sperre ab (409 „läuft bereits“) – dann kurz warten und erneut
+  let man;
+  await expect.poll(async () => (man = await post("/v1/agent/ausfuehren", { vault, job: "gesundheit" }, token)).status, { timeout: 30_000 }).not.toBe(409);
   expect(man.status).toBe(200);
   const s2 = await (await post("/v1/agent/status", { vault }, token)).json();
   expect(s2.aufgaben.gesundheit.lastDay).toBe(new Date().toISOString().slice(0, 10));

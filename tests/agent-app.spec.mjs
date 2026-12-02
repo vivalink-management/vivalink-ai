@@ -142,6 +142,19 @@ test("Zuordnung: das Aufgaben-Postfach enthält nur die Prüfsumme des eigenen T
   expect(r.leak).toBe(false);
 });
 
+test("Manueller Gesundheitscheck während eines laufenden Laufs: verständliche Meldung statt Fehler", async ({ page }) => {
+  const base = await serve();
+  await open(page, base);
+  await page.evaluate(async (s) => ((S = s), migrate(), await save(), syncCreate()), v2State());
+  await own(page, base);
+  await cron(base);
+  await openAgent(page);
+  await page.route("**/agent/v1/agent/ausfuehren", (r) => r.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ ok: false, why: "läuft bereits" }) }));
+  await page.click('button[data-a="agRun"]');
+  await expect(page.locator("#sheet")).toContainText("Der Agent arbeitet gerade");
+  expect(page.errs).toEqual([]);
+});
+
 test("Agent nicht erreichbar: letzter bekannter Stand mit Hinweis, keine Fehler", async ({ page }) => {
   const base = await serve();
   await open(page, base);
