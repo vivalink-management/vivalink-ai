@@ -1,6 +1,6 @@
 # Hintergrund-Agent „vivalink-agent“ (Baustein A) – Architektur
 
-Stand: 02.12.2026 · Zweig `claude/vivalink-agent` · **vorbereitet und getestet, nicht bereitgestellt** (Freigabe des Gründers nötig) · App 2.19.0 (Zweig)
+Stand: 02.12.2026 · **bereitgestellt nach Freigabe des Gründers** (Worker-Version 45d554c8, D1 `vivalink-agent` im EU-Rechtsraum) · App 2.19.0 · Stufen serverseitig auf höchstens 2 (Beobachten, Vorbereiten) begrenzt · bedienbar nur mit dem Tresor des Gründers (`AGENT_OWNER`)
 
 ## 1. Zweck
 Der Agent arbeitet rund um die Uhr im Hintergrund, auch wenn iPhone und iPad ausgeschaltet sind:
@@ -38,7 +38,7 @@ Claude-Aufgaben (Störungsprüfung) ── wie bisher über die App-Meldungen; d
 
 | Anforderung | Umsetzung |
 |---|---|
-| Unberechtigter Zugriff | Nur gekoppelte Geräte: Tresor-Kennung und -Zugang der Synchronisierung, geprüft als Hash und nur lesend. Gesperrte Tresore werden abgewiesen. 30 Fehlversuche je Absender in 10 Minuten → 429. Browser: nur die eigene App-Adresse (CORS/Origin), sonst 403. Ohne Herkunft ist nur die öffentliche Statusabfrage erreichbar. Diese liefert keine Unternehmensdaten. |
+| Unberechtigter Zugriff | **Nur der Tresor des Gründers** (Worker-Secret `AGENT_OWNER`, Prüfsumme der Tresor-Kennung; ohne Eintrag wird jede Bedienung abgelehnt – den Synchronisierungs-Server kann jeder erreichen und einen eigenen Tresor anlegen, ein gültiger Tresor allein genügt daher nicht). Die Zuordnung geschieht automatisch: Die App übermittelt die Prüfsumme über das geschützte Aufgaben-Postfach. Zusätzlich gekoppelte Geräte: Tresor-Kennung und -Zugang der Synchronisierung, geprüft als Hash und nur lesend. Gesperrte Tresore werden abgewiesen. 30 Fehlversuche je Absender in 10 Minuten → 429. Browser: nur die eigene App-Adresse (CORS/Origin), sonst 403. Ohne Herkunft ist nur die öffentliche Statusabfrage erreichbar. Diese liefert keine Unternehmensdaten. |
 | Verschlüsselung unverändert | Der Tresor bleibt Ende-zu-Ende verschlüsselt. Der Agent liest aus der Synchronisierungs-Datenbank ausschließlich den Hash eines Tresor-Eintrags (`readOnlyVault`, nur `SELECT` auf `v:<id>`) und schreibt dort nie. |
 | Trennung lesen / vorbereiten / ausführen | Abschließende Aktionsliste. Jede Aktion hat genau eine Klasse: `lesen`, `vorbereiten`, `ausfuehren` oder `verboten` (z. B. Zahlungen). Eine einzige Prüfstelle `permit()` entscheidet. |
 | Autonomiestufen je Bereich | 0 Aus · 1 Beobachten · 2 Vorbereiten · 3 Ausführen nach Freigabe · 4 selbstständig nach Regel. Obergrenzen: Finanzen und Webseite höchstens 3, Management 3. Standard: höchstens 2. |
@@ -80,12 +80,9 @@ Für E-Mail, Instagram, Webseite und Kundenservice sind Aktionen mit Klasse und 
 
 Ein Konnektor ist ein Modul `run(type, args)`. Seine Zugänge liegen nur als Worker-Secrets vor. Externe Inhalte laufen über `externText` und tragen das Kennzeichen `extern`.
 
-**Google Workspace (Geschäftspostfach), geplanter Weg:**
-- **Google-Cloud-Projekt (kostenlos) mit Dienstkonto und domainweiter Delegation**, nur für dieses eine Postfach.
-  - Rechte: zuerst `gmail.readonly` und `gmail.compose` (Entwürfe), später nach Freigabe `gmail.send`.
-  - Vorteil: Die Zugänge laufen nicht nach 7 Tagen ab, und es ist keine Google-Prüfung der App nötig.
-  - Einmalige Schritte des Gründers in der Google-Admin-Konsole und der Cloud-Konsole: etwa 10 Minuten nach Anleitung. Der Schlüssel geht nur in das sichere Formular, nicht in den Chat.
-- **Alternative:** OAuth-App vom Typ „Intern“ (nur Workspace).
+**Google Workspace:** Der Weg wurde nach Prüfung geändert, siehe `docs/EMAIL-DATENSPARSAM.md`.
+- Statt domainweiter Delegation, die technisch nicht auf ein Postfach begrenzbar ist, wird eine **interne OAuth-App** verwendet. Sie ist an genau das Geschäftspostfach gebunden.
+- Im Hintergrund werden nur Metadaten verarbeitet, Inhalte nur auf dem Gerät.
 
 ## 8. Tests
 - **`tests/agent-core.spec.mjs`** (9 Tests):

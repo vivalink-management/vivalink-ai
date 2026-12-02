@@ -22,7 +22,7 @@ jobs:
           sparse-checkout: js/config.js
       - name: Status des Agenten prüfen
         run: |
-          URL=$(grep -o 'VL_AGENT_URL ?? "[^"]*"' js/config.js | sed 's/.*"\(.*\)"/\1/')
+          URL=$(grep -o 'https://vivalink-agent[a-z0-9.-]*' js/config.js | head -1)
           if [ -z "$URL" ]; then echo "Agent noch nicht bereitgestellt – nichts zu prüfen."; exit 0; fi
           J=$(curl -fsS --max-time 20 "$URL/v1/agent/health") || { echo "::error::Agent nicht erreichbar"; exit 1; }
           echo "$J"
