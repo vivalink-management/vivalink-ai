@@ -48,6 +48,8 @@ Vom Gründer festgelegt am 03.12.2026. Gilt für die App, den Hintergrund-Agente
 - Ist das Risiko unklar, wird nichts selbstständig geändert; Claude legt einen Vorschlag zur Entscheidung vor.
 
 ## 5. Technische Durchsetzung (mehrfach, unabhängig voneinander)
+Umgesetzt in App 2.23.0 und Agent 1.1.0 (Zweig `claude/autonomie-richtlinie`; Veröffentlichung bzw. Bereitstellung nach Freigabe des Gründers). Bis dahin gilt im Betrieb: Der Agent ist auf Stufe 2 „Vorbereiten“ begrenzt und hat keinen Konnektor; die App hat keinen Sende- oder Veröffentlichungsweg zu Gmail oder Instagram.
+
 | Schicht | Sperre | Datei |
 |---|---|---|
 | Agent: Katalog | Untersagte Aktionen haben die Klasse `verboten`; jede ausführende Aktion wirkt nur intern (`connector: "intern"`). | `server/agent-core.mjs` (`ACTIONS`) |
