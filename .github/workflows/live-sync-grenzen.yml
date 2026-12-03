@@ -16,7 +16,7 @@ permissions:
 jobs:
   live:
     runs-on: ubuntu-latest
-    timeout-minutes: 22 # +12 für bis zu drei Installationsversuche
+    timeout-minutes: 27 # +17 für eine langsame Browser-Installation (höchstens 20 Min.)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,9 +25,14 @@ jobs:
           cache: npm
       - run: npm ci
       # Installation der Browser hing in GitHub Actions mehrfach bis zur Zeitgrenze des Ablaufs (03.12.2026). Nur die
-      # Installation erhält eine eigene Zeitgrenze und bis zu drei Versuche – die Prüfung selbst wird nie wiederholt.
+      # Paketquellen von Ubuntu waren am 03.12.2026 zeitweise sehr langsam (Installation bis 17 Min.). apt bricht hängende
+      # Verbindungen nach 30 s ab und versucht sie bis zu 5-mal erneut; die Installation hat eine eigene Zeitgrenze.
+      # Kein Abbrechen und Neustarten von außen (ließ apt weiterlaufen und blockierte die Paketsperre). Die Prüfung selbst wird nie wiederholt.
       - name: Browser installieren (mit Zeitgrenze)
-        run: for i in 1 2 3; do timeout 240 npx playwright install --with-deps chromium && exit 0; echo "Installation hängt oder scheitert – Versuch $i"; done; exit 1
+        timeout-minutes: 20
+        run: |
+          printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' | sudo tee /etc/apt/apt.conf.d/80-vl-netz
+          npx playwright install --with-deps chromium
       - name: Live-Test Speichergrenze
         run: npx playwright test tests/live-sync-grenzen.spec.mjs --project=chromium-desktop --reporter=list
         env:

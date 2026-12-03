@@ -18,6 +18,7 @@ Vorgabe des Gründers vom 03.12.2026: Automatische Störungsmeldungen an Claude 
   - Die Testversion ist auf 2.27.0 aktualisiert.
   - Der Punkt wird in weiteren Live-Prüfungen beobachtet und gilt erst nach mehreren bestandenen Läufen als erledigt.
 - Tests: `tests/stoerung-datenschutz.spec.mjs` mit künstlichen Daten: Name, E-Mail-Adresse, Telefonnummer, IBAN, Token, Link und Unternehmenszahl gelangen nicht in die Meldung.
+- **GitHub-Abläufe:** Die Browser-Installation war wegen langsamer Ubuntu-Paketquellen mehrfach bis zur Zeitgrenze gelaufen (bis 17 Min.), Läufe wurden abgebrochen. Jetzt brechen hängende Downloads nach 30 s ab und werden bis zu 5-mal erneut versucht; die Installation hat eine eigene Grenze von 20 Min. Prüfungen und Tests selbst sind unverändert und werden nie wiederholt.
 - **Start nach Updates (Safari/WebKit), zweite Korrektur:**
   - Fehlerbild in GitHub Actions (WebKit, iPad, Update-Test 2.20.0 → 2.27.1): 21 von 32 Skripten waren geladen, dann blieb der Service Worker dauerhaft „activating“ – trotz der 3-s-Grenze aus 2.25.0. Die App startete nicht.
   - Ursache (aus der Diagnose abgeleitet): Der Browser prüft bei jedem Öffnen auf eine neue Version und installiert sie, während die Seite noch lädt. Bisher übernahm die neue Version sofort; die Aktivierung begann mitten im Laden, und WebKit hielt die restlichen Skripte an. Das genaue Verhalten im Inneren von WebKit ist nicht einsehbar.
