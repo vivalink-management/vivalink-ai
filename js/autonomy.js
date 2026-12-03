@@ -6,8 +6,9 @@
 /* ---------- Berechtigungen ---------- */
 const GRANTABLE = {
   "post.approve": { n: "Instagram-Beiträge ohne Prüfhinweis automatisch freigeben", cond: "Nur Entwürfe ohne Prüfhinweis mit Termin in den nächsten 7 Tagen; nie Demo-Beiträge." },
-  "post.publish": { n: "Freigegebene Beiträge automatisch veröffentlichen", cond: "Wirkt erst, wenn Instagram angebunden ist; nur unverändert freigegebene Beiträge, nie doppelt." },
 };
+/* Berechtigungen aus älteren Versionen (z. B. „automatisch veröffentlichen“) bleiben sichtbar und widerrufbar, wirken aber nie (mayRun) */
+const grantName = (a) => (GRANTABLE[a] ? GRANTABLE[a].n : "Nicht mehr zulässig: " + a);
 const liveGrants = (T = S) => (T.grants || []).filter((g) => !g.revokedAt && (!g.until || g.until >= today()));
 const activeGrant = (name, T = S) => liveGrants(T).find((g) => g.action === name) || null;
 function grantUsed(g) {
@@ -36,7 +37,7 @@ function revokeGrant(id, T = S) {
   if (!g || g.revokedAt) return { ok: false, error: "Nicht aktiv" };
   g.revokedAt = Date.now();
   touch(g);
-  return { ok: true, detail: "Widerrufen: " + GRANTABLE[g.action].n };
+  return { ok: true, detail: "Widerrufen: " + grantName(g.action) };
 }
 /* Vorschlag an den Gründer (unter „Entscheidungen für dich“), wenn er oft dasselbe manuell freigibt */
 function pendingGrants(T = S) {
@@ -395,7 +396,7 @@ async function autonomySheet(extra = "") {
   }<button class="s" data-a="auCycle" style="margin-top:6px">Jetzt durchlaufen</button></div>
 <h2>Berechtigungen</h2><div class="card">${
     G.length
-      ? G.map((g) => `<div class="row sp" style="flex-wrap:nowrap"><div><b>${esc(GRANTABLE[g.action].n)}</b><div class="mut">bis ${fmt(g.until)} · höchstens ${g.max} pro ${g.per === "tag" ? "Tag" : "Woche"} · bisher ${grantUsed(g)} genutzt</div></div><button class="s" data-a="auRevoke" data-id="${esc(g.id)}">Widerrufen</button></div>`).join("")
+      ? G.map((g) => `<div class="row sp" style="flex-wrap:nowrap"><div><b>${esc(grantName(g.action))}</b>${GRANTABLE[g.action] ? "" : '<div class="mut">Dauerhaft untersagt (Richtlinie) – wirkt nicht mehr; bitte widerrufen.</div>'}<div class="mut">bis ${fmt(g.until)} · höchstens ${g.max} pro ${g.per === "tag" ? "Tag" : "Woche"} · bisher ${grantUsed(g)} genutzt</div></div><button class="s" data-a="auRevoke" data-id="${esc(g.id)}">Widerrufen</button></div>`).join("")
       : '<div class="mut">Keine aktiven Berechtigungen. Alles mit Stufe 2 wartet auf deine Freigabe.</div>'
   }
 <details style="margin-top:8px"><summary>Neue Berechtigung erteilen</summary><label>Handlung</label><select id="au-act">${Object.keys(GRANTABLE).map((k) => `<option value="${k}">${esc(GRANTABLE[k].n)}</option>`).join("")}</select><div class="mut" id="au-cond">${esc(GRANTABLE["post.approve"].cond)}</div>

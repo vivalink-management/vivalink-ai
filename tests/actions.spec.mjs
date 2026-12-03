@@ -23,7 +23,7 @@ test("Stufen: Geschäftsentscheidungen nie automatisch, Freigabe-Handlungen nur 
     return out;
   });
   for (const n of ["price.change", "payment.trigger", "ads.paid", "prod.write", "service.paid", "post.publishUnapproved"]) expect(r[n], n).toEqual([false, false]);
-  expect(r["post.publish"]).toEqual([true, false]);
+  expect(r["post.publish"]).toEqual([false, false]); // Richtlinie: Veröffentlichen macht der Gründer selbst in Instagram
   expect(r["snapshot.auto"]).toEqual([true]);
   expect(r.unknown).toBe(false);
   expect(r.refused).toEqual([true, false]);

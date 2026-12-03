@@ -97,7 +97,7 @@ test.describe("Doppelte Aktionen", () => {
     await page.click('#sheet [data-a="stTab"][data-id="termin"]');
     await page.locator('#sheet button[data-a="stSet"][data-id="veroeffentlicht"]').dblclick();
     await expect.poll(async () => (await state(page)).studio.posts.find((p) => p.title === "Doppelt").status).toBe("veroeffentlicht");
-    const ok = await page.evaluate(() => ACTIONS.filter((a) => a.name === "post.publish" && a.ok).length);
+    const ok = await page.evaluate(() => ACTIONS.filter((a) => a.name === "post.markPublished" && a.ok).length); // nur vermerkt – veröffentlicht hat der Gründer selbst
     expect(ok).toBe(1);
     expect(await page.evaluate(() => markPublishedManually(S.studio.posts.find((p) => p.title === "Doppelt")).ok)).toBe(false);
   });

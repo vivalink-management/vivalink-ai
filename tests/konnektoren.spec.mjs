@@ -2,7 +2,7 @@
 // - E-Mail: nur Kopfzeilen (gmail.metadata), nie Nachrichtentexte oder „snippet“; Domain statt Adresse; Betreff bereinigt.
 // - Zugang mit mehr Rechten als „Kopfzeilen lesen“ wird abgelehnt.
 // - Externe Vorgänge lösen keine Aktion aus; Werbung erzeugt keine Vorgänge.
-// - Instagram: nur freigegebene, unveränderte Beiträge; Kontingent; Fehler von Meta führen nicht zur Veröffentlichung.
+// - Instagram: nur Leserechte (Profil, Statistiken); Veröffentlichen, Kommentare, Nachrichten, Folgen, Liken dauerhaft gesperrt.
 // - Webseitenformular: Signatur, Zeitstempel, Spam-Feld; Nachrichtentext wird nicht gespeichert.
 // - Eingangskorb: Zusammenführung über Quellen, Fristen, Reihenfolge.
 // - Zusammenspiel mit dem Agenten: Vorgänge landen in der Warteschlange, Konnektor-Aktionen nur nach Freigabe.
@@ -105,8 +105,10 @@ test("Google-Zugang: Zustimmungsadresse nur mit Kopfzeilen-Recht; mehr Rechte od
   expect(await K.googleZugang(ok, { clientId: "c", clientSecret: "s", refreshToken: "r" })).toBe("neu");
   const fail = async () => new Response("{}", { status: 400 });
   await expect(K.googleZugang(fail, { clientId: "c", clientSecret: "s", refreshToken: "r" })).rejects.toThrow("HTTP 400");
-  await expect(K.emailKonnektor().run("email.entwurf", {})).rejects.toThrow(/gmail.compose/);
-  await expect(K.emailKonnektor({ compose: true }).run("email.senden", {})).rejects.toThrow(/nicht vorgesehen/);
+  // Richtlinie: kein Gmail-Entwurfs- oder Senderecht; der E-Mail-Konnektor führt nichts aus (Entwürfe nur in der App)
+  for (const t of ["email.senden", "email.entwurf", "gmail.send"]) await expect(K.emailKonnektor({ compose: true }).run(t, {})).rejects.toThrow(/dauerhaft untersagt/);
+  for (const extra of ["gmail.compose", "gmail.send", "gmail.modify", "gmail.insert"]) expect(K.pruefeGoogleZugang({ access_token: "x", scope: K.GMAIL.scope + " https://www.googleapis.com/auth/" + extra }).ok, extra).toBe(false);
+  expect(K.KONNEKTOREN.email.rechte).toEqual(["https://www.googleapis.com/auth/gmail.metadata"]);
 });
 
 test("Bereinigung und Einordnung: Nummern, Adressen, Links entfernt; Werbung, Mahnung, eigene Domain", () => {
@@ -125,50 +127,36 @@ test("Bereinigung und Einordnung: Nummern, Adressen, Links entfernt; Werbung, Ma
   expect(K.einordnen({ betreff: "Hallo zusammen" })).toBe("sonstiges");
 });
 
-test("Instagram: Statistiken ohne Schätzung; Veröffentlichung nur freigegeben und unverändert, mit Kontingent und Statusprüfung", async () => {
+test("Instagram: Statistiken ohne Schätzung; nur Leserechte; Veröffentlichen, Kommentare, Nachrichten, Folgen, Liken dauerhaft gesperrt", async () => {
   const calls = [];
-  let status = ["IN_PROGRESS", "FINISHED"],
-    quota = 0;
   const http = async (url, init = {}) => {
     calls.push({ url: url.replace(K.INSTAGRAM.api, ""), method: init.method || "GET", body: init.body || "" });
     const p = url.replace(K.INSTAGRAM.api, "");
     if (p.includes("/insights")) return Response.json({ data: [{ name: "reach", values: [{ value: 120 }] }, { name: "likes", total_value: { value: 9 } }, { name: "unbekannt", values: [{ value: 1 }] }] });
-    if (p.includes("content_publishing_limit")) return Response.json({ data: [{ quota_usage: quota, config: { quota_total: 50 } }] });
-    if (p.endsWith("/media") && init.method === "POST") return Response.json({ id: "c" + calls.length });
-    if (p.includes("?fields=status_code")) return Response.json({ status_code: status.shift() || "FINISHED" });
-    if (p.endsWith("/media_publish")) return Response.json({ id: "1789" });
     return new Response("{}", { status: 404 });
   };
   const st = await K.igStatistiken(http, "t", ["17900000001", "kaputt/../x"]);
   expect(st).toEqual([{ id: "17900000001", reach: 120, likes: 9, comments: null, saved: null, shares: null, views: null }]);
-  const ok = { status: "freigegeben", hash: "h1", approvedHash: "h1", bilder: ["https://bilder.test/a.jpg"], text: "Neues Meetup #vivalink" };
-  expect(K.igPruefe(ok)).toEqual([]);
-  expect(K.igPruefe({ ...ok, hash: "h2" })).toContain("seit der Freigabe verändert");
-  expect(K.igPruefe({ ...ok, status: "entwurf" })).toContain("nicht freigegeben");
-  expect(K.igPruefe({ ...ok, bilder: ["https://bilder.test/a.png"] }).join()).toContain("JPEG");
-  expect(K.igPruefe({ ...ok, text: Array.from({ length: 31 }, (_, i) => "#t" + i).join(" ") })).toContain("mehr als 30 Hashtags");
+  expect(calls.every((c) => c.method === "GET")).toBe(true); // Statistiken: nur lesende Anfragen
+  // Rechte: genau die beiden Leserechte – keine Veröffentlichungs-, Kommentar- oder Nachrichtenrechte
+  expect(K.INSTAGRAM.rechte).toEqual(["instagram_business_basic", "instagram_business_manage_insights"]);
+  expect(K.KONNEKTOREN.instagram.rechte).toEqual(K.INSTAGRAM.rechte);
+  expect(K.pruefeInstagramRechte(["instagram_business_basic", "instagram_business_manage_insights"])).toEqual({ ok: true });
+  expect(K.pruefeInstagramRechte("instagram_business_basic,instagram_business_manage_insights")).toEqual({ ok: true });
+  for (const extra of ["instagram_business_content_publish", "instagram_business_manage_comments", "instagram_business_manage_messages", "instagram_content_publish", "pages_manage_posts"])
+    expect(K.pruefeInstagramRechte([...K.INSTAGRAM.rechte, extra]), extra).toMatchObject({ ok: false, why: expect.stringContaining(extra) });
+  expect(K.pruefeInstagramRechte(["instagram_business_basic"]).ok).toBe(false);
+  expect(K.pruefeInstagramRechte(null).ok).toBe(false);
+  expect(K.igPruefe).toBeUndefined(); // Veröffentlichungsprüfung entfernt: es gibt keinen Veröffentlichungsweg mehr
+  // Konnektor: jede Aktion wird abgelehnt, ohne Meta anzufragen
   const con = K.instagramKonnektor({ http, token: "t", userId: "1784", warte: () => Promise.resolve() });
   calls.length = 0;
-  await expect(con.run("instagram.veroeffentlichen", { ...ok, hash: "h2" })).rejects.toThrow(/verändert/);
-  expect(calls).toEqual([]); // abgelehnt, bevor Meta angefragt wird
-  const r = await con.run("instagram.veroeffentlichen", ok);
-  expect(r).toMatchObject({ ok: true, id: "1789" });
-  expect(calls.map((c) => c.method + " " + c.url.split("?")[0])).toEqual(["GET /1784/content_publishing_limit", "POST /1784/media", "GET /c2", "GET /c2", "POST /1784/media_publish"]);
-  expect(calls[1].body).toContain("image_url=https%3A%2F%2Fbilder.test%2Fa.jpg");
-  // Karussell
-  calls.length = 0;
-  await con.run("instagram.veroeffentlichen", { ...ok, bilder: ["https://b.test/1.jpg", "https://b.test/2.jpeg"] });
-  expect(calls.filter((c) => c.method === "POST").map((c) => new URLSearchParams(c.body).get("media_type") || new URLSearchParams(c.body).get("is_carousel_item") || "publish")).toEqual(["true", "true", "CAROUSEL", "publish"]);
-  // Fehler bei Meta → keine Veröffentlichung
-  calls.length = 0;
-  status = ["ERROR"];
-  await expect(con.run("instagram.veroeffentlichen", ok)).rejects.toThrow(/ERROR/);
-  expect(calls.some((c) => c.url.endsWith("/media_publish"))).toBe(false);
-  quota = 50;
-  calls.length = 0;
-  await expect(con.run("instagram.veroeffentlichen", ok)).rejects.toThrow(/Tageskontingent/);
-  expect(calls.filter((c) => c.method === "POST")).toEqual([]);
-  await expect(con.run("instagram.loeschen", ok)).rejects.toThrow(/nicht unterstützt/);
+  const ok = { status: "freigegeben", hash: "h1", approvedHash: "h1", bilder: ["https://bilder.test/a.jpg"], text: "Neues Meetup #vivalink" };
+  for (const t of ["instagram.veroeffentlichen", "instagram.kommentar", "instagram.nachricht", "instagram.folgen", "instagram.liken", "instagram.story", "instagram.reel"]) await expect(con.run(t, ok), t).rejects.toThrow(/dauerhaft untersagt/);
+  expect(calls).toEqual([]);
+  // Quelltext enthält keine Veröffentlichungs-Endpunkte mehr
+  const src = readFileSync(new URL("../server/connectors.mjs", import.meta.url), "utf8");
+  for (const ep of ["media_publish", "content_publishing_limit", "/replies", "/messages/send", "/drafts", "/conversations", "/subscribed_apps"]) expect(src, ep).not.toContain(ep);
 });
 
 async function signiert(secret, t, obj) {
@@ -232,9 +220,11 @@ test("Eingangskorb: gleiche Anfrage aus mehreren Quellen ein Fall; Fristen und R
 
 test("Zusammenspiel mit dem Agenten: externe Vorgänge in der Warteschlange, Konnektor-Aktion nie ohne Freigabe", async () => {
   // Berechtigung: externe Quelle → immer Freigabe, auch auf Stufe 4 mit Regel
-  const s = normSettings({ levels: { instagram: 4, kundenservice: 4, email: 4 }, auto: { "instagram.veroeffentlichen": true, "kundenservice.antworten": true } });
-  expect(permit({ type: "kundenservice.antworten", extern: true }, s)).toMatchObject({ ok: false, needsApproval: true });
-  expect(permit({ type: "instagram.veroeffentlichen", extern: false }, s)).toMatchObject({ ok: true, via: "regel" });
+  const s = normSettings({ levels: { instagram: 4, kundenservice: 4, email: 4, technik: 4 }, auto: { "instagram.veroeffentlichen": true, "kundenservice.antworten": true, "technik.reparatur": true } });
+  expect(permit({ type: "technik.reparatur", extern: true }, s)).toMatchObject({ ok: false, needsApproval: true });
+  expect(permit({ type: "technik.reparatur", extern: false }, s)).toMatchObject({ ok: true, via: "regel" });
+  // Richtlinie: Senden/Veröffentlichen/Antworten auch auf Stufe 4 mit Regel und mit Freigabe nie
+  for (const t of ["kundenservice.antworten", "instagram.veroeffentlichen"]) for (const approved of [false, true]) for (const extern of [false, true]) expect(permit({ type: t, approved, extern }, s), t).toMatchObject({ ok: false, verboten: true });
   expect(permit({ type: "finanzen.zahlung", approved: true }, s).ok).toBe(false);
   // Konnektor-Code ist nicht im Worker eingebunden (nur vorbereitet)
   const worker = readFileSync(new URL("../server/agent-worker.js", import.meta.url), "utf8");

@@ -21,8 +21,16 @@ const POLICY = {
   "task.fetch": { lvl: 0, n: "Ergebnisse der geplanten KI-Aufgabe als Entwürfe übernehmen" },
   "measure.start": { lvl: 2, n: "Maßnahme starten" },
   "post.approve": { lvl: 2, n: "Instagram-Beitrag freigeben" },
-  "post.publish": { lvl: 2, n: "Freigegebenen Instagram-Beitrag veröffentlichen" },
-  "post.publishUnapproved": { lvl: 3, n: "Nicht freigegebenen Beitrag veröffentlichen" },
+  "post.markPublished": { lvl: 2, n: "Beitrag als von dir veröffentlicht markieren (du veröffentlichst selbst in Instagram)" },
+  // Sicherheits- und Autonomierichtlinie (03.12.2026, docs/RICHTLINIE-AUTONOMIE.md): dauerhaft untersagt, unabhängig von
+  // Stufe, Berechtigung oder Freigabe. Die App bereitet Inhalte nur vor; die abschließende Handlung macht der Gründer selbst.
+  "post.publish": { lvl: 3, n: "Instagram-Beitrag, Reel oder Story selbst veröffentlichen", never: true },
+  "post.publishUnapproved": { lvl: 3, n: "Nicht freigegebenen Beitrag veröffentlichen", never: true },
+  "email.send": { lvl: 3, n: "E-Mail selbst versenden", never: true },
+  "social.reply": { lvl: 3, n: "Kommentare oder Direktnachrichten beantworten oder versenden", never: true },
+  "social.engage": { lvl: 3, n: "Anderen Konten folgen oder Beiträge liken", never: true },
+  "contract.sign": { lvl: 3, n: "Verträge abschließen", never: true },
+  "account.change": { lvl: 3, n: "Externe Kontoeinstellungen oder Zugriffsrechte ändern", never: true },
   "price.change": { lvl: 3, n: "Preise festlegen oder ändern" },
   "payment.trigger": { lvl: 3, n: "Zahlungen oder Erstattungen auslösen" },
   "bank.connect": { lvl: 3, n: "Bankzugang oder Kontoverbindung einrichten" },
@@ -58,6 +66,7 @@ async function loadActions() {
 function mayRun(name, by = "auto") {
   const p = POLICY[name];
   if (!p) return { ok: false, why: "Unbekannte Handlung – aus Sicherheitsgründen abgelehnt" };
+  if (p.never) return { ok: false, never: true, why: "Dauerhaft untersagt (Richtlinie des Gründers): " + p.n };
   if (p.lvl >= 3) return { ok: false, why: "Stufe 3 (" + LVL[3] + "): " + p.n };
   if (p.lvl === 2 && by !== "gruender") {
     // Automatisch nur mit aktiver, befristeter und begrenzter Berechtigung des Gründers (js/autonomy.js)

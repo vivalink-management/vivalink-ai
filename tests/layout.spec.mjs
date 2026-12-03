@@ -400,7 +400,7 @@ for (const small of [false, 375, 320]) {
       const lang = "Sehr langer Titel eines Vorgangs mit Fachbegriffen wie Synchronisierungs-Server-Erreichbarkeitsprüfung";
       for (const [i, o] of [
         [1, { area: "technik", titel: lang + " " + Math.random(), detail: "Empfehlung: " + "Worker prüfen und Protokoll ansehen. ".repeat(6), sev: 3, action: { type: "hinweis" } }],
-        [2, { area: "email", titel: "Antwort an Kundin mit einem sehr langen Namen Beispielhausen-Musterfrau " + Math.random(), detail: "x".repeat(300), sev: 2, extern: true, action: { type: "email.senden", args: {} } }],
+        [2, { area: "email", titel: "Antwort an Kundin mit einem sehr langen Namen Beispielhausen-Musterfrau " + Math.random(), detail: "x".repeat(300), sev: 2, extern: true, action: { type: "email.entwurf", args: {} } }],
       ])
         await page.evaluate(async (o) => fetch("/__agent-item", { method: "POST", body: JSON.stringify(o) }), o), void i;
       const found = {};

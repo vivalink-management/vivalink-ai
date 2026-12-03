@@ -448,7 +448,7 @@ async function studioAction(a, id, b) {
     }
     window._stw = null;
     if (EDIT.dirty) readPostForm(p); // erst speichern, dann freigeben: freigegeben wird genau das Sichtbare
-    const name = id === "freigegeben" ? "post.approve" : id === "veroeffentlicht" ? "post.publish" : null;
+    const name = id === "freigegeben" ? "post.approve" : id === "veroeffentlicht" ? "post.markPublished" : null; // du veröffentlichst selbst; die App vermerkt es nur
     const r = name ? await act(name, "gruender", () => setStatus(p, id) || { ok: true }) : (setStatus(p, id), { ok: true });
     if (r && r.ok === false) return toast(r.error || r.why || "Nicht möglich");
     await save();
