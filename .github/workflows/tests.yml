@@ -7,6 +7,10 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+  # Baustein B (ab 2.21): Nachtlauf auf main um 02:17 UTC – findet uhrzeit- und datumsabhängige Fehler (z. B. 03.12.2026:
+  # Test schlug nur zwischen 0 und 4 Uhr UTC fehl) und Regressionen ohne neue Änderung; Ergebnis liest die Selbstdiagnose
+  schedule:
+    - cron: "17 2 * * *"
 
 permissions:
   contents: read

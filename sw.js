@@ -43,6 +43,7 @@ const F = [
   "js/assistant.js",
   "js/memory.js",
   "js/insights.js",
+  "js/ursachen.js",
   "js/incident.js",
   "js/agent.js",
   "js/chat.js",

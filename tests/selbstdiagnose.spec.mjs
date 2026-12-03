@@ -1,0 +1,132 @@
+// Baustein B (ab 2.21): Fehlererkennung, Ursachenanalyse und Lösungsvorschläge.
+// - Selbstdiagnose (scripts/selbstdiagnose.mjs) gegen nachgestellte Live-Systeme: veröffentlichte App abweichend,
+//   Versionen uneinheitlich, Agent steht/Not-Aus/alter Stand, Gegenstellen gestört, Tests auf main fehlgeschlagen.
+// - Jeder Befund hat Ursachen, Prüfung, Vorschlag, Risiko (Freigabe) und Rückweg; das Skript ändert nichts.
+// - Störungsmeldungen der App an Claude enthalten die Analyse (nur technische Angaben).
+// Nur künstliche Daten; keine Anfragen an echte Server.
+import { test, expect } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { diagnose, markdown, appFiles, katalog } from "../scripts/selbstdiagnose.mjs";
+import { open } from "./helpers.mjs";
+
+const P = "https://pages.test/app/",
+  SY = "https://sync.test",
+  AG = "https://agent.test";
+const T = { pages: P, sync: SY, agent: AG };
+const local = (p) => readFileSync(new URL("../" + p, import.meta.url));
+const AGENT_V = readFileSync(new URL("../server/agent-core.mjs", import.meta.url), "utf8").match(/AGENT_VERSION = "([^"]+)"/)[1];
+/* nachgestellte Live-Systeme: standardmäßig identisch mit dem Programmstand und gesund */
+function fake(over = {}) {
+  const calls = [];
+  const f = async (url, init = {}) => {
+    calls.push({ url, method: init.method || "GET" });
+    const u = url.split("?")[0];
+    if (over[u] !== undefined) {
+      const o = over[u];
+      if (o === "netz") throw new Error("fetch failed");
+      return new Response(o.body, { status: o.status || 200 });
+    }
+    if (u.startsWith(P)) return new Response(local(u.slice(P.length) || "index.html"));
+    if (u === SY + "/v1/health") return new Response('{"ok":true,"service":"vivalink-sync"}');
+    if (u === AG + "/v1/agent/health") return new Response(JSON.stringify({ ok: true, service: "vivalink-agent", version: AGENT_V, letzterLaufMin: 4, notaus: false, stoerungen: [] }));
+    return new Response("nicht gefunden", { status: 404 });
+  };
+  return { f, calls };
+}
+const run = (over, extra = {}) => {
+  const x = fake(over);
+  return diagnose({ fetch: x.f, targets: T, now: Date.UTC(2026, 11, 3, 6), ...extra }).then((r) => ({ ...r, calls: x.calls }));
+};
+test.beforeEach(({}, info) => test.skip(info.project.name !== "chromium-desktop" && !/App/.test(info.title), "Server-Skript: einmal je Lauf"));
+
+test("Alles in Ordnung: keine Störung, nur lesende Abfragen", async () => {
+  const r = await run({});
+  expect(r.ok).toBe(true);
+  expect(r.befunde).toEqual([]);
+  expect(r.version).toMatch(/^\d+\.\d+\.\d+$/);
+  expect(r.calls.every((c) => c.method === "GET")).toBe(true);
+  expect(r.calls.length).toBe(appFiles().length + 3);
+});
+
+test("Veröffentlichte App weicht ab: Befund mit Ursache, Vorschlag, Risiko und Rückweg; kurz nach Änderung nur Hinweis", async () => {
+  const r = await run({ [P + "js/chat.js"]: { body: "// alter Stand" } });
+  const b = r.befunde.find((x) => x.key === "live:pages_drift");
+  expect(r.ok).toBe(false);
+  expect(b.sev).toBe(2);
+  expect(b.detail).toContain("js/chat.js");
+  expect(b.analyse).toMatchObject({ katalog: "pages", risiko: "mittel", freigabe: true });
+  expect(b.analyse.rueckweg).toContain("git revert");
+  const frisch = await run({ [P + "js/chat.js"]: { body: "// alter Stand" } }, { mainAgeMin: 5 });
+  expect(frisch.ok).toBe(true);
+  expect(frisch.befunde[0]).toMatchObject({ key: "live:pages_drift", sev: 1 });
+  expect(frisch.befunde[0].titel).toContain("Bereitstellung läuft");
+});
+
+test("Versionen uneinheitlich und App nicht erreichbar", async () => {
+  const sw = local("sw.js").toString().replace(/VERSION = "[\d.]+"/, 'VERSION = "0.0.1"');
+  const r = await run({ [P + "sw.js"]: { body: sw } });
+  expect(r.befunde.map((b) => b.key)).toEqual(expect.arrayContaining(["live:version_mismatch", "live:pages_drift"]));
+  const d = await run({ [P + "index.html"]: { status: 503, body: "" } });
+  expect(d.befunde.find((b) => b.key === "live:pages_down")).toMatchObject({ sev: 3 });
+});
+
+test("Hintergrund-Agent: steht, Not-Aus (nur Hinweis), alter Stand, gemeldete Störungen; Gegenstellen nicht erreichbar", async () => {
+  const h = (o) => ({ [AG + "/v1/agent/health"]: { body: JSON.stringify({ ok: true, service: "vivalink-agent", version: AGENT_V, letzterLaufMin: 3, notaus: false, stoerungen: [], ...o }) } });
+  const steht = await run(h({ ok: false, letzterLaufMin: 190 }));
+  expect(steht.befunde.find((b) => b.key === "live:agent_stale")).toMatchObject({ sev: 3, analyse: { katalog: "agent", risiko: "hoch", freigabe: true } });
+  expect(steht.befunde[0].analyse.rueckweg).toContain("wrangler rollback");
+  const aus = await run(h({ ok: false, notaus: true }));
+  expect(aus.ok).toBe(true);
+  expect(aus.befunde.map((b) => b.key)).toEqual(["hinweis:notaus"]);
+  const alt = await run(h({ version: "0.9.0" }));
+  expect(alt.befunde.find((b) => b.key === "live:worker_drift").detail).toContain("0.9.0");
+  const ki = await run(h({ stoerungen: ["ki_down"] }));
+  expect(ki.befunde.find((b) => b.key === "live:ki_down").analyse.katalog).toBe("gegenstelle");
+  const weg = await run({ [AG + "/v1/agent/health"]: "netz", [SY + "/v1/health"]: { status: 500, body: "" } });
+  expect(weg.befunde.map((b) => b.key)).toEqual(expect.arrayContaining(["live:agent_down", "live:sync_down"]));
+  expect(weg.sev).toBe(3);
+});
+
+test("Tests auf main fehlgeschlagen: Hinweis auf uhrzeitabhängige Tests bei Lauf zwischen 0 und 4 Uhr UTC", async () => {
+  const ci = async () => ({ conclusion: "failure", at: "2026-12-03T00:00:12Z", url: "https://github.test/run/1", failed: ["test › Tests"] });
+  const r = await run({}, { ci });
+  const b = r.befunde.find((x) => x.key === "live:ci_failed");
+  expect(b.detail).toContain("uhrzeitabhängige Tests");
+  expect(b.analyse.vorschlag).toContain("Tests nie abschwächen");
+  const tag = await run({}, { ci: async () => ({ conclusion: "failure", at: "2026-12-03T12:00:00Z", failed: [] }) });
+  expect(tag.befunde[0].detail).not.toContain("uhrzeitabhängig");
+  expect((await run({}, { ci: async () => ({ conclusion: "success" }) })).ok).toBe(true);
+});
+
+test("Bericht verständlich und ehrlich; Skript ohne schreibende Zugriffe", async () => {
+  const r = await run({ [P + "js/chat.js"]: { body: "x" } });
+  const md = markdown(r);
+  for (const t of ["Mögliche Ursachen", "Prüfung", "Vorschlag", "Risiko", "Rückweg", "Nur lesend"]) expect(md).toContain(t);
+  const src = readFileSync(new URL("../scripts/selbstdiagnose.mjs", import.meta.url), "utf8");
+  expect(src).not.toMatch(/method:\s*"(POST|PUT|PATCH|DELETE)"/);
+  const wf = readFileSync(new URL("../.github/workflows/selbstdiagnose.yml", import.meta.url), "utf8");
+  expect(wf).toMatch(/permissions:\s*\n\s*contents: read\s*\n\s*actions: read/);
+  expect(wf).not.toMatch(/write|secrets\./);
+  // jeder Katalogeintrag ist vollständig
+  for (const u of katalog().URSACHEN) for (const k of ["titel", "ursachen", "pruefung", "vorschlag", "risiko", "rueckweg"]) expect(u[k], u.id + "." + k).toBeTruthy();
+});
+
+test("App: Störungsmeldung an Claude enthält Ursachenanalyse, Fundstelle und Risikostufe; Anzeige als Text", async ({ page }) => {
+  await open(page);
+  const r = await page.evaluate(async () => {
+    const now = Date.now();
+    LOG.push({ at: now - 1000, level: "error", code: "js.error", msg: "x is undefined @ views.js:42:7", n: 3 });
+    LOG.push({ at: now - 1000, level: "error", code: "storage.save", msg: "QuotaExceeded <b>x</b>", n: 2 });
+    const st = await incState();
+    for (const f of incidentScan(now)) st.items[f.key] = { key: f.key, first: now - 3600e3, last: now, seen: 3, sentAt: now - 60e3, ackAt: 0, ack: null, id: "a1", title: f.title, detail: f.detail };
+    const A = await incidentAlarms(now);
+    return { A, html: incidentHtml(st) };
+  });
+  const js = r.A.find((a) => a.titel.includes("js.error"));
+  expect(js.analyse).toMatchObject({ katalog: "programm", risiko: "mittel", freigabe: true, hinweis: "Fundstelle: views.js, Zeile 42" });
+  const sp = r.A.find((a) => a.titel.includes("storage.save"));
+  expect(sp.analyse).toMatchObject({ katalog: "speicher", risiko: "niedrig", freigabe: false });
+  expect(r.html).toContain("Vermutete Ursache");
+  expect(r.html).toContain("&lt;b&gt;");
+  expect(JSON.stringify(r.A)).not.toMatch(/token|vault|mk/i);
+});

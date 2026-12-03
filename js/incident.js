@@ -96,7 +96,15 @@ async function incidentAlarms(now = Date.now()) {
   const st = await incState();
   return Object.values(st.items)
     .filter((it) => it.sentAt && !it.ackAt && now - it.sentAt < 7 * 864e5)
-    .map((it) => ({ id: it.id, art: it.key.split(":")[0], titel: it.title, details: it.detail, seit: new Date(it.first).toISOString(), gemeldet: new Date(it.sentAt).toISOString(), version: APP_VERSION }));
+    .map((it) => ({ id: it.id, art: it.key.split(":")[0], titel: it.title, details: it.detail, seit: new Date(it.first).toISOString(), gemeldet: new Date(it.sentAt).toISOString(), version: APP_VERSION, analyse: incidentAnalyse(it) }));
+}
+/* Baustein B (ab 2.21): Ursachenanalyse aus dem Katalog (js/ursachen.js) – wahrscheinliche Ursachen, Prüfung,
+   Lösungsvorschlag, Risikostufe und Rückweg. Nur technische Angaben; Grundlage für Claudes Korrekturvorschlag. */
+function incidentAnalyse(it) {
+  if (typeof ursacheFuer !== "function") return null;
+  const u = ursacheFuer(it.key);
+  const h = typeof ursacheHinweis === "function" ? ursacheHinweis(it.detail) : "";
+  return { katalog: u.id, ursache: u.titel, moeglich: u.ursachen.slice(0, 4), pruefung: u.pruefung, vorschlag: u.vorschlag, risiko: u.risiko, freigabe: u.risiko !== "niedrig", rueckweg: u.rueckweg, ...(h ? { hinweis: h } : {}) };
 }
 /* Rückmeldung der Claude-Aufgabe („stoerung“): Kennung im Text → als bearbeitet vermerken */
 async function incidentAck(hb, now = Date.now()) {
@@ -128,7 +136,12 @@ async function incidentAuto(publish) {
 function incidentHtml(st = INC) {
   const L = st ? Object.values(st.items).filter((it) => it.sentAt || it.seen >= 2) : [];
   if (!L.length) return '<p class="mut" id="incList">Keine schweren technischen Störungen erkannt.</p>';
-  return '<div id="incList">' + L.sort((a, b) => b.last - a.last).map((it) => `<div class="card"><b>${esc(it.title)}</b><div class="mut">${esc(it.detail || "")}</div><div class="mut">${it.resolvedAt ? "✅ seit " + new Date(it.resolvedAt).toLocaleDateString("de-DE") + " nicht mehr aufgetreten" : it.ackAt ? (it.ack && it.ack.ok ? "🔧 von Claude bearbeitet: " : "⚠️ Claude: ") + esc(it.ack ? it.ack.text : "") : it.sentAt ? "📨 an Claude gemeldet am " + new Date(it.sentAt).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) + " (Prüfung zweimal täglich)" : "👀 wird beobachtet (gemeldet wird nur, wenn sie anhält)"}</div></div>`).join("") + "</div>";
+  return '<div id="incList">' + L.sort((a, b) => b.last - a.last).map((it) => `<div class="card"><b>${esc(it.title)}</b><div class="mut">${esc(it.detail || "")}</div>${incidentAnalyseHtml(it)}<div class="mut">${it.resolvedAt ? "✅ seit " + new Date(it.resolvedAt).toLocaleDateString("de-DE") + " nicht mehr aufgetreten" : it.ackAt ? (it.ack && it.ack.ok ? "🔧 von Claude bearbeitet: " : "⚠️ Claude: ") + esc(it.ack ? it.ack.text : "") : it.sentAt ? "📨 an Claude gemeldet am " + new Date(it.sentAt).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) + " (Prüfung zweimal täglich)" : "👀 wird beobachtet (gemeldet wird nur, wenn sie anhält)"}</div></div>`).join("") + "</div>";
+}
+function incidentAnalyseHtml(it) {
+  const a = incidentAnalyse(it);
+  if (!a) return "";
+  return `<div class="mut inc-ana">Vermutete Ursache: ${esc(a.moeglich[0])}${a.hinweis ? " · " + esc(a.hinweis) : ""}<br>Vorschlag: ${esc(a.vorschlag)}<br>Risiko: ${esc(a.risiko)}${a.freigabe ? " – Korrektur nur nach deiner Freigabe" : ""} · Rückweg: ${esc(a.rueckweg)}</div>`;
 }
 function incidentFinding(add) {
   if (!INC) return;
