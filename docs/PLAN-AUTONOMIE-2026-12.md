@@ -147,3 +147,43 @@ Es gibt keine bezahlten Dienste. Echtzeit-KI mit einem stärkeren Modell wäre k
 2. Meta-Entwickler-App (`docs/INSTAGRAM-AUTOMATIK.md`).
 3. Angaben zur neuen Webseite (Plattform, Kontaktformular).
 4. Ein neues Cloudflare-Token vor dem 09.12., wenn bis dahin Worker-Änderungen anstehen.
+
+## 11. Stand 03.12.2026 (abends): Beschleunigung, frühester Abschluss, Einrichtungsschritte
+
+**Erledigt:**
+- 2.21.0 ist veröffentlicht und live geprüft (Stränge 1, 4 und 5: Antwortqualität II, Fehlererkennung, Finanzen lokal).
+- Konnektoren für die Stränge 2, 3, 6 und 7 sind vorbereitet, aber nicht angebunden.
+- 2.22.0 (Fehler im Gedächtnis: leerer Inhalt) ist umgesetzt und wartet auf die Freigabe zur Veröffentlichung.
+
+**Was während des Parallelbetriebs (bis frühestens 07.12.) sicher möglich ist.** Nichts davon berührt die Verwaltung, Supabase, Rork oder die geprüften Kennzahlen:
+
+| Arbeit | sicher während des Parallelbetriebs? | Grund |
+|---|---|---|
+| App-Versionen ohne Änderung an Kennzahlen-Abruf und Kopplung (z. B. 2.22.0) | ja | Der Kontrollabruf und die Edge Function bleiben unberührt; die Live-Prüfung zeigt das je Version. |
+| Konnektoren und Eingangskorb auf eigenen Zweigen mit Attrappen | ja | Kein externer Zugang, keine Bereitstellung. |
+| Worker-Bereitstellungen (Agent, KI) | nur mit Freigabe, technisch unabhängig | Andere Worker; die Verwaltungsanbindung ist nicht betroffen. Dafür braucht es ein gültiges Cloudflare-Token. |
+| Freigabe 4 (Admin-Website) und 5 (Stufe D) | nein | Erst nach dem Abschlussbericht des Parallelbetriebs. |
+
+**Frühester realistischer Abschluss.** Voraussetzung ist, dass die Zugänge unten bis etwa 08.12. vorliegen:
+
+| Strang | frühestens produktiv |
+|---|---|
+| 2 E-Mail (Metadaten) | etwa 3 Arbeitstage nach Google Teil A und neuem Cloudflare-Token |
+| 3 Instagram | etwa 3 Arbeitstage nach der Meta-App |
+| 6 Webseite | etwa 2 Arbeitstage nach den Angaben zur Webseite |
+| 7 Kundenservice (gemeinsamer Eingang) | etwa 3 Arbeitstage nach den Strängen 2, 3 und 6 |
+
+- Daraus ergibt sich als frühester Abschluss **etwa der 16.–18.12.2026**, statt bisher um den 20.12.
+- Jede Veröffentlichung und jeder neue externe Zugang braucht weiterhin Ihre Freigabe; Wartezeiten darauf verschieben das Datum entsprechend.
+- Ohne die Zugänge bleiben die Stränge 2, 3, 6 und 7 vorbereitet, aber inaktiv. Alles Übrige läuft weiter.
+
+**Ihre Einrichtungsschritte, jetzt schon möglich.** Sie verursachen keine Kosten und aktivieren noch nichts:
+1. **Neues Cloudflare-Token.** Es ist für jede Worker-Bereitstellung nötig, also für jede Anbindung eines Konnektors. Die Rechte sind dieselben wie beim bisherigen Token.
+2. **Google Teil A** (`docs/EMAIL-DATENSPARSAM.md`), etwa 10 Minuten.
+3. **Meta-Entwickler-App** (`docs/INSTAGRAM-AUTOMATIK.md`).
+4. **Angaben zur neuen Webseite:** Plattform und Art des Kontaktformulars.
+
+**Parallel weitergeführt, ohne neue Zugriffsrechte:**
+- Google-Rückrufpunkt des Agenten (nur Code und Tests mit Attrappe).
+- Eingangskorb-Ansicht in der App, gefüllt aus Attrappen.
+- Laufende Selbstdiagnose und nächtliche Testreihe.
