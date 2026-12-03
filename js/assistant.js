@@ -1174,7 +1174,12 @@ async function kiReview(t, o) {
     const pm = o.parts && o.parts.length >= 2 ? partsMissing(x, o.parts) : [];
     if (pm.length) f.push("Du hast nicht alle Teilfragen beantwortet. Es fehlt: " + pm.map((p) => "„" + p.slice(0, 120) + "“").join(", ") + ". Beantworte jede Teilfrage einzeln und nummeriert."), (f.score += pm.length - 1);
     // Beträge ohne Rechnung
-    const cf = o.mode !== "kurz" ? costFlaws(x) : [];
+    // ab 2.21: belegte Beträge aus der Finanz-Datenlage sind Fakten, keine Schätzungen – dafür keine Rechnung verlangen
+    const belegt = o.datenlage && o.datenlage.includes("### finanzen\n") ? euroAmounts(o.datenlage) : [];
+    const cf = (o.mode !== "kurz" ? costFlaws(x) : []).filter((c) => {
+      const a = euroAmounts(c);
+      return !(belegt.length && a.length && a.every((v) => belegt.some((d) => Math.abs(d - v) < 0.01)));
+    });
     if (cf.length) f.push("Kosten ohne nachvollziehbare Rechnung: " + cf.slice(0, 3).map((c) => "„" + c + "“").join(", ") + ". Gib je Betrag die Rechnung als Annahme an (Menge × Preis) oder schreibe „Kosten unbekannt – Angebot einholen“, und prüfe zuerst eine kostenlose Lösung mit vorhandenen Mitteln.");
     // Lücken der Datenlage, die die Frage betreffen, müssen benannt werden
     if ((o.mode === "analyse" || o.mode === "beratung") && (o.datenlage || o.profile)) {
