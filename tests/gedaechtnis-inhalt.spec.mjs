@@ -172,6 +172,9 @@ test("Vorhandene fehlerhafte Einträge: erkannt (Befund, Hinweis in der Ansicht,
   const vorher = calls.inputs.length;
   await send(page, "Was ist unser aktuelles Unternehmensziel?");
   expect(JSON.stringify(calls.inputs.slice(vorher))).toContain("INHALT FEHLT");
+  // ab 2.22.1: auch die Zielübersicht nennt den falsch eingeordneten leeren Ziel-Eintrag (ohne Inhalt zu erfinden)
+  const ziele = await page.evaluate(() => kiZiele().map((b) => b.t).join("\n"));
+  expect(ziele).toContain("„Aktuelles operatives Unternehmensziel“ benennt ein Ziel, aber der INHALT FEHLT");
   // Eintrag unverändert (nichts ergänzt)
   const alt = (await state(page)).memory.find((x) => x.id === "alt-leer");
   expect(alt.text).toBe("");
