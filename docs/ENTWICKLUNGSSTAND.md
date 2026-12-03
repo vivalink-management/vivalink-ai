@@ -12,7 +12,15 @@ Stand: 03.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
 - ✅ **PR #30 zusammengeführt (03.12.2026):** Richtlinie und angepasste Anleitungen auf `main`.
 - ✅ **2.22.1 veröffentlicht (03.12.2026, PR #31, Freigabe des Gründers):** Die Zielübersicht nennt Einträge ohne Inhalt. Live geprüft: 34 Dateien identisch mit `main`; Live-Prüfung Veröffentlichung, Agent und KI-Schutz erfolgreich.
   - Vor dem Zusammenführen schlug die Live-Prüfung erwartungsgemäß fehl, weil sie die veröffentlichte Version 2.22.0 mit 2.22.1 verglich. Nach der Veröffentlichung bestand sie.
-- **2.23.0 (PR #32, Freigabe ausstehend):** technische Durchsetzung der Richtlinie. Lokal 1092 bestanden, 0 fehlgeschlagen. Agent 1.1.0 wird nur mit eigener Freigabe und neuem Cloudflare-Token bereitgestellt.
+- ✅ **2.23.0 veröffentlicht (03.12.2026, PR #32, Freigabe des Gründers):** Live geprüft: 34 Dateien identisch mit `main`; Live-Prüfungen für Veröffentlichung, Agent, KI-Schutz, allgemeine Funktionen und Speichergrenze/Synchronisierung erfolgreich. Sicherheitssperren in der veröffentlichten App direkt geprüft (iPhone- und iPad-Größe, keine Fehler, keine fremden Adressen).
+  - Die Selbstdiagnose meldet zu Recht „Agent nicht auf dem Programmstand“ (bereitgestellt 1.0.0, `main` 1.1.0). Bis zur freigegebenen Bereitstellung von 1.1.0 kommt diese Meldung täglich.
+- **2.24.0 (Zweig `claude/freigabe-nur-gruender`, Freigabe ausstehend):**
+  - keine automatische Freigabe mehr
+  - Bereitstellungssperre `scripts/check-deploy.mjs`
+  - Instagram zurückgestellt
+  - Google nur lesend, mit Tests belegt
+  - Cloudflare-Sicherheitskonzept (`docs/CLOUDFLARE-SICHERHEIT.md`)
+  - Plan Abschnitt 13
 - **Gerätetests 2.22.x (Gründer):**
   - Gedächtnis-Eintrag über den KI-Chat speichern; der Inhalt muss vollständig erscheinen.
   - Vorhandener leerer Eintrag: Hinweis „Inhalt fehlt“; die KI fragt nach, statt etwas zu erfinden.

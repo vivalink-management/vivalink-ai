@@ -1,4 +1,4 @@
-// Autonomie: Zyklus, widerrufbare Berechtigungen (Stufe 2 automatisch nur damit, Stufe 3 nie),
+// Autonomie: Zyklus, Freigaben nur durch den Gründer (keine automatischen Berechtigungen, ab 2.24), Stufe 3 nie,
 // Aufgaben-Kanal für geplante KI-Aufgaben (nur öffentliche Fakten, Ergebnisse nur als Entwürfe). Nur künstliche Daten.
 import { test, expect } from "@playwright/test";
 import { guard, seed, nav, state, kv, expectToast } from "./helpers.mjs";
@@ -13,77 +13,74 @@ function brandOk(s) {
 }
 test.beforeEach(async ({ page }) => page.clock.setFixedTime(NOW));
 
-test("Ohne Berechtigung keine automatische Freigabe; mit Berechtigung nur geprüfte Beiträge, begrenzt und widerrufbar", async ({ page }) => {
+test("Freigaben nur durch den Gründer: Zyklus gibt nie automatisch frei – auch nicht mit einer älteren Berechtigung; alte Berechtigung sichtbar und widerrufbar", async ({ page }) => {
+  // Entscheidung des Gründers (03.12.2026): „Beiträge automatisch freigeben“ ist abgeschaltet (ab 2.24.0)
   const g = await guard(page);
-  await seed(page, { state: brandOk(v2State()) });
+  const s0 = brandOk(v2State());
+  // Berechtigung aus einer älteren Version (2.23 und früher), noch gültig
+  s0.grants = [{ id: "gAltApprove", action: "post.approve", until: "2026-12-31", max: 5, per: "woche", note: "", createdAt: 1, revokedAt: null, updatedAt: 1 }];
+  await seed(page, { state: s0 });
   await page.evaluate(() => {
     const mk = (date, title, caption) => S.studio.posts.push(makePost({ date, pillar: "community", type: "einzelbild", title, hook: title, slides: [{ template: "frage", title }], caption }, "ki"));
     mk("2026-03-03", "Eins", "Text eins vivalink.me");
     mk("2026-03-04", "Zwei", "Text zwei vivalink.me");
-    mk("2026-03-05", "Drei", "Text drei vivalink.me");
-    mk("2026-03-05", "Mit Preis", "Nur 5 € vivalink.me");
-    mk("2026-03-20", "Zu spät", "Text vier vivalink.me");
     return save();
   });
-  // Ohne Berechtigung: Zyklus gibt nichts frei
-  let rep = await page.evaluate(() => runCycle("test"));
+  const rep = await page.evaluate(() => runCycle("test"));
   expect(rep.steps.map((s) => s.k)).toEqual(["erfassen", "analysieren", "aufgaben", "massnahmen", "entwuerfe", "freigaben", "ausfuehren", "pruefen"]);
+  expect(rep.steps.find((s) => s.k === "freigaben")).toMatchObject({ n: 0, note: "2 warten auf deine Freigabe" });
   expect((await state(page)).studio.posts.filter((p) => p.status === "freigegeben")).toHaveLength(0);
-  expect(await page.evaluate(() => mayRun("post.approve", "auto").ok)).toBe(false);
-  // Berechtigung in der Oberfläche erteilen: höchstens 2 pro Woche
+  const r = await page.evaluate(() => ({
+    auto: mayRun("post.approve", "auto"),
+    chat: mayRun("post.approve", "chat").ok,
+    gruender: mayRun("post.approve", "gruender").ok,
+    grantable: Object.keys(GRANTABLE),
+    frozen: Object.isFrozen(GRANTABLE),
+    add: addGrant("post.approve", addDays(today(), 10), 1),
+    pending: pendingGrants().length,
+    autoLog: ACTIONS.filter((a) => a.name === "post.approve" && a.by !== "gruender" && a.ok).length,
+  }));
+  expect(r.auto).toMatchObject({ ok: false, why: expect.stringContaining("nur durch dich") });
+  expect([r.chat, r.gruender]).toEqual([false, true]); // bewusst durch dich: weiterhin möglich
+  expect(r.grantable).toEqual([]);
+  expect(r.frozen).toBe(true);
+  expect(r.add).toMatchObject({ ok: false });
+  expect(r.pending).toBe(0); // kein Vorschlag „Automatische Freigabe erlauben?“ mehr
+  expect(r.autoLog).toBe(0);
+  // Oberfläche: keine Auswahl zum Erteilen; alte Berechtigung als abgeschaltet erkennbar und widerrufbar
   await nav(page, "more");
   await page.click('button[data-a="auto"]');
-  await page.locator("#sheet summary", { hasText: "Neue Berechtigung" }).click();
-  await page.selectOption("#au-act", "post.approve");
-  await page.fill("#au-max", "2");
-  await page.click('button[data-a="auGrant"]');
-  await expectToast(page, "Berechtigung erteilt");
-  await expect(page.locator("#sheet")).toContainText("höchstens 2 pro Woche");
-  rep = await page.evaluate(() => runCycle("test"));
-  let P = (await state(page)).studio.posts;
-  expect(P.filter((p) => p.status === "freigegeben").map((p) => p.title).sort()).toEqual(["Eins", "Zwei"]); // Limit 2
-  expect(P.find((p) => p.title === "Mit Preis").status).toBe("entwurf"); // Prüfhinweis → nie automatisch
-  expect(P.find((p) => p.title === "Zu spät").status).toBe("entwurf"); // außerhalb von 7 Tagen
-  expect(await page.evaluate(() => ACTIONS.filter((a) => a.name === "post.approve" && a.by === "auto" && a.ok).every((a) => a.grant && a.detail.startsWith("mit Berechtigung")))).toBe(true);
-  // Gleichzeitige Abläufe überschreiten das Limit nicht
-  await page.evaluate(() => {
-    for (const p of S.studio.posts.filter((x) => x.status === "freigegeben")) (p.status = "entwurf"), (p.approvedHash = null);
-    ACTIONS = ACTIONS.filter((a) => !a.grant);
-  });
-  await page.evaluate(() => Promise.all([runCycle("a"), runCycle("b"), runCycle("c")]));
-  expect((await state(page)).studio.posts.filter((p) => p.status === "freigegeben")).toHaveLength(2);
-  // Ausgeschöpft
-  expect(await page.evaluate(() => mayRun("post.approve", "auto"))).toMatchObject({ ok: false, why: expect.stringContaining("ausgeschöpft") });
-  // Widerrufen
-  await page.click('button[data-a="auCycle"]');
-  await expect.poll(() => kv(page, "cycle-last").then((x) => x.reason)).toBe("manuell");
-  await expect(page.locator('button[data-a="auRevoke"]')).toBeVisible();
-  await page.click('button[data-a="auRevoke"]');
+  await expect(page.locator("#auNoGrant")).toContainText("ausschließlich durch dich");
+  await expect(page.locator("#au-act")).toHaveCount(0);
+  await expect(page.locator('button[data-a="auGrant"]')).toHaveCount(0);
+  await expect(page.locator("#sheet")).toContainText("Nicht mehr zulässig: Instagram-Beitrag freigeben");
+  await expect(page.locator("#sheet")).toContainText("Abgeschaltet – nur du gibst frei");
+  await page.click('button[data-a="auRevoke"][data-id="gAltApprove"]');
   await expectToast(page, "widerrufen");
-  expect(await page.evaluate(() => mayRun("post.approve", "auto").why)).toContain("keine aktive Berechtigung");
   const gr = (await state(page)).grants;
   expect(gr).toHaveLength(1);
   expect(gr[0].revokedAt).toBeTruthy(); // Widerruf bleibt nachvollziehbar
-  expect(await page.evaluate(() => ACTIONS.filter((a) => a.name === "grant.manage" && a.ok).length)).toBe(2);
+  // Freigabe durch dich im Studio funktioniert unverändert
+  await page.evaluate(async () => {
+    const p = S.studio.posts.find((x) => x.title === "Eins");
+    await act("post.approve", "gruender", () => (approvePost(p), { ok: true, detail: p.title }));
+    await save();
+  });
+  expect((await state(page)).studio.posts.find((p) => p.title === "Eins").status).toBe("freigegeben");
   expect(g.errors).toEqual([]);
 });
 
-test("Stufe 3 bleibt gesperrt; Berechtigungen sind befristet und werden mit synchronisiert", async ({ page }) => {
+test("Stufe 3 bleibt gesperrt; keine Berechtigung erteilbar; manipulierte oder eingehende Berechtigungen werden verworfen", async ({ page }) => {
   await seed(page, { state: brandOk(v2State()) });
   const r = await page.evaluate(async () => {
     const a = addGrant("price.change", addDays(today(), 10), 1);
-    const b = addGrant("post.approve", addDays(today(), 200), 1);
-    const c = addGrant("post.approve", addDays(today(), -1), 1);
-    // manipulierter Eintrag (z. B. aus einem Backup) wird verworfen
+    const b = addGrant("post.approve", addDays(today(), 10), 1);
+    const c = addGrant("post.publish", addDays(today(), 10), 1);
+    // manipulierter Eintrag (z. B. aus einem Backup oder von einem älteren Gerät) wird verworfen
     const inc = cleanIncoming({ memory: [], tasks: [], grants: [{ id: "g1", action: "payment.trigger", until: "2099-01-01", max: 50 }, { id: "g2", action: "post.publish", until: "2026-03-20", max: 2, updatedAt: 5 }, { id: "g3", action: "post.approve", until: "2026-03-20", max: 2, updatedAt: 5 }] }, []);
-    const d = addGrant("post.approve", addDays(today(), 10), 1);
-    const bk = JSON.parse(JSON.stringify(await makeBackup()));
-    return { a: a.ok, b: b.error, c: c.error, inc: inc.grants.map((x) => x.action), lvl3: mayRun("payment.trigger", "auto").ok, d: d.ok, inBackup: bk.data.grants.length };
+    return { a: a.ok, b: b.ok, c: c.ok, inc: inc.grants.map((x) => x.action), lvl3: mayRun("payment.trigger", "auto").ok, grants: S.grants.length };
   });
-  expect(r).toEqual({ a: false, b: expect.stringContaining("3 Monate"), c: expect.stringContaining("Zukunft"), inc: ["post.approve"] /* „automatisch veröffentlichen“ ist seit der Richtlinie (03.12.2026) dauerhaft untersagt */, lvl3: false, d: true, inBackup: 1 });
-  // Abgelaufen → wirkungslos
-  await page.clock.setFixedTime(new Date(NOW.getTime() + 12 * 864e5));
-  expect(await page.evaluate(() => mayRun("post.approve", "auto").ok)).toBe(false);
+  expect(r).toEqual({ a: false, b: false, c: false, inc: [], lvl3: false, grants: 0 });
 });
 
 test("Zyklus läuft beim Start und ist unter „Mehr › Autonomie“ nachvollziehbar", async ({ page }) => {

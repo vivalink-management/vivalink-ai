@@ -29,6 +29,12 @@ Vom Gründer festgelegt am 03.12.2026. Gilt für die App, den Hintergrund-Agente
 | Kostenpflichtige Dienste buchen | der Gründer selbst |
 | Externe Kontoeinstellungen oder Zugriffsrechte ändern | der Gründer selbst |
 
+## 2a. Entscheidungen des Gründers vom 03.12.2026 (Ergänzung)
+- **Keine automatische Freigabe:** Beiträge gibt ausschließlich der Gründer frei. Die Berechtigung „Beiträge automatisch freigeben“ ist ab 2.24.0 entfernt; es gibt keine automatisch erteilbaren Handlungen mehr.
+- **Instagram:** keine Anbindung. Statistiken trägt der Gründer selbst ein; eine spätere, ausschließlich lesende Anbindung ist nur dokumentiert.
+- **Google:** ausschließlich `gmail.metadata`. Keine Versand-, Lösch-, Änderungs- oder Entwurfsrechte.
+- **Selbstständig nur risikoarm und intern.** Bei möglichen Nachteilen für Unternehmen, Konten, Daten oder produktive Systeme hält die Management AI an und holt die Zustimmung des Gründers ein.
+
 ## 3. Schutz vor Kontosperrungen
 - Nur **offizielle Schnittstellen** (Gmail API, Instagram API mit Instagram-Login, Cloudflare API).
 - **Vor jeder externen Anbindung:** aktuelle Nutzungsbedingungen und technische Anforderungen des Anbieters prüfen und das Ergebnis mit Datum im Plan festhalten.
@@ -61,9 +67,10 @@ Umgesetzt in App 2.23.0 und Agent 1.1.0 (Zweig `claude/autonomie-richtlinie`; Ve
 | Agent: Ausführung | Letzte Prüfung direkt vor jeder Wirkung, auch bei manipulierten oder alten Einträgen. | `execute` |
 | Konnektoren | E-Mail- und Instagram-Konnektor lehnen jede Aktion ab; nur Leserechte; Zugänge mit mehr Rechten werden abgewiesen. | `server/connectors.mjs` |
 | App: Freigabelogik | Untersagte Handlungen sind `never` und werden auch bei Bedienung durch den Gründer abgelehnt und protokolliert. „Veröffentlicht“ ist nur noch ein **Vermerk**, nachdem der Gründer selbst veröffentlicht hat. | `js/actions.js` |
-| App: Berechtigungen | „Automatisch veröffentlichen“ ist nicht mehr erteilbar; alte Berechtigungen wirken nie und können widerrufen werden. | `js/autonomy.js` |
+| App: Berechtigungen | Keine automatisch erteilbaren Handlungen (ab 2.24.0 auch keine automatische Freigabe); alte Berechtigungen wirken nie und können widerrufen werden. | `js/autonomy.js` |
 | App: KI-Chat | Aufträge zum Senden, Veröffentlichen, Antworten, Folgen, Liken, zu Verträgen und Kontoänderungen werden abgelehnt („Ich habe nichts ausgeführt“). | `js/assistant.js` (`RISKY`) |
 | Quelltext | Kein Code ruft Sende-, Veröffentlichungs-, Antwort- oder Entwurfs-Endpunkte auf. | Test |
+| Bereitstellung | Nur die drei eigenen Worker; keine Routen, Domains, fremden Datenbanken; Agent höchstens Stufe 2 | `scripts/check-deploy.mjs` (`docs/CLOUDFLARE-SICHERHEIT.md`) |
 
 Automatische Tests: `tests/richtlinie.spec.mjs` (alle Schichten), dazu `tests/agent-core.spec.mjs`, `tests/konnektoren.spec.mjs`, `tests/actions.spec.mjs`, `tests/autonomy.spec.mjs`. Sie laufen bei jeder Änderung lokal und in GitHub Actions.
 
@@ -71,7 +78,7 @@ Automatische Tests: `tests/richtlinie.spec.mjs` (alle Schichten), dazu `tests/ag
 | Anbindung | Recht | Nicht angefordert |
 |---|---|---|
 | Google / Gmail | `gmail.metadata` (nur Kopfzeilen: Absender-Domain, Betreff, Datum) | `gmail.send`, `gmail.compose`, `gmail.modify`, `gmail.readonly` |
-| Instagram | `instagram_business_basic`, `instagram_business_manage_insights` (Profil, Statistiken) | `instagram_business_content_publish`, `instagram_business_manage_comments`, `instagram_business_manage_messages` |
+| Instagram | **keine Anbindung** (zurückgestellt). Nur dokumentiert: später höchstens `instagram_business_basic`, `instagram_business_manage_insights` | `instagram_business_content_publish`, `instagram_business_manage_comments`, `instagram_business_manage_messages` |
 | Webseite, Kunden-App | keine (öffentliche Erreichbarkeit) | Zugang zur Webseite, zu Rork, zur Datenbank |
 | Kundenservice | keine eigene (nutzt die E-Mail-Kopfzeilen) | Antwort- oder Nachrichtenrechte |
 | Cloudflare | Token nur für eigene Worker und D1, ohne Zonen- und Domain-Rechte | DNS, Domains, Abrechnung |

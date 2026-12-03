@@ -18,6 +18,28 @@ Ein Zugang mit mehr Rechten als `gmail.metadata` wird vom Agenten automatisch ab
 
 `gmail.readonly` (Nachrichtentexte) wird erst gebraucht, wenn Antworten inhaltlich vorbereitet werden sollen; siehe Abschnitt 2.
 
+## 1a. Individuelle Antwortentwürfe trotz reiner Leserechte (Stand 03.12.2026)
+Mit `gmail.metadata` sieht die Management AI nur **Absender-Domain, Betreff, Datum und Kennzeichen**, nie den Text. Für individuelle Entwürfe gibt es drei Wege. Keiner braucht ein Schreib-, Entwurfs- oder Senderecht.
+
+| Weg | Wie | Was die KI sieht | Einschätzung |
+|---|---|---|---|
+| **A. Vorschlag aus Kopfzeilen** (automatisch) | Der Agent ordnet die E-Mail ein (Anfrage, Storno, Kooperation, Rechnung …). Die App schlägt ein passendes Antwortgerüst aus Playbook und FAQ vor, mit Platzhaltern statt erfundener Zusagen, Preise oder Termine. | Betreff, Kategorie, Absender-Domain | Schnell; noch nicht individuell. |
+| **B. Text einfügen** (empfohlen) | Sie kopieren in Gmail den Text der E-Mail (oder nur die wichtigen Sätze) und fügen ihn in der App beim Vorgang ein. Die KI schreibt daraus einen **individuellen Entwurf** in Ihrem Stil (Playbook, Gedächtnis, Kennzahlen). Sie kopieren ihn zurück nach Gmail und senden selbst. | nur den Text, den Sie selbst einfügen | Individuell, Sie behalten die Kontrolle. Der eingefügte Text bleibt auf dem Gerät bzw. im verschlüsselten Tresor; zur Formulierung geht er einmalig an die eigene KI-Gegenstelle, die ihn nicht speichert. |
+| C. Nachrichtentexte automatisch lesen | Recht `gmail.readonly` | den vollständigen Inhalt | **Nicht vorgesehen.** Mehr Datenzugriff; wäre eine eigene Entscheidung von Ihnen. Auch damit gäbe es kein Schreib- oder Senderecht. |
+
+Heute schon möglich: Weg B über den KI-Chat (Text einfügen, „Antwort entwerfen“). Geplant mit dem E-Mail-Baustein: Wege A und B direkt am E-Mail-Vorgang, mit „Entwurf kopieren“.
+**Hinweis zu iOS:** Ein direktes „Teilen“ aus der Gmail-App in die Management AI unterstützt iOS für Web-Apps nicht; deshalb Kopieren und Einfügen.
+
+**Nie angefordert:**
+- `gmail.send` (senden)
+- `gmail.compose` (Entwürfe)
+- `gmail.modify` (ändern, archivieren, Kennzeichen)
+- `gmail.insert` und `gmail.labels`
+- `gmail.settings.*` (Einstellungen)
+- `https://mail.google.com/` (Vollzugriff, auch Löschen)
+
+Der Agent lehnt jeden Zugang ab, der mehr als `gmail.metadata` enthält. Er ruft Gmail nur lesend ab (GET, `format=metadata`) und bezieht früher erteilte Rechte nicht ein (`include_granted_scopes=false`). Das ist getestet in `tests/richtlinie.spec.mjs`.
+
 ## 2. Datensparsame Verarbeitung (Vorschlag)
 
 | Teil | Wo | Was wird gespeichert |
