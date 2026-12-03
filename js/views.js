@@ -67,7 +67,7 @@ function mCard(m) {
   const v = m.supersedes || m.supersededBy;
   const chk = m.active && !m.kind ? memCheck(m) : [];
   return `<div class="card ${m.active ? "" : "old"}" data-mid="${esc(m.id)}"><div class="row sp"><b>${esc(m.title)}</b><span class="chip">${esc(m.kind ? "KI" : MEM_ART[memArt(m)] + " · " + m.cat)}</span></div>
-<div class="mut">${stl(m.status)} · ${fmt(m.date)}${m.active ? "" : " · ersetzt"}${m.private ? " · 🔒 vertraulich" : ""}${chk.length ? ` · <span class="mem-chk">⚠️ ${esc(chk.join(", "))}</span>` : ""}</div>${m.text ? `<p>${esc(m.text)}</p>` : ""}
+<div class="mut">${stl(m.status)} · ${fmt(m.date)}${m.active ? "" : " · ersetzt"}${m.private ? " · 🔒 vertraulich" : ""}${chk.length ? ` · <span class="mem-chk">⚠️ ${esc(chk.join(", "))}</span>` : ""}</div>${m.text ? `<p>${esc(m.text)}</p>` : memIncomplete(m) ? `<p class="mem-leer warn-t">⚠️ Inhalt fehlt – bitte unter „Ändern“ ergänzen oder löschen. Die KI kennt sonst nur die Überschrift.</p>` : ""}
 ${m.reason ? `<div><span class="mut">Begründung:</span> ${esc(m.reason)}</div>` : ""}${m.result ? `<div><span class="mut">Ergebnis:</span> ${esc(m.result)}</div>` : ""}
 ${m.changeReason ? `<div><span class="mut">Grund der Änderung:</span> ${esc(m.changeReason)}</div>` : ""}
 <div class="row" style="margin-top:8px">${m.active && !m.kind ? `<button class="s" data-a="editMem" data-id="${esc(m.id)}">Ändern</button>` : ""}${m.active && !m.kind && m.status !== "confirmed" ? `<button class="s" data-a="memOk" data-id="${esc(m.id)}">Bestätigen</button>` : ""}${v ? `<button class="s" data-a="hist" data-id="${esc(m.id)}">Verlauf</button>` : ""}${!m.kind ? `<button class="s" data-a="memDel" data-id="${esc(m.id)}">Löschen</button>` : ""}</div></div>`;

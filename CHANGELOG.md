@@ -1,6 +1,45 @@
 # Änderungsprotokoll
 
-## 2.21.0 (in Vorbereitung, Veröffentlichung nur nach Freigabe des Gründers) – Finanzen lokal, Fehlererkennung (Baustein B), Antwortqualität II
+## 2.22.0 (in Vorbereitung, Veröffentlichung nur nach Freigabe des Gründers) – Gedächtnis speichert den vollständigen Inhalt
+
+- **Fehler aus dem Gerätetest 2.20.0:**
+  - Ein über den KI-Chat bestätigter Eintrag „Aktuelles operatives Unternehmensziel“ wurde ohne Inhalt gespeichert.
+  - Art und Kategorie standen fest auf „Entscheidung“.
+  - Ein neuer Chat fand deshalb kein Ziel.
+- **Ursache:**
+  - Das Werkzeug `merken_vorschlagen` kannte nur einen Titel.
+  - Die App speicherte den Inhalt deshalb leer und die Kategorie fest auf „Entscheidung“.
+  - „Erledigt“ wurde ohne Prüfung des gespeicherten Eintrags gemeldet.
+  - Das betrifft nur Gedächtniseinträge aus dem KI-Modell. Eigene Merken-Vorschläge der App hatten einen Inhalt.
+- **Korrektur:**
+  - **Inhalt ist Pflicht.** Das Werkzeug verlangt Titel, vollständigen Inhalt und Art; Erfinden ist ausdrücklich untersagt.
+  - **Fehlender Inhalt:**
+    - Liefert das Modell keinen Inhalt, übernimmt die App ihn aus den eigenen Worten des Gründers in derselben Nachricht. Das ist in der Vorschau gekennzeichnet.
+    - Gibt es auch dort keinen Inhalt, ist kein Bestätigen möglich, nur „Inhalt ergänzen“.
+  - **Art und Kategorie** werden automatisch erkannt (Ziel, Entscheidung, Präferenz, Erfahrung, Erkenntnis, Annahme, Fakt). Ein Ziel landet in „Ziele“. „Zielgruppe“ und „erzielt“ gelten nicht als Ziel.
+  - **Vorschau vor dem Bestätigen:** Titel, Art · Kategorie und vollständiger Inhalt. Über „Bearbeiten“ lässt sich alles vorher ändern.
+  - **Speichern wird geprüft:**
+    - Leerer Titel oder Inhalt wird nie gespeichert.
+    - „Erledigt“ erscheint erst, wenn der gespeicherte Eintrag den Inhalt tatsächlich enthält.
+    - Gleiches gilt für Aufgaben: Ein leerer Titel wird abgelehnt, statt eine leere Aufgabe anzulegen.
+  - **Abruf im neuen Chat:** Die KI erhält das aktuelle Ziel mit Inhalt (bis 300 Zeichen in der Zielübersicht, bis 400 im Gedächtnis-Kontext).
+- **Vorhandene fehlerhafte Einträge** werden erkannt, aber nie automatisch ergänzt:
+  - Befund „Gedächtniseinträge ohne Inhalt“ mit Titel, Art und Kategorie.
+  - Hinweis „Inhalt fehlt“ in der Gedächtnis-Ansicht.
+  - Die KI sieht „INHALT FEHLT – nichts ergänzen, beim Gründer nachfragen“.
+  - Bestätigt der Gründer das Ziel erneut mit Inhalt, gilt das nicht als Dublette. Der leere Eintrag wird ersetzt (Verlauf bleibt erhalten, „Rückgängig“ stellt ihn wieder her).
+- **Datenformat:** unverändert, Datenversion 6. Kein Update-Risiko, Rückbau auf 2.21.0 möglich.
+- **Tests:**
+  - Neu: `tests/gedaechtnis-inhalt.spec.mjs` deckt den gesamten Ablauf ab: Chat-Nachricht → Vorschau → Bestätigung → Speicherung → Abruf im neuen Chat und nach Neuladen. Außerdem: alter Werkzeugaufruf ohne Inhalt, Sperre ohne Inhalt, Bearbeiten, alle Arten, Aufgaben, vorhandene fehlerhafte Einträge, lokaler Weg.
+  - Oberflächenprüfung für die Vorschau und das Bearbeiten-Fenster (iPhone, iPad, 375 px und 320 px).
+- **Live-Prüfung nach Veröffentlichung:** neuer Ablauf „Live-Prüfung Veröffentlichung“ (`tests/live-release.spec.mjs`). Er prüft mit den echten veröffentlichten Dateien:
+  - Start auf iPhone und iPad;
+  - Migration;
+  - Kopplung und Synchronisierung über den echten Server;
+  - Zugangsschutz;
+  - Aufräumen des Test-Tresors.
+
+## 2.21.0 (veröffentlicht 03.12.2026, PR #28, Freigabe des Gründers) – Finanzen lokal, Fehlererkennung (Baustein B), Antwortqualität II
 
 - **Finanzen (nur auf dem Gerät, Datenversion 6):**
   - „Mehr › Finanzen“ erfasst Einnahmen, Ausgaben, laufende Kosten (monatlich, vierteljährlich, jährlich) und Kontostände.

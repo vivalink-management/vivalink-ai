@@ -379,6 +379,7 @@ function findings() {
   if (scf) add("sys-sync-chat", "system", scf.sev, "fakt", scf.title, scf.detail, ["Mehr › Synchronisierung"], "more");
   const stf = typeof syncTrendFinding === "function" ? syncTrendFinding() : null;
   if (stf) add("sys-sync-trend", "system", stf.sev, "fakt", stf.title, stf.detail, ["Mehr › Synchronisierung"], "more");
+  if (typeof memFindings === "function") memFindings(add); // Gedächtniseinträge ohne Inhalt (ab 2.22, nie automatisch ergänzt)
   if (typeof finFindings === "function") finFindings(add); // Finanzen (ab 2.21, nur mit eigenen Einträgen)
   if (typeof incidentFinding === "function") incidentFinding(add); // Störung an Claude gemeldet (ab 2.16)
   const md = typeof kpiMeetupFinding === "function" ? kpiMeetupFinding() : null;
