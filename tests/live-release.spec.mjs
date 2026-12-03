@@ -93,7 +93,7 @@ test("Live: Update von 2.20.0 (Datenversion 5) auf die veröffentlichte Version 
     const g = await p.evaluate(() => {
       const L = [];
       memFindings((...a) => L.push(a[0]));
-      return { befund: L.includes("g-leer"), text: S.memory.find((m) => m.id === "m-leer-live").text, ki: kiZiele().map((b) => b.t).join(" ").includes("INHALT FEHLT") };
+      return { befund: L.includes("g-leer"), text: S.memory.find((m) => m.id === "m-leer-live").text, ki: memContext("Was ist unser aktuelles Unternehmensziel?", [], { freigaben: { gedaechtnis: true } }, "beratung").text.includes("INHALT FEHLT") }; // tatsächliche Eingabe der KI (Gedächtnis-Kontext)
     });
     console.log("ERGEBNIS leerer-eintrag " + JSON.stringify(g));
     expect(g).toEqual({ befund: true, text: "", ki: true });
