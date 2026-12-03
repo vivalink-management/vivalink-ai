@@ -11,6 +11,8 @@ import { APP, SCHEMA } from "./version.mjs";
 
 const BASE = "https://vivalink-management.github.io/vivalink-ai/";
 const SYNC = "https://vivalink-sync.hidden-art-0326.workers.dev";
+// eigene Gegenstellen (nach der Kopplung fragt die App z. B. den Status des Hintergrund-Agenten ab)
+const OWN = [SYNC, "https://vivalink-agent.hidden-art-0326.workers.dev", "https://vivalink-ki.hidden-art-0326.workers.dev"];
 test.skip(!process.env.LIVE, "nur mit LIVE=1");
 const VERSION = process.env.LIVE_VERSION || APP;
 test.setTimeout(240_000);
@@ -22,7 +24,7 @@ async function dev(browser, name, out, opt = {}) {
   p.on("pageerror", (e) => out.errors.push(name + ": " + e.message));
   p.on("request", (r) => {
     const u = r.url();
-    if (!u.startsWith(BASE) && !u.startsWith(SYNC) && !/^(data|blob):/.test(u)) out.ext.push(u);
+    if (!u.startsWith(BASE) && !OWN.some((o) => u.startsWith(o)) && !/^(data|blob):/.test(u)) out.ext.push(u);
   });
   return { ctx, p };
 }
