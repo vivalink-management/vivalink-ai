@@ -60,14 +60,31 @@ self.addEventListener("install", (e) => {
       .then((c) => c.addAll(F.map((u) => new Request(u, { cache: "reload" }))))
       .catch((err) => caches.delete(C).then(() => Promise.reject(err))),
   );
-  self.skipWaiting();
+  /* Kein sofortiges skipWaiting mehr: Der Browser prüft bei jedem Öffnen auf eine neue Version und installiert sie, während
+     die Seite noch lädt. Mit sofortigem Übernehmen begann die Aktivierung mitten im Laden; in WebKit (iPhone/iPad) hielt der
+     Browser die restlichen Skripte dann dauerhaft an (CI 03.12.2026: 21 von 32 Skripten geladen, Service Worker „activating“,
+     trotz 3-s-Grenze). Die neue Version wartet deshalb, bis die App vollständig gestartet ist und „vl-aktivieren“ sendet
+     (js/app.js). Ohne bisherigen Service Worker (Erstinstallation) aktiviert der Browser sofort. */
+});
+self.addEventListener("message", (e) => {
+  if (e.data === "vl-aktivieren") self.skipWaiting();
 });
 /* Aktivierung nie blockieren: Solange ein Service Worker „activating“ ist, hält der Browser alle Anfragen der Seite an.
    In WebKit (Safari auf iPhone und iPad) hing das Aufräumen bzw. die Übernahme (clients.claim) gelegentlich, während die
    Seite gerade lud – die App blieb dann beim Start stehen (CI 03.12.2026, Zustand „activating“, Seite „loading“).
    Deshalb höchstens 3 s warten; das Aufräumen läuft danach weiter bzw. wird bei der nächsten Anfrage nachgeholt. */
 const AKT_MAX = 3000;
-const aufraeumen = () => caches.keys().then((k) => Promise.all(k.filter(own).map((x) => caches.delete(x))));
+// Nur ältere eigene Speicher (bzw. ohne Versionsnummer): Beim Nachholen nach einem Neustart darf der Speicher einer bereits
+// installierten, noch wartenden neueren Version nicht gelöscht werden. Bei der Aktivierung wird alles Fremde entfernt (Rückbau).
+const ver = (k) => (/(\d+)\.(\d+)\.(\d+)$/.exec(k) || []).slice(1).map(Number);
+const aelter = (k) => {
+  const a = ver(k),
+    b = ver(C);
+  if (a.length !== 3 || b.length !== 3) return true;
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] < b[i];
+  return false;
+};
+const aufraeumen = (nurAeltere) => caches.keys().then((k) => Promise.all(k.filter((x) => own(x) && (!nurAeltere || aelter(x))).map((x) => caches.delete(x))));
 let aufgeraeumt = null;
 self.addEventListener("activate", (e) => {
   aufgeraeumt = aufraeumen()
@@ -84,7 +101,7 @@ const fresh = (req) => {
 };
 self.addEventListener("fetch", (e) => {
   const req = e.request;
-  if (!aufgeraeumt) e.waitUntil((aufgeraeumt = aufraeumen().catch(() => {}))); // nach Neustart des Service Workers nachholen
+  if (!aufgeraeumt) e.waitUntil((aufgeraeumt = aufraeumen(true).catch(() => {}))); // nach Neustart des Service Workers nachholen
   if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
   e.respondWith(
     fetch(fresh(req))

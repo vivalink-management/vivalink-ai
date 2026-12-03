@@ -35,6 +35,7 @@ Stand: 03.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
   - Entfernt werden zusätzlich: zitierte Inhalte, Links, IBAN, Tokens und lange Kennungen.
   - Übertragen werden nur die erlaubten Felder.
   - Keine Kosten: keine KI-Aufrufe, höchstens 3 Meldungen je Woche.
+  - Start nach Updates (WebKit): Die neue Version übernimmt erst nach vollständigem App-Start, nicht mehr mitten im Laden (Hänger „activating“ im CI trotz 3-s-Grenze). Das Verhalten im Inneren von WebKit ist nicht einsehbar; die Korrektur gilt erst nach mehreren grünen WebKit-Läufen als bestätigt.
 - **Beobachten (Ursache gefunden, noch nicht als erledigt gewertet):** gelegentlicher Fehlschlag beim Schlüsselwechsel in der allgemeinen Live-Prüfung.
   - Die Diagnose vom 03.12. abends lautet „Läuft bereits“. Ursache: Die Testversion war noch 2.8.3 und brach ab, wenn gleichzeitig eine Hintergrund-Synchronisierung lief.
   - Gezielt nachgestellt: 2.8.3 scheitert, 2.27.0 wartet und erneuert erfolgreich.
