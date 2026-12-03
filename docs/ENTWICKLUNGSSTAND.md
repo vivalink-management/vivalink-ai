@@ -9,6 +9,17 @@ Stand: 03.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
 - Selbstständig nur risikoarme interne Fehlerbehebung mit Tests, Risikobewertung, Protokoll und Rückweg.
 - Anleitungen angepasst (PR #30): `EINRICHTUNG-EXTERN.md`, `EMAIL-DATENSPARSAM.md` (nur `gmail.metadata`), `INSTAGRAM-AUTOMATIK.md` (nur Statistiken, optional), `BAUSTEINE-VORBEREITUNG.md`, Plan Abschnitt 12.
 - Technische Durchsetzung: Zweig `claude/autonomie-richtlinie` (App 2.23.0, Agent 1.1.0, `tests/richtlinie.spec.mjs`); Veröffentlichung und Agent-Bereitstellung nur mit Freigabe (Bereitstellung braucht das neue Cloudflare-Token). Bis dahin: Agent live auf Stufe 2 begrenzt, ohne Konnektoren.
+- ✅ **PR #30 zusammengeführt (03.12.2026):** Richtlinie und angepasste Anleitungen auf `main`.
+- ✅ **2.22.1 veröffentlicht (03.12.2026, PR #31, Freigabe des Gründers):** Die Zielübersicht nennt Einträge ohne Inhalt. Live geprüft: 34 Dateien identisch mit `main`; Live-Prüfung Veröffentlichung, Agent und KI-Schutz erfolgreich.
+  - Vor dem Zusammenführen schlug die Live-Prüfung erwartungsgemäß fehl, weil sie die veröffentlichte Version 2.22.0 mit 2.22.1 verglich. Nach der Veröffentlichung bestand sie.
+- **2.23.0 (PR #32, Freigabe ausstehend):** technische Durchsetzung der Richtlinie. Lokal 1092 bestanden, 0 fehlgeschlagen. Agent 1.1.0 wird nur mit eigener Freigabe und neuem Cloudflare-Token bereitgestellt.
+- **Gerätetests 2.22.x (Gründer):**
+  - Gedächtnis-Eintrag über den KI-Chat speichern; der Inhalt muss vollständig erscheinen.
+  - Vorhandener leerer Eintrag: Hinweis „Inhalt fehlt“; die KI fragt nach, statt etwas zu erfinden.
+- **Gerätetests 2.23.0 (nach Veröffentlichung):**
+  - Im Studio einen Beitrag als „veröffentlicht“ vermerken.
+  - Im KI-Chat „Sende die E-Mail …“ bzw. „Veröffentliche …“: Ablehnung erscheint.
+  - Unter „Mehr › Autonomie“: nur „Beiträge automatisch freigeben“ wählbar.
 
 ## 0. Aktueller Auftrag: geprüfte Geschäftskennzahlen (Übergabe vom 30.11.2026) – Stand 2.18.0
 
