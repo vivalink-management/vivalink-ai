@@ -48,7 +48,7 @@ test("Live: Start auf iPhone und iPad, Finanzen erreichbar, keine Fehler, keine 
   expect(out).toEqual({ errors: [], ext: [] });
 });
 
-test("Live: Migration 2.20.0 (Datenversion 5) → 2.21.0 (6) mit den echten veröffentlichten Dateien", async ({ browser }) => {
+test("Live: Update von 2.20.0 (Datenversion 5) auf die veröffentlichte Version (6) mit den echten Dateien; leerer Gedächtniseintrag erkannt, nicht ergänzt", async ({ browser }) => {
   const out = { errors: [], ext: [] };
   const { ctx, p } = await dev(browser, "iPhone 15", out);
   const FIX = "tests/fixtures/legacy-v2200/";
@@ -70,6 +70,8 @@ test("Live: Migration 2.20.0 (Datenversion 5) → 2.21.0 (6) mit den echten ver�
   await ready(p);
   await p.evaluate(async () => {
     S.tasks.push({ id: "t-live", title: "Aufgabe aus 2.20.0 (künstlich)", prio: "hoch", area: "App", due: "2026-12-10", done: false, updatedAt: Date.now() });
+    // Fehlerbild aus dem Gerätetest 2.20.0: Gedächtniseintrag ohne Inhalt (künstlich)
+    S.memory.push({ id: "m-leer-live", cat: "Entscheidung", title: "Aktuelles operatives Unternehmensziel", text: "", status: "confirmed", date: "2026-12-02", reason: "", result: "", private: false, active: true, createdAt: Date.now(), updatedAt: Date.now() });
     await save();
   });
   const before = await p.evaluate(() => JSON.parse(JSON.stringify(S)));
@@ -86,6 +88,16 @@ test("Live: Migration 2.20.0 (Datenversion 5) → 2.21.0 (6) mit den echten ver�
   expect(r.chats).toEqual(before.chats);
   expect(r.metrics).toBe(before.metrics.length);
   expect(r.safety && r.safety.data.tasks).toEqual(before.tasks);
+  // ab 2.22.0: leerer Eintrag als Befund erkannt, für die KI gekennzeichnet, Inhalt nicht erfunden
+  if (await p.evaluate(() => typeof memFindings === "function")) {
+    const g = await p.evaluate(() => {
+      const L = [];
+      memFindings((...a) => L.push(a[0]));
+      return { befund: L.includes("g-leer"), text: S.memory.find((m) => m.id === "m-leer-live").text, ki: kiZiele().map((b) => b.t).join(" ").includes("INHALT FEHLT") };
+    });
+    console.log("ERGEBNIS leerer-eintrag " + JSON.stringify(g));
+    expect(g).toEqual({ befund: true, text: "", ki: true });
+  }
   console.log("ERGEBNIS migration " + JSON.stringify({ v: r.v, schema: r.sv, aufgaben: r.tasks.length, gedaechtnis: r.memory.length, sicherung: !!r.safety }));
   await ctx.close();
   expect(out).toEqual({ errors: [], ext: [] });
