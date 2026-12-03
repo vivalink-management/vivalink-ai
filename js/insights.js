@@ -68,7 +68,7 @@ function externalSuggestions(text, src) {
     const body = l.replace(/^\[?(empfehlung|annahme|fakt|erkenntnis)\]?:?\s*|^(ich empfehle|empfohlen|erkenntnis|fazit|kurzfazit):?\s*/i, "").trim();
     if (body.length < 15) continue;
     const title = body.split(/(?<=[.!?])\s/)[0].slice(0, 160);
-    const c = { title, text: body.length > title.length ? body.slice(0, 600) : "", art, cat: MEM_ART_CAT[art] || "Ziele", reason: "aus einer Antwort von " + src + " (Einschätzung, bitte prüfen)", status: "estimate" };
+    const c = { title, text: body.slice(0, 600), /* ab 2.22: immer der vollständige Inhalt, nie leer */ art, cat: MEM_ART_CAT[art] || "Ziele", reason: "aus einer Antwort von " + src + " (Einschätzung, bitte prüfen)", status: "estimate" };
     const mm = memMatch(c);
     if (mm.dup || out.some((o) => similarTitle(o.title, title))) continue;
     if (mm.conflict) Object.assign(c, { replaces: mm.conflict.id, conflictTitle: mm.conflict.title });

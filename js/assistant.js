@@ -69,7 +69,7 @@ function goalLevels(T = S) {
 }
 function kiZiele(T = S) {
   const g = goalLevels(T);
-  const line = (m) => m.title + (m.text ? " – " + redact(m.text).replace(/\s+/g, " ").slice(0, 160) : "") + (m.date ? " (festgehalten " + fmt(m.date) + ")" : "");
+  const line = (m) => m.title + (m.text ? " – " + redact(m.text).replace(/\s+/g, " ").slice(0, 300) : memIncomplete(m) ? " – INHALT FEHLT (nichts ergänzen, den Gründer fragen)" : "") + (m.date ? " (festgehalten " + fmt(m.date) + ")" : "");
   const B = [];
   if (g.aktuell.length) {
     B.push({ k: g.aktuell[0].status === "confirmed" ? "fakt" : "annahme", t: "WICHTIGSTES AKTUELLES (OPERATIVES) ZIEL: " + line(g.aktuell[0]) });
@@ -398,7 +398,7 @@ const ACT_DEF = {
   "task.done": { policy: "chat.task.done", t: (a) => `Aufgabe erledigt: „${a.title}“` },
   drafts: { policy: "chat.drafts", t: (a) => `${a.n} Instagram-Entwürfe für ${a.label} vorbereiten` },
   repair: { policy: "repair.auto", t: () => "Eindeutige Datenfehler reparieren (mit Rückgängig-Punkt)" },
-  "memory.add": { policy: "chat.memory", t: (a) => `Ins Gedächtnis übernehmen${a.art && MEM_ART[a.art] ? " (" + MEM_ART[a.art] + ")" : ""}: „${a.title}“` },
+  "memory.add": { policy: "chat.memory", t: (a) => `Ins Gedächtnis übernehmen${a.art && MEM_ART[a.art] ? " (" + MEM_ART[a.art] + (a.cat && a.cat !== MEM_ART[a.art] ? " · " + a.cat : "") + ")" : ""}: „${a.title}“` },
   "task.delete": { policy: "chat.task.delete", t: (a) => `Aufgabe löschen: „${a.title}“` },
   "measure.add": { policy: "chat.measure", t: (a) => `Als Maßnahme verfolgen: „${a.title}“ (${a.metric ? "Kennzahl " + metricName(a.metric) : "ohne Kennzahl"}, Prüfung ${fmt(a.checkAt)})` },
 };
@@ -473,7 +473,7 @@ function existingDup(x) {
   if (x.type === "task.add") return S.tasks.find((t) => !t.deleted && !t.done && similarTitle(t.title, x.args.title)) || null;
   if (x.type === "measure.add") return S.tasks.find((t) => !t.deleted && t.measure && !t.measure.outcome && similarTitle(t.title, x.args.title)) || null;
   // Gedächtnis: ähnlicher Titel UND gleicher Inhalt = Dublette; ein bewusst ersetzter Eintrag (Aktualisierung) zählt nicht
-  if (x.type === "memory.add") return S.memory.find((m) => !m.deleted && m.active !== false && !m.kind && m.id !== x.args.replaces && similarTitle(m.title, x.args.title) && !memDiffers(m.title + " " + (m.text || ""), x.args.title + " " + (x.args.text || ""))) || null;
+  if (x.type === "memory.add") return S.memory.find((m) => !m.deleted && m.active !== false && !m.kind && m.id !== x.args.replaces && !memIncomplete(m) && similarTitle(m.title, x.args.title) && !memDiffers(m.title + " " + (m.text || ""), x.args.title + " " + (x.args.text || ""))) || null;
   return null;
 }
 /* Führt einen Auftrag aus. by: "auto" (vom Assistenten) | "gruender" (Tippen auf dem Bildschirm). Nie per Sprache freigeben. */
@@ -485,7 +485,8 @@ async function runAction(x, by) {
     if (x.type === "task.add") {
       // Schutz gegen doppelte Ausführung (Wiederholversuch, doppeltes Tippen, mehrfach verarbeitete Nachricht)
       if (x.key && S.tasks.some((y) => !y.deleted && y.srcKey === x.key)) return { ok: false, error: "bereits angelegt" };
-      const t = { id: uid(), title: str(a.title, 300), prio: PR[a.prio] != null ? a.prio : "mittel", area: "Chat", due: a.due || "", done: false, src: "chat", ...(x.key ? { srcKey: x.key } : {}) };
+      if (String(a.title || "").replace(/[^0-9a-zäöüß]/gi, "").length < 3) return { ok: false, error: "Titel fehlt – keine Aufgabe angelegt" }; // ab 2.22: keine leeren Aufgaben
+      const t = { id: uid(), title: str(String(a.title).trim(), 300), prio: PR[a.prio] != null ? a.prio : "mittel", area: "Chat", due: a.due || "", done: false, src: "chat", ...(x.key ? { srcKey: x.key } : {}) };
       touch(t);
       S.tasks.push(t);
       x.undo = { task: t.id };
@@ -523,16 +524,19 @@ async function runAction(x, by) {
     }
     if (x.type === "memory.add") {
       if (x.undo && x.undo.memory && S.memory.some((y) => y.id === x.undo.memory && !y.deleted)) return { ok: false, error: "bereits übernommen" };
-      if (a.art || a.replaces) {
-        const n = memCreate(a);
-        x.undo = { memory: n.id, ...(n.supersedes ? { restore: n.supersedes } : {}) };
-        return { ok: true, detail: "Gedächtniseintrag" + (n.supersedes ? " (ersetzt älteren)" : "") };
+      // ab 2.22: nie ohne Inhalt speichern; Art und Kategorie geprüft; Erfolg erst nach Kontrolle des gespeicherten Eintrags
+      const p = memProposal(a);
+      if (p.fehlt) return { ok: false, error: p.fehlt + " fehlt – nichts gespeichert. Bitte ergänzen." };
+      // gleichnamiger Eintrag ohne Inhalt (Fehler bis 2.21) wird ersetzt, nicht doppelt angelegt (Rückgängig stellt ihn wieder her)
+      if (!p.replaces) {
+        const leer = memLive().find((m) => memIncomplete(m) && similarTitle(m.title, p.title));
+        if (leer) p.replaces = leer.id;
       }
-      const n = { id: uid(), cat: CATS.includes(a.cat) ? a.cat : "Entscheidung", title: str(a.title, 200), text: str(a.text, 2000), status: "confirmed", date: today(), reason: "aus dem KI-Chat übernommen (bestätigt durch Tippen)", result: "", private: false, active: true, createdAt: Date.now() };
-      touch(n);
-      S.memory.push(n);
-      x.undo = { memory: n.id };
-      return { ok: true, detail: "Gedächtniseintrag" };
+      const n = memCreate(p);
+      const chk = S.memory.find((y) => y.id === n.id);
+      if (!chk || !String(chk.text || "").trim() || chk.title !== p.title) return { ok: false, error: "Speichern nicht bestätigt" };
+      x.undo = { memory: n.id, ...(n.supersedes ? { restore: n.supersedes } : {}) };
+      return { ok: true, detail: "Gedächtniseintrag (" + MEM_ART[n.art] + " · " + n.cat + ")" + (n.supersedes ? " (ersetzt älteren)" : "") };
     }
     return { ok: false, error: "nicht unterstützt" };
   });
@@ -711,7 +715,7 @@ async function localAnswer(chat, text) {
     } else if (k === "merken") {
       const t = stripCmd(text, /^(bitte )?(merk(e)? dir|speicher(e)? (dir|im gedächtnis)|notier(e)? dir)\s*[:,]?\s*(dass\s*)?/i);
       if (t.length < 3) blocks.push({ k: "hinweis", t: "Was soll ich mir merken?" });
-      else actions.push({ type: "memory.add", args: { title: t.charAt(0).toUpperCase() + t.slice(0, 199).slice(1), text: "", cat: "Entscheidung" } });
+      else actions.push({ type: "memory.add", args: { title: memTitleOf(t), text: str(t.charAt(0).toUpperCase() + t.slice(1), 2000), quelle: "eigene Worte" } });
     }
   }
   const topic = I.find((k) => TOOLS[k] || ["lage", "plan"].includes(k)) || chat.topic || null;
@@ -757,7 +761,23 @@ function kiToolSpecs(intent = { allow: new Set(["task.add", "memory.add"]) }) {
   const spec = Object.entries(TOOLS).map(([name, t]) => ({ type: "function", function: { name, description: t.d, parameters: { type: "object", properties: name === "aufgaben" ? { woche: { type: "string", enum: ["alle", "diese", "naechste"] } } : name === "gedaechtnis" ? { stichwort: { type: "string" } } : {} } } }));
   if (playbookApproved()) spec.push({ type: "function", function: { name: "wissen", description: "Vivalink-Playbook: allgemeine Erfahrungswerte zu Community- und Event-Angeboten (keine Vivalink-Fakten)", parameters: { type: "object", properties: { thema: { type: "string", enum: PLAYBOOK.sections.map((x) => x.id) } } } } });
   if (intent.allow.has("task.add")) spec.push({ type: "function", function: { name: "aufgabe_anlegen", description: "Legt eine Aufgabe an – NUR wenn der Gründer in seiner letzten Nachricht ausdrücklich darum gebeten hat; je Aufgabe genau ein Aufruf", parameters: { type: "object", properties: { titel: { type: "string" }, frist: { type: "string", description: "JJJJ-MM-TT oder leer" } }, required: ["titel"] } } });
-  if (intent.allow.has("memory.add")) spec.push({ type: "function", function: { name: "merken_vorschlagen", description: "Schlägt vor, eine Information ins Gedächtnis zu übernehmen (nur mit Bestätigung des Gründers)", parameters: { type: "object", properties: { titel: { type: "string" } }, required: ["titel"] } } });
+  if (intent.allow.has("memory.add"))
+    spec.push({
+      type: "function",
+      function: {
+        name: "merken_vorschlagen",
+        description: "Schlägt vor, eine Information ins Gedächtnis zu übernehmen (nur mit Bestätigung des Gründers). Der Inhalt muss die vollständige Information enthalten – mit allen genannten Zahlen, Fristen und Gründen, in den Worten des Gründers. Nichts erfinden; fehlt etwas, nachfragen statt vorschlagen.",
+        parameters: {
+          type: "object",
+          properties: {
+            titel: { type: "string", description: "kurze Überschrift, z. B. „Aktuelles operatives Unternehmensziel“" },
+            inhalt: { type: "string", description: "vollständige Information, z. B. „200 aktive Mitglieder bis 31.03.2027“" },
+            art: { type: "string", enum: Object.keys(MEM_ART), description: "ziel, entscheidung, praeferenz, erfahrung, erkenntnis, fakt oder annahme" },
+          },
+          required: ["titel", "inhalt", "art"],
+        },
+      },
+    });
   return spec;
 }
 /* Erreichbarkeit der Gegenstelle (ohne Zugang, ohne Daten, ohne KI-Aufruf) */
@@ -1067,7 +1087,7 @@ async function kiAnswer(chat, text, history, opt = {}) {
       for (const c of calls) {
         const args = c.arguments && typeof c.arguments === "object" ? c.arguments : {};
         if (c.name === "aufgabe_anlegen") actions.push({ type: "task.add", args: { title: str(args.titel, 300), due: DATE_RE.test(args.frist || "") ? args.frist : "" } });
-        else actions.push({ type: "memory.add", args: { title: str(args.titel, 200), text: "", cat: "Entscheidung" } });
+        else actions.push({ type: "memory.add", args: { title: str(args.titel, 200), text: str(args.inhalt, 2000), art: String(args.art || "") } });
       }
       calls = [];
     }
@@ -1097,7 +1117,7 @@ async function kiAnswer(chat, text, history, opt = {}) {
         actions.push({ type: "task.add", args: { title: str(args.titel, 300), due: DATE_RE.test(args.frist || "") ? args.frist : "" } });
         out = "Notiert – die App prüft den Auftrag selbst und zeigt das Ergebnis an. Nicht erneut aufrufen und nichts über das Ergebnis behaupten.";
       } else if (name === "merken_vorschlagen") {
-        actions.push({ type: "memory.add", args: { title: str(args.titel, 200), text: "", cat: "Entscheidung" } });
+        actions.push({ type: "memory.add", args: { title: str(args.titel, 200), text: str(args.inhalt, 2000), art: String(args.art || "") } });
         out = "Vorgeschlagen – wird erst nach Bestätigung durch den Gründer gespeichert.";
       } else out = "unbekanntes Werkzeug";
       results.push("### " + name + "\n" + out.slice(0, 4000));
