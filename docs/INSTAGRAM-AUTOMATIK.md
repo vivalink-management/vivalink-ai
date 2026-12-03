@@ -1,44 +1,37 @@
-# Automatische Instagram-Veröffentlichung: Voraussetzungen und vorbereiteter Aufbau
+# Instagram-Anbindung: nur Statistiken lesen (optional)
 
-**Stand:** Vorbereitet, nicht aktiv. Es wurden keine Zugänge angefordert und nichts veröffentlicht.
+**Stand 03.12.2026, angepasst an die Sicherheits- und Autonomierichtlinie** (`docs/RICHTLINIE-AUTONOMIE.md`).
+Vorbereitet, nicht aktiv. Es wurden keine Zugänge angefordert.
+
+## Grundsatz
+- **Sie veröffentlichen selbst** (Beiträge, Reels, Storys) in der Instagram-App. Die Management AI bereitet Bild, Text, Hashtags und Plan vor; im Studio vermerken Sie danach „veröffentlicht“.
+- Die App **veröffentlicht nie**, beantwortet keine Kommentare oder Direktnachrichten, folgt niemandem und liked nichts. Das gilt auf jeder Autonomiestufe und ist technisch gesperrt (Tests: `tests/richtlinie.spec.mjs`).
+- Der frühere, vorbereitete Veröffentlichungsweg (Container, `media_publish`) ist **entfernt**.
+
+## Wozu die Anbindung noch dient
+- Nur **Statistiken** je Beitrag lesen: Reichweite, Likes, Kommentare (Anzahl), Speicherungen, Teilen, Aufrufe. Fehlende Werte bleiben leer und werden nie geschätzt.
+- Sie fließen in die vorhandene Auswertung (`metrics`) und die Lernlogik (`learn`).
+- **Verzichtbar:** Die Werte lassen sich weiterhin im Studio von Hand eintragen. Die Anbindung spart nur diese Eingabe.
+
+## Rechte (geringstmöglich)
+| angefordert | nicht angefordert (dauerhaft) |
+|---|---|
+| `instagram_business_basic` (Profil, Beitragsliste) | `instagram_business_content_publish` (Veröffentlichen) |
+| `instagram_business_manage_insights` (Statistiken) | `instagram_business_manage_comments` (Kommentare) |
+| | `instagram_business_manage_messages` (Direktnachrichten) |
+
+Ein Zugang mit mehr Rechten wird vom Agenten abgelehnt (`pruefeInstagramRechte`).
 
 ## Voraussetzungen (Meta, kostenlos)
-- **Konto:** Instagram-**Business**- oder Creator-Konto (laut Gründer vorgesehen: Business).
-- **Anmeldeweg:** Zwei Wege sind möglich.
-  - **Instagram API with Instagram Login** (neuer Weg): ohne Facebook-Seite. Berechtigungen `instagram_business_basic`, `instagram_business_content_publish`, `instagram_business_manage_insights`.
-  - **Facebook Login:** braucht eine verknüpfte Facebook-Seite. Berechtigungen `instagram_content_publish`, `instagram_basic`, `instagram_manage_insights`.
-- **Meta-Entwickler-App:** kostenlos anzulegen. Für das **eigene** Konto genügt sie im Entwicklungsmodus mit dem Konto als Tester. Eine App-Prüfung durch Meta wäre erst nötig, wenn fremde Konten angebunden würden.
-- **Zugangs-Token:** langlebig (ca. 60 Tage), regelmäßig erneuerbar. Wird **nur im Worker** als geschütztes Geheimnis gespeichert, nie in der App oder im Repository.
+- Instagram-**Business**-Konto.
+- Anmeldeweg **Instagram API mit Instagram-Login** (ohne Facebook-Seite).
+- Meta-Entwickler-App im **Entwicklungsmodus**, Ihr Konto als Tester; für das eigene Konto ist keine App-Prüfung nötig (vor der Einrichtung erneut prüfen).
+- Zugangs-Token (ca. 60 Tage, erneuerbar) nur als geschütztes Worker-Secret, nie in der App oder im Repository.
 
-## Was die Schnittstelle kann
-- **Formate:** Einzelbild, Karussell (bis 10 Bilder), Reels, Stories.
-- **Bilder:**
-  - müssen als **JPEG unter einer öffentlich erreichbaren Adresse** vorliegen
-  - Der Worker stellt sie kurzzeitig unter einer zufälligen Adresse bereit und löscht sie nach der Veröffentlichung.
-  - Der JPEG-Export ist in der App bereits umgesetzt.
-- **Ablauf:** Container anlegen → Status prüfen → veröffentlichen. Container verfallen nach 24 Stunden.
-- **Kontingent:** Meta nennt widersprüchlich 50 bzw. 100 Veröffentlichungen pro 24 Stunden. Bei 3 Beiträgen pro Woche ist das irrelevant. Der Worker prüft vorher `content_publishing_limit`.
-- **Statistiken:** Reichweite, Interaktionen, Speicherungen, Profilaufrufe je Beitrag. Sie fließen in die vorhandene Auswertung (`metrics`) und Lernlogik (`learn`).
-- **Kosten:** keine.
+## Vor der Einrichtung (Pflicht nach der Richtlinie)
+1. Claude prüft die **aktuellen** Meta-Plattformbedingungen, die Instagram-Nutzungsbedingungen und die technischen Anforderungen der API (Version, Rechte, Grenzen) und hält das Ergebnis mit Datum fest.
+2. Bei unklarer Lage oder Sperrrisiko bleibt die Anbindung aus; die Statistiken werden dann weiter von Hand eingetragen.
+3. Abfragen nur über die offizielle API, mit wenigen Anfragen pro Tag (weit unter den Grenzen), keine Browser-Automatisierung, kein Scraping.
 
-## Vorbereiteter Aufbau (fertig und getestet)
-- **Nur Freigegebenes:** Nur Beiträge mit Status „freigegeben“ und **seit der Freigabe unverändertem Inhalt** dürfen veröffentlicht werden (`canPublish`, Fingerabdruck `approvedHash`).
-- **Einmalig:** `claimPublish` → `finishPublish` mit Zustand `laeuft`, `erledigt` oder `fehler`.
-  - Doppelte oder parallele Veröffentlichung wird verhindert.
-  - Nach einem Fehler ist ein neuer Versuch möglich.
-  - Der Schlüssel ist die Beitrags-ID.
-- **Freigabestufe:** „Veröffentlichen“ ist Stufe 2. Das Veröffentlichen nicht freigegebener Beiträge ist Stufe 3 und wird immer abgelehnt.
-- **Protokoll:** jede Veröffentlichung im Aktionsprotokoll.
-- **Bereits geplant:** freigegebene Beiträge mit Datum und Uhrzeit (Status „Geplant“ bzw. „Fällig“).
-
-## Ablauf nach Freigabe (geplant)
-1. Der Worker (`server/sync-worker.js` wird erweitert) prüft zeitgesteuert (Cron Trigger, kostenlos), welche freigegebenen Beiträge fällig sind.
-   - Zugang dazu: wie bei den geplanten Claude-Aufgaben über die Faktenliste bzw. einen Veröffentlichungsauftrag, den die App beim Freigeben verschlüsselt ablegt.
-2. Ablauf im Worker: Bilder als JPEG → kurzzeitig bereitstellen → Container → veröffentlichen.
-3. Status und Instagram-Link werden zurückgemeldet. Statistiken folgen nach 24 bis 48 Stunden automatisch.
-
-## Was du später entscheiden bzw. tun musst
-1. Instagram auf **Business** stellen (falls noch nicht geschehen).
-2. Anmeldeweg wählen. Empfehlung: Instagram Login, ohne Facebook-Seite.
-3. Meta-Entwickler-Konto und App anlegen. Claude führt Schritt für Schritt durch; Zugangsdaten nie im Chat einfügen.
-4. Festlegen, welche Kategorien nach deiner Freigabe **automatisch zum geplanten Zeitpunkt** veröffentlicht werden.
+## Ihre Schritte (nur nach Ihrer Entscheidung)
+Siehe `docs/EINRICHTUNG-EXTERN.md`, Abschnitt 3.

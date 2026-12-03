@@ -187,3 +187,26 @@ Es gibt keine bezahlten Dienste. Echtzeit-KI mit einem stärkeren Modell wäre k
 - Google-Rückrufpunkt des Agenten (nur Code und Tests mit Attrappe).
 - Eingangskorb-Ansicht in der App, gefüllt aus Attrappen.
 - Laufende Selbstdiagnose und nächtliche Testreihe.
+
+## 12. Anpassung an die Sicherheits- und Autonomierichtlinie (03.12.2026)
+
+Verbindlich: `docs/RICHTLINIE-AUTONOMIE.md`. Sie **ersetzt** in den Abschnitten oben alle Stellen zu Veröffentlichung, Versand, Antworten an Kunden, Instagram-Nachrichten und Webseiten-Formular.
+
+**Was wegfällt:**
+- Instagram-Veröffentlichung (Strang 3) → nur noch **Statistiken lesen**, optional; Sie veröffentlichen selbst.
+- Gmail-Entwürfe (`gmail.compose`) und Senden → Entwürfe nur in der App zum Kopieren.
+- Instagram-Kommentare und -Nachrichten im Kundenservice → nicht gelesen, nicht beantwortet.
+- Webseiten-Formular-Weiterleitung (Strang 6) → entfällt; nur Erreichbarkeit von außen, ohne Zugang.
+
+**Angepasste Stränge:**
+
+| Strang | Inhalt neu | Rechte | Zugang nötig |
+|---|---|---|---|
+| 2 E-Mail | Kopfzeilen lesen, einordnen, priorisieren; Antwortentwürfe in der App | `gmail.metadata` | Google Teil A, Cloudflare-Token |
+| 3 Instagram (optional) | Statistiken lesen | `instagram_business_basic`, `instagram_business_manage_insights` | Meta-App; verzichtbar, wenn Sie Statistiken von Hand eintragen |
+| 6 Webseite / Kunden-App | technische Überwachung (Erreichbarkeit, Version) | keine | keiner |
+| 7 Kundenservice | Eingangskorb aus E-Mail-Kopfzeilen, Fristen, Antwortentwürfe | keine eigenen | keiner (nutzt Strang 2) |
+
+**Auswirkung auf den Abschluss:** Weniger Abhängigkeiten (keine Webseiten-Angaben, kein Instagram-Nachrichtenrecht, keine Veröffentlichungslogik). Frühester Abschluss voraussichtlich **etwa 12.–15.12.2026** (Schätzung) statt 16.–18.12., sofern Cloudflare-Token und Google Teil A bis etwa 08.12. vorliegen und die Freigaben zeitnah erfolgen.
+
+**Technische Durchsetzung:** App-Version 2.23.0 und Agent 1.1.0 (beide brauchen Ihre Freigabe; der Agent zusätzlich das neue Cloudflare-Token). Bis dahin gilt: Der Agent ist live auf höchstens Stufe 2 begrenzt (`AGENT_MAX_STUFE = 2`) und hat keine Konnektoren; er kann heute nichts senden oder veröffentlichen.
