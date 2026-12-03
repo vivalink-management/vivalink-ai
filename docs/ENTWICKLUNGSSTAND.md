@@ -3,6 +3,13 @@
 **Fortsetzungsdokument für alle weiteren Entwicklungsaufträge.** Bei jedem Auftrag zuerst lesen und am Ende aktualisieren. Arbeitsweise (Tests, Gerätetests, Grenzen): **`CLAUDE.md`**.
 Stand: 03.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Version 2.10.0** (`main`, Pull Request #8; echte Kennzahlen, Testdaten getrennt; Supabase-Erweiterung, neue Edge Function und Kennzeichnung der vier Testkonten durch den Gründer erledigt – App zeigt 0 echte Nutzer) · Veröffentlicht: **2.12.1** (PR #12) · Veröffentlicht: **2.13.0** (PR #13, Phase 1) · Veröffentlicht: **2.13.1** (PR #14) · Veröffentlicht: **2.14.0** (PR #15, Phase 2 Gesprächsgedächtnis, 30.11.2026) · Veröffentlicht: **2.15.0** (PR #16, 30.11.2026) · Veröffentlicht: **2.16.0** (PR #17, 30.11.2026; Störungsprüfung aktiv) · Veröffentlicht: **2.17.0** (PR #18, 30.11.2026, Merge durch den Gründer) · Veröffentlicht: **2.17.1** (PR #19, 30.11.2026, Synchronisierung KI-Chat) · Veröffentlicht: **2.18.0** (PR #20, 01.12.2026, Freigabe 3c; geprüfte Geschäftskennzahlen v2, Parallelbetrieb läuft) · Veröffentlicht: **2.18.1** (PR #21, 01.12.2026; Korrektur Synchronisierung bei großen Datenmengen; auf iPhone und iPad bestätigt) · Veröffentlicht: **2.18.2** (PR #22, 01.12.2026; Speichergrenze, Komprimierung, Schutz vor Überlauf; Worker 19d874e0) · Testversion „VL Test“: 2.8.3
 
+## Verbindlich seit 03.12.2026: Sicherheits- und Autonomierichtlinie
+- **`docs/RICHTLINIE-AUTONOMIE.md` zuerst lesen.** Dauerhaft untersagt (auf keiner Stufe, durch keine Freigabe aufhebbar): E-Mails senden, Instagram veröffentlichen, Kommentare/Direktnachrichten beantworten, folgen, liken, Zahlungen, Verträge, kostenpflichtige Dienste, externe Konto- oder Rechteänderungen.
+- Nur offizielle Schnittstellen, geringstmögliche Rechte, keine Sende- oder Veröffentlichungsrechte; vor jeder Anbindung aktuelle Nutzungsbedingungen prüfen; bei Unklarheit bleibt die Funktion aus.
+- Selbstständig nur risikoarme interne Fehlerbehebung mit Tests, Risikobewertung, Protokoll und Rückweg.
+- Anleitungen angepasst (PR #30): `EINRICHTUNG-EXTERN.md`, `EMAIL-DATENSPARSAM.md` (nur `gmail.metadata`), `INSTAGRAM-AUTOMATIK.md` (nur Statistiken, optional), `BAUSTEINE-VORBEREITUNG.md`, Plan Abschnitt 12.
+- Technische Durchsetzung: Zweig `claude/autonomie-richtlinie` (App 2.23.0, Agent 1.1.0, `tests/richtlinie.spec.mjs`); Veröffentlichung und Agent-Bereitstellung nur mit Freigabe (Bereitstellung braucht das neue Cloudflare-Token). Bis dahin: Agent live auf Stufe 2 begrenzt, ohne Konnektoren.
+
 ## 0. Aktueller Auftrag: geprüfte Geschäftskennzahlen (Übergabe vom 30.11.2026) – Stand 2.18.0
 
 - **Stufe A (Datenbank):** Migration, Rückbau und Prüf-SQL fertig und auf PostgreSQL 17 mit synthetischen Daten getestet – **nur im privaten Repository** (`kennzahlen-2026-11-30/`, mit Bericht und Testprotokollen). Nicht eingespielt.
@@ -48,7 +55,22 @@ Stand: 03.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
   - Agent: Gesundheitscheck in Ordnung, Not-Aus aus.
   - KI-Worker weist einen fremden Tresor mit 403 ab, ohne Modellaufruf.
   - Worker-Versionen unverändert. Selbstdiagnose ohne Störung.
-- **2.22.0 in Vorbereitung (Zweig `claude/gedaechtnis-inhalt`, Veröffentlichung erst nach Freigabe):**
+- ✅ **2.22.0 veröffentlicht (03.12.2026, PR #29, Freigabe des Gründers) und live geprüft:**
+  - Alle GitHub-Tests vor dem Zusammenführen grün: Chromium und WebKit, Sicherheitsprüfung, echter Worker.
+  - Die veröffentlichten Dateien sind identisch mit `main` (34 Dateien).
+  - Live-Prüfung „Veröffentlichung“ (Chromium und WebKit, 6/6):
+    - Start auf iPhone und iPad;
+    - Update von 2.20.0 mit vollständigen Daten;
+    - ein leerer Gedächtniseintrag wird als Befund erkannt und für die KI gekennzeichnet, der Inhalt wird nicht ergänzt;
+    - Kopplung und Synchronisierung über den echten Server, auch Finanzen; nur verschlüsselter Text; falscher Zugang 401; Test-Tresor gesperrt und gelöscht.
+  - Live-Prüfung Agent und KI-Schutz bestanden; Selbstdiagnose ohne Störung. Die Worker sind unverändert (seit 2.21.0 wurde nichts bereitgestellt).
+  - **Gerätetests durch den Gründer offen:**
+    - vorhandenen leeren Eintrag ergänzen oder neu bestätigen;
+    - neues Ziel im Chat merken lassen und im neuen Chat abfragen;
+    - Synchronisierung iPhone ↔ iPad.
+  - Vorgeschlagen, noch nicht veröffentlicht: Zweig `claude/ziele-leer`. Die Zielübersicht der KI soll einen leeren, als „Entscheidung“ eingeordneten Ziel-Eintrag ausdrücklich nennen; heute steht der Hinweis nur im Gedächtnis-Kontext.
+  - Einrichtung der externen Anbindungen gebündelt in `docs/EINRICHTUNG-EXTERN.md`.
+- **2.22.0 – Entwicklung (Zweig `claude/gedaechtnis-inhalt`):**
   - Korrektur des Gedächtnis-Fehlers aus dem Gerätetest: leerer Inhalt, falsche Art und Kategorie, Ziel im neuen Chat nicht abrufbar.
   - Ursache und Änderungen: siehe `CHANGELOG.md`.
   - **Bestehender fehlerhafter Eintrag auf den Geräten:** Er wird nach dem Update als Befund und in der Gedächtnis-Ansicht angezeigt. Der Gründer ergänzt den Inhalt oder löscht den Eintrag; die App ergänzt nichts selbst.
