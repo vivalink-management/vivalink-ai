@@ -30,6 +30,16 @@ Stand: 03.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
   - E-Mail-Fenster live: Vorlage, Kopieren, nichts gespeichert, keine Sendeanfragen.
   - Allgemeine Live-Prüfung (Testversion über den echten Server): einmal in WebKit/iPhone beim Schlüsselwechsel fehlgeschlagen (lief gleichzeitig mit anderen Live-Prüfungen; vermutlich Fehlversuchssperre des Servers je Adresse). Einzeln wiederholt in allen drei Varianten bestanden. Die Diagnose der Fehlermeldung ist ergänzt.
   - Worker unverändert.
+- **Cloudflare-Token, lesende Rechteprüfung (03.12.2026 nachts): NICHT bestanden – keine Bereitstellung.**
+  - Das in der Claude-Umgebung hinterlegte Token ist gültig und läuft am 09.12.2026 um 22:59 UTC ab.
+  - Abweichungen von der Vorgabe:
+    - Es ist benutzereigen statt kontoeigen.
+    - Es erreicht alle vier Worker (auch `vivalink-sync`, `vivalink-ki` und `vivalink-webseite`).
+    - Es sieht beide D1-Datenbanken, die Domain-Zone (DNS) und die Mitgliederliste.
+  - Gesperrt sind: Pages, Abrechnung, Token-Verwaltung; Worker-Domains sind leer.
+  - Geprüft wurde nur lesend (GET); nichts wurde verändert.
+  - Ob das hinterlegte Token das neue ist oder ein älteres, ist von hier aus nicht feststellbar. Der Gründer prüft das in Cloudflare.
+  - Das Prüfskript meldet jetzt ein fehlendes Token eindeutig, wertet 400/429/5xx nie als „gesperrt“, prüft „kontoeigen“ und nutzt den Proxy der Umgebung automatisch.
 - **Cloudflare-Token (Entscheidung 03.12.2026):** nur Worker `vivalink-agent`, Rolle Editor, ohne D1 und ohne alles andere, 7 Tage. Vor der Bereitstellung lesende Rechteprüfung `scripts/pruefe-token.mjs`. Gibt es die Worker-Auswahl im kostenlosen Tarif nicht, wird kein Token angelegt und der Gründer entscheidet neu. Kein Umzug.
 - **2.27.1 (PR #38, Zweig `claude/stoerung-datenschutz`, alle Tests grün, Freigabe ausstehend):** Störungsmeldungen an Claude werden strenger bereinigt.
   - Entfernt werden zusätzlich: zitierte Inhalte, Links, IBAN, Tokens und lange Kennungen.

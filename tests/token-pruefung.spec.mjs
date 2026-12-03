@@ -10,14 +10,17 @@ const JETZT = Date.parse("2026-12-03T12:00:00Z");
 const in7Tagen = new Date(JETZT + 7 * 864e5).toISOString();
 
 /* Nachbildung: welche Pfade das Token lesen darf */
-function cloudflare({ worker = ["vivalink-agent"], alleWorker = ["vivalink-agent", "vivalink-sync", "vivalink-ki", "webseite"], listeSichtbar = null, d1 = false, zonen = [], ablauf = in7Tagen, status = "active" } = {}) {
+function cloudflare({ worker = ["vivalink-agent"], alleWorker = ["vivalink-agent", "vivalink-sync", "vivalink-ki", "webseite"], listeSichtbar = null, d1 = false, zonen = [], ablauf = in7Tagen, status = "active", kontoeigen = true, ohneToken = false, sonst = 403 } = {}) {
   const anfragen = [];
   const fetchFn = async (url, opt) => {
     anfragen.push({ url, method: opt && opt.method });
     const p = url.replace("https://api.cloudflare.com/client/v4", "");
     const ok = (result) => ({ status: 200, json: async () => ({ success: true, result }) });
-    const nein = { status: 403, json: async () => ({ success: false, errors: [{ code: 10000 }] }) };
-    if (p === `/accounts/${ACC}/tokens/verify`) return ok({ status, ...(ablauf ? { expires_on: ablauf } : {}) });
+    const nein = { status: sonst, json: async () => ({ success: false, errors: [{ code: 10000 }] }) };
+    if (ohneToken) return { status: 400, json: async () => ({ success: false, errors: [{ code: 6003, error_chain: [{ code: 6111 }] }] }) };
+    const tok = ok({ status, ...(ablauf ? { expires_on: ablauf } : {}) });
+    if (p === `/accounts/${ACC}/tokens/verify`) return kontoeigen ? tok : { status: 401, json: async () => ({ success: false, errors: [{ code: 1000 }] }) };
+    if (p === "/user/tokens/verify") return kontoeigen ? { status: 401, json: async () => ({ success: false }) } : tok;
     let m;
     if ((m = p.match(/\/workers\/scripts\/([^/]+)\/settings$/))) return worker.includes(m[1]) ? ok({}) : nein;
     if (p === `/accounts/${ACC}/workers/scripts`) return listeSichtbar ? ok(listeSichtbar.map((id) => ({ id }))) : nein;
@@ -73,4 +76,31 @@ test("Mehrere freigegebene Worker (später, nur mit Freigabe): Sync und KI zusä
   const cf = cloudflare({ worker: ["vivalink-agent", "vivalink-ki"] });
   const r = await pruefeToken({ fetchFn: cf.fetchFn, accountId: ACC, jetzt: JETZT, erlaubt: ["vivalink-agent", "vivalink-ki"] });
   expect(r.bestanden).toBe(true);
+});
+
+// Live-Befund 03.12.2026: Ohne mitgesendetes Token antwortete Cloudflare überall mit 400 – das darf nie als „gesperrt“ gelten.
+test("Kein Token mitgesendet (400): sofort nicht bestanden, keine weiteren Anfragen, nichts als gesperrt gewertet", async () => {
+  const cf = cloudflare({ ohneToken: true });
+  const r = await pruefeToken({ fetchFn: cf.fetchFn, accountId: ACC, jetzt: JETZT });
+  expect(r.bestanden).toBe(false);
+  expect(r.ergebnisse).toEqual([expect.objectContaining({ name: "Token wird mitgesendet", bestanden: false })]);
+  expect(cf.anfragen).toHaveLength(1);
+});
+
+test("Unklare Antworten (400, 429, 500) gelten nie als gesperrt", async () => {
+  for (const sonst of [400, 429, 500]) {
+    const r = await pruefeToken({ fetchFn: cloudflare({ sonst }).fetchFn, accountId: ACC, jetzt: JETZT });
+    expect(r.bestanden, String(sonst)).toBe(false);
+    const falsch = r.ergebnisse.filter((e) => !e.bestanden).map((e) => e.name);
+    expect(falsch).toEqual(expect.arrayContaining(["Worker vivalink-sync nicht erreichbar", "Datenbanken (D1) gesperrt", "Mitglieder gesperrt"]));
+  }
+});
+
+test("Benutzereigenes statt kontoeigenes Token: als Abweichung gemeldet, nicht bestanden", async () => {
+  const cf = cloudflare({ kontoeigen: false });
+  const r = await pruefeToken({ fetchFn: cf.fetchFn, accountId: ACC, jetzt: JETZT });
+  expect(r.bestanden).toBe(false);
+  expect(r.ergebnisse.filter((e) => !e.bestanden)).toEqual([expect.objectContaining({ name: "Kontoeigenes Token (wie vorgesehen)", detail: expect.stringContaining("benutzereigen") })]);
+  expect(r.ergebnisse.find((e) => e.name === "Token gültig").bestanden).toBe(true);
+  expect(cf.anfragen.every((a) => a.method === "GET")).toBe(true);
 });
