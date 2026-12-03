@@ -1,5 +1,14 @@
 # Änderungsprotokoll
 
+## 2.22.1 (Freigabe des Gründers 03.12.2026) – Zielübersicht nennt leere Ziel-Einträge
+
+- Die Live-Prüfung von 2.22.0 hat gezeigt: Ein vorhandener leerer Eintrag, der als „Entscheidung“ gespeichert wurde, aber ein Ziel benennt (z. B. „Aktuelles operatives Unternehmensziel“), erschien nicht in der Zielübersicht der KI. Er stand nur im Gedächtnis-Kontext, dort mit „INHALT FEHLT“.
+- Jetzt nennt auch die Zielübersicht solche Einträge ausdrücklich: „benennt ein Ziel, aber der INHALT FEHLT (nichts ergänzen, den Gründer danach fragen)“.
+  - Es wird nichts erfunden und nichts automatisch umgeordnet.
+  - Vertrauliche Einträge bleiben ausgeschlossen.
+- Datenformat unverändert (Datenversion 6), Rückbau auf 2.22.0 möglich.
+- Test ergänzt in `tests/gedaechtnis-inhalt.spec.mjs`.
+
 ## 2.22.0 (in Vorbereitung, Veröffentlichung nur nach Freigabe des Gründers) – Gedächtnis speichert den vollständigen Inhalt
 
 - **Fehler aus dem Gerätetest 2.20.0:**
