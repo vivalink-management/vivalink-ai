@@ -1,5 +1,40 @@
 # Änderungsprotokoll
 
+## 2.21.0 (in Vorbereitung, Veröffentlichung nur nach Freigabe des Gründers) – Finanzen lokal, Fehlererkennung (Baustein B), Antwortqualität II
+
+- **Finanzen (nur auf dem Gerät, Datenversion 6):**
+  - „Mehr › Finanzen“ erfasst Einnahmen, Ausgaben, laufende Kosten (monatlich, vierteljährlich, jährlich) und Kontostände.
+  - Auswertungen:
+    - Monatsübersicht und geschätzter Kontostand;
+    - Ergebnis der letzten 3 Monate, Kostendeckung, Break-even;
+    - Verbrauch und Reichweite des Geldes;
+    - Prognose für 6 Monate (vorsichtig und erwartet, als Einschätzung gekennzeichnet);
+    - Kosten je Teilnehmer;
+    - Abgleich mit den geprüften Zahlungen der Verwaltung.
+  - CSV-Import von Kontoauszügen mit Vorschau und Dublettenschutz. IBAN, lange Nummern und E-Mail-Adressen werden aus Buchungstexten entfernt.
+  - Befunde: veralteter Kontostand, negativer Stand, knappe Reichweite, Kostensprung gegenüber den drei Vormonaten.
+  - **Keine Zahlungen, keine Bankzugänge:** Die Aktion „Bank verbinden“ ist gesperrt (Stufe 3), Zahlungen gibt es nicht.
+  - Synchronisierung Ende-zu-Ende verschlüsselt wie alle Daten. Die KI erhält Finanzen nur mit eigener Freigabe und nur als Summen.
+  - Update von 2.20.0: Sicherungspunkt `safety-v5`, zusätzliche Liste; der Rückbau auf 2.20.0 ist getestet (2.20.0 lässt die neuen Daten unberührt).
+- **Baustein B – selbstständige Fehlererkennung:**
+  - Ursachenkatalog (`js/ursachen.js`) für 15 Störungsarten, je mit möglichen Ursachen, Prüfung, Vorschlag, Risiko und Rückweg.
+  - Störungsmeldungen an Claude enthalten diese Analyse. Ab Risiko „mittel“ ist eine Freigabe nötig.
+  - Selbstdiagnose (`scripts/selbstdiagnose.mjs`, GitHub Actions zweimal täglich, nur lesend) prüft:
+    - veröffentlichte App gegen `main`, Versionen;
+    - Synchronisierung;
+    - Hintergrund-Agent (Lauf, Not-Aus, Stand, gemeldete Störungen);
+    - Testläufe auf `main`.
+  - Zusätzlich eine nächtliche vollständige Testreihe.
+  - Ablauf, Risikostufen und Rückwege: `docs/FEHLERBEHEBUNG.md`.
+- **Antwortqualität II:**
+  - Finanz- und Entscheidungsfragen bekommen ihre Daten zuerst: Finanzlage als Summen bzw. aktuelles Ziel und frühere Entscheidungen, ohne Vertrauliches.
+  - Die Prüfung erkennt erfundene oder fehlende Beträge und Empfehlungen ohne klare Wahl. Darauf folgt genau eine gezielte Überarbeitung.
+  - Belegte Beträge aus der Datenlage gelten nicht als ungerechnete Kostenschätzung.
+  - Der lokale Assistent beantwortet Finanzfragen ohne Modell.
+- **Vorbereitet, nicht angebunden:** Konnektoren für E-Mail (nur Kopfzeilen), Instagram, Webseitenformular und Kundenservice mit Attrappen (`server/connectors.mjs`, `docs/BAUSTEINE-VORBEREITUNG.md`). Der Worker lädt sie nicht; es gibt keine Zugänge.
+- **Testkorrektur (PR #27):** Die Agent-Tests rechnen den geplanten Lauf vor 4 Uhr UTC auf 4 Uhr, statt von der Tageszeit abzuhängen.
+- Keine Kosten. Keine Änderung an Workern, Stufen, Rechten, Verwaltung oder Webseite.
+
 ## 2.20.0 (Freigabe des Gründers 03.12.2026) – Antwortqualität: konkrete Aufgaben, klare Ziele
 
 - **Ursachen (nachgewiesen):**
