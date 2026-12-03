@@ -9,8 +9,8 @@
    - insgesamt höchstens 3 Meldungen je 7 Tage und eine je 6 Stunden
    - keine KI-Aufrufe der App; Meldungen enthalten nur technische Angaben (Fehlercode, gekürzte Meldung, Version),
      keine Unternehmensdaten; Fehlermeldungen sind bereits beim Protokollieren bereinigt (redact). */
-const INC_LIM = { persistMs: 30 * 60e3, repeatMs: 7 * 864e5, afterAckMs: 864e5, maxWeek: 3, gapMs: 6 * 3600e3, staleMs: 864e5 };
-const INC_CRIT = /^(storage\.(save|load|corrupt|probe)|migration\.safety|sync\.(merge|intern|selbsttest|groesse)|render|undo\.snapshot)$/;
+const INC_LIM = { persistMs: 30 * 60e3, repeatMs: 7 * 864e5, afterAckMs: 864e5, maxWeek: 3, gapMs: 6 * 3600e3, ruheMs: 30 * 60e3, unbestaetigtMs: 30 * 864e5 };
+const INC_CRIT = /^(storage\.(save|load|corrupt|probe)|migration\.safety|sync\.(merge|intern|selbsttest|groesse)|render|undo\.snapshot|repair\.fehlschlag)$/;
 const INC_BURST = /^(js\.(error|promise)|cycle|csp|kpi\.reject)$/;
 let INC = null;
 async function incState() {
@@ -32,7 +32,8 @@ function incidentScan(now = Date.now()) {
   const by = {};
   for (const e of L) (by[e.code] = by[e.code] || { n: 0, msg: e.msg }), (by[e.code].n += e.n || 1), (by[e.code].msg = e.msg);
   for (const [code, x] of Object.entries(by)) {
-    if (INC_CRIT.test(code)) out.push({ key: "err:" + code, burst: x.n >= 2, title: "Fehler „" + code + "“", detail: str(x.msg, 200) + (x.n > 1 ? " (" + x.n + "× in 24 h)" : "") });
+    if (code === "repair.fehlschlag") out.push({ key: "err:" + code, burst: true, title: "Automatische Reparatur mehrfach erfolglos", detail: str(x.msg, 200) });
+    else if (INC_CRIT.test(code)) out.push({ key: "err:" + code, burst: x.n >= 2, title: "Fehler „" + code + "“", detail: str(x.msg, 200) + (x.n > 1 ? " (" + x.n + "× in 24 h)" : "") });
     else if (INC_BURST.test(code) && x.n >= 3) out.push({ key: "err:" + code, burst: true, title: "Gehäufte Fehler „" + code + "“", detail: x.n + "× in 24 h; zuletzt: " + str(x.msg, 160) });
   }
   const sf = typeof syncFinding === "function" ? syncFinding(now) : null;
@@ -70,12 +71,26 @@ async function incidentUpdate(now = Date.now()) {
     const fresh = !it.sentAt || (it.ackAt ? now - it.ackAt >= INC_LIM.afterAckMs && it.last > it.ackAt && now - it.sentAt >= INC_LIM.afterAckMs : now - it.sentAt >= INC_LIM.repeatMs);
     if (persistent && fresh) due.push(it);
   }
-  // nicht mehr gesehen: Zählung beginnt neu (nur aufeinanderfolgende Beobachtungen gelten als anhaltend);
-  // nach 24 h als behoben markieren (bleibt zur Anzeige 7 Tage)
+  // nicht mehr gesehen: Zählung beginnt neu (nur aufeinanderfolgende Beobachtungen gelten als anhaltend).
+  // Ab 2.27 (Vorgabe des Gründers): als behoben gilt eine Störung NUR, wenn eine Funktionsprüfung es bestätigt – das bloße
+  // Alter genügt nicht. Ohne passende Prüfung bleibt sie „nicht mehr beobachtet, Behebung unbestätigt“ und verschwindet
+  // erst nach 30 Tagen ohne erneutes Auftreten aus der Liste (protokolliert, ausdrücklich ohne Behebungsvermerk).
   for (const it of Object.values(st.items)) {
-    if (!found.some((f) => f.key === it.key)) it.seen = 0;
-    if (!found.some((f) => f.key === it.key) && now - (it.last || 0) > INC_LIM.staleMs && !it.resolvedAt) it.resolvedAt = now;
+    const da = found.some((f) => f.key === it.key);
+    if (!da) it.seen = 0;
+    if (!da && !it.resolvedAt && now - (it.last || 0) >= INC_LIM.ruheMs) {
+      const wie = await incidentPruefung(it, now).catch(() => null);
+      if (wie) {
+        it.resolvedAt = now;
+        it.bestaetigt = wie;
+        logEvent("info", "incident.behoben", it.key + ": " + wie);
+      }
+    }
     if (it.resolvedAt && now - it.resolvedAt > 7 * 864e5) delete st.items[it.key];
+    else if (!it.resolvedAt && !da && now - (it.last || 0) > INC_LIM.unbestaetigtMs) {
+      logEvent("info", "incident.abgelaufen", it.key + ": 30 Tage nicht aufgetreten, Behebung nie bestätigt – aus der Liste entfernt");
+      delete st.items[it.key];
+    }
   }
   st.sent = (st.sent || []).filter((t) => now - t < 7 * 864e5);
   const room = Math.max(0, INC_LIM.maxWeek - st.sent.length);
@@ -90,6 +105,42 @@ async function incidentUpdate(now = Date.now()) {
   }
   await incSave();
   return { found, sent: go, held: due.length - go.length };
+}
+/* Funktionsprüfung je Störungsart (ab 2.27). Liefert, WIE die Behebung bestätigt wurde, oder null, wenn sie nicht
+   bestätigt werden kann (dann gilt die Störung nicht als behoben). Nur lesende bzw. ungefährliche Prüfungen; ändert keine
+   Unternehmensdaten. */
+async function incidentPruefung(it, now = Date.now()) {
+  const k = it.key,
+    seit = it.last || 0;
+  if (k === "sync" || /^err:sync\./.test(k)) {
+    const c = typeof SYNC_STATE !== "undefined" ? SYNC_STATE : null;
+    return c && c.last > seit && !c.error ? "Synchronisierung danach erfolgreich" : null;
+  }
+  if (/^err:(storage\.|migration\.safety|undo\.snapshot)/.test(k)) {
+    const p = { t: now, r: Math.random() };
+    const w = await kvPut("probe-stoerung", p),
+      r = await kvGet("probe-stoerung");
+    return w && r && r.t === p.t && r.r === p.r ? "Schreib- und Lesetest des Gerätespeichers bestanden" : null;
+  }
+  if (k === "err:render") {
+    // Alle Hauptansichten probeweise erzeugen (ohne Anzeige, ohne Änderung)
+    for (const f of [vHome, vTasks, vMem, vStudio, vKi, vMore]) f(); // Fehler → Prüfung nicht bestanden
+    return "Alle Hauptansichten probeweise fehlerfrei erzeugt";
+  }
+  if (k === "agent") {
+    const st = typeof AGENT !== "undefined" && AGENT.status;
+    return st && st.letzterLauf > seit && now - st.letzterLauf < 2 * 3600e3 ? "Hintergrund-Agent hat danach gearbeitet" : null;
+  }
+  if (k === "kpi") {
+    const c = typeof KPI_STATE !== "undefined" ? KPI_STATE : null;
+    return c && c.last > seit && !c.fails ? "Kennzahlen danach erfolgreich abgerufen" : null;
+  }
+  if (k === "sync-prognose") return typeof syncTrendFinding === "function" && SYNC_STATE && !syncTrendFinding() ? "Speichergrenze nach neuer Prognose nicht mehr absehbar" : null;
+  if (k === "err:repair.fehlschlag") {
+    const r = typeof REPAIR !== "undefined" && REPAIR.ok;
+    return r && r > seit ? "Selbstreparatur danach erfolgreich" : null;
+  }
+  return null; // z. B. gehäufte Laufzeitfehler: keine eindeutige Funktionsprüfung → nicht automatisch „behoben“
 }
 /* Offene Meldungen für das Postfach (an Claude gesendet, noch ohne Rückmeldung, höchstens 7 Tage alt) */
 async function incidentAlarms(now = Date.now()) {
@@ -133,10 +184,10 @@ async function incidentAuto(publish) {
   return p && p.ok ? "Störung an Claude gemeldet: " + r.sent.map((x) => x.title).join("; ") : null;
 }
 /* Anzeige (Mehr › Autonomie) und Befund */
-function incidentHtml(st = INC) {
+function incidentHtml(st = INC, now = Date.now()) {
   const L = st ? Object.values(st.items).filter((it) => it.sentAt || it.seen >= 2) : [];
   if (!L.length) return '<p class="mut" id="incList">Keine schweren technischen Störungen erkannt.</p>';
-  return '<div id="incList">' + L.sort((a, b) => b.last - a.last).map((it) => `<div class="card"><b>${esc(it.title)}</b><div class="mut">${esc(it.detail || "")}</div>${incidentAnalyseHtml(it)}<div class="mut">${it.resolvedAt ? "✅ seit " + new Date(it.resolvedAt).toLocaleDateString("de-DE") + " nicht mehr aufgetreten" : it.ackAt ? (it.ack && it.ack.ok ? "🔧 von Claude bearbeitet: " : "⚠️ Claude: ") + esc(it.ack ? it.ack.text : "") : it.sentAt ? "📨 an Claude gemeldet am " + new Date(it.sentAt).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) + " (Prüfung zweimal täglich)" : "👀 wird beobachtet (gemeldet wird nur, wenn sie anhält)"}</div></div>`).join("") + "</div>";
+  return '<div id="incList">' + L.sort((a, b) => b.last - a.last).map((it) => `<div class="card"><b>${esc(it.title)}</b><div class="mut">${esc(it.detail || "")}</div>${incidentAnalyseHtml(it)}<div class="mut">${it.resolvedAt ? "✅ behoben am " + new Date(it.resolvedAt).toLocaleDateString("de-DE") + (it.bestaetigt ? " – bestätigt: " + esc(it.bestaetigt) : "") : !it.seen && now - (it.last || 0) >= INC_LIM.ruheMs && !it.ackAt ? "⏸️ seit " + new Date(it.last).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) + " nicht mehr beobachtet – Behebung noch nicht durch eine Funktionsprüfung bestätigt" + (it.sentAt ? " (an Claude gemeldet)" : "") : it.ackAt ? (it.ack && it.ack.ok ? "🔧 von Claude bearbeitet: " : "⚠️ Claude: ") + esc(it.ack ? it.ack.text : "") : it.sentAt ? "📨 an Claude gemeldet am " + new Date(it.sentAt).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) + " (Prüfung zweimal täglich)" : "👀 wird beobachtet (gemeldet wird nur, wenn sie anhält)"}</div></div>`).join("") + "</div>";
 }
 function incidentAnalyseHtml(it) {
   const a = incidentAnalyse(it);

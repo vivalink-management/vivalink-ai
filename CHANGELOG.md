@@ -1,6 +1,21 @@
 # Änderungsprotokoll
 
-## 2.26.0 (in Vorbereitung, Veröffentlichung nur nach Freigabe des Gründers) – Selbstreparatur ausgebaut
+## 2.27.0 (in Vorbereitung, Veröffentlichung nur nach Freigabe des Gründers) – Selbstreparatur: Grenzen, Meldung, Funktionsprüfung
+
+Umsetzung der Vorgaben des Gründers vom 03.12.2026 (`docs/SELBSTREPARATUR.md`):
+- **Kein paralleles Schreiben nach einem Neustart der Synchronisierung.** Ein als hängend abgelöster Durchgang holt, führt zusammen und schreibt nichts mehr.
+  - Gefunden bei der Live-Prüfung von 2.26.0: Der abgelöste Durchgang konnte nach dem Loslassen noch einen Durchlauf machen.
+  - Durch die Versionsprüfung und das verlustfreie Zusammenführen entstand dabei kein Datenverlust und kein Doppel, es war aber ein vermeidbarer zweiter Schreibversuch.
+- **Begrenzte Versuche:** je Reparaturart höchstens 3 in 24 Stunden, gespeichert über Neustarts. Nur ein Erfolg setzt die Zählung zurück.
+- **Wiederholt erfolglos:** Die Reparatur wird ausgesetzt. Es entsteht eine verständliche Störungsmeldung „Automatische Reparatur mehrfach erfolglos“ mit Handlungshinweis. Sie geht sofort an Claude und wird im Aktionsprotokoll vermerkt.
+- **„Behoben“ nur nach bestandener Funktionsprüfung:**
+  - Geprüft wird je Störungsart, zum Beispiel durch eine erfolgreiche Synchronisierung, einen Speichertest oder das probeweise Erzeugen aller Ansichten. Bis 2.26 genügten 24 Stunden ohne Auftreten.
+  - Ohne passende Prüfung heißt der Status „nicht mehr beobachtet – Behebung noch nicht bestätigt“. Nach 30 Tagen ohne Auftreten wird die Meldung protokolliert aus der Liste genommen, ohne Behebungsvermerk.
+- Live-Prüfung: Die Fehlermeldung des Schlüsselwechsels steht direkt im Ergebnis.
+- Tests: `tests/selbstreparatur.spec.mjs` (neu: Grenzen, Neustart, Funktionsprüfung, abgelöster Durchgang bei GET und PUT) und `tests/phase3.spec.mjs` (Behebung nur mit Prüfung).
+
+
+## 2.26.0 (veröffentlicht 03.12.2026, PR #36) – Selbstreparatur ausgebaut
 
 Diese Probleme behebt die App jetzt selbst, ohne Mitwirkung des Gründers. Jede Reparatur wird als „repair.technik“ protokolliert und ändert keine Daten. Details: `docs/SELBSTREPARATUR.md`.
 - **Hängende Verbindung der Synchronisierung:** Jede Anfrage endet nach höchstens 45 s und gilt dann als vorübergehender Netzfehler. Der nächste Durchgang wiederholt. Vorher konnte eine hängende Verbindung die Synchronisierung bis zum nächsten App-Start blockieren, auch die automatische.

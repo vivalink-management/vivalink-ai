@@ -269,6 +269,46 @@ async function snapRestore(d) {
    er, bliebe sonst Platz belegt). Ohne Speicher der aktuellen Version (Update läuft gerade) bleibt der neueste ältere als
    Offline-Rückfall erhalten. Speicher der Testversion bzw. der echten App, fremde und neuere Speicher bleiben unberührt.
    Keine Daten betroffen; protokolliert; Rückweg: der Service Worker legt den Speicher beim nächsten Laden neu an. */
+/* Begrenzte Selbstreparatur (ab 2.27, Vorgabe des Gründers): je Art höchstens REPAIR_MAX automatische Versuche in 24 h –
+   keine Endlosschleifen. Ist die Grenze erreicht, wird nicht weiter repariert, sondern eine verständliche Störungsmeldung
+   erzeugt („repair.fehlschlag“ → Störungsmeldung an Claude, Anzeige unter „Mehr › Autonomie“). Ein erfolgreicher Durchgang
+   setzt die Zählung zurück. Gespeichert, damit die Grenze auch über App-Neustarts gilt. */
+const REPAIR_MAX = 3,
+  REPAIR_FENSTER = 864e5;
+const REPAIR_TEXT = {
+  "sync.haenger": "Die Synchronisierung blieb wiederholt hängen; die automatische Reparatur ist für 24 Stunden ausgesetzt. Deine Daten bleiben auf diesem Gerät. Bitte die App einmal vollständig schließen und neu öffnen.",
+  cache: "Veraltete Offline-Speicher ließen sich wiederholt nicht entfernen. Die App funktioniert weiter; Claude prüft die Ursache.",
+};
+let REPAIR = { versuche: {}, ok: 0, gesperrt: {} };
+async function repairLoad() {
+  try {
+    const r = await kvGet("repair-state");
+    if (r && r.versuche) REPAIR = { versuche: r.versuche, ok: r.ok || 0, gesperrt: r.gesperrt || {} };
+  } catch (e) {}
+}
+const repairSave = () => kvPut("repair-state", REPAIR).catch(() => {});
+function reparaturErlaubt(art, now = Date.now()) {
+  const L = (REPAIR.versuche[art] = (REPAIR.versuche[art] || []).filter((t) => now - t < REPAIR_FENSTER));
+  if (L.length >= REPAIR_MAX) {
+    if (!REPAIR.gesperrt[art] || now - REPAIR.gesperrt[art] >= REPAIR_FENSTER) {
+      REPAIR.gesperrt[art] = now;
+      logEvent("error", "repair.fehlschlag", REPAIR_TEXT[art] || "Automatische Reparatur „" + art + "“ mehrfach erfolglos");
+      logAction("repair.technik", "auto", false, "Reparatur „" + art + "“ ausgesetzt: " + REPAIR_MAX + " Versuche in 24 h ohne Erfolg");
+      repairSave();
+    }
+    return false;
+  }
+  L.push(now);
+  repairSave();
+  return true;
+}
+function reparaturErfolg(art, now = Date.now()) {
+  if (!(REPAIR.versuche[art] || []).length && !REPAIR.gesperrt[art]) return;
+  REPAIR.versuche[art] = [];
+  delete REPAIR.gesperrt[art];
+  REPAIR.ok = now;
+  repairSave();
+}
 const verCmp = (a, b) => {
   const x = String(a).split(".").map(Number),
     y = String(b).split(".").map(Number);
@@ -297,7 +337,11 @@ async function updateSelfCheck(startMs) {
     const older = mine.filter((x) => verCmp(x.v, APP_VERSION) < 0).sort((a, b) => verCmp(b.v, a.v));
     const drop = mine.some((x) => x.v === APP_VERSION) ? older : older.slice(1);
     if (drop.length < older.length) out.kept = older[0].k;
+    if (drop.length && !reparaturErlaubt("cache")) return (out.ausgesetzt = true), out;
     for (const x of drop) if (await caches.delete(x.k)) out.removed.push(x.k);
+    const rest = (await caches.keys()).filter((k) => drop.some((x) => x.k === k));
+    if (drop.length && !rest.length) reparaturErfolg("cache");
+    if (rest.length) logEvent("warn", "update.selbstpruefung", "Nicht entfernt: " + rest.join(", "));
     if (out.removed.length) {
       logEvent("info", "update.selbstpruefung", "Veraltete Offline-Speicher entfernt: " + out.removed.join(", "));
       logAction("repair.technik", "auto", true, "Veraltete Offline-Speicher entfernt: " + out.removed.join(", "));

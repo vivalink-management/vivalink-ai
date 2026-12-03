@@ -648,6 +648,7 @@ document.addEventListener("change", (e) => {
     logEvent("error", "render", (e && e.message) || "Anzeige fehlgeschlagen");
     $("#app").innerHTML = '<h1>Vivalink Management AI</h1><div class="card rec bad">Die Ansicht konnte nicht angezeigt werden. Deine Daten sind gespeichert.</div><div class="row"><button class="p" data-a="snaps">Sicherungspunkt wiederherstellen</button><button data-a="diag">Diagnose</button></div>';
   }
+  if (typeof repairLoad === "function") await repairLoad();
   syncSoon(1500);
   if (SYNC_STATE && typeof syncSelfTest === "function") setTimeout(syncSelfTest, 5000); // Gerätegrenzen früh erkennen (Fehler → Protokoll → Störungsmeldung)
   window.VL_READY = true; // Start vollständig abgeschlossen (für Tests und Diagnose)
