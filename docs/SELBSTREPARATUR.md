@@ -1,6 +1,6 @@
 # Selbstständige Fehlerbehandlung: Erkennung, Analyse, Lösungsvorschlag und ausgeführte Selbstreparatur
 
-Stand 03.12.2026. App 2.26.0 ist veröffentlicht, 2.27.0 in Vorbereitung. Der Agent läuft live in Version 1.0.0.
+Stand 03.12.2026. App 2.27.0 ist veröffentlicht, 2.27.1 in Vorbereitung. Der Agent läuft live in Version 1.0.0.
 
 Grundlage sind Quelltext und Tests, nicht Absichten oder Planungen. Regeln: `docs/RICHTLINIE-AUTONOMIE.md`, Abschnitt 4.
 
@@ -37,6 +37,17 @@ Vorgaben des Gründers vom 03.12.2026, im Programm durchgesetzt und getestet:
    - Die Synchronisierung schreibt nur mit erwarteter Version; ein abgelöster Durchgang schreibt und führt nichts mehr zusammen.
 6. **Unklare Risiken oder externe Konten: anhalten und Ihre Zustimmung einholen.**
    - Keine Selbstreparatur berührt externe Konten, Worker, Datenbanken, Schlüssel oder Veröffentlichungen. Das ist dauerhaft ausgeschlossen (Abschnitt C).
+
+## Datenschutz und Kosten der Störungsmeldungen an Claude (ab 2.27.1)
+- **Übertragen werden nur:** Fehlerart, Fehlercode, die gekürzte Meldung ohne Inhalte, Fundstelle, Version, Zeitpunkte und die Analyse aus dem Ursachenkatalog.
+- **Vorher entfernt werden:**
+  - E-Mail-Adressen, Telefonnummern und Zahlen ab 4 Stellen;
+  - zitierte Inhalte;
+  - Links;
+  - IBAN;
+  - Tokens, Schlüssel und lange Kennungen.
+- **Keine Kosten:** kein KI-Aufruf; Übertragung nur über das vorhandene kostenlose Aufgaben-Postfach; höchstens 3 Meldungen je Woche.
+- Test: `tests/stoerung-datenschutz.spec.mjs`.
 
 ## A. Ausgeführte Selbstreparaturen (Stufe 4, live bzw. mit der nächsten Version, getestet)
 | Problem | Was ausgeführt wird | Grenze / Schutz | Wo | Test |

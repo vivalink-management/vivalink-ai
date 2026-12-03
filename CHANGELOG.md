@@ -1,6 +1,21 @@
 # Änderungsprotokoll
 
-## 2.27.0 (in Vorbereitung, Veröffentlichung nur nach Freigabe des Gründers) – Selbstreparatur: Grenzen, Meldung, Funktionsprüfung
+## 2.27.1 (in Vorbereitung, Veröffentlichung nur nach Freigabe des Gründers) – Datenschutz der Störungsmeldungen
+
+Vorgabe des Gründers vom 03.12.2026: Automatische Störungsmeldungen an Claude enthalten keine vertraulichen Unternehmensdaten, keine Zugangsdaten und keine personenbezogenen Kundendaten. Sie verursachen keine Kosten.
+- **Gefundene Lücke:** Browser übernehmen bei manchen Fehlern Ausschnitte der Eingabe in die Fehlermeldung, zum Beispiel bei JSON-Fehlern einen Namen. Die bisherige Bereinigung entfernte nur E-Mail-Adressen, Telefonnummern und Zahlen ab 4 Stellen.
+- **Jetzt:** Vor dem Senden werden zusätzlich entfernt:
+  - zitierte Inhalte jeder Art;
+  - Links;
+  - IBAN;
+  - lange Kennungen, Schlüssel und Tokens;
+  - alles nach „Bearer“.
+- **Was übrig bleibt:** Fehlerart, Fehlercode, die gekürzte Meldung ohne Inhalte, Fundstelle, Version und Zeitpunkte. Nur diese Felder werden übertragen.
+- **Keine Kosten:** Für Störungsmeldungen gibt es keine KI-Aufrufe und keine Netzanfragen außer dem vorhandenen kostenlosen Aufgaben-Postfach. Gesendet werden höchstens 3 Meldungen je Woche. Beides ist durch einen Test gesichert.
+- Tests: `tests/stoerung-datenschutz.spec.mjs` mit künstlichen Daten: Name, E-Mail-Adresse, Telefonnummer, IBAN, Token, Link und Unternehmenszahl gelangen nicht in die Meldung.
+
+
+## 2.27.0 (veröffentlicht 03.12.2026, PR #37) – Selbstreparatur: Grenzen, Meldung, Funktionsprüfung
 
 Umsetzung der Vorgaben des Gründers vom 03.12.2026 (`docs/SELBSTREPARATUR.md`):
 - **Kein paralleles Schreiben nach einem Neustart der Synchronisierung.** Ein als hängend abgelöster Durchgang holt, führt zusammen und schreibt nichts mehr.

@@ -31,7 +31,16 @@ Stand: 03.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
   - Allgemeine Live-Prüfung (Testversion über den echten Server): einmal in WebKit/iPhone beim Schlüsselwechsel fehlgeschlagen (lief gleichzeitig mit anderen Live-Prüfungen; vermutlich Fehlversuchssperre des Servers je Adresse). Einzeln wiederholt in allen drei Varianten bestanden. Die Diagnose der Fehlermeldung ist ergänzt.
   - Worker unverändert.
 - **Cloudflare-Token (Entscheidung 03.12.2026):** nur Worker `vivalink-agent`, Rolle Editor, ohne D1 und ohne alles andere, 7 Tage. Vor der Bereitstellung lesende Rechteprüfung `scripts/pruefe-token.mjs`. Gibt es die Worker-Auswahl im kostenlosen Tarif nicht, wird kein Token angelegt und der Gründer entscheidet neu. Kein Umzug.
-- **2.27.0 (Zweig `claude/selbstreparatur-2`, Freigabe ausstehend):** Selbstreparatur nach den Vorgaben des Gründers.
+- **2.27.1 (Zweig `claude/stoerung-datenschutz`, Freigabe ausstehend):** Störungsmeldungen an Claude werden strenger bereinigt.
+  - Entfernt werden zusätzlich: zitierte Inhalte, Links, IBAN, Tokens und lange Kennungen.
+  - Übertragen werden nur die erlaubten Felder.
+  - Keine Kosten: keine KI-Aufrufe, höchstens 3 Meldungen je Woche.
+- **Offen beobachten (nicht behoben):** gelegentlicher Fehlschlag beim Schlüsselwechsel in der allgemeinen Live-Prüfung (Testversion über den echten Server).
+  - Bisher nur bei automatisch gestarteten bzw. gleichzeitig laufenden Prüfungen, einzeln gestartet immer bestanden.
+  - Die Ursache ist nicht festgestellt; der Punkt gilt nicht als behoben.
+  - Die Fehlermeldung steht seit 2.27.0 direkt im Prüfergebnis. Beim nächsten Auftreten wird sie ausgewertet.
+- ✅ **2.27.0 veröffentlicht (03.12.2026, PR #37, Freigabe des Gründers):** Selbstreparatur begrenzt, Störungsmeldung bei Misserfolg, Behebung nur nach Funktionsprüfung, abgelöster Sync-Durchgang schreibt nicht mehr. 44 Dateien identisch mit `main`; Sicherheitssperren unverändert; Selbstprüfung live (alter Speicher entfernt und protokolliert).
+- **2.27.0 (Zweig `claude/selbstreparatur-2`):** Selbstreparatur nach den Vorgaben des Gründers.
   - Höchstens 3 Versuche in 24 h; danach eine verständliche Störungsmeldung.
   - „Behoben“ nur nach bestandener Funktionsprüfung.
   - Ein abgelöster Synchronisierungsdurchgang schreibt nicht mehr.
