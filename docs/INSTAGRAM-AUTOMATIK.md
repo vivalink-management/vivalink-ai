@@ -1,7 +1,8 @@
 # Instagram-Anbindung: nur Statistiken lesen (optional)
 
 **Stand 03.12.2026, angepasst an die Sicherheits- und Autonomierichtlinie** (`docs/RICHTLINIE-AUTONOMIE.md`).
-Vorbereitet, nicht aktiv. Es wurden keine Zugänge angefordert.
+**Zurückgestellt (Entscheidung des Gründers 03.12.2026):** Auf eine direkte Meta-Anbindung wird vorerst vollständig verzichtet. Sie wird **weder eingerichtet noch weiterentwickelt**; dieses Dokument hält nur die Möglichkeit einer späteren, regelkonformen und ausschließlich lesenden Statistikanbindung fest. Statistiken tragen Sie bei Bedarf selbst im Studio ein.
+Ohne Zugriff auf Ihren Instagram-Account bereitet die Management AI weiterhin vor: Beitragsideen, Texte, Bilder, Veröffentlichungspläne und strategische Empfehlungen. Freigabe und Veröffentlichung erfolgen **ausschließlich durch Sie** (ab 2.24.0 auch keine automatische Freigabe mehr).
 
 ## Grundsatz
 - **Sie veröffentlichen selbst** (Beiträge, Reels, Storys) in der Instagram-App. Die Management AI bereitet Bild, Text, Hashtags und Plan vor; im Studio vermerken Sie danach „veröffentlicht“.

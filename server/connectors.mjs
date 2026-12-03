@@ -311,7 +311,7 @@ export const antwortGeruest = (kategorie) => ANTWORT_GERUESTE[kategorie] || null
 /* ---------- Übersicht: was ist vorbereitet, was braucht eine Einrichtung ---------- */
 export const KONNEKTOREN = {
   email: { status: "vorbereitet", rechte: [GMAIL.scope], secrets: ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REFRESH (nach Zustimmung, verschlüsselt)"], einrichtung: "Google-Einrichtung Teil A (docs/EMAIL-DATENSPARSAM.md)" },
-  instagram: { status: "vorbereitet (nur lesen)", rechte: INSTAGRAM.rechte, secrets: ["INSTAGRAM_TOKEN", "INSTAGRAM_USER_ID"], einrichtung: "Meta-Entwickler-App mit Instagram-Login, nur Leserechte (docs/INSTAGRAM-AUTOMATIK.md)" },
+  instagram: { status: "zurückgestellt (Entscheidung des Gründers 03.12.2026): nicht eingerichtet, nicht weiterentwickelt; Statistiken trägt der Gründer selbst ein", aktiv: false, rechte: INSTAGRAM.rechte, secrets: [], einrichtung: "keine – nur dokumentiert für eine mögliche spätere, ausschließlich lesende Anbindung (docs/INSTAGRAM-AUTOMATIK.md)" },
   webseite: { status: "Überwachung ohne Zugang (öffentliche Erreichbarkeit); Formular-Eingang optional, nicht geplant", rechte: [], secrets: [], einrichtung: "keine" },
   kundenservice: { status: "vorbereitet", rechte: [], secrets: [], einrichtung: "keine eigene – nutzt die E-Mail-Kopfzeilen; Antworten nur als Entwurf" },
 };

@@ -20,7 +20,7 @@ const POLICY = {
   "ai.tasks": { lvl: 2, n: "Aufgaben aus einer KI-Antwort anlegen" },
   "task.fetch": { lvl: 0, n: "Ergebnisse der geplanten KI-Aufgabe als Entwürfe übernehmen" },
   "measure.start": { lvl: 2, n: "Maßnahme starten" },
-  "post.approve": { lvl: 2, n: "Instagram-Beitrag freigeben" },
+  "post.approve": { lvl: 2, n: "Instagram-Beitrag freigeben (nur durch dich, nie automatisch)" },
   "post.markPublished": { lvl: 2, n: "Beitrag als von dir veröffentlicht markieren (du veröffentlichst selbst in Instagram)" },
   // Sicherheits- und Autonomierichtlinie (03.12.2026, docs/RICHTLINIE-AUTONOMIE.md): dauerhaft untersagt, unabhängig von
   // Stufe, Berechtigung oder Freigabe. Die App bereitet Inhalte nur vor; die abschließende Handlung macht der Gründer selbst.

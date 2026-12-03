@@ -134,11 +134,48 @@ test.describe("Agent und Konnektoren", () => {
     expect(K.KONNEKTOREN.email.rechte).toEqual(["https://www.googleapis.com/auth/gmail.metadata"]);
     expect(K.KONNEKTOREN.instagram.rechte).toEqual(["instagram_business_basic", "instagram_business_manage_insights"]);
     expect(K.KONNEKTOREN.webseite.rechte).toEqual([]);
+    // Instagram: zurückgestellt – nicht eingerichtet, keine Zugangsdaten vorgesehen, im Agenten nicht eingebunden
+    expect(K.KONNEKTOREN.instagram).toMatchObject({ aktiv: false, secrets: [], status: expect.stringContaining("zurückgestellt") });
+    expect(readFileSync(new URL("../server/agent-worker.js", import.meta.url), "utf8").split("\n").filter((l) => !/^\s*(\/\/|\/\*|\*)/.test(l)).join("\n")).not.toMatch(/instagram/i); // Kommentare ausgenommen
     expect(K.KONNEKTOREN.kundenservice.rechte).toEqual([]);
     for (const extra of ["gmail.send", "gmail.compose", "gmail.modify", "gmail.readonly"]) expect(K.pruefeGoogleZugang({ access_token: "x", scope: K.GMAIL.scope + " https://www.googleapis.com/auth/" + extra }).ok, extra).toBe(false);
     for (const extra of ["instagram_business_content_publish", "instagram_business_manage_comments", "instagram_business_manage_messages"]) expect(K.pruefeInstagramRechte([...K.INSTAGRAM.rechte, extra]).ok, extra).toBe(false);
     const u = new URL(K.googleZustimmungUrl({ clientId: "cid.apps.test", redirectUri: "https://agent.test/r", state: "abcdefghijklmnop1234" }));
     expect(u.searchParams.get("scope")).toBe("https://www.googleapis.com/auth/gmail.metadata");
+  });
+
+  test("Google nur lesend: genau gmail.metadata, keine früher erteilten Rechte, nur GET-Abrufe; Senden, Löschen, Ändern, Entwürfe abgelehnt", async () => {
+    // Zustimmungsadresse: ein einziges Recht, ohne Einbeziehung früher erteilter Rechte
+    const u = new URL(K.googleZustimmungUrl({ clientId: "cid.apps.test", redirectUri: "https://agent.test/r", state: "abcdefghijklmnop1234" }));
+    expect(u.searchParams.get("scope")).toBe("https://www.googleapis.com/auth/gmail.metadata");
+    expect(u.searchParams.get("include_granted_scopes")).toBe("false");
+    // jeder Zugang mit einem zusätzlichen oder anderen Recht wird abgelehnt
+    const G = "https://www.googleapis.com/auth/";
+    for (const extra of ["gmail.send", "gmail.compose", "gmail.modify", "gmail.insert", "gmail.labels", "gmail.readonly", "gmail.settings.basic", "gmail.settings.sharing", "gmail.addons.current.action.compose", "drive", "calendar", "admin.directory.user"]) {
+      expect(K.pruefeGoogleZugang({ access_token: "x", scope: K.GMAIL.scope + " " + G + extra }).ok, extra).toBe(false);
+      expect(K.pruefeGoogleZugang({ access_token: "x", scope: G + extra }).ok, extra).toBe(false);
+    }
+    expect(K.pruefeGoogleZugang({ access_token: "x", scope: "https://mail.google.com/" }).ok).toBe(false);
+    expect(K.pruefeGoogleZugang({ access_token: "x", scope: K.GMAIL.scope }).ok).toBe(true);
+    // Abrufe: ausschließlich GET an die Gmail-Leseschnittstelle, nur Kopfzeilen (format=metadata)
+    const calls = [];
+    const http = async (url, init = {}) => {
+      calls.push({ url, method: (init.method || "GET").toUpperCase() });
+      if (/\/messages\?/.test(url)) return Response.json({ messages: [{ id: "m1" }, { id: "m2" }] });
+      return Response.json({ id: url.includes("m1") ? "m1" : "m2", internalDate: String(Date.UTC(2026, 11, 3)), payload: { headers: [{ name: "From", value: "a@example.com" }, { name: "Subject", value: "Anfrage" }] }, labelIds: ["INBOX"] });
+    };
+    await K.gmailNeu(http, "tok", { seit: 0 });
+    expect(calls.length).toBe(3);
+    for (const c of calls) {
+      expect(c.method, c.url).toBe("GET");
+      expect(c.url.startsWith(K.GMAIL.api + "/messages"), c.url).toBe(true);
+      expect(c.url, c.url).not.toMatch(/\/(send|trash|untrash|modify|batchModify|batchDelete|import|insert)\b|\/drafts|\/labels|\/settings|format=(full|raw)/);
+    }
+    // Quelltext der Konnektoren: keine schreibenden Gmail-Endpunkte
+    const src = readFileSync(new URL("../server/connectors.mjs", import.meta.url), "utf8");
+    for (const ep of ["/send", "/trash", "/modify", "batchDelete", "batchModify", "/drafts", "/import", "format=full", "format=raw", 'method: "DELETE"', 'method: "PATCH"', 'method: "PUT"']) expect(src, ep).not.toContain(ep);
+    // E-Mail-Konnektor führt keine Aktion aus
+    for (const t of ["email.senden", "email.loeschen", "email.aendern", "email.entwurf", "email.archivieren"]) await expect(K.emailKonnektor().run(t, {})).rejects.toThrow(/dauerhaft untersagt/);
   });
 
   test("Quelltext: keine Sende-, Veröffentlichungs-, Folge- oder Like-Endpunkte in App, Agent und Konnektoren", () => {
@@ -186,12 +223,12 @@ test.describe("App", () => {
     s.grants = [{ id: "gAlt1", action: "post.publish", until: "2099-01-01", max: 5, per: "woche", note: "", createdAt: 1, revokedAt: null, updatedAt: 1 }];
     await seed(page, { state: s });
     const r = await page.evaluate(() => ({ add: addGrant("post.publish", addDays(today(), 10), 1).ok, may: mayRun("post.publish", "auto").ok, opts: Object.keys(GRANTABLE) }));
-    expect(r).toEqual({ add: false, may: false, opts: ["post.approve"] });
+    expect(r).toEqual({ add: false, may: false, opts: [] }); // seit 2.24: gar keine automatischen Berechtigungen mehr
     await page.click('nav button[data-id="more"]');
     await page.click('button[data-a="auto"]');
-    await expect(page.locator("#sheet")).toContainText("Nicht mehr zulässig: post.publish");
+    await expect(page.locator("#sheet")).toContainText("Nicht mehr zulässig: Instagram-Beitrag, Reel oder Story selbst veröffentlichen");
     await expect(page.locator("#sheet")).toContainText("Dauerhaft untersagt (Richtlinie)");
-    await expect(page.locator('#au-act option[value="post.publish"]')).toHaveCount(0);
+    await expect(page.locator("#au-act")).toHaveCount(0); // keine Auswahl „Neue Berechtigung erteilen“ mehr
     await page.click('button[data-a="auRevoke"][data-id="gAlt1"]');
     await expect.poll(async () => (await state(page)).grants.find((x) => x.id === "gAlt1").revokedAt).toBeTruthy();
     expect(g.errors).toEqual([]);

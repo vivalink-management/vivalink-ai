@@ -34,6 +34,8 @@ jobs:
         run: npm run check:sensitive
       - name: Syntax und Offline-Dateiliste
         run: npm run check:syntax
+      - name: Bereitstellungssperre (nur eigene Worker, keine Routen, Domains oder fremden Datenbanken)
+        run: npm run check:deploy
       - name: Browser installieren (Chromium und WebKit/Safari-Technik)
         run: npx playwright install --with-deps chromium webkit
       - name: Echten Cloudflare Worker lokal starten (wrangler dev, lokaler D1-Speicher, ohne Konto und ohne Zugangsdaten)

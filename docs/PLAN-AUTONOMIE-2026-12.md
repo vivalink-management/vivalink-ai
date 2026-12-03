@@ -210,3 +210,34 @@ Verbindlich: `docs/RICHTLINIE-AUTONOMIE.md`. Sie **ersetzt** in den Abschnitten 
 **Auswirkung auf den Abschluss:** Weniger Abhängigkeiten (keine Webseiten-Angaben, kein Instagram-Nachrichtenrecht, keine Veröffentlichungslogik). Frühester Abschluss voraussichtlich **etwa 12.–15.12.2026** (Schätzung) statt 16.–18.12., sofern Cloudflare-Token und Google Teil A bis etwa 08.12. vorliegen und die Freigaben zeitnah erfolgen.
 
 **Technische Durchsetzung:** App-Version 2.23.0 und Agent 1.1.0 (beide brauchen Ihre Freigabe; der Agent zusätzlich das neue Cloudflare-Token). Bis dahin gilt: Der Agent ist live auf höchstens Stufe 2 begrenzt (`AGENT_MAX_STUFE = 2`) und hat keine Konnektoren; er kann heute nichts senden oder veröffentlichen.
+
+## 13. Stand 03.12.2026 (nach 2.23.0): Entscheidungen des Gründers und verbleibende Arbeiten
+
+**Entscheidungen:**
+- **Instagram:** keine Meta-Anbindung, weder Einrichtung noch Weiterentwicklung. Statistiken trägt der Gründer selbst ein. Ideen, Texte, Bilder, Pläne und Empfehlungen bereitet die App weiter ohne Kontozugriff vor.
+- **Freigaben:** keine automatische Freigabe mehr (2.24.0); Freigabe und Veröffentlichung nur durch den Gründer.
+- **Google:** nur `gmail.metadata`; keine Versand-, Lösch-, Änderungs- oder Entwurfsrechte. Antwortentwürfe über Kopfzeilen-Vorschlag und eingefügten Text (`docs/EMAIL-DATENSPARSAM.md`, Abschnitt 1a).
+- **Cloudflare:** Der Gründer legt das Token an (kurze Gültigkeit empfohlen). Grenzen und Schadensbegrenzung: `docs/CLOUDFLARE-SICHERHEIT.md`. Bereitstellung des Agenten 1.1.0 nur mit separater Freigabe.
+- **Selbstständige Fehlerbehebung:** nur nachweislich risikoarm und intern. Bei möglichen Nachteilen für Unternehmen, Konten, Daten oder produktive Systeme hält die Management AI an und holt die Zustimmung ein.
+
+**Erledigt und in Betrieb:**
+- App 2.23.0 mit technisch durchgesetzter Richtlinie.
+- Synchronisierung, KI-Gegenstelle, Hintergrund-Agent 1.0 (Stufe 2, ohne Konnektoren).
+- Fehlererkennung und Selbstdiagnose, Finanzen lokal, Antwortqualität II.
+
+**Verbleibende Arbeiten bis zum vollständigen, getesteten Stand:**
+
+| # | Arbeit | braucht | Aufwand (Schätzung) |
+|---|---|---|---|
+| 1 | **2.24.0** veröffentlichen: keine automatische Freigabe, Bereitstellungssperre, Doku | Ihre Freigabe | fertig, Tests grün |
+| 2 | **Agent 1.1.0** bereitstellen. Dabei Prüfung vor und nach der Bereitstellung, dass fremde Worker unverändert sind. Beendet die Meldung der Selbstdiagnose. | Token, Ihre Freigabe | 0,5 Tage |
+| 3 | **E-Mail-Baustein:** Google-Rückruf im Agenten (Code-Tausch, verschlüsselte Ablage des Erneuerungsschlüssels), „Google verbinden“ in der App, Eingangskorb, Entwurf aus Kopfzeilen und eingefügtem Text | Code und Tests jetzt; Google Teil A (Ihr Schritt, etwa 10 Min.), Bereitstellung mit Freigabe, Zustimmung Teil B | 3–4 Arbeitstage, davon die meisten jetzt schon möglich |
+| 4 | **Kundenservice:** Eingangskorb aus E-Mail-Kopfzeilen, Fristen, Reihenfolge, Antwortgerüste | baut auf 3 auf | 1–2 Arbeitstage |
+| 5 | **Webseite und Kunden-App überwachen:** öffentliche Erreichbarkeit und Version im täglichen Gesundheitscheck des Agenten, ohne Zugang und mit sehr wenigen Abrufen | Code und Tests jetzt; Bereitstellung mit Freigabe | 1 Arbeitstag |
+| 6 | **Selbstständige Fehlerbehebung ausbauen:** Katalog risikoarmer interner Reparaturen. Jede mit Test, Risikobewertung, Protokoll und Rückweg. Alles mit möglichem Nachteil wird als „Entscheidung nötig“ vorgelegt, statt es auszuführen. | Code und Tests jetzt; Bereitstellung mit Freigabe | 2 Arbeitstage |
+| 7 | Freigaben 4 und 5 (Admin-Website, Stufe D) | Ende des Parallelbetriebs und Ihre Entscheidung | **nicht vorzeitig** |
+| 8 | Optional: eigenes Cloudflare-Konto für die Management AI (stärkste Begrenzung) | Ihre Entscheidung | 1 Arbeitstag mit Neukopplung |
+
+**Parallel ab sofort, ohne neue Rechte und ohne Bereitstellung:** Arbeiten 3 (Code, Tests mit Attrappen), 4, 5 und 6.
+
+**Voraussichtlicher Abschluss (Schätzung):** **etwa 12.–15.12.2026**. Voraussetzung: Token und Google Teil A bis etwa 08.12. und zeitnahe Freigaben. Wartezeiten auf Freigaben verschieben das Datum entsprechend. Der Verzicht auf Instagram verkürzt nichts weiter, weil die Anbindung schon optional war; er senkt aber Aufwand und Risiko.

@@ -1,6 +1,32 @@
 # Änderungsprotokoll
 
-## 2.23.0 (in Vorbereitung, Veröffentlichung nur nach Freigabe des Gründers) – Sicherheits- und Autonomierichtlinie technisch durchgesetzt
+## 2.24.0 (in Vorbereitung, Veröffentlichung nur nach Freigabe des Gründers) – Freigaben nur durch den Gründer, Bereitstellungssperre
+
+Entscheidungen des Gründers vom 03.12.2026.
+- **Keine automatische Freigabe mehr:**
+  - Die Berechtigung „Beiträge automatisch freigeben“ ist entfernt. Es gibt keine automatisch erteilbaren Handlungen mehr.
+  - Der Ablauf gibt nie selbst frei, auch nicht mit einer älteren Berechtigung. Eine solche bleibt sichtbar („Abgeschaltet – nur du gibst frei“) und lässt sich widerrufen.
+  - Der Vorschlag „Automatische Freigabe erlauben?“ entfällt.
+  - Ihre eigene Freigabe im Studio funktioniert unverändert.
+- **Fällige Beiträge:** Der Hinweis lautet jetzt „bitte selbst in Instagram veröffentlichen und hier vermerken“.
+- **Bereitstellungssperre** (`scripts/check-deploy.mjs`, `npm run check:deploy`, in jedem Testlauf und in GitHub Actions):
+  - nur die Worker `vivalink-sync`, `vivalink-agent` und `vivalink-ki`
+  - keine Routen, Domains, Zonen, fremden Datenbanken oder Bindungen
+  - Agent höchstens Stufe 2
+  - keine Geheimnisse im Klartext
+  - Bei unlesbarer Konfiguration wird gesperrt. Siehe `docs/CLOUDFLARE-SICHERHEIT.md`.
+- **Instagram-Anbindung zurückgestellt:** nicht eingerichtet, nicht weiterentwickelt, im Agenten nicht eingebunden.
+- **Google nur lesend, zusätzlich getestet:**
+  - genau `gmail.metadata`, ohne früher erteilte Rechte
+  - nur GET-Abrufe mit `format=metadata`
+  - jeder Zugang mit Sende-, Lösch-, Änderungs- oder Entwurfsrecht wird abgelehnt
+- **Doku:**
+  - Antwortentwürfe trotz reiner Leserechte (`docs/EMAIL-DATENSPARSAM.md` 1a)
+  - Cloudflare-Grenzen und Schadensbegrenzung
+  - Plan Abschnitt 13
+- Datenformat unverändert (Datenversion 6), Rückbau auf 2.23.0 möglich.
+
+## 2.23.0 (veröffentlicht 03.12.2026, PR #32, Freigabe des Gründers) – Sicherheits- und Autonomierichtlinie technisch durchgesetzt
 
 Verbindliche Richtlinie des Gründers vom 03.12.2026: `docs/RICHTLINIE-AUTONOMIE.md`.
 - **Dauerhaft gesperrt, auf jeder Stufe und auch bei Bedienung durch den Gründer:** E-Mails senden, Instagram veröffentlichen (Beiträge, Reels, Storys), Kommentare und Direktnachrichten beantworten, folgen, liken, Zahlungen, Verträge, kostenpflichtige Dienste, externe Konto- und Rechteänderungen.

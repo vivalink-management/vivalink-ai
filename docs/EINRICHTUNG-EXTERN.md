@@ -18,7 +18,7 @@ Diese Schritte **verursachen keine Kosten und aktivieren noch nichts.**
 |---|---|---|---|---|
 | 1 | **Neues Cloudflare-Token** | etwa 5 Min. | Jede Worker-Bereitstellung (u. a. der gehärtete Agent nach der Richtlinie, E-Mail-Rückruf) | Sie sagen Bescheid; Claude öffnet das sichere Formular für `api.cloudflare.com`. Danach prüft Claude nur lesend, dass das Token funktioniert und **keine** Zonen- bzw. Domain-Rechte hat. |
 | 2 | **Google Teil A** | etwa 10 Min. | E-Mail-Baustein: nur Kopfzeilen lesen und einordnen; Antwortentwürfe entstehen in der App | Nichts, bis Sie den E-Mail-Baustein freigeben. Dann übernimmt Claude Client-ID und Secret über das sichere Formular. |
-| 3 | **Meta-Entwickler-App** (optional) | etwa 15 Min. | Nur Instagram-**Statistiken** lesen. Verzichtbar: Statistiken können Sie auch weiter von Hand eintragen. | Nichts, bis Sie den Instagram-Baustein freigeben. |
+| 3 | ~~Meta-Entwickler-App~~ | – | **Entfällt (Entscheidung 03.12.2026).** Keine Instagram-Anbindung; Statistiken tragen Sie selbst ein. | – |
 | 4 | ~~Angaben zur neuen Webseite~~ | – | **Entfällt.** Die Webseite wird nur von außen auf Erreichbarkeit geprüft; dafür ist kein Zugang nötig. Eine Formular-Weiterleitung ist nicht geplant. | – |
 
 ## 1. Cloudflare-Token (ersetzt das am 02.12.2026 abgelaufene)
@@ -31,7 +31,7 @@ Diese Schritte **verursachen keine Kosten und aktivieren noch nichts.**
 4. **Keine** Zone-Rechte (keine Domains, kein DNS, keine Routen). Domain und DNS von vivalink.me bleiben damit unerreichbar.
    - **Ehrlicher Hinweis:** Das Recht „Workers Scripts · Edit“ erlaubt technisch das Ändern **aller** Worker des Kontos, auch des Webseiten-Workers. Cloudflare bietet keine Einschränkung auf einzelne Worker.
    - Claude stellt nur `vivalink-sync`, `vivalink-agent` und `vivalink-ki` bereit. Vor und nach jeder Bereitstellung prüft Claude, dass der Webseiten-Worker unverändert ist (Änderungsdatum, Prüfwert, Einstellungen).
-5. Account Resources: nur Ihr eigenes Konto. TTL: bis 31.01.2027.
+5. Account Resources: nur Ihr eigenes Konto. **TTL kurz halten:** nur für das anstehende Bereitstellungsfenster (Empfehlung 7 Tage), danach löschen und bei Bedarf neu anlegen. Was Cloudflare begrenzt, was unsere Software zusätzlich begrenzt und wie Schäden klein bleiben: `docs/CLOUDFLARE-SICHERHEIT.md`.
 6. Token erstellen und den angezeigten Wert **nur** in das sichere Formular eingeben. Claude öffnet es auf Ihr Zeichen hin („Token ist bereit“).
 
 ## 2. Google Teil A (Gmail, nur Kopfzeilen)
@@ -48,16 +48,8 @@ Genaue Anleitung: `docs/EMAIL-DATENSPARSAM.md`, Abschnitt „Teil A“. In Kürz
 
 Teil B (Zustimmung in der App) und Teil C (optional, Admin-Konsole) folgen erst mit dem E-Mail-Baustein.
 
-## 3. Meta-Entwickler-App (Instagram, optional, nur lesen)
-Hintergrund: `docs/INSTAGRAM-AUTOMATIK.md`. Vorher prüft Claude die aktuellen Meta-Plattformbedingungen und die technischen Anforderungen der Instagram API mit Instagram-Login; bei Sperrrisiko oder unklarer Lage empfiehlt Claude, darauf zu verzichten.
-1. Instagram-Konto in der Instagram-App auf **Business** stellen (Einstellungen › Kontotyp), falls noch nicht geschehen.
-2. developers.facebook.com → mit Ihrem Konto anmelden → **Meine Apps › App erstellen**.
-   - Anwendungsfall „Instagram verwalten“, Anmeldeweg **Instagram Login**, ohne Facebook-Seite.
-3. App-Name „Vivalink Management AI“. Die App bleibt im **Entwicklungsmodus**; eine App-Prüfung durch Meta ist für das eigene Konto nicht nötig.
-4. Unter „Rollen“ Ihr Instagram-Business-Konto als **Tester** hinzufügen und die Einladung in der Instagram-App annehmen.
-5. Noch **kein** Zugangs-Token erzeugen. Das geschieht erst mit der Freigabe des Instagram-Bausteins.
-6. Bei der späteren Zustimmung nur diese beiden Rechte erteilen: `instagram_business_basic`, `instagram_business_manage_insights`.
-   - **Nicht** erteilen: `instagram_business_content_publish` (Veröffentlichen), `instagram_business_manage_comments` (Kommentare), `instagram_business_manage_messages` (Direktnachrichten). Ein Zugang mit diesen Rechten wird vom Agenten abgelehnt.
+## 3. Meta-Entwickler-App: entfällt
+Auf Ihre Entscheidung vom 03.12.2026 wird **keine** Meta-App angelegt und keine Instagram-Anbindung eingerichtet. Die Management AI bereitet Ideen, Texte, Bilder und Pläne ohne Zugriff auf Ihr Konto vor. Die Möglichkeit einer späteren, ausschließlich lesenden Statistikanbindung ist in `docs/INSTAGRAM-AUTOMATIK.md` dokumentiert.
 
 ## 4. Webseite und Kunden-App
 Keine Einrichtung nötig. Claude überwacht nur die öffentliche Erreichbarkeit (wie ein normaler Besucher, im Rahmen des täglichen Gesundheitschecks). Kein Zugang zur Webseite, zu Rork oder zur Datenbank.
