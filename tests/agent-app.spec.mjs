@@ -112,7 +112,8 @@ test("Eingang, Stufen, Freigabe, Ausführung durch den Agenten, Not-Aus, Protoko
   // Protokoll
   await page.click('button[data-a="agLog"]');
   await expect(page.locator("#agLogBox")).toContainText("entscheidung");
-  await expect(page.locator("#agLogBox")).toContainText("E-Mail senden");
+  await expect(page.locator("#agLogBox")).toContainText("Interne Selbstreparatur (risikoarm)");
+  await expect(page.locator("#agLogBox")).toContainText("Untersagte Aktion abgewiesen (email.senden)"); // Richtlinie: Versuch protokolliert
   // Not-Aus: ein Fingertipp
   await page.click("#agNotausBtn");
   await expect(page.locator("#agState")).toContainText("angehalten (Not-Aus)");

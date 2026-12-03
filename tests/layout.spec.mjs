@@ -413,7 +413,7 @@ for (const small of [false, 375, 320]) {
       await page.click('button[data-a="agent"]');
       await expect(page.locator("#agState")).toBeVisible();
       await check("Hintergrund-Agent");
-      await page.selectOption("#agLv-email", "3");
+      await page.selectOption("#agLv-technik", "3"); // Außenbereiche seit der Richtlinie höchstens Stufe 2
       await page.click('button[data-a="agLevels"]');
       await expect(page.locator("#agConfirm")).toBeVisible();
       await check("Hintergrund-Agent/Bestätigung");
