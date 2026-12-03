@@ -29,7 +29,10 @@ async function open(page, base, agent = true) {
   return external;
 }
 const item = (base, o) => fetch(base + "/__agent-item", { method: "POST", body: JSON.stringify(o) }).then((r) => r.json());
-const cron = (base) => fetch(base + "/__agent-cron").then((r) => r.json());
+/* Zeitgesteuerter Lauf. Der tägliche Gesundheitscheck läuft erst ab 4 Uhr UTC (gesundheitStunde); damit der Test zu jeder
+   Uhrzeit gleich abläuft, wird zwischen 0 und 4 Uhr UTC ein Lauf um 4:00:30 UTC desselben Tages vorgegeben. */
+const cronNow = (d = new Date(process.env.AGENT_TEST_NOW || Date.now())) => (d.getUTCHours() >= 4 ? d.getTime() : Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 4, 0, 30));
+const cron = (base) => fetch(base + "/__agent-cron?now=" + cronNow()).then((r) => r.json());
 /* wie nach der Bereitstellung: Prüfsumme des eigenen Tresors als Eigentümer eintragen (im Betrieb per Worker-Secret) */
 const own = async (page, base) => {
   const h = await page.evaluate(async () => hexOf("agent:" + (await syncCfg()).vid));
