@@ -11,7 +11,8 @@
 const SYNC_FORMAT = "vivalink-sync";
 const B32 = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // ohne leicht verwechselbare Zeichen
 const syncUrl = () => window.VL_SYNC_URL || ""; // wird erst nach Freigabe gesetzt (js/config.js)
-let SYNC = { busy: false, last: null, error: null, running: Promise.resolve(), again: false };
+let SYNC = { busy: false, last: null, error: null, running: Promise.resolve(), again: false, startedAt: 0, runId: 0, release: null };
+let SYNC_HANG_MS = 8 * 60e3; // über 4 Versuche × 2 Anfragen × SYNC_NET_MS (6 Min.) hinaus – nur bei echtem Hänger (z. B. Speicher, Verschlüsselung)
 /* Speichergrenze des Synchronisierungs-Servers (ab 2.18.2). Cloudflare D1 (kostenloser Tarif) speichert höchstens
    2.000.000 Byte je Eintrag (Zeichenkette bzw. Zeile). Gespeichert wird {th, version, blob, updatedAt} als JSON, also
    der verschlüsselte Block plus rund 150 Byte. Der Block ist Base64 (4 Zeichen je 3 Byte) von (Daten + 16 Byte
@@ -213,10 +214,20 @@ function chatUnsynced(d) {
 
 /* ---------- Transport: HTTP gegen den Tresor-Server (später Cloudflare Worker); in Tests der lokale Testserver ---------- */
 /* Netzfehler (offline, abgebrochen) kennzeichnen – sie sind vorübergehend, anders als Programmfehler */
-const fetchNet = (...a) =>
-  fetch(...a).catch((e) => {
-    throw Object.assign(e instanceof Error ? e : new Error(String(e)), { net: true });
-  });
+/* Selbstreparatur (ab 2.26): Jede Anfrage endet nach höchstens SYNC_NET_MS. Vorher konnte eine hängende Verbindung
+   (Funkloch, iOS im Hintergrund) die Synchronisierung bis zum nächsten App-Start blockieren. Zeitüberschreitung gilt
+   als vorübergehender Netzfehler: Daten bleiben auf dem Gerät, der nächste Durchgang wiederholt. */
+let SYNC_NET_MS = 45000; // let: in Tests verkürzbar
+const fetchNet = (url, opt = {}) => {
+  const ac = typeof AbortController === "function" ? new AbortController() : null;
+  const t = ac ? setTimeout(() => ac.abort(), SYNC_NET_MS) : 0;
+  return fetch(url, ac ? { ...opt, signal: ac.signal } : opt)
+    .catch((e) => {
+      const zeit = ac && ac.signal.aborted;
+      throw Object.assign(zeit ? new Error("Zeitüberschreitung der Verbindung – wird automatisch wiederholt") : e instanceof Error ? e : new Error(String(e)), { net: true, ...(zeit ? { zeit: true } : {}) });
+    })
+    .finally(() => clearTimeout(t));
+};
 function httpTransport(base) {
   const root = base.replace(/\/$/, "");
   const call = async (method, path, body, token) => {
@@ -484,11 +495,23 @@ async function syncOnce(t = null) {
   if (!syncUrl() && !t) return { ok: false, error: "Kein Synchronisierungs-Server freigegeben" };
   // Läuft schon eine Synchronisierung (z. B. automatisch im Hintergrund), auf sie warten und danach selbst laufen –
   // sonst bliebe eine gerade gemachte Änderung bis zum nächsten Anlass nur auf diesem Gerät.
+  // Selbstreparatur (ab 2.26): Ein Durchgang, der länger als SYNC_HANG_MS nicht endet, gilt als hängengeblieben. Der Zustand
+  // wird zurückgesetzt und protokolliert; der alte Durchgang kann danach nichts mehr freigeben oder überschreiben
+  // (Schreiben nur mit erwarteter Version – der Server weist veraltete Stände ab).
+  if (SYNC.busy && SYNC.startedAt && Date.now() - SYNC.startedAt > SYNC_HANG_MS) {
+    logEvent("warn", "sync.haenger", "Synchronisierung hing seit " + Math.round((Date.now() - SYNC.startedAt) / 1000) + " s – zurückgesetzt");
+    logAction("repair.technik", "auto", true, "Hängende Synchronisierung zurückgesetzt");
+    SYNC.busy = false;
+    if (SYNC.release) SYNC.release();
+  }
   for (let i = 0; SYNC.busy && i < 2; i++) await Promise.race([SYNC.running, new Promise((r) => setTimeout(r, 30000))]).catch(() => {});
   if (SYNC.busy) return { ok: false, error: "Läuft bereits" };
   SYNC.busy = true;
+  const runId = (SYNC.runId = (SYNC.runId || 0) + 1);
+  SYNC.startedAt = Date.now();
   let doneRun;
   SYNC.running = new Promise((r) => (doneRun = r));
+  SYNC.release = doneRun;
   const T = transport(t);
   const rep = { pulled: 0, conflicts: 0, pushed: false };
   try {
@@ -582,6 +605,7 @@ async function syncOnce(t = null) {
     }
     throw new Error("Zu viele gleichzeitige Änderungen – später erneut versuchen");
   } catch (e) {
+    if (SYNC.runId !== runId) return { ok: false, error: "Zurückgesetzt (hing)", ...rep }; // als hängend abgelöst: Zustand gehört dem neueren Durchgang
     SYNC.error = e.message;
     // Art des Fehlers: Netz/Server (vorübergehend), eigener Hinweis (Error mit Text) oder Programmfehler (RangeError u. a.)
     // 413 = Server lehnt die Größe ab (auch ältere Geräte/Server) – wie „zu groß“ behandeln
@@ -590,8 +614,11 @@ async function syncOnce(t = null) {
     logEvent("error", SYNC.errorKind === "intern" ? "sync.intern" : SYNC.errorKind === "groesse" ? "sync.groesse" : "sync.fail", (SYNC.errorKind === "intern" ? e.name + ": " : "") + SYNC.error);
     return { ok: false, error: SYNC.error, ...rep };
   } finally {
-    SYNC.busy = false;
     doneRun();
+    // Wurde dieser Durchgang als hängend zurückgesetzt, gehört der Zustand einem neueren Durchgang – nicht anfassen
+    if (SYNC.runId !== runId) return { ok: false, error: "Zurückgesetzt (hing)", ...rep };
+    SYNC.busy = false;
+    SYNC.startedAt = 0;
     if (SYNC.error) SYNC.errorAt = Date.now();
     await loadSyncState().catch(() => {});
     // während der Synchronisierung gespeicherte Änderungen gleich nachreichen
@@ -602,7 +629,8 @@ async function syncOnce(t = null) {
 let syncTimer = null;
 function syncSoon(ms = 4000) {
   if (!syncUrl()) return;
-  if (SYNC.busy) return void (SYNC.again = true); // nach dem laufenden Durchgang erneut
+  // nach dem laufenden Durchgang erneut – außer er hängt (dann setzt syncOnce ihn zurück, Selbstreparatur ab 2.26)
+  if (SYNC.busy && !(SYNC.startedAt && Date.now() - SYNC.startedAt > SYNC_HANG_MS)) return void (SYNC.again = true);
 
   clearTimeout(syncTimer);
   syncTimer = setTimeout(async () => {
