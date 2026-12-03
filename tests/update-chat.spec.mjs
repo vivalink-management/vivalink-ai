@@ -3,7 +3,7 @@
 // 4 Testkonten getrennt), alte ungeprüfte Werte, Aufgaben. Danach Rückbau auf 2.10.0 und wieder 2.11.
 // Nur künstliche Daten; nichts wird an echte Server gesendet.
 import { test, expect } from "@playwright/test";
-import { APP } from "./version.mjs";
+import { APP, SCHEMA } from "./version.mjs";
 import { spawn } from "node:child_process";
 import { ready, reloadReady, state } from "./helpers.mjs";
 import { v2State } from "./fixtures.mjs";
@@ -81,7 +81,7 @@ test("2.10.0 (Zustand wie beim Gründer) → 2.11 → Rückbau → 2.11: Geräte
   let s = await state(page);
   for (const k of ["tasks", "memory", "meetup", "metrics"]) expect(oldMetrics(s)[k], k).toEqual(before[k]);
   expect(s.metrics.some((m) => m.key === "reg_hist")).toBe(true);
-  expect(s.v).toBe(5);
+  expect(s.v).toBe(SCHEMA); // aktuelle Datenversion (ab 2.21: 6 = Finanzen)
   expect(await page.evaluate(async (K) => Object.fromEntries(await Promise.all(K.map(async (k) => [k, await kvGet(k)]))), KV)).toEqual(kvBefore);
   await page.click('nav button[data-id="ai"]');
   await page.click('button[data-a="chatNew"]');

@@ -1,0 +1,43 @@
+# Baustein B: Selbstdiagnose der Live-Systeme (ab 2.21) – zweimal täglich, kostenlos (öffentliches Repository).
+# NUR LESEND: vergleicht die veröffentlichte App mit main, fragt die öffentlichen Statusabfragen von Synchronisierung und
+# Hintergrund-Agent ab und liest das Ergebnis des letzten Testlaufs. Keine Zugangsdaten, keine Unternehmensdaten, keine
+# Änderungen, keine Bereitstellung. Bericht mit Ursachen, Prüfung, Vorschlag, Risiko und Rückweg in der Zusammenfassung
+# des Laufs; bei einer Störung schlägt der Lauf fehl → GitHub schickt eine E-Mail. Korrekturen bereitet Claude auf
+# eigenen Zweigen vor; riskante Änderungen und Bereitstellungen nur nach Freigabe des Gründers.
+name: Selbstdiagnose
+
+on:
+  schedule:
+    - cron: "41 5,17 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Live-Systeme prüfen (nur lesend)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          export MAIN_COMMIT_AT=$(git log -1 --format=%cI)
+          node scripts/selbstdiagnose.mjs --json selbstdiagnose.json --md bericht.md || status=$?
+          cat bericht.md >> "$GITHUB_STEP_SUMMARY"
+          exit ${status:-0}
+      - name: Bericht aufbewahren (14 Tage)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: selbstdiagnose
+          path: selbstdiagnose.json
+          retention-days: 14

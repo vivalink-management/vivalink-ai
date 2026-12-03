@@ -379,6 +379,7 @@ function findings() {
   if (scf) add("sys-sync-chat", "system", scf.sev, "fakt", scf.title, scf.detail, ["Mehr › Synchronisierung"], "more");
   const stf = typeof syncTrendFinding === "function" ? syncTrendFinding() : null;
   if (stf) add("sys-sync-trend", "system", stf.sev, "fakt", stf.title, stf.detail, ["Mehr › Synchronisierung"], "more");
+  if (typeof finFindings === "function") finFindings(add); // Finanzen (ab 2.21, nur mit eigenen Einträgen)
   if (typeof incidentFinding === "function") incidentFinding(add); // Störung an Claude gemeldet (ab 2.16)
   const md = typeof kpiMeetupFinding === "function" ? kpiMeetupFinding() : null;
   if (md) add("mt-verw", "meetup", 2, "fakt", md.title, md.detail, ["Quelle: Kennzahlen aus der Verwaltung"], null);

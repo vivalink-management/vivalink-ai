@@ -31,10 +31,22 @@ const FOCUS_RE = {
   aufgaben: /\b(aufgaben?|to-?dos?|ansteh|steht an|stehen an|erledigen|priorisier|was (soll|muss|sollte) ich|womit (soll|sollte) ich|n[äa]chsten? schritte?|heute (tun|machen|erledigen)|diese woche|wichtigste[ns]? (aufgabe|schritt)|was ist (dringend|wichtig))/i,
   // auch zusammengesetzt („Unternehmensziel“, „Quartalsziele“), aber nicht „Zielgruppe“ oder „zielführend“
   ziele: /(ziele?(?![a-zäöüß])|zielsetzung|\bstrategi\w*|\bfokus|\bausrichtung|\bvision|\bmission|\bzweck|\bwohin (wollen|soll))/i,
+  // ab 2.21 (Antwortqualität II): Geldfragen und Entscheidungsfragen
+  finanzen: /(finanz|liquidit|kontostand|\bgeld\b|\bkosten\b|laufende kosten|ausgaben|einnahmen|umsatz|gewinn|verlust|budget|rentab|wirtschaftlich|kostendeck|break.?even|leisten (wir|ich)|(können|kann) (wir|ich) uns|reicht (das|unser) geld|cash)/i,
+  entscheidung: /(\bsoll(en|te|ten)? (ich|wir)\b|lohnt (es )?sich|entscheid|\boption(en)?\b|\boder lieber\b|\bbesser\b.*\boder\b|abwägen|pro und contra|vor- und nachteile|ja oder nein)/i,
 };
 function kiFocus(text) {
   const t = String(text || "");
-  return { aufgaben: FOCUS_RE.aufgaben.test(t), ziele: FOCUS_RE.ziele.test(t) };
+  return { aufgaben: FOCUS_RE.aufgaben.test(t), ziele: FOCUS_RE.ziele.test(t), finanzen: FOCUS_RE.finanzen.test(t), entscheidung: FOCUS_RE.entscheidung.test(t) };
+}
+/* Frühere Entscheidungen (nicht vertraulich, neueste zuerst) – damit Empfehlungen nicht im Widerspruch dazu stehen */
+function kiEntscheidungen(T = S) {
+  const L = (T.memory || [])
+    .filter((m) => m.active !== false && !m.deleted && !m.kind && !m.private && (m.cat === "Entscheidung" || (typeof memArt === "function" && memArt(m) === "entscheidung")))
+    .sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.updatedAt || 0) - (a.updatedAt || 0))
+    .slice(0, 6);
+  if (!L.length) return [{ k: "hinweis", t: "Keine früheren Entscheidungen im Gedächtnis." }];
+  return L.map((m) => ({ k: m.status === "confirmed" ? "fakt" : "annahme", t: (m.date ? fmt(m.date) + ": " : "") + redact(m.title) + (m.reason ? " – Grund: " + redact(m.reason).slice(0, 140) : m.text ? " – " + redact(m.text).replace(/\s+/g, " ").slice(0, 140) : "") }));
 }
 /* Aktuelle operative Ziele vs. langfristige Ziele vs. Unternehmenszweck (nur bestätigte bzw. als Einschätzung markierte,
    nicht vertrauliche Einträge; Kennzahl-Ziele mit Abstand) */
@@ -120,6 +132,8 @@ function kiAufgaben(a = {}, T = S) {
 }
 const FOCUS_NOTE = {
   aufgaben: "SCHWERPUNKT AUFGABEN: Nenne die konkreten Aufgaben mit ihrem Titel in der Rangfolge der Datenlage (die wichtigsten 3–5), je mit einem kurzen Grund (Frist, Priorität, Abhängigkeit oder Zielbezug). Sag, womit ich heute anfangen sollte. Keine allgemeinen Ratschläge anstelle der Aufgabenliste. Blockierte Aufgaben als solche kennzeichnen.",
+  finanzen: "SCHWERPUNKT FINANZEN: Antworte mit den konkreten Beträgen aus der Datenlage (Kontostand, laufende Kosten, Ergebnis, Prognose) und kennzeichne Prognosen als Einschätzung. Erfinde keine Beträge: Fehlt eine Angabe, sag welche und dass sie unter „Mehr › Finanzen“ eingetragen wird. Nenne konkrete Hebel (welche Kostenposition, welcher Betrag, welche Einnahme).",
+  entscheidung: "SCHWERPUNKT ENTSCHEIDUNG: Gib eine klare Empfehlung (z. B. „Ich empfehle Option A“) mit Begründung aus aktuellem Ziel, Kennzahlen, Finanzen und früheren Entscheidungen der Datenlage. Nenne die wichtigste Unsicherheit und woran man in 2–4 Wochen erkennt, ob es richtig war. Steht eine Option im Widerspruch zu einer früheren Entscheidung, sag das ausdrücklich. Die Entscheidung trifft der Gründer.",
   ziele: "SCHWERPUNKT ZIELE: Unterscheide Unternehmenszweck (dauerhaft), langfristige Ziele und aktuelle operative Ziele. Fragt der Gründer nach dem aktuellen oder wichtigsten Ziel, nenne das aktuelle operative Ziel aus der Datenlage (mit Frist und Stand der zugehörigen Kennzahl, falls vorhanden) – nicht den Unternehmenszweck. Fehlt ein aktuelles Ziel, sag das und schlage vor, eines festzulegen.",
 };
 
@@ -210,6 +224,23 @@ const TOOLS = {
       if (wk.length) B.push({ k: "fakt", t: (a.woche === "naechste" ? "Nächste Woche fällig: " : "Diese Woche fällig: ") + L(wk) });
       if (rest > 0) B.push({ k: "fakt", t: rest + " weitere ohne Frist in diesem Zeitraum." });
       return B;
+    },
+  },
+  finanzen: {
+    cat: "finanzen",
+    d: "Finanzlage als Summen: Kontostand (geschätzt), laufende Kosten, Ergebnis, Kostendeckung, Prognose und Reichweite (keine Buchungstexte)",
+    run() {
+      if (typeof finSummary !== "function") return [{ k: "hinweis", t: "Finanzen sind in dieser Version nicht verfügbar." }];
+      const s = finSummary();
+      if (!s) return [{ k: "hinweis", t: "Keine Finanzdaten eingetragen (Mehr › Finanzen). Keine Beträge schätzen oder erfinden." }];
+      return s.split("\n").map((t) => ({ k: /Prognose|geschätzt/.test(t) ? "annahme" : /nicht eingetragen/.test(t) ? "hinweis" : "fakt", t }));
+    },
+  },
+  entscheidungen: {
+    cat: "gedaechtnis",
+    d: "Frühere Entscheidungen mit Datum und Grund (ohne vertrauliche Einträge)",
+    run() {
+      return kiEntscheidungen();
     },
   },
   ziele: {
@@ -545,6 +576,7 @@ const INTENTS = [
   ["instaNeu", /(instagram|beitr[äa]g|posts?\b|reels?|stor(y|ies)).*(vorbereit|\bvor\b|erstell|entw(irf|erf)|plan(e|en)|schreib)|(vorbereit|bereite?\b|erstell|entw(irf|erf)|plan(e|en)).*(instagram|beitr[äa]g|posts?\b)/i],
   ["technik", /techni|fehler|diagnos|kaputt|funktioniert (alles|die app)|prüf(e|ung) .*(app|system)|synchronisier/i],
   ["lage", /guten (morgen|tag|abend)|wie (läuft|geht es|entwickelt sich|steht)|überblick|lage|was hat sich (geändert|verändert)|zusammenfassung des tages|status von vivalink/i],
+  ["finanzen", /finanz|liquidit|kontostand|laufende kosten|ausgaben|budget|rentab|wirtschaftlich|kostendeck|reicht (das|unser) geld/i],
   ["kennzahlen", /kennzahl|zahlen|analys|registrier|nutzer|anmeldung|einladung|zahlungen|umsatz|einnahmen|entwicklung/i],
   ["probleme", /problem|risik|schwierig|baustelle|läuft (schlecht|nicht)|engp/i],
   ["plan", /plan.*(nutzer|wachs|gewinn|mehr)|mehr nutzer|wachstum|neue nutzer gewinnen|strategie/i],
@@ -641,6 +673,9 @@ async function localAnswer(chat, text) {
     } else if (k === "aufgaben") {
       head("Offene Aufgaben");
       blocks.push(...TOOLS.aufgaben.run({ woche: /nächste woche/i.test(text) ? "naechste" : /diese woche|bis (ende|freitag|sonntag)/i.test(text) ? "diese" : "alle" }));
+    } else if (k === "finanzen") {
+      head("Finanzen");
+      blocks.push(...TOOLS.finanzen.run());
     } else if (k === "meetup") {
       head("Meetup");
       blocks.push(...TOOLS.meetup.run());
@@ -686,7 +721,7 @@ const wordNum = (w) => ({ ein: 1, zwei: 2, drei: 3, vier: 4, fünf: 5, sechs: 6,
 
 /* ---------- KI-Modell über die eigene Gegenstelle (nur wenn bereitgestellt und freigegeben) ---------- */
 const kiUrl = () => window.VL_KI_URL || "";
-const KI_CATS = { kennzahlen: "Kennzahlen und Befunde", aufgaben: "Aufgaben", meetup: "Meetup", instagram: "Instagram-Planung", gedaechtnis: "Gedächtnis (ohne private Einträge)", technik: "Technischer Zustand" };
+const KI_CATS = { kennzahlen: "Kennzahlen und Befunde", aufgaben: "Aufgaben", meetup: "Meetup", instagram: "Instagram-Planung", gedaechtnis: "Gedächtnis (ohne private Einträge)", technik: "Technischer Zustand", finanzen: "Finanzen (nur Summen, keine Buchungstexte)" };
 async function kiCfg() {
   return { on: false, freigaben: {}, ...((await kvGet("ki-config")) || {}) };
 }
@@ -876,8 +911,8 @@ const SYS_MAX = 7600; // Worker lehnt Nachrichten über 8.000 Zeichen ab
 const DATA_RE = /registr|nutzer|mitglied|zahlung|umsatz|einnahm|kennzahl|anmeld|absag|meetup|treffen|instagram|beitr[äa]g|aufgabe|einladung|wachs|entwickl|zahlen/i;
 async function kiDatenlage(cfg, mode, text, intent = null) {
   // Aufträge („Lege eine Aufgabe an …“) sind keine Frage nach dem Aufgabenstand
-  const focus = intent && intent.kind === "auftrag" ? { aufgaben: false, ziele: false } : kiFocus(text);
-  const any = focus.aufgaben || focus.ziele;
+  const focus = intent && intent.kind === "auftrag" ? { aufgaben: false, ziele: false, finanzen: false, entscheidung: false } : kiFocus(text);
+  const any = focus.aufgaben || focus.ziele || focus.finanzen || focus.entscheidung;
   if (!(any || mode === "beratung" || mode === "analyse" || DATA_RE.test(text))) return { text: "", used: [], focus };
   const first = [],
     parts = [],
@@ -894,6 +929,16 @@ async function kiDatenlage(cfg, mode, text, intent = null) {
   if (focus.aufgaben) await add("aufgaben", {}, first);
   if (focus.ziele) await add("ziele", {}, first);
   if (focus.aufgaben && !focus.ziele) await add("ziele", {}, first); // Zielbezug der Rangfolge nachvollziehbar
+  // ab 2.21: Finanzfragen mit Summen der Finanzlage; Entscheidungsfragen mit Ziel, früheren Entscheidungen, Finanzen
+  if (focus.finanzen || focus.entscheidung) {
+    if (cfg.freigaben.finanzen) await add("finanzen", {}, first);
+    else if (focus.finanzen) first.push("### finanzen\n[Hinweis] Finanzdaten sind für die KI nicht freigegeben (KI-Einstellungen › Finanzen). Nenne keine Beträge, die nicht in der Datenlage stehen.");
+  }
+  if (focus.entscheidung) {
+    await add("ziele", {}, first);
+    await add("entscheidungen", {}, first);
+  }
+  if (focus.finanzen && !focus.aufgaben) await add("kennzahlen", {}, first); // Zahlungseingang, Teilnehmer
   if (!any || mode === "beratung" || mode === "analyse") {
     await add("kennzahlen");
     await add("meetup");
@@ -998,7 +1043,7 @@ async function kiAnswer(chat, text, history, opt = {}) {
   for (const m of history.slice(-14)) msgs.push({ role: m.role === "user" ? "user" : "assistant", content: m.role === "user" ? m.text.slice(0, 2000) : m.engine === "ki" ? kiHistText(m) : "(Antwort des lokalen Assistenten mit App-Daten – nicht übermittelt)" });
   const parts = voice ? [] : splitParts(text);
   const partNote = parts.length >= 2 ? "\n\n(Hinweis der App: Die Nachricht enthält " + parts.length + " Teilfragen – beantworte jede einzeln unter eigener Nummer: " + parts.map((p, i) => i + 1 + ") " + p).join(" ") + ")" : "";
-  const focusNote = dl.focus ? ["aufgaben", "ziele"].filter((k) => dl.focus[k] && dl.text.includes("### " + k + "\n")).map((k) => FOCUS_NOTE[k]).join("\n") : "";
+  const focusNote = dl.focus ? ["aufgaben", "ziele", "finanzen", "entscheidung"].filter((k) => dl.focus[k] && dl.text.includes("### " + (k === "entscheidung" ? "entscheidungen" : k) + "\n")).map((k) => FOCUS_NOTE[k]).join("\n") : "";
   msgs.push({ role: "user", content: text.slice(0, 4000) + partNote + (dl.text ? "\n\n---\nDATENLAGE (automatisch aus der App beigefügt, freigegebene Bereiche – nicht von mir geschrieben):\n" + dl.text : "") + (focusNote ? "\n\n---\n" + focusNote : "") });
   const used = new Set([...dl.used, ...(mem.n ? ["gedaechtnis"] : [])]),
     actions = [],
@@ -1081,8 +1126,28 @@ function focusFlaws(x, focus, datenlage) {
     const g = (datenlage.match(/WICHTIGSTES AKTUELLES \(OPERATIVES\) ZIEL: ([^\n–(]+)/) || [])[1];
     if (g && !mentions(x, g)) f.push("Nenne als aktuelles Ziel das operative Ziel aus der Datenlage („" + g.trim() + "“) – nicht den allgemeinen Unternehmenszweck. Grenze es vom Zweck und von langfristigen Zielen ab.");
   }
+  // ab 2.21: Finanzen – konkrete Beträge aus der Datenlage, keine erfundenen
+  if (focus.finanzen && datenlage.includes("### finanzen\n")) {
+    const dl = euroAmounts(datenlage),
+      ans = euroAmounts(x);
+    const fremd = ans.filter((a) => !dl.some((d) => Math.abs(d - a) < 0.01));
+    if (!dl.length && ans.length) f.push("In der Datenlage stehen keine Finanzbeträge – nenne keine Beträge (" + ans.slice(0, 3).map(eurTxt).join(", ") + "), sondern sag, welche Angaben fehlen und dass sie unter „Mehr › Finanzen“ eingetragen werden.");
+    else if (dl.length && !ans.some((a) => dl.some((d) => Math.abs(d - a) < 0.01))) f.push("Nenne die konkreten Beträge aus der Datenlage (z. B. " + dl.slice(0, 3).map(eurTxt).join(", ") + ") statt allgemeiner Aussagen über Kosten und Einnahmen.");
+    else if (fremd.length > Math.max(1, ans.length / 2) && !/(rechn|summe|ergibt|abzüglich|zusammen|differenz|×|=)/i.test(x)) f.push("Diese Beträge stehen nicht in der Datenlage: " + fremd.slice(0, 3).map(eurTxt).join(", ") + ". Verwende nur Beträge aus der Datenlage oder zeige die Rechnung.");
+  }
+  // ab 2.21: Entscheidungen – klare Empfehlung mit Bezug auf Ziel bzw. frühere Entscheidung
+  if (focus.entscheidung && datenlage.includes("### entscheidungen\n")) {
+    if (!/(empfehl|ich rate|rate (ich )?(dir|euch)|würde ich|mein rat|klares? (ja|nein)|spricht (mehr )?(für|dagegen))/i.test(x)) f.push("Gib eine klare Empfehlung (welche Option und warum) statt nur Vor- und Nachteile aufzuzählen; nenne die wichtigste Unsicherheit und woran man in 2–4 Wochen erkennt, ob es richtig war.");
+    const g = (datenlage.match(/WICHTIGSTES AKTUELLES \(OPERATIVES\) ZIEL: ([^\n–(]+)/) || [])[1];
+    if (g && !mentions(x, g) && !/\bziel/i.test(x)) f.push("Begründe die Empfehlung mit dem aktuellen Ziel aus der Datenlage („" + g.trim() + "“).");
+  }
   return f;
 }
+/* Eurobeträge in einem Text (1.234,56 €, 1234 €, 49,90 EUR) als Zahlen */
+function euroAmounts(t) {
+  return [...String(t || "").matchAll(/(-?\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|-?\d+(?:,\d{1,2})?)\s?(?:€|euro\b|eur\b)/gi)].map((m) => Math.abs(Number(m[1].replace(/\./g, "").replace(",", "."))));
+}
+const eurTxt = (n) => n.toLocaleString("de-DE", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }) + " €";
 /* Prüfung nach der Antwort: Kennzeichnung korrigieren; bei starker Wiederholung oder unvollständiger Beratung genau EIN
    Nachfass-Aufruf (nicht im Sprachmodus – dort zählt die Antwortzeit). Schlägt er fehl, bleibt die erste Antwort. */
 async function kiReview(t, o) {
@@ -1109,7 +1174,12 @@ async function kiReview(t, o) {
     const pm = o.parts && o.parts.length >= 2 ? partsMissing(x, o.parts) : [];
     if (pm.length) f.push("Du hast nicht alle Teilfragen beantwortet. Es fehlt: " + pm.map((p) => "„" + p.slice(0, 120) + "“").join(", ") + ". Beantworte jede Teilfrage einzeln und nummeriert."), (f.score += pm.length - 1);
     // Beträge ohne Rechnung
-    const cf = o.mode !== "kurz" ? costFlaws(x) : [];
+    // ab 2.21: belegte Beträge aus der Finanz-Datenlage sind Fakten, keine Schätzungen – dafür keine Rechnung verlangen
+    const belegt = o.datenlage && o.datenlage.includes("### finanzen\n") ? euroAmounts(o.datenlage) : [];
+    const cf = (o.mode !== "kurz" ? costFlaws(x) : []).filter((c) => {
+      const a = euroAmounts(c);
+      return !(belegt.length && a.length && a.every((v) => belegt.some((d) => Math.abs(d - v) < 0.01)));
+    });
     if (cf.length) f.push("Kosten ohne nachvollziehbare Rechnung: " + cf.slice(0, 3).map((c) => "„" + c + "“").join(", ") + ". Gib je Betrag die Rechnung als Annahme an (Menge × Preis) oder schreibe „Kosten unbekannt – Angebot einholen“, und prüfe zuerst eine kostenlose Lösung mit vorhandenen Mitteln.");
     // Lücken der Datenlage, die die Frage betreffen, müssen benannt werden
     if ((o.mode === "analyse" || o.mode === "beratung") && (o.datenlage || o.profile)) {

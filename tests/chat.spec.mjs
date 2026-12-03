@@ -248,7 +248,7 @@ test("KI-Einstellungen: lokal gekennzeichnet; KI-Gegenstelle nur auf Tippen gepr
   await expect(page.locator("#kiEngine")).toContainText("Lokaler Assistent (ohne KI-Modell)");
   await page.click('button[data-a="kiSettings"]');
   await expect(page.locator("#kiStat")).toContainText("noch nicht geprüft");
-  expect(await page.locator(".ki-f").count()).toBe(6);
+  expect(await page.locator(".ki-f").count()).toBe(7); // ab 2.21 zusätzlich „Finanzen“
   expect(await page.locator(".ki-f:enabled").count()).toBe(0);
   expect(await page.locator("#ki-on").isDisabled()).toBe(true);
   expect(g.external).toEqual([]); // keine automatische Anfrage

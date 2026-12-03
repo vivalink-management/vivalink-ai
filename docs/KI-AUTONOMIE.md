@@ -86,6 +86,8 @@ Eine KI, die **jederzeit sofort** auf Ereignisse reagiert, braucht eine API. Die
   mit Tests, Pull Request zur Freigabe, Rückmeldung `melden stoerung ok|fehler "<Kennung>: …"`.
 - Schutz vor Schleifen: Rückmeldung entfernt die Meldung; vorhandener Zweig → keine zweite Bearbeitung; je Störung eine
   Meldung in 7 Tagen, höchstens 3 je Woche, eine je 6 Stunden. Nie Merge, Veröffentlichung oder Bereitstellung.
+- Ab 2.21 (Baustein B) enthält jede Meldung die Ursachenanalyse aus `js/ursachen.js` (Feld `analyse`: mögliche Ursachen,
+  Prüfung, Vorschlag, Risikostufe, Rückweg, Fundstelle). Gesamtablauf, Risikostufen und Rückwege: `docs/FEHLERBEHEBUNG.md`.
 - Kosten: keine. Die App ruft keine KI auf; die Claude-Aufgabe läuft im bestehenden Claude-Pro-Abo.
 
 ## 4. Lokale KI auf iPhone und iPad

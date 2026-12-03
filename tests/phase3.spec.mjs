@@ -163,7 +163,12 @@ test("Störung: erst bei Fortbestehen gemeldet, nur technische Angaben; Claude h
   const out = await page.evaluate(() => kvGet("task-config"));
   expect(out.lastOut).toBeGreaterThan(0);
   // nur technische Angaben (keine Gedächtnis-, Aufgaben- oder Kennzahleninhalte in der Meldung)
-  expect(Object.keys(a).sort()).toEqual(["art", "details", "gemeldet", "id", "seit", "titel", "version"]);
+  // ab 2.21 zusätzlich „analyse“: ausschließlich Angaben aus dem festen Ursachenkatalog (Baustein B)
+  expect(Object.keys(a).sort()).toEqual(["analyse", "art", "details", "gemeldet", "id", "seit", "titel", "version"]);
+  const kat = await page.evaluate((id) => URSACHEN.find((u) => u.id === id), a.analyse.katalog);
+  expect(a.analyse).toMatchObject({ katalog: "speicher", ursache: kat.titel, pruefung: kat.pruefung, vorschlag: kat.vorschlag, risiko: kat.risiko, rueckweg: kat.rueckweg });
+  expect(a.analyse.moeglich).toEqual(kat.ursachen.slice(0, 4));
+  expect(Object.keys(a.analyse).sort()).toEqual(["freigabe", "katalog", "moeglich", "pruefung", "risiko", "rueckweg", "ursache", "vorschlag"]);
   // Befund für den Gründer: nichts zu tun
   expect(await page.evaluate(() => findings().find((f) => f.id === "sys-inc").action)).toContain("Du musst nichts tun");
   // Claude meldet zurück → die Meldung ist sofort nicht mehr offen (auch bevor die App sie abholt)

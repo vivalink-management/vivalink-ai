@@ -20,6 +20,8 @@ function migrate(T = S) {
   // KI-Chat (ab Datenversion 5): Chats und Nachrichten als eigene Listen (additiv)
   if (!Array.isArray(T.chats)) (T.chats = []), (ch = true);
   if (!Array.isArray(T.chatMsgs)) (T.chatMsgs = []), (ch = true);
+  // Finanzen (ab Datenversion 6): eigene Liste (additiv; ältere Versionen lassen sie unverändert)
+  if (!Array.isArray(T.fin)) (T.fin = []), (ch = true);
   // Instagram-Studio (ab Datenversion 4): fehlende Felder ergänzen, Vorhandenes nie überschreiben
   const sd = studioDefaults();
   if (!T.studio || typeof T.studio !== "object") (T.studio = sd), (ch = true);
@@ -43,13 +45,14 @@ function checkState(raw) {
   if (raw.metrics != null && !Array.isArray(raw.metrics)) return { bad: true, junk: 0 };
   const bad = (x) => !x || typeof x !== "object" || typeof x.id !== "string";
   let junk = 0;
-  for (const L of [raw.memory, raw.tasks, raw.metrics, raw.grants, raw.studio && raw.studio.posts]) if (Array.isArray(L)) junk += L.filter(bad).length;
+  if (raw.fin != null && !Array.isArray(raw.fin)) return { bad: true, junk: 0 };
+  for (const L of [raw.memory, raw.tasks, raw.metrics, raw.grants, raw.fin, raw.studio && raw.studio.posts]) if (Array.isArray(L)) junk += L.filter(bad).length;
   for (const m of Array.isArray(raw.metrics) ? raw.metrics : []) if (m && m.entries != null && !Array.isArray(m.entries)) junk++;
   return { bad: false, junk };
 }
 function repairState(raw) {
   const ok = (x) => x && typeof x === "object" && typeof x.id === "string";
-  for (const k of ["memory", "tasks", "metrics", "grants"]) if (Array.isArray(raw[k])) raw[k] = raw[k].filter(ok);
+  for (const k of ["memory", "tasks", "metrics", "grants", "fin"]) if (Array.isArray(raw[k])) raw[k] = raw[k].filter(ok);
   if (raw.studio && Array.isArray(raw.studio.posts)) raw.studio.posts = raw.studio.posts.filter(ok);
   for (const m of raw.metrics || []) m.entries = Array.isArray(m.entries) ? m.entries.filter(ok) : [];
   return raw;
@@ -264,7 +267,7 @@ function parseBackup(text) {
 }
 
 function cleanIncoming(data, aitest) {
-  const out = { memory: [], tasks: [], metrics: [], meetup: null, suggest: {}, aitest: [], posts: [], brand: null, settings: null, grants: [], chats: [], chatMsgs: [], skipped: 0 };
+  const out = { memory: [], tasks: [], metrics: [], meetup: null, suggest: {}, aitest: [], posts: [], brand: null, settings: null, grants: [], fin: [], chats: [], chatMsgs: [], skipped: 0 };
   for (const r of Array.isArray(data.chats) ? data.chats : []) {
     const c = cleanChat(r);
     c ? out.chats.push(c) : out.skipped++;
@@ -276,6 +279,10 @@ function cleanIncoming(data, aitest) {
   for (const r of Array.isArray(data.grants) ? data.grants : []) {
     const c = cleanGrant(r);
     c ? out.grants.push(c) : out.skipped++;
+  }
+  for (const r of (Array.isArray(data.fin) ? data.fin : []).slice(0, typeof FIN_MAX === "number" ? FIN_MAX : 5000)) {
+    const c = typeof cleanFin === "function" ? cleanFin(r) : null;
+    c ? out.fin.push(c) : out.skipped++;
   }
   const st = data.studio && typeof data.studio === "object" ? data.studio : null;
   if (st) {
@@ -494,6 +501,8 @@ function mergeInto(T, inc) {
   if (gone.size) T.chatMsgs = T.chatMsgs.filter((m) => !gone.has(m.chat));
   if (!Array.isArray(T.grants)) T.grants = [];
   mergeList(T, T.grants, "grants", inc.grants || [], rep);
+  if (!Array.isArray(T.fin)) T.fin = [];
+  mergeList(T, T.fin, "fin", inc.fin || [], rep);
   for (const r of inc.metrics) {
     const m = T.metrics.find((x) => x.id === r.id);
     if (!m) {
@@ -594,7 +603,7 @@ function resolveConflict(id, choice) {
       touch(x);
       return x;
     };
-    if (["tasks", "memory", "posts", "grants", "chats", "chatMsgs"].includes(c.coll)) {
+    if (["tasks", "memory", "posts", "grants", "fin", "chats", "chatMsgs"].includes(c.coll)) {
       const list = c.coll === "posts" ? S.studio.posts : S[c.coll],
         i = list.findIndex((x) => x.id === c.ref);
       lift(o);
