@@ -3,7 +3,7 @@
 // 2.12 fügt nur optionale Felder hinzu (Vorschläge in Chat-Aufträgen, Schutzschlüssel an Aufgaben, Sprachprotokoll auf
 // dem Gerät); die Datenversion bleibt 5. Nur künstliche Daten; nichts wird an echte Server gesendet.
 import { test, expect } from "@playwright/test";
-import { APP } from "./version.mjs";
+import { APP, SCHEMA } from "./version.mjs";
 import { spawn } from "node:child_process";
 import { ready, reloadReady, state } from "./helpers.mjs";
 import { v2State } from "./fixtures.mjs";
@@ -86,7 +86,7 @@ test("2.11.1 → 2.12 → Rückbau → 2.12: Chats, Aufträge, Aufgaben, Gedäch
   let s = await state(page);
   for (const k of ["tasks", "memory", "meetup", "metrics", "chats", "chatMsgs"]) expect(oldMetrics(s)[k], k).toEqual(before[k]);
   expect(s.metrics.some((m) => m.key === "reg_hist")).toBe(true);
-  expect(s.v).toBe(5);
+  expect(s.v).toBe(SCHEMA); // aktuelle Datenversion (ab 2.21: 6 = Finanzen)
   expect(await kvAll(page)).toEqual(kvBefore);
   await page.click('nav button[data-id="ai"]');
   await page.locator('[data-a="chatOpen"]').first().click();
