@@ -15,6 +15,10 @@ Entscheidung des Gründers vom 03.12.2026: Der Gründer fügt den Text ein, die 
   - Die App meldet Zahlen, Zusagen (z. B. Erstattung, Rabatt), Adressen und Links im Entwurf, die nicht aus der E-Mail oder Ihrer Vorgabe stammen.
 - **Ohne KI:** Vorlage mit Platzhaltern, klar gekennzeichnet.
 - **Kein Versand, kein Postfachzugriff:** Die App sendet nie und greift nicht auf das Postfach zu. Das ist per Test belegt.
+- **Korrektur Start nach Updates (Safari/WebKit):**
+  - Fehlerbild: Der neue Service Worker konnte beim Aktivieren hängen bleiben. Solange er „activating“ ist, hält der Browser alle Anfragen der Seite an; die App blieb dann beim Laden stehen. Gefunden in GitHub Actions (WebKit) mit einer neuen Diagnose.
+  - Behebung: Die Aktivierung wartet höchstens 3 s. Alte Speicher werden danach weiter aufgeräumt bzw. bei der nächsten Anfrage nachgeholt.
+  - Test: `tests/sw-aktivierung.spec.mjs`; er schlägt mit dem alten Service Worker fehl.
 - Keine Änderung am Datenformat (SCHEMA 6), an den Workern oder an externen Zugängen.
 
 ## 2.24.0 (veröffentlicht 03.12.2026, PR #33) – Freigaben nur durch den Gründer, Bereitstellungssperre

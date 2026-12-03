@@ -62,13 +62,18 @@ self.addEventListener("install", (e) => {
   );
   self.skipWaiting();
 });
+/* Aktivierung nie blockieren: Solange ein Service Worker „activating“ ist, hält der Browser alle Anfragen der Seite an.
+   In WebKit (Safari auf iPhone und iPad) hing das Aufräumen bzw. die Übernahme (clients.claim) gelegentlich, während die
+   Seite gerade lud – die App blieb dann beim Start stehen (CI 03.12.2026, Zustand „activating“, Seite „loading“).
+   Deshalb höchstens 3 s warten; das Aufräumen läuft danach weiter bzw. wird bei der nächsten Anfrage nachgeholt. */
+const AKT_MAX = 3000;
+const aufraeumen = () => caches.keys().then((k) => Promise.all(k.filter(own).map((x) => caches.delete(x))));
+let aufgeraeumt = null;
 self.addEventListener("activate", (e) => {
-  e.waitUntil(
-    caches
-      .keys()
-      .then((k) => Promise.all(k.filter(own).map((x) => caches.delete(x))))
-      .then(() => self.clients.claim()),
-  );
+  aufgeraeumt = aufraeumen()
+    .then(() => self.clients.claim())
+    .catch(() => {});
+  e.waitUntil(Promise.race([aufgeraeumt, new Promise((r) => setTimeout(r, AKT_MAX))]));
 });
 const fresh = (req) => {
   try {
@@ -79,6 +84,7 @@ const fresh = (req) => {
 };
 self.addEventListener("fetch", (e) => {
   const req = e.request;
+  if (!aufgeraeumt) e.waitUntil((aufgeraeumt = aufraeumen().catch(() => {}))); // nach Neustart des Service Workers nachholen
   if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
   e.respondWith(
     fetch(fresh(req))
