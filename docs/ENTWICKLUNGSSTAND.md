@@ -31,7 +31,7 @@ Stand: 03.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
   - Allgemeine Live-Prüfung (Testversion über den echten Server): einmal in WebKit/iPhone beim Schlüsselwechsel fehlgeschlagen (lief gleichzeitig mit anderen Live-Prüfungen; vermutlich Fehlversuchssperre des Servers je Adresse). Einzeln wiederholt in allen drei Varianten bestanden. Die Diagnose der Fehlermeldung ist ergänzt.
   - Worker unverändert.
 - **Cloudflare-Token (Entscheidung 03.12.2026):** nur Worker `vivalink-agent`, Rolle Editor, ohne D1 und ohne alles andere, 7 Tage. Vor der Bereitstellung lesende Rechteprüfung `scripts/pruefe-token.mjs`. Gibt es die Worker-Auswahl im kostenlosen Tarif nicht, wird kein Token angelegt und der Gründer entscheidet neu. Kein Umzug.
-- **2.27.1 (Zweig `claude/stoerung-datenschutz`, Freigabe ausstehend):** Störungsmeldungen an Claude werden strenger bereinigt.
+- **2.27.1 (PR #38, Zweig `claude/stoerung-datenschutz`, alle Tests grün, Freigabe ausstehend):** Störungsmeldungen an Claude werden strenger bereinigt.
   - Entfernt werden zusätzlich: zitierte Inhalte, Links, IBAN, Tokens und lange Kennungen.
   - Übertragen werden nur die erlaubten Felder.
   - Keine Kosten: keine KI-Aufrufe, höchstens 3 Meldungen je Woche.
