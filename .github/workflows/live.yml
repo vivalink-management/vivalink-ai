@@ -15,7 +15,7 @@ permissions:
 jobs:
   live:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 27 # +12 für bis zu drei Installationsversuche
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -23,7 +23,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium webkit
+      # Installation der Browser hing in GitHub Actions mehrfach bis zur Zeitgrenze des Ablaufs (03.12.2026). Nur die
+      # Installation erhält eine eigene Zeitgrenze und bis zu drei Versuche – die Prüfung selbst wird nie wiederholt.
+      - name: Browser installieren (mit Zeitgrenze)
+        run: for i in 1 2 3; do timeout 240 npx playwright install --with-deps chromium webkit && exit 0; echo "Installation hängt oder scheitert – Versuch $i"; done; exit 1
       - name: Live-Test (iPhone und iPad, Chromium und WebKit)
         run: npx playwright test tests/live.spec.mjs --project=chromium-iphone --project=webkit-iphone --project=webkit-ipad
         env:
