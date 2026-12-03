@@ -79,6 +79,10 @@ function kiZiele(T = S) {
   const lang = [...g.brandGoals, ...g.lang.slice(0, 3).map(line)];
   if (lang.length) B.push({ k: "fakt", t: "Langfristige Ziele (Richtung, kein aktueller Schwerpunkt): " + lang.join("; ") });
   if (g.zweck) B.push({ k: "fakt", t: "Unternehmenszweck (dauerhaft – KEIN aktuelles Ziel): " + str(g.zweck, 240) });
+  // ab 2.22.1: Einträge ohne Inhalt, deren Überschrift ein Ziel benennt, aber anders eingeordnet sind (Fehler bis 2.21)
+  if (typeof memIncomplete === "function" && typeof MEM_ZIEL_RE !== "undefined")
+    for (const m of (T.memory || []).filter((x) => memIncomplete(x) && !x.private && MEM_ZIEL_RE.test(x.title || "") && memArt(x) !== "ziel").slice(0, 2))
+      B.push({ k: "hinweis", t: "Eintrag „" + str(m.title, 120) + "“ benennt ein Ziel, aber der INHALT FEHLT (nichts ergänzen, den Gründer danach fragen; ggf. als Ziel neu festhalten)." });
   return B;
 }
 /* Rangfolge offener Aufgaben: Frist, Priorität, Abhängigkeiten, laufende Maßnahme, Bezug zu aktuellen Zielen */
