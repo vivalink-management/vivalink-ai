@@ -211,11 +211,14 @@ test("Störung: Begrenzungen – einzelne Laufzeitfehler nie, gehäufte schon; h
   expect(await sent()).toBe(2); // render jetzt; js.error nicht erneut (7 Tage)
   const st = await kv(page, "incident-state");
   expect(st.items["err:js.error"].sentAt).toBeLessThan(st.items["err:render"].sentAt);
-  // nicht mehr aufgetreten: nach 24 h als behoben markiert, keine weiteren Meldungen
+  // nicht mehr aufgetreten: behoben NUR mit bestandener Funktionsprüfung (ab 2.27, Vorgabe des Gründers) – die Ansicht
+  // lässt sich prüfen (alle Hauptansichten probeweise erzeugt), gehäufte Laufzeitfehler nicht: sie bleiben unbestätigt
   await later(page, 25 * 60);
   await page.evaluate(() => ((LOG.length = 0), runCycle("test")));
   const st2 = await kv(page, "incident-state");
   expect(st2.items["err:render"].resolvedAt).toBeGreaterThan(0);
+  expect(st2.items["err:render"].bestaetigt).toContain("Hauptansichten");
+  expect(st2.items["err:js.error"].resolvedAt).toBeUndefined();
   expect(st2.sent.length).toBe(2);
   // Obergrenze: höchstens 3 Meldungen in 7 Tagen
   for (const code of ["storage.load", "storage.corrupt", "migration.safety"]) {

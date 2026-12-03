@@ -499,6 +499,8 @@ async function syncOnce(t = null) {
   // wird zurückgesetzt und protokolliert; der alte Durchgang kann danach nichts mehr freigeben oder überschreiben
   // (Schreiben nur mit erwarteter Version – der Server weist veraltete Stände ab).
   if (SYNC.busy && SYNC.startedAt && Date.now() - SYNC.startedAt > SYNC_HANG_MS) {
+    // begrenzt (ab 2.27): höchstens 3 Zurücksetzungen in 24 h, danach Störungsmeldung statt Endlosschleife
+    if (typeof reparaturErlaubt === "function" && !reparaturErlaubt("sync.haenger")) return { ok: false, error: REPAIR_TEXT["sync.haenger"] };
     logEvent("warn", "sync.haenger", "Synchronisierung hing seit " + Math.round((Date.now() - SYNC.startedAt) / 1000) + " s – zurückgesetzt");
     logAction("repair.technik", "auto", true, "Hängende Synchronisierung zurückgesetzt");
     SYNC.busy = false;
@@ -516,7 +518,12 @@ async function syncOnce(t = null) {
   const rep = { pulled: 0, conflicts: 0, pushed: false };
   try {
     const K = await vaultAccess(cfg);
+    // Abgelöst (als hängend zurückgesetzt, ab 2.26.1): sofort aufhören – kein weiteres Holen, Zusammenführen oder Schreiben
+    const abgeloest = () => {
+      if (SYNC.runId !== runId) throw Object.assign(new Error("Zurückgesetzt (hing)"), { abgeloest: true });
+    };
     for (let attempt = 0; attempt < 4; attempt++) {
+      abgeloest();
       let remote;
       try {
         remote = await T.get(K);
@@ -528,6 +535,7 @@ async function syncOnce(t = null) {
         }
         throw e;
       }
+      abgeloest();
       // Tresor fehlt, obwohl schon synchronisiert wurde: nicht still neu anlegen (Schutz vor Datenverlust/Verwechslung)
       if (!remote && cfg.version > 0) throw new Error("Daten auf dem Server nicht gefunden – nichts verändert. Unter „Synchronisierung“ den Schlüssel erneuern.");
       let remotePayload = null;
@@ -541,10 +549,12 @@ async function syncOnce(t = null) {
         }
         if (!payload || payload.format !== SYNC_FORMAT || !payload.data || !Array.isArray(payload.data.memory)) throw new Error("Unbekanntes Datenformat – nichts verändert");
         remotePayload = payload;
+        abgeloest(); // nie in den lokalen Stand zusammenführen, wenn ein neuerer Durchgang übernommen hat
         const inc = cleanIncoming(payload.data, payload.aitest);
         const preview = mergeInto(clone(S), clone(inc));
         if (preview.added + preview.updated + preview.conflicts > 0) {
           if (!(await makeUndoPoint("Synchronisierung"))) throw new Error("Rückgängig-Punkt nicht möglich – nichts verändert");
+          abgeloest();
           const r = mergeInto(S, inc);
           rep.pulled += r.added + r.updated;
           rep.conflicts += r.conflicts;
@@ -572,6 +582,7 @@ async function syncOnce(t = null) {
         Object.assign(cfg, { size: SYNC.size, zip: SYNC.zip, unsynced: chatUnsynced(data) });
         syncHistAdd(cfg, SYNC.size);
         await saveCfg(cfg);
+        if (typeof reparaturErfolg === "function") reparaturErfolg("sync.haenger");
         return { ok: true, ...rep, version: remote.version };
       }
       devices[S.dev] = { name: devName(), at: Date.now(), app: APP_VERSION, gz: canGzip() };
@@ -587,6 +598,7 @@ async function syncOnce(t = null) {
       if (blob.length > SYNC_LIMIT)
         throw Object.assign(new Error("Datenmenge zu groß für die Synchronisierung (" + Math.round(blob.length / 1024) + " KB, höchstens " + Math.round(SYNC_LIMIT / 1024) + " KB) – nichts hochgeladen, alle Daten bleiben auf diesem Gerät"), { kind: "groesse" });
       if (level) logEvent("warn", "sync.reduziert", "Stufe " + level + ": ältere Chat-Nachrichten nur auf dem Gerät (" + Math.round(blob.length / 1024) + " KB)");
+      abgeloest();
       const res = await T.put(K, blob, remote ? remote.version : 0);
       if (res.conflict) continue; // anderes Gerät hat zwischendurch geschrieben → erneut holen und zusammenführen
       rep.pushed = true;
@@ -600,6 +612,7 @@ async function syncOnce(t = null) {
       Object.assign(cfg, { size: blob.length, zip, reduced: level, unsynced: chatUnsynced(level ? syncData(level) : data) });
       syncHistAdd(cfg, blob.length);
       await saveCfg(cfg);
+      if (typeof reparaturErfolg === "function") reparaturErfolg("sync.haenger");
       logEvent("info", "sync.ok", `übernommen ${rep.pulled}, Konflikte ${rep.conflicts}, Version ${res.version}, ${Math.round(blob.length / 1024)} KB`);
       return { ok: true, ...rep, version: res.version };
     }

@@ -31,7 +31,17 @@ Stand: 03.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
   - Allgemeine Live-Prüfung (Testversion über den echten Server): einmal in WebKit/iPhone beim Schlüsselwechsel fehlgeschlagen (lief gleichzeitig mit anderen Live-Prüfungen; vermutlich Fehlversuchssperre des Servers je Adresse). Einzeln wiederholt in allen drei Varianten bestanden. Die Diagnose der Fehlermeldung ist ergänzt.
   - Worker unverändert.
 - **Cloudflare-Token (Entscheidung 03.12.2026):** nur Worker `vivalink-agent`, Rolle Editor, ohne D1 und ohne alles andere, 7 Tage. Vor der Bereitstellung lesende Rechteprüfung `scripts/pruefe-token.mjs`. Gibt es die Worker-Auswahl im kostenlosen Tarif nicht, wird kein Token angelegt und der Gründer entscheidet neu. Kein Umzug.
-- **2.26.0 (Zweig `claude/selbstreparatur-app`, Freigabe ausstehend):** Die App behebt jetzt selbst: hängende Synchronisierungsverbindungen (Zeitgrenze 45 s; vorher blockiert bis zum App-Neustart), hängengebliebene Durchgänge (Zurücksetzen nach 8 Min.) und veraltete Offline-Speicher nach Updates (Selbstprüfung). Alles protokolliert als „repair.technik“, keine Datenänderung. Tests: `tests/selbstreparatur.spec.mjs`.
+- **2.27.0 (Zweig `claude/selbstreparatur-2`, Freigabe ausstehend):** Selbstreparatur nach den Vorgaben des Gründers.
+  - Höchstens 3 Versuche in 24 h; danach eine verständliche Störungsmeldung.
+  - „Behoben“ nur nach bestandener Funktionsprüfung.
+  - Ein abgelöster Synchronisierungsdurchgang schreibt nicht mehr.
+  - Dokumentation trennt Erkennung, Analyse, Lösungsvorschlag und ausgeführte Reparatur.
+- ✅ **2.26.0 veröffentlicht (03.12.2026, PR #35 und #36, Freigabe des Gründers):** 44 Dateien identisch mit `main`.
+  - Live-Prüfungen Veröffentlichung, Agent, KI-Schutz, Speichergrenze/Synchronisierung und Allgemein (einzeln gestartet) bestanden.
+  - Sicherheitssperren unverändert.
+  - Selbstprüfung live: der alte Speicher `vivalink-2.25.0` wurde entfernt und protokolliert, der Speicher der Testversion blieb unberührt.
+  - Die automatisch beim Zusammenführen gestartete allgemeine Prüfung schlug beim Schlüsselwechsel der Testversion fehl (wie schon am 03.12. um 15:25 und 15:29). Einzeln gestartet bestand sie. Die Fehlermeldung wird jetzt im Ergebnis ausgegeben.
+- **2.26.0 (Zweig `claude/selbstreparatur-app`):** Die App behebt jetzt selbst: hängende Synchronisierungsverbindungen (Zeitgrenze 45 s; vorher blockiert bis zum App-Neustart), hängengebliebene Durchgänge (Zurücksetzen nach 8 Min.) und veraltete Offline-Speicher nach Updates (Selbstprüfung). Alles protokolliert als „repair.technik“, keine Datenänderung. Tests: `tests/selbstreparatur.spec.mjs`.
 - **Selbstreparatur:** Bestandsaufnahme „behebt selbst“ vs. „erkennt nur“ in `docs/SELBSTREPARATUR.md`, mit Ausbauplan.
 - **Gerätetests 2.24.0 (Gründer):** Unter „Mehr › Autonomie“ erscheint keine Möglichkeit mehr, eine Berechtigung zu erteilen; im Studio „Freigeben“ nur durch Sie.
 - **Gerätetests 2.22.x (Gründer):**

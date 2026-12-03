@@ -1,57 +1,93 @@
-# Selbstständige Fehlerbehebung: was die Management AI heute wirklich behebt und was sie nur erkennt
+# Selbstständige Fehlerbehandlung: Erkennung, Analyse, Lösungsvorschlag und ausgeführte Selbstreparatur
 
-Stand 03.12.2026 (App 2.25.0 veröffentlicht, 2.26.0 in Vorbereitung; Agent live 1.0.0). Grundlage: Quelltext und Tests, nicht Absicht oder Planung.
-Regeln: `docs/RICHTLINIE-AUTONOMIE.md` Abschnitt 4. Selbstständig nur risikoarme **interne** Korrekturen, jede mit Test, Risikobewertung, Protokoll und Rückweg.
+Stand 03.12.2026. App 2.26.0 ist veröffentlicht, 2.27.0 in Vorbereitung. Der Agent läuft live in Version 1.0.0.
 
-## A. Behebt selbstständig, ohne Ihre Mitwirkung (live, getestet)
-| Problem | Was passiert | Wo | Rückweg / Schutz |
-|---|---|---|---|
-| Verwaiste Verweise (Aufgabe zeigt auf gelöschte Aufgabe, Maßnahme auf gelöschten Beitrag und umgekehrt) | Verweis wird entfernt | App, Autonomie-Zyklus (`autoRepair`, `js/manage.js`) | Rückgängig-Punkt vor jeder Reparatur; Aktionsprotokoll |
-| Ungültige Fristen | Frist wird geleert | ebenda | wie oben |
-| Exakt doppelte Kennzahl-Einträge | Der jüngere wird als gelöscht markiert (bleibt erhalten) | ebenda | wie oben |
-| Offene Konflikte zu gelöschten Einträgen | Konflikt wird geschlossen | ebenda | wie oben |
-| Beschädigte Einträge beim Laden (kein Objekt, keine Kennung) | Unbrauchbare Einträge werden aussortiert; bei unbrauchbarem Gesamtstand gilt der letzte intakte Sicherungspunkt | App-Start (`repairState`, `js/data.js`, `js/app.js`) | Tägliche Sicherungspunkte (7 Tage), Sicherheitskopie vor jedem Datenformat-Update |
-| Gleichzeitige Änderungen auf iPhone und iPad | Automatisch zusammengeführt; Chat-Konflikte werden verlustfrei aufgelöst; bei Schreibkollision wird erneut geholt und zusammengeführt | Synchronisierung (`js/sync.js`) | Nichts wird gelöscht; andere Konflikte bleiben zur Entscheidung sichtbar |
-| Synchronisierte Daten nahe an der Speichergrenze | Komprimierung; ältere Chat-Nachrichten bleiben nur noch auf dem Gerät (nie gelöscht) | Synchronisierung | Meldung ab 75 % |
-| Vorübergehende Störung der Synchronisierung | Wiederholt automatisch; Daten bleiben auf dem Gerät | Synchronisierung | Hinweis nach 24 h |
-| KI-Modell außer Betrieb oder überlastet | Ausweichen auf das zweite Modell, sonst auf den lokalen Assistenten; Zeitgrenzen verhindern Hängen | KI-Worker, App | – |
-| Neuer Service Worker hängt beim Aktivieren (Safari/WebKit) | Aktivierung endet nach höchstens 3 s; alte Offline-Speicher werden danach bzw. bei der nächsten Anfrage aufgeräumt | `sw.js` (ab 2.25.0) | `tests/sw-aktivierung.spec.mjs` |
-| Hängende Verbindung der Synchronisierung (Funkloch, iOS im Hintergrund) | Anfrage endet nach 45 s; gilt als vorübergehend; nächster Durchgang wiederholt | `js/sync.js` (ab 2.26.0) | `tests/selbstreparatur.spec.mjs` |
-| Hängengebliebener Synchronisierungs-Durchgang | Nach 8 Min. zurückgesetzt und neu gestartet; protokolliert („repair.technik“); alter Durchgang kann nichts mehr überschreiben | `js/sync.js` (ab 2.26.0) | Schreiben nur mit erwarteter Version; ebenda getestet |
-| Veraltete eigene Offline-Speicher nach Updates; langsamer Start | Speicher älterer Versionen entfernt (während eines Updates bleibt einer als Rückfall); Startdauer über 10 s protokolliert | `updateSelfCheck` (`js/diag.js`, ab 2.26.0) | Service Worker legt Speicher neu an; ebenda getestet |
-| Technische Störungsmeldungen, deren Ursache verschwunden ist | Nach 24 h ohne erneutes Auftreten als behoben markiert, nach weiteren 7 Tagen entfernt | `js/incident.js` (seit 2.16) | – |
-| Hintergrund-Agent: abgebrochener Lauf hinterlässt Sperre | Sperre läuft nach 10 Min. ab; der nächste Lauf arbeitet normal | Agent (`lockMs`) | – |
-| Hintergrund-Agent: abgelaufene Vorgänge und Vermerke | Werden bei jedem Lauf bereinigt | Agent (`sweep`) | – |
-| Hintergrund-Agent: Problem ist von selbst verschwunden | Zugehörige Meldung wird automatisch geschlossen | Agent (`resolveIdem`) | Protokoll |
-| Hintergrund-Agent: nahe am kostenlosen Kontingent | Hält nicht notwendige Arbeit selbst an | Agent | Meldung im Eingang |
-| Doppelte Ausführung (z. B. nach Abbruch) | Wird verhindert | Agent (Ausführungsvermerk) | Protokoll |
+Grundlage sind Quelltext und Tests, nicht Absichten oder Planungen. Regeln: `docs/RICHTLINIE-AUTONOMIE.md`, Abschnitt 4.
 
-## B. Erkennt und analysiert nur (keine Behebung ohne Sie bzw. ohne Pull Request)
-| Problem | Was passiert | Warum keine Selbstbehebung |
+## Die vier Stufen
+Die vier Stufen werden streng getrennt:
+
+| Stufe | Bedeutung | Wer handelt |
 |---|---|---|
-| App nicht erreichbar oder Versionen uneinheitlich | Gesundheitscheck des Agenten legt Hinweis an | Veröffentlichung braucht Ihre Freigabe |
-| Synchronisierungs- oder KI-Worker nicht erreichbar | Hinweis im Eingang des Agenten | Worker-Änderungen sind produktiv (Freigabe) |
-| Hintergrund-Agent nicht auf dem Programmstand | Tägliche Selbstdiagnose in GitHub Actions; GitHub meldet per E-Mail | Bereitstellung braucht Token und Freigabe |
-| Dauerhafte technische Störungen in der App (Speicher, Synchronisierung, Laufzeitfehler) | Meldung über das Aufgaben-Postfach an Claude, höchstens 3 pro Woche; Ursachenkatalog mit Ursachen, Prüfung, Vorschlag, Risiko, Rückweg | Programmkorrektur → eigener Zweig, Tests, Pull Request; Veröffentlichung nur mit Freigabe |
-| Datenkonflikte außerhalb des Chats | Anzeige unter „Mehr › Datenkonflikte“; vorläufig gilt die neuere Fassung | Inhaltliche Entscheidung, nur durch Sie |
-| Kennzahlen ungeprüft, veraltet oder widersprüchlich | Hinweis, keine strategische Empfehlung daraus | Fachliche Prüfung |
-| Freigegebene Vorgänge werden nicht ausgeführt (Stau) | Hinweis im Eingang | Ursache unklar → nicht selbst ändern |
-| Speicher des Geräts voll oder durch iOS gelöscht | Diagnose und Hinweis; das andere Gerät synchronisiert zurück | Gerät, nicht Programm |
+| **1. Erkennung** | Ein Problem wird selbstständig bemerkt (Messung, Prüfung, Fehlerprotokoll). | App oder Agent, automatisch |
+| **2. Analyse** | Wahrscheinliche Ursachen, Prüfschritte und Risiko werden bestimmt (Ursachenkatalog `js/ursachen.js`). | App, automatisch; Claude vertieft |
+| **3. Lösungsvorschlag** | Eine konkrete Korrektur wird vorgeschlagen, bei Programmfehlern als Zweig mit Tests und Pull Request. | Claude; ausgeführt wird erst nach Ihrer Freigabe |
+| **4. Ausgeführte Selbstreparatur** | Die Korrektur wird tatsächlich und ohne Ihre Mitwirkung durchgeführt. | App oder Agent, nur bei den unten aufgeführten risikoarmen, internen Fällen |
 
-**Noch nicht vorhanden:** die Überwachung der Erreichbarkeit von Webseite und Kunden-App (geplant: Gesundheitscheck des Agenten, nur öffentliche Abrufe, siehe unten).
+## Verbindliche Regeln für Stufe 4
+Vorgaben des Gründers vom 03.12.2026, im Programm durchgesetzt und getestet:
+
+1. **Begrenzte Versuche.**
+   - Je Reparaturart höchstens 3 automatische Versuche in 24 Stunden (`REPAIR_MAX`).
+   - Die Grenze bleibt über App-Neustarts gespeichert. Es gibt keine Endlosschleifen.
+   - Nur ein erfolgreicher Durchgang setzt die Zählung zurück.
+2. **Wiederholt erfolglos → verständliche Störungsmeldung.**
+   - Ist die Grenze erreicht, wird die Reparatur ausgesetzt. Es entsteht die Meldung „Automatische Reparatur mehrfach erfolglos“ in Klartext.
+   - Sie wird sofort an Claude gemeldet und unter „Mehr › Autonomie“ angezeigt.
+3. **Behoben nur nach bestandener Funktionsprüfung.**
+   - Eine Störungsmeldung gilt nur dann als behoben, wenn eine passende Funktionsprüfung bestanden ist (Tabelle unten). Das Alter einer Meldung genügt nie.
+   - Ohne passende Prüfung lautet der Status „nicht mehr beobachtet – Behebung noch nicht bestätigt“.
+   - Solche Meldungen verschwinden nach 30 Tagen ohne erneutes Auftreten aus der Liste. Das wird protokolliert, ausdrücklich ohne Behebungsvermerk.
+4. **Protokoll.**
+   - Jede ausgeführte Reparatur und jeder ausgesetzte Versuch steht im Aktionsprotokoll (`repair.technik` bzw. `repair.auto`) und im technischen Protokoll.
+   - Bestätigte Behebungen stehen im technischen Protokoll (`incident.behoben`), aus der Liste entfernte unbestätigte Meldungen ebenfalls (`incident.abgelaufen`).
+5. **Keine Unternehmensdaten löschen oder überschreiben.**
+   - Technische Reparaturen berühren keine Inhalte.
+   - Datenreparaturen entfernen nur Verweise oder markieren Einträge, mit Rückgängig-Punkt.
+   - Die Synchronisierung schreibt nur mit erwarteter Version; ein abgelöster Durchgang schreibt und führt nichts mehr zusammen.
+6. **Unklare Risiken oder externe Konten: anhalten und Ihre Zustimmung einholen.**
+   - Keine Selbstreparatur berührt externe Konten, Worker, Datenbanken, Schlüssel oder Veröffentlichungen. Das ist dauerhaft ausgeschlossen (Abschnitt C).
+
+## A. Ausgeführte Selbstreparaturen (Stufe 4, live bzw. mit der nächsten Version, getestet)
+| Problem | Was ausgeführt wird | Grenze / Schutz | Wo | Test |
+|---|---|---|---|---|
+| Verwaiste Verweise, ungültige Fristen, exakt doppelte Kennzahl-Einträge, Konflikte zu gelöschten Einträgen | Verweis entfernt, Frist geleert, Duplikat als gelöscht markiert (bleibt erhalten), Konflikt geschlossen | Rückgängig-Punkt vor jeder Reparatur; nur eindeutige Fälle | `autoRepair` (`js/manage.js`) | `autonomy2`, `assist` |
+| Beschädigte Einträge beim Laden | Unbrauchbare Einträge aussortiert; bei unbrauchbarem Gesamtstand gilt der letzte intakte Sicherungspunkt | Tägliche Sicherungspunkte (7 Tage), Sicherheitskopie vor Datenformat-Updates | `repairState` (`js/data.js`) | `robust`, `migration` |
+| Gleichzeitige Änderungen auf iPhone und iPad | Verlustfrei zusammengeführt; Chat-Konflikte aufgelöst; bei Schreibkollision erneut geholt | Nichts wird gelöscht; andere Konflikte bleiben zur Entscheidung sichtbar | `js/sync.js` | `sync*`, `conflicts` |
+| Daten nahe an der Speichergrenze | Komprimierung; ältere Chat-Nachrichten nur noch auf dem Gerät (nie gelöscht) | Meldung ab 75 % | `js/sync.js` | `sync-groesse` |
+| Hängende Verbindung der Synchronisierung | Anfrage endet nach 45 s; der nächste Durchgang wiederholt | Gilt als vorübergehender Netzfehler | `js/sync.js` (ab 2.26.0) | `selbstreparatur` |
+| Hängengebliebener Synchronisierungs-Durchgang | Nach 8 Min. zurückgesetzt und neu gestartet | **Höchstens 3× in 24 h**, danach Störungsmeldung (ab 2.27.0). Der abgelöste Durchgang holt, führt zusammen und schreibt nichts mehr (ab 2.27.0); eine bereits laufende Schreibanfrage weist der Server über die Versionsprüfung ab | `js/sync.js` | `selbstreparatur` |
+| Veraltete eigene Offline-Speicher nach Updates | Entfernt; während eines Updates bleibt einer als Rückfall erhalten | **Höchstens 3× in 24 h** bei Misserfolg, danach Störungsmeldung (ab 2.27.0); Testversion, fremde und neuere Speicher unberührt | `updateSelfCheck` (`js/diag.js`) | `selbstreparatur` |
+| KI-Modell außer Betrieb oder überlastet | Ausweichen auf das zweite Modell, sonst auf den lokalen Assistenten | Zeitgrenzen | KI-Worker, App | `ki` |
+| Service Worker hängt beim Aktivieren (WebKit) | Aktivierung endet nach höchstens 3 s; Aufräumen wird nachgeholt | – | `sw.js` (ab 2.25.0) | `sw-aktivierung` |
+| Agent: abgebrochener Lauf, abgelaufene Vorgänge, doppelte Ausführung, nahe am Kontingent | Sperre läuft ab; Bereinigung; Doppelausführung verhindert; nicht notwendige Arbeit angehalten | Protokoll, Meldung im Eingang | Agent | `agent-core` |
+| Agent: Ursache einer Meldung verschwunden | Meldung geschlossen, **nur wenn die erneute Prüfung bestanden ist** (`resolveIdem`) | Protokoll | Agent | `agent-core` |
+
+## B. Erkennung, Analyse und Lösungsvorschlag ohne Selbstreparatur (Stufen 1–3)
+| Problem | 1. Erkennung | 2. Analyse | 3. Lösungsvorschlag | Warum keine Selbstreparatur |
+|---|---|---|---|---|
+| Dauerhafte technische Störung in der App (Speicher, Synchronisierung, Laufzeitfehler) | App (Fehlerprotokoll, nur anhaltende bzw. gehäufte Fehler) | Ursachenkatalog: Ursachen, Prüfung, Risiko, Rückweg | Claude: Zweig mit Tests und Pull Request | Programmänderung braucht Ihre Freigabe |
+| Automatische Reparatur mehrfach erfolglos (ab 2.27.0) | App (Grenze erreicht) | Ursachenkatalog | Claude | Wiederholter Misserfolg zeigt eine unbekannte Ursache |
+| App nicht erreichbar oder Versionen uneinheitlich | Agent (Gesundheitscheck) | Hinweis mit Befund | Claude | Veröffentlichung braucht Ihre Freigabe |
+| Sync- oder KI-Worker nicht erreichbar | Agent | Hinweis | Claude | Worker-Änderungen sind produktiv |
+| Agent nicht auf dem Programmstand | Tägliche Selbstdiagnose (GitHub Actions) | Befund | Bereitstellung vorbereitet | Bereitstellung braucht Token und Freigabe |
+| Datenkonflikte außerhalb des Chats | App | Anzeige beider Fassungen | vorläufig gilt die neuere | Inhaltliche Entscheidung, nur durch Sie |
+| Kennzahlen ungeprüft, veraltet oder widersprüchlich | App | Hinweis | keine strategische Empfehlung daraus | Fachliche Prüfung |
+| Stau freigegebener Vorgänge im Agenten | Agent | Hinweis | – | Ursache unklar |
+| Gerätespeicher voll oder durch iOS gelöscht | App (Diagnose) | Hinweis | das andere Gerät synchronisiert zurück | Gerät, nicht Programm |
+| Webseite und Kunden-App nicht erreichbar | **noch nicht vorhanden** | – | – | geplant (D1), nur öffentliche Abrufe |
+
+### Funktionsprüfungen für „behoben“ (ab 2.27.0)
+| Störung | Bestätigt durch | Ohne bestandene Prüfung |
+|---|---|---|
+| Synchronisierung (Fehler, Programmfehler, Größe) | erfolgreiche Synchronisierung nach dem letzten Auftreten | bleibt offen |
+| Gerätespeicher, Sicherheitskopie, Rückgängig-Punkt | Schreib- und Lesetest des Gerätespeichers | bleibt offen |
+| Anzeige (render) | alle Hauptansichten probeweise fehlerfrei erzeugt (ohne Anzeige, ohne Änderung) | bleibt offen |
+| Hintergrund-Agent arbeitet nicht | Agent hat nach dem letzten Auftreten gearbeitet (Lauf jünger als 2 h) | bleibt offen |
+| Kennzahlen nicht abrufbar | Abruf danach erfolgreich | bleibt offen |
+| Prognose Speichergrenze | neue Prognose ohne absehbare Grenze | bleibt offen |
+| Reparatur mehrfach erfolglos | dieselbe Reparatur danach erfolgreich | bleibt offen |
+| Gehäufte Laufzeitfehler | **keine eindeutige Funktionsprüfung** | nie automatisch „behoben“; nach 30 Tagen ohne Auftreten aus der Liste (ohne Behebungsvermerk) |
 
 ## C. Nie selbstständig
 - Veröffentlichung einer App-Version, Worker-Bereitstellungen, Datenbanken, Schlüssel, Tokens, externe Konten.
-- Löschen von Inhalten. Reparaturen markieren nur oder entfernen Verweise, mit Rückgängig-Punkt.
+- Löschen oder Überschreiben von Unternehmensdaten.
 - Alles, was die Richtlinie dauerhaft untersagt.
 
-## D. Geplanter Ausbau (risikoarm, intern; jeweils mit Test, Protokoll und Rückweg)
-| Nr. | Ausbau | Heute | Danach | Risiko |
-|---|---|---|---|---|
-| 1 | Erreichbarkeit von Webseite und Kunden-App im Gesundheitscheck (nur öffentlicher Abruf, ohne Zugang) | keine Prüfung | erkennen und melden; meldet sich selbst ab, wenn wieder erreichbar | niedrig (nur lesen); nimmt an der Bereitstellung von Agent 1.1.x teil, also mit Freigabe |
-| 2 | Hängende Synchronisierung in der App | ✅ umgesetzt in 2.26.0 (Ursache gefunden: Anfragen hatten keine Zeitgrenze) | – | niedrig; keine Daten betroffen |
-| 3 | Veraltete Störungsmeldungen in der App | ✅ war bereits vorhanden (Prüfung im Quelltext: nach 24 h ohne Auftreten „behoben“) – Bestandsaufnahme berichtigt | – | – |
-| 4 | Selbstprüfung nach Updates | ✅ umgesetzt in 2.26.0 | – | niedrig |
-| 5 | Stau freigegebener interner Vorgänge im Agenten | nur Hinweis | einmalige Wiederholung nur für interne Aktionen (`technik.reparatur`), sonst weiterhin Hinweis | niedrig; erst mit Agent 1.1.x (Freigabe) |
+## D. Geplanter Ausbau (risikoarm, intern; jeweils mit Grenze, Funktionsprüfung, Protokoll, Test und Rückweg)
+| Nr. | Ausbau | Stufe danach | Voraussetzung |
+|---|---|---|---|
+| 1 | Erreichbarkeit von Webseite und Kunden-App im Gesundheitscheck (nur öffentlicher Abruf, ohne Zugang) | 1–2 (Erkennung, Analyse); „behoben“ nur nach erfolgreichem Abruf | Agent 1.1.x, Ihre gesonderte Freigabe |
+| 2 | Einmalige Wiederholung bei Stau interner freigegebener Vorgänge (`technik.reparatur`) | 4, höchstens 1 Versuch, sonst Meldung | Agent 1.1.x, Ihre gesonderte Freigabe |
 
-2 und 4 sind in 2.26.0 umgesetzt, 3 bestand bereits. 1 und 5 brauchen eine neue Agent-Bereitstellung, die Sie separat freigeben.
+Bereits umgesetzt sind: Hänger der Synchronisierung (2.26.0), Selbstprüfung nach Updates (2.26.0) sowie begrenzte Versuche, Störungsmeldung bei Misserfolg und Behebung nur nach Funktionsprüfung (2.27.0).
