@@ -78,13 +78,13 @@ const kpiBodyV2 = (variant, now = Date.now()) => {
 
 /* Nur für Tests: Hintergrund-Agent (gleiche Logik wie der Worker „vivalink-agent“) unter /agent, eigener Speicher,
    Gerätezugang aus dem Tresor dieses Test-Servers (nur lesend); Gesundheitscheck gegen diesen Test-Server.
-   Anbindung „email“ ist eine Attrappe (zählt nur). /__agent-cron löst einen zeitgesteuerten Lauf aus. */
+   Anbindung „intern“ ist eine Attrappe (zählt nur); Senden/Veröffentlichen gibt es nicht (Richtlinie). /__agent-cron löst einen zeitgesteuerten Lauf aus. */
 const agentSent = [];
 const agentDeps = {
   store: agentStore(sqliteD1()),
   vaultStore: readOnlyVault(d1),
   env: { APP_URL: `http://127.0.0.1:${port}/`, SYNC_URL: `http://127.0.0.1:${port}/agent-test-sync`, ALLOWED_ORIGIN: `http://127.0.0.1:${port}` },
-  connectors: { email: { run: async (type, args) => (agentSent.push({ type, args }), { ok: true, text: "gesendet (Testattrappe)" }) } },
+  connectors: { intern: { run: async (type, args) => (agentSent.push({ type, args }), { ok: true, text: "ausgeführt (Testattrappe)" }) } },
 };
 http
   .createServer(async (req, res) => {

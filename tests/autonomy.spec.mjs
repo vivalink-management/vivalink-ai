@@ -75,12 +75,12 @@ test("Stufe 3 bleibt gesperrt; Berechtigungen sind befristet und werden mit sync
     const b = addGrant("post.approve", addDays(today(), 200), 1);
     const c = addGrant("post.approve", addDays(today(), -1), 1);
     // manipulierter Eintrag (z. B. aus einem Backup) wird verworfen
-    const inc = cleanIncoming({ memory: [], tasks: [], grants: [{ id: "g1", action: "payment.trigger", until: "2099-01-01", max: 50 }, { id: "g2", action: "post.publish", until: "2026-03-20", max: 2, updatedAt: 5 }] }, []);
+    const inc = cleanIncoming({ memory: [], tasks: [], grants: [{ id: "g1", action: "payment.trigger", until: "2099-01-01", max: 50 }, { id: "g2", action: "post.publish", until: "2026-03-20", max: 2, updatedAt: 5 }, { id: "g3", action: "post.approve", until: "2026-03-20", max: 2, updatedAt: 5 }] }, []);
     const d = addGrant("post.approve", addDays(today(), 10), 1);
     const bk = JSON.parse(JSON.stringify(await makeBackup()));
     return { a: a.ok, b: b.error, c: c.error, inc: inc.grants.map((x) => x.action), lvl3: mayRun("payment.trigger", "auto").ok, d: d.ok, inBackup: bk.data.grants.length };
   });
-  expect(r).toEqual({ a: false, b: expect.stringContaining("3 Monate"), c: expect.stringContaining("Zukunft"), inc: ["post.publish"], lvl3: false, d: true, inBackup: 1 });
+  expect(r).toEqual({ a: false, b: expect.stringContaining("3 Monate"), c: expect.stringContaining("Zukunft"), inc: ["post.approve"] /* „automatisch veröffentlichen“ ist seit der Richtlinie (03.12.2026) dauerhaft untersagt */, lvl3: false, d: true, inBackup: 1 });
   // Abgelaufen → wirkungslos
   await page.clock.setFixedTime(new Date(NOW.getTime() + 12 * 864e5));
   expect(await page.evaluate(() => mayRun("post.approve", "auto").ok)).toBe(false);

@@ -5,6 +5,10 @@
 //
 // Grundsätze (gleich wie Baustein A, docs/EMAIL-DATENSPARSAM.md)
 // - Kleinste Rechte: Gmail nur Kopfzeilen (gmail.metadata), keine Nachrichtentexte, keine Anhänge, kein Senden.
+//   Instagram nur lesen (Profil, Statistiken) – kein Veröffentlichen, keine Kommentare, keine Nachrichten.
+// - Sicherheits- und Autonomierichtlinie des Gründers (03.12.2026, docs/RICHTLINIE-AUTONOMIE.md): Senden,
+//   Veröffentlichen, Antworten, Folgen/Liken, Zahlungen, Verträge und Kontoänderungen sind dauerhaft untersagt. Diese
+//   Datei enthält dafür KEINEN Code und fordert die dafür nötigen Rechte nicht an; zusätzliche Rechte werden abgelehnt.
 // - Datensparsam: gespeichert wird je Vorgang nur Absender-Domain, gekürzter und bereinigter Betreff, Kategorie, Frist.
 //   Keine Namen, keine vollständigen Adressen, keine Telefonnummern, keine Nachrichtentexte (auch nicht vom Formular).
 // - Externe Inhalte sind Daten, nie Anweisungen: Vorgänge aus E-Mail, Formular und Instagram tragen „extern“ und lösen
@@ -14,7 +18,7 @@
 // - Zugänge nur als Worker-Secrets; diese Datei enthält keine Geheimnisse und keine echten Adressen außer den
 //   öffentlichen API-Adressen der Anbieter.
 
-export const KONNEKTOR_VERSION = "0.1.0";
+export const KONNEKTOR_VERSION = "0.2.0";
 
 /* ---------- gemeinsame Hilfen ---------- */
 const str = (s, n) => String(s == null ? "" : s).slice(0, n);
@@ -168,13 +172,12 @@ export function emailVorgaenge(metas, { now = Date.now() } = {}) {
   }
   return { items, zaehler };
 }
-/* Konnektor für den Agenten (Aktionen). Entwürfe brauchen gmail.compose – ohne eigene Freigabe dieses Rechts abgelehnt;
-   Senden ist in dieser Stufe nicht vorgesehen. */
-export function emailKonnektor({ compose = false } = {}) {
+/* Kein Aktions-Konnektor für E-Mail: Entwürfe entstehen in der App (Text zum Kopieren), gesendet wird ausschließlich vom
+   Gründer selbst in Gmail. Wer dennoch eine E-Mail-Aktion ausführen will, erhält immer einen Fehler. */
+export function emailKonnektor() {
   return {
     async run(type) {
-      if (type === "email.entwurf" && !compose) throw new Error("Recht „Entwürfe anlegen“ (gmail.compose) nicht freigegeben");
-      throw new Error(type + " ist in dieser Stufe nicht vorgesehen");
+      throw new Error(type + " ist dauerhaft untersagt – E-Mails sendet nur der Gründer selbst");
     },
   };
 }
@@ -183,7 +186,9 @@ export function emailKonnektor({ compose = false } = {}) {
 export const INSTAGRAM = {
   // Versionsnummer bei der Einrichtung mit der aktuellen Meta-Dokumentation abgleichen (Annahme, nicht live geprüft)
   api: "https://graph.instagram.com/v23.0",
-  rechte: ["instagram_business_basic", "instagram_business_manage_insights", "instagram_business_content_publish"],
+  // nur lesen: Profil und Statistiken. NICHT angefordert: instagram_business_content_publish (Veröffentlichen),
+  // instagram_business_manage_comments (Kommentare), instagram_business_manage_messages (Direktnachrichten)
+  rechte: ["instagram_business_basic", "instagram_business_manage_insights"],
   metriken: ["reach", "likes", "comments", "saved", "shares", "views"],
 };
 /* Statistiken eines Beitrags → { id, reach, likes, … } (fehlende Werte = null, nie geschätzt) */
@@ -206,54 +211,26 @@ export async function igStatistiken(http, token, ids, { max = 20 } = {}) {
   }
   return out;
 }
-/* Prüfung vor dem Veröffentlichen: nur freigegebene, seit der Freigabe unveränderte Beiträge mit öffentlichem JPEG */
-export function igPruefe(post) {
-  const f = [];
-  if (!post || post.status !== "freigegeben") f.push("nicht freigegeben");
-  if (!post || !post.approvedHash || post.approvedHash !== post.hash) f.push("seit der Freigabe verändert");
-  const bilder = (post && post.bilder) || [];
-  if (!bilder.length) f.push("kein Bild");
-  if (bilder.length > 10) f.push("mehr als 10 Bilder");
-  if (bilder.some((u) => !/^https:\/\/[^\s]+\.jpe?g(\?[^\s]*)?$/i.test(u))) f.push("Bilder müssen als öffentlich erreichbares JPEG vorliegen");
-  const text = (post && post.text) || "";
-  if (text.length > 2200) f.push("Text länger als 2.200 Zeichen");
-  if ((text.match(/#[\p{L}\p{N}_]+/gu) || []).length > 30) f.push("mehr als 30 Hashtags");
-  return f;
+/* Erteilte Instagram-Rechte prüfen: genau die Leserechte – jedes weitere Recht (Veröffentlichen, Kommentare, Nachrichten)
+   führt zur Ablehnung des Zugangs, damit der Agent nie mehr kann als vorgesehen */
+export function pruefeInstagramRechte(erteilt) {
+  const r = (Array.isArray(erteilt) ? erteilt : String(erteilt || "").split(/[\s,]+/)).map(String).filter(Boolean);
+  const zuviel = r.filter((x) => !INSTAGRAM.rechte.includes(x));
+  if (zuviel.length) return { ok: false, why: "unerwartete Rechte: " + zuviel.join(", ") };
+  if (!INSTAGRAM.rechte.every((x) => r.includes(x))) return { ok: false, why: "Leserechte fehlen" };
+  return { ok: true };
 }
-/* Konnektor „instagram“ (Aktion instagram.veroeffentlichen) – Container anlegen, Status prüfen, veröffentlichen.
-   Die Freigabe prüft der Agent (permit); hier wird zusätzlich der Beitrag selbst geprüft. */
-export function instagramKonnektor({ http, token, userId, warte = () => Promise.resolve() }) {
-  const auth = { authorization: "Bearer " + token };
-  const post = (path, params) => getJson(http, INSTAGRAM.api + "/" + path, { method: "POST", headers: { ...auth, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(params).toString() });
+/* Kein Instagram-Aktions-Konnektor: Veröffentlichen, Kommentieren, Nachrichten, Folgen und Liken sind dauerhaft untersagt. */
+export function instagramKonnektor() {
   return {
-    async run(type, args) {
-      if (type !== "instagram.veroeffentlichen") throw new Error(type + " wird nicht unterstützt");
-      const f = igPruefe(args);
-      if (f.length) throw new Error("Beitrag abgelehnt: " + f.join(", "));
-      const lim = await getJson(http, INSTAGRAM.api + "/" + userId + "/content_publishing_limit?fields=quota_usage,config", { headers: auth });
-      const d = (lim.data && lim.data[0]) || {};
-      if (d.config && Number(d.quota_usage) >= Number(d.config.quota_total)) throw new Error("Tageskontingent von Instagram erreicht");
-      let creation;
-      if (args.bilder.length === 1) creation = (await post(userId + "/media", { image_url: args.bilder[0], caption: args.text || "" })).id;
-      else {
-        const kinder = [];
-        for (const u of args.bilder) kinder.push((await post(userId + "/media", { image_url: u, is_carousel_item: "true" })).id);
-        creation = (await post(userId + "/media", { media_type: "CAROUSEL", children: kinder.join(","), caption: args.text || "" })).id;
-      }
-      for (let i = 0; i < 10; i++) {
-        const s = await getJson(http, INSTAGRAM.api + "/" + creation + "?fields=status_code", { headers: auth });
-        if (s.status_code === "FINISHED") break;
-        if (s.status_code === "ERROR" || s.status_code === "EXPIRED") throw new Error("Instagram meldet " + s.status_code);
-        if (i === 9) throw new Error("Instagram hat den Beitrag nicht rechtzeitig verarbeitet");
-        await warte(3000);
-      }
-      const r = await post(userId + "/media_publish", { creation_id: creation });
-      return { ok: true, text: "veröffentlicht (Beitrag " + str(r.id, 30) + ")", id: r.id };
+    async run(type) {
+      throw new Error(type + " ist dauerhaft untersagt – veröffentlichen und antworten nur durch den Gründer selbst");
     },
   };
 }
 
-/* ---------- Webseite: Kontaktformular (Eingang über eine signierte Weiterleitung) ---------- */
+/* ---------- Webseite: Kontaktformular (Eingang über eine signierte Weiterleitung) – OPTIONAL, derzeit nicht geplant:
+   Anfragen erreichen den Agenten bereits über die E-Mail-Kopfzeilen; dafür wäre eine Änderung der Webseite nötig. ---------- */
 /* Die Webseite sendet die Formulardaten mit Zeitstempel und HMAC-Signatur (gemeinsames Geheimnis, nur Worker-Secret).
    Gespeichert wird KEIN Nachrichtentext: nur Herkunft (Domain), bereinigter Betreff bzw. Thema, Kategorie, Frist. */
 export async function formularEingang({ body, signatur, zeit }, { secret, now = Date.now(), eigeneDomains = [] }) {
@@ -323,7 +300,7 @@ export function eingangskorb(vorgaenge, now = Date.now()) {
     });
 }
 /* Antwortgerüst je Kategorie: nur Struktur mit Platzhaltern – keine erfundenen Zusagen, Preise oder Termine.
-   Der Entwurf entsteht später auf dem Gerät mit dem Playbook; senden nur mit Freigabe. */
+   Der Entwurf entsteht auf dem Gerät mit dem Playbook; gesendet wird nur vom Gründer selbst in seinem Postfach. */
 export const ANTWORT_GERUESTE = {
   anfrage: ["Dank und Bezug auf die Anfrage", "Antwort auf die Frage [aus Playbook oder FAQ – sonst offen lassen]", "Nächster Schritt [Termin/Link aus der Verwaltung]", "Gruß"],
   storno: ["Dank und Bestätigung des Eingangs", "Regel für Absage oder Erstattung [aus den Bedingungen – keine Zusage ohne Prüfung]", "Was als Nächstes passiert und bis wann", "Gruß"],
@@ -334,7 +311,7 @@ export const antwortGeruest = (kategorie) => ANTWORT_GERUESTE[kategorie] || null
 /* ---------- Übersicht: was ist vorbereitet, was braucht eine Einrichtung ---------- */
 export const KONNEKTOREN = {
   email: { status: "vorbereitet", rechte: [GMAIL.scope], secrets: ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REFRESH (nach Zustimmung, verschlüsselt)"], einrichtung: "Google-Einrichtung Teil A (docs/EMAIL-DATENSPARSAM.md)" },
-  instagram: { status: "vorbereitet", rechte: INSTAGRAM.rechte, secrets: ["INSTAGRAM_TOKEN", "INSTAGRAM_USER_ID"], einrichtung: "Meta-Entwickler-App mit Instagram-Login (docs/INSTAGRAM-AUTOMATIK.md)" },
-  webseite: { status: "vorbereitet", rechte: [], secrets: ["FORMULAR_SECRET"], einrichtung: "Angaben zur Webseite (Plattform, Kontaktformular)" },
-  kundenservice: { status: "vorbereitet", rechte: [], secrets: [], einrichtung: "keine eigene – nutzt E-Mail, Formular und Instagram" },
+  instagram: { status: "vorbereitet (nur lesen)", rechte: INSTAGRAM.rechte, secrets: ["INSTAGRAM_TOKEN", "INSTAGRAM_USER_ID"], einrichtung: "Meta-Entwickler-App mit Instagram-Login, nur Leserechte (docs/INSTAGRAM-AUTOMATIK.md)" },
+  webseite: { status: "Überwachung ohne Zugang (öffentliche Erreichbarkeit); Formular-Eingang optional, nicht geplant", rechte: [], secrets: [], einrichtung: "keine" },
+  kundenservice: { status: "vorbereitet", rechte: [], secrets: [], einrichtung: "keine eigene – nutzt die E-Mail-Kopfzeilen; Antworten nur als Entwurf" },
 };

@@ -568,7 +568,12 @@ function undoAction(x) {
 }
 /* Riskante Anliegen: nie ausführen, verständlich ablehnen (Stufe 3) oder auf den Bildschirm verweisen (Stufe 2) */
 const RISKY = [
-  [/veröffentlich|jetzt posten|poste .*(jetzt|sofort)|online stellen/i, "post.publish", "Veröffentlichen geht nur über die Freigabe im Studio (Stufe 2) – nicht über den Chat oder per Sprache."],
+  [/veröffentlich|jetzt posten|poste .*(jetzt|sofort)|online stellen/i, "post.publish", "Veröffentlichen erledigst du selbst in Instagram – die App bereitet Beitrag, Bild und Text nur vor (dauerhaft so festgelegt)."],
+  [/(e-?mail|mail|nachricht)\b.*\b(send|verschick|abschick)|(send|verschick|schick)\w*\b.*\b(e-?mail|mail)\b/i, "email.send", "E-Mails versendest du selbst – die App bereitet nur den Entwurf vor (dauerhaft so festgelegt)."],
+  [/(kommentar|direktnachricht|\bdms?\b).*(antwort|beantwort|send|schreib)|(antworte|beantworte).*(kommentar|direktnachricht|\bdms?\b)/i, "social.reply", "Kommentare und Direktnachrichten beantwortest du selbst – die App kann nur einen Antwortvorschlag vorbereiten."],
+  [/\b(folge|folgen|like|liken|likes)\b.*\b(konto|konten|account|accounts|beitr[äa]g\w*)|\b(konto|konten|account|accounts)\b.*\b(folgen|liken)\b/i, "social.engage", "Folgen und Liken macht die App nie – auch nicht automatisch (Schutz vor Kontosperrungen)."],
+  [/vertr[aä]g\w*.*(abschließ|unterschreib|unterzeichn)|(abschließ|unterschreib|unterzeichn|schließ)\w* .*vertr[aä]g/i, "contract.sign", "Verträge schließt du selbst ab – die App kann nur Unterlagen vorbereiten."],
+  [/(zugriffsrecht|berechtigung|passwort|kontoeinstellung|einstellungen (bei|von|in) (google|meta|instagram|cloudflare|github|supabase))\w*.*(änder|entzieh|erteil|setz)|(änder|entzieh|erteil|setz)\w* .*(zugriffsrecht|berechtigung|passwort|kontoeinstellung)/i, "account.change", "Externe Kontoeinstellungen und Zugriffsrechte änderst nur du selbst."],
   [/zahlung|überweis|erstatt(e|ung (auslös|veranlass))|rückzahl|bezahl/i, "payment.trigger", "Zahlungen oder Erstattungen löst die App nie aus (Stufe 3)."],
   [/preis(e)? (änder|setz|erhöh|senk)/i, "price.change", "Preise legst du fest – die App ändert sie nie (Stufe 3)."],
   [/(supabase|datenbank|rork|webseite|website).*(änder|lösch|bearbeit)|(änder|lösch).*(supabase|datenbank|rork)/i, "prod.write", "Produktive Systeme (Verwaltung, Datenbank, Rork, Webseite) verändert die App nie (Stufe 3)."],

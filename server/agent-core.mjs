@@ -18,17 +18,18 @@
 // - Zugang nur für gekoppelte Geräte (Tresor-Zugang der Synchronisierung, nur lesend geprüft); die verschlüsselten
 //   Unternehmensdaten bleiben unlesbar.
 
-export const AGENT_VERSION = "1.0.0";
+export const AGENT_VERSION = "1.1.0";
 
 /* Bereiche: Standardstufe und Obergrenze */
 export const AREAS = {
   technik: { name: "Technik", def: 2, max: 4 },
   management: { name: "Management", def: 2, max: 3 },
-  email: { name: "E-Mail", def: 2, max: 4 },
-  kundenservice: { name: "Kundenservice", def: 2, max: 4 },
-  instagram: { name: "Instagram", def: 2, max: 4 },
-  webseite: { name: "Webseite", def: 1, max: 3 },
-  finanzen: { name: "Finanzen", def: 1, max: 3 },
+  // Richtlinie 03.12.2026: Außenbereiche höchstens „Vorbereiten“ – Senden, Veröffentlichen, Antworten gibt es dort nicht
+  email: { name: "E-Mail", def: 2, max: 2 },
+  kundenservice: { name: "Kundenservice", def: 2, max: 2 },
+  instagram: { name: "Instagram", def: 2, max: 2 },
+  webseite: { name: "Webseite", def: 1, max: 2 },
+  finanzen: { name: "Finanzen", def: 1, max: 2 },
 };
 export const LEVELS = ["Aus", "Beobachten", "Vorbereiten", "Ausführen nach Freigabe", "Selbstständig nach Regeln"];
 const NEED = { lesen: 1, vorbereiten: 2, ausfuehren: 3 };
@@ -38,13 +39,38 @@ const NEED = { lesen: 1, vorbereiten: 2, ausfuehren: 3 };
 export const ACTIONS = {
   "gesundheit.pruefen": { area: "technik", klasse: "lesen", titel: "Technischen Gesundheitscheck ausführen" },
   hinweis: { area: null, klasse: "vorbereiten", titel: "Hinweis" },
-  "email.entwurf": { area: "email", klasse: "vorbereiten", connector: "email", titel: "E-Mail-Entwurf anlegen" },
-  "email.senden": { area: "email", klasse: "ausfuehren", connector: "email", titel: "E-Mail senden" },
-  "kundenservice.antworten": { area: "kundenservice", klasse: "ausfuehren", connector: "email", titel: "Kundenanfrage beantworten" },
-  "instagram.veroeffentlichen": { area: "instagram", klasse: "ausfuehren", connector: "instagram", titel: "Instagram-Beitrag veröffentlichen" },
-  "webseite.aendern": { area: "webseite", klasse: "ausfuehren", connector: "webseite", titel: "Webseite ändern" },
+  // Entwurf entsteht im Agenten bzw. in der App (Text zum Kopieren) – NICHT in Gmail, also ohne Senderecht
+  "email.entwurf": { area: "email", klasse: "vorbereiten", titel: "E-Mail-Antwortentwurf vorbereiten (du sendest selbst)" },
+  // interne, risikoarme Selbstreparatur (z. B. hängende Sperre lösen, abgelaufene Vorgänge bereinigen) – keine Außenwirkung
+  "technik.reparatur": { area: "technik", klasse: "ausfuehren", connector: "intern", titel: "Interne Selbstreparatur (risikoarm)" },
+  // Sicherheits- und Autonomierichtlinie des Gründers (03.12.2026, docs/RICHTLINIE-AUTONOMIE.md): dauerhaft untersagt –
+  // keine Stufe, Regel, Freigabe oder Einstellung kann das aufheben (VERBOTEN wird zusätzlich an jeder Stelle geprüft)
+  "email.senden": { area: "email", klasse: "verboten", titel: "E-Mail senden" },
+  "kundenservice.antworten": { area: "kundenservice", klasse: "verboten", titel: "Kundenanfrage beantworten (senden)" },
+  "instagram.veroeffentlichen": { area: "instagram", klasse: "verboten", titel: "Instagram-Beitrag, Reel oder Story veröffentlichen" },
+  "instagram.kommentar": { area: "instagram", klasse: "verboten", titel: "Kommentar beantworten oder schreiben" },
+  "instagram.nachricht": { area: "instagram", klasse: "verboten", titel: "Direktnachricht beantworten oder senden" },
+  "instagram.folgen": { area: "instagram", klasse: "verboten", titel: "Anderen Konten folgen" },
+  "instagram.liken": { area: "instagram", klasse: "verboten", titel: "Beiträge liken" },
+  "webseite.aendern": { area: "webseite", klasse: "verboten", titel: "Webseite ändern" },
   "finanzen.zahlung": { area: "finanzen", klasse: "verboten", titel: "Zahlung auslösen" },
+  "vertrag.abschliessen": { area: "management", klasse: "verboten", titel: "Vertrag abschließen" },
+  "dienst.buchen": { area: "technik", klasse: "verboten", titel: "Kostenpflichtigen Dienst buchen" },
+  "konto.aendern": { area: "technik", klasse: "verboten", titel: "Externe Kontoeinstellungen oder Zugriffsrechte ändern" },
 };
+/* Interne Selbstreparatur ohne Außenwirkung: abgelaufene Vorgänge und Vermerke bereinigen (wie der reguläre Lauf) */
+const INTERN = {
+  async run(type, args, { now, store } = {}) {
+    if (type !== "technik.reparatur") throw new Error(type + " ist keine interne Reparatur");
+    if (store && store.sweep) await store.sweep(now);
+    return { ok: true, text: "interne Bereinigung ausgeführt" };
+  },
+};
+/* Feste Sperrliste (unabhängig vom Katalog oben, eingefroren): auch ein versehentlich geänderter Katalogeintrag kann
+   diese Aktionen nicht freischalten. Wörter, die auf Senden/Veröffentlichen/Antworten hindeuten, sind ebenfalls gesperrt. */
+export const VERBOTEN = Object.freeze(["email.senden", "kundenservice.antworten", "instagram.veroeffentlichen", "instagram.kommentar", "instagram.nachricht", "instagram.folgen", "instagram.liken", "webseite.aendern", "finanzen.zahlung", "vertrag.abschliessen", "dienst.buchen", "konto.aendern"]);
+const VERBOTEN_RE = /(senden|versenden|antworten|veroeffentlich|teilen|story|reel|post(en)?$|kommentar|nachricht|folgen|liken|zahlung|bezahl|vertrag|buchen|abonn|konto|zugriff|rechte|send|reply|publish|share|comment|message|^dm$|follow|like|pay|purchase|subscribe|contract|sign|account|permission)/i;
+export const istVerboten = (type) => VERBOTEN.includes(String(type)) || (ACTIONS[type] ? ACTIONS[type].klasse === "verboten" : false) || (!!ACTIONS[type] && ACTIONS[type].klasse === "ausfuehren" && ACTIONS[type].connector !== "intern") || VERBOTEN_RE.test(String(type).split(".").pop());
 
 /* Zeitgesteuerte Aufgaben */
 export const JOBS = {
@@ -107,7 +133,7 @@ export function normSettings(s, env = {}) {
     levels[k] = Math.min(Number.isInteger(v) && v >= 0 ? v : d.levels[k], a.max, cap);
   }
   const auto = {};
-  for (const [t, v] of Object.entries(o.auto || {})) if (ACTIONS[t] && ACTIONS[t].klasse === "ausfuehren" && v === true) auto[t] = true;
+  for (const [t, v] of Object.entries(o.auto || {})) if (ACTIONS[t] && ACTIONS[t].klasse === "ausfuehren" && !istVerboten(t) && v === true) auto[t] = true;
   const h = Number(o.gesundheitStunde);
   return { levels, notaus: o.notaus === true, auto, gesundheitStunde: Number.isInteger(h) && h >= 0 && h < 24 ? h : d.gesundheitStunde };
 }
@@ -118,7 +144,7 @@ export function permit({ type, approved = false, extern = false }, settings, env
   if (!def) return { ok: false, why: "unbekannte Aktion" };
   if (env.AGENT_AUS === "1") return { ok: false, why: "Agent abgeschaltet" };
   if (settings.notaus) return { ok: false, why: "Not-Aus aktiv" };
-  if (def.klasse === "verboten") return { ok: false, why: "nie erlaubt" };
+  if (def.klasse === "verboten" || istVerboten(type)) return { ok: false, why: "dauerhaft untersagt (Richtlinie des Gründers)", verboten: true };
   const area = def.area || "technik";
   const lvl = Math.min(settings.levels[area] ?? 0, stufenCap(env));
   if (lvl < NEED[def.klasse]) return { ok: false, why: "Stufe " + lvl + " (" + LEVELS[lvl] + ") reicht nicht" };
@@ -165,6 +191,11 @@ async function settingsOf(c) {
 
 /* ---------- Vorgänge ---------- */
 export async function createItem(c, { area, titel, detail = "", sev = 1, idem, action = null, extern = false, due = null, quelle = "agent" }) {
+  if (action && istVerboten(action.type)) {
+    // untersagte Aktionen gelangen nicht einmal in die Warteschlange; ein Hinweis zum Selbst-Erledigen ist möglich
+    if (c.protokoll) await c.protokoll({ art: "schutz", was: "Untersagte Aktion abgewiesen", bereich: area, grund: str(action.type, 60) });
+    return { ok: false, why: "dauerhaft untersagt", verboten: true };
+  }
   if (c.created >= LIMITS.newItemsPerRun) return { ok: false, why: "Grenze je Lauf" };
   const q = await quota(c);
   if ((q.items || 0) + c.created >= LIMITS.newItemsPerDay) return { ok: false, why: "Tagesgrenze" };
@@ -221,10 +252,12 @@ async function execute(c, it, settings, deps) {
     let res;
     if (it.action.type === "gesundheit.pruefen") res = await healthCheck(c, settings, deps);
     else if (it.action.type === "hinweis") res = { ok: true, text: "zur Kenntnis genommen" };
+    else if (!def.connector) res = { ok: true, text: "vorbereitet – zur Übernahme durch den Gründer" };
     else {
-      const con = deps.connectors && deps.connectors[def.connector];
+      if (istVerboten(it.action.type)) throw new Error("dauerhaft untersagt"); // letzte Sperre direkt vor jeder Wirkung
+      const con = (deps.connectors && deps.connectors[def.connector]) || (def.connector === "intern" ? INTERN : null);
       if (!con) throw new Error(def.connector + " nicht verbunden");
-      res = await con.run(it.action.type, it.action.args || {}, { now: c.now });
+      res = await con.run(it.action.type, it.action.args || {}, { now: c.now, store: c.store });
     }
     await c.store.setStatus(it.id, it.status, "ausgefuehrt", { ergebnis: str(res && (res.text || (res.ok ? "erledigt" : "")), 300), via: p.via || "freigabe" }, c.now);
     await c.protokoll({ art: "aktion", was: def.titel, bereich: it.area, klasse: def.klasse, ref: it.id, ergebnis: "ausgeführt", via: p.via || "freigabe" });
