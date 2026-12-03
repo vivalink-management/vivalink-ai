@@ -22,7 +22,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 45 # Suite mit ~1.500 Läufen (Chromium + WebKit) braucht ~21 Min.; zwei gleichzeitige Läufe (Push + PR) brauchten am 01.12.2026 über 30 Min.
+    timeout-minutes: 57 # +12 für bis zu drei Installationsversuche; Suite mit ~1.500 Läufen (Chromium + WebKit) braucht ~21 Min.; zwei gleichzeitige Läufe (Push + PR) brauchten am 01.12.2026 über 30 Min.
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -37,7 +37,8 @@ jobs:
       - name: Bereitstellungssperre (nur eigene Worker, keine Routen, Domains oder fremden Datenbanken)
         run: npm run check:deploy
       - name: Browser installieren (Chromium und WebKit/Safari-Technik)
-        run: npx playwright install --with-deps chromium webkit
+        # Installation hing am 03.12.2026 17 Min. (Lauf an der Zeitgrenze abgebrochen): höchstens 4 Min. je Versuch, bis zu drei Versuche
+        run: for i in 1 2 3; do timeout 240 npx playwright install --with-deps chromium webkit && exit 0; echo "Installation hängt oder scheitert – Versuch $i"; done; exit 1
       - name: Echten Cloudflare Worker lokal starten (wrangler dev, lokaler D1-Speicher, ohne Konto und ohne Zugangsdaten)
         working-directory: server
         env:
