@@ -262,3 +262,48 @@ async function snapRestore(d) {
   render();
   toast("Stand vom " + fmt(d) + " wiederhergestellt (rückgängig unter „Mehr“)");
 }
+
+/* Selbstprüfung nach Updates (ab 2.26, Selbstreparatur Nr. 4, docs/SELBSTREPARATUR.md): Startdauer, Zustand des
+   Service Workers und veraltete eigene Offline-Speicher. Repariert wird nur das Eindeutige und Risikoarme: veraltete
+   eigene Speicher älterer Versionen werden entfernt (der Service Worker tut das normalerweise selbst; hängt oder fehlt
+   er, bliebe sonst Platz belegt). Ohne Speicher der aktuellen Version (Update läuft gerade) bleibt der neueste ältere als
+   Offline-Rückfall erhalten. Speicher der Testversion bzw. der echten App, fremde und neuere Speicher bleiben unberührt.
+   Keine Daten betroffen; protokolliert; Rückweg: der Service Worker legt den Speicher beim nächsten Laden neu an. */
+const verCmp = (a, b) => {
+  const x = String(a).split(".").map(Number),
+    y = String(b).split(".").map(Number);
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
+  return 0;
+};
+const START_LANGSAM_MS = 10000;
+async function updateSelfCheck(startMs) {
+  const out = { removed: [], kept: null, slow: false, sw: "-" };
+  if (Number.isFinite(startMs) && startMs > START_LANGSAM_MS) {
+    out.slow = true;
+    logEvent("warn", "start.langsam", "Start dauerte " + Math.round(startMs / 1000) + " s");
+  }
+  try {
+    const sw = navigator.serviceWorker;
+    if (sw) {
+      const reg = await Promise.race([sw.getRegistration(), new Promise((r) => setTimeout(() => r(null), 3000))]);
+      out.sw = reg ? (reg.active ? reg.active.state : "kein aktiver") + (reg.waiting ? ", wartend" : "") + (reg.installing ? ", installiert gerade" : "") : "nicht registriert";
+    }
+    if (typeof caches === "undefined") return out;
+    const CH = IS_TEST ? "vivalink-test-" : "vivalink-";
+    const mine = (await caches.keys())
+      .filter((k) => k.startsWith(CH) && (IS_TEST || !k.startsWith("vivalink-test-")))
+      .map((k) => ({ k, v: k.slice(CH.length) }))
+      .filter((x) => /^\d+\.\d+\.\d+$/.test(x.v));
+    const older = mine.filter((x) => verCmp(x.v, APP_VERSION) < 0).sort((a, b) => verCmp(b.v, a.v));
+    const drop = mine.some((x) => x.v === APP_VERSION) ? older : older.slice(1);
+    if (drop.length < older.length) out.kept = older[0].k;
+    for (const x of drop) if (await caches.delete(x.k)) out.removed.push(x.k);
+    if (out.removed.length) {
+      logEvent("info", "update.selbstpruefung", "Veraltete Offline-Speicher entfernt: " + out.removed.join(", "));
+      logAction("repair.technik", "auto", true, "Veraltete Offline-Speicher entfernt: " + out.removed.join(", "));
+    }
+  } catch (e) {
+    logEvent("warn", "update.selbstpruefung", (e && e.message) || "Selbstprüfung fehlgeschlagen");
+  }
+  return out;
+}

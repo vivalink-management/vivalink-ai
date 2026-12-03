@@ -1,5 +1,16 @@
 # Änderungsprotokoll
 
+## 2.26.0 (in Vorbereitung, Veröffentlichung nur nach Freigabe des Gründers) – Selbstreparatur ausgebaut
+
+Diese Probleme behebt die App jetzt selbst, ohne Mitwirkung des Gründers. Jede Reparatur wird als „repair.technik“ protokolliert und ändert keine Daten. Details: `docs/SELBSTREPARATUR.md`.
+- **Hängende Verbindung der Synchronisierung:** Jede Anfrage endet nach höchstens 45 s und gilt dann als vorübergehender Netzfehler. Der nächste Durchgang wiederholt. Vorher konnte eine hängende Verbindung die Synchronisierung bis zum nächsten App-Start blockieren, auch die automatische.
+- **Hängengebliebener Durchgang:** Ein Durchgang, der nach 8 Minuten nicht beendet ist, wird erkannt, zurückgesetzt und neu gestartet. Der alte Durchgang kann danach keinen Zustand mehr überschreiben. Schreiben ist weiterhin nur mit der erwarteten Version möglich, es geht also nichts verloren.
+- **Selbstprüfung nach Updates:** 8 s nach dem Start werden die Startdauer (Hinweis ab 10 s) und der Zustand des Service Workers geprüft. Veraltete eigene Offline-Speicher werden entfernt.
+  - Unberührt bleiben die Speicher der Testversion, fremde und neuere Speicher.
+  - Läuft gerade ein Update, bleibt der neueste ältere Speicher als Offline-Rückfall erhalten.
+- Tests: `tests/selbstreparatur.spec.mjs`.
+
+
 ## 2.25.0 (veröffentlicht 03.12.2026, PR #34) – E-Mail-Antwortentwürfe (Variante B)
 
 Entscheidung des Gründers vom 03.12.2026: Der Gründer fügt den Text ein, die KI entwirft, der Gründer versendet selbst über Gmail.

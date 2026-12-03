@@ -651,6 +651,8 @@ document.addEventListener("change", (e) => {
   syncSoon(1500);
   if (SYNC_STATE && typeof syncSelfTest === "function") setTimeout(syncSelfTest, 5000); // Gerätegrenzen früh erkennen (Fehler → Protokoll → Störungsmeldung)
   window.VL_READY = true; // Start vollständig abgeschlossen (für Tests und Diagnose)
+  const startMs = typeof performance !== "undefined" && performance.now ? performance.now() : NaN;
+  setTimeout(() => typeof updateSelfCheck === "function" && updateSelfCheck(startMs), 8000); // nach dem Start, ohne ihn zu verzögern
   // Wieder geöffnet (App lag im Hintergrund): Zyklus höchstens alle 6 Stunden erneut
   document.addEventListener("visibilitychange", async () => {
     if (document.visibilityState !== "visible") return;

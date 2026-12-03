@@ -1,6 +1,6 @@
 # Selbstständige Fehlerbehebung: was die Management AI heute wirklich behebt und was sie nur erkennt
 
-Stand 03.12.2026 (App 2.25.0 veröffentlicht, Agent live 1.0.0). Grundlage: Quelltext und Tests, nicht Absicht oder Planung.
+Stand 03.12.2026 (App 2.25.0 veröffentlicht, 2.26.0 in Vorbereitung; Agent live 1.0.0). Grundlage: Quelltext und Tests, nicht Absicht oder Planung.
 Regeln: `docs/RICHTLINIE-AUTONOMIE.md` Abschnitt 4. Selbstständig nur risikoarme **interne** Korrekturen, jede mit Test, Risikobewertung, Protokoll und Rückweg.
 
 ## A. Behebt selbstständig, ohne Ihre Mitwirkung (live, getestet)
@@ -16,6 +16,10 @@ Regeln: `docs/RICHTLINIE-AUTONOMIE.md` Abschnitt 4. Selbstständig nur risikoarm
 | Vorübergehende Störung der Synchronisierung | Wiederholt automatisch; Daten bleiben auf dem Gerät | Synchronisierung | Hinweis nach 24 h |
 | KI-Modell außer Betrieb oder überlastet | Ausweichen auf das zweite Modell, sonst auf den lokalen Assistenten; Zeitgrenzen verhindern Hängen | KI-Worker, App | – |
 | Neuer Service Worker hängt beim Aktivieren (Safari/WebKit) | Aktivierung endet nach höchstens 3 s; alte Offline-Speicher werden danach bzw. bei der nächsten Anfrage aufgeräumt | `sw.js` (ab 2.25.0) | `tests/sw-aktivierung.spec.mjs` |
+| Hängende Verbindung der Synchronisierung (Funkloch, iOS im Hintergrund) | Anfrage endet nach 45 s; gilt als vorübergehend; nächster Durchgang wiederholt | `js/sync.js` (ab 2.26.0) | `tests/selbstreparatur.spec.mjs` |
+| Hängengebliebener Synchronisierungs-Durchgang | Nach 8 Min. zurückgesetzt und neu gestartet; protokolliert („repair.technik“); alter Durchgang kann nichts mehr überschreiben | `js/sync.js` (ab 2.26.0) | Schreiben nur mit erwarteter Version; ebenda getestet |
+| Veraltete eigene Offline-Speicher nach Updates; langsamer Start | Speicher älterer Versionen entfernt (während eines Updates bleibt einer als Rückfall); Startdauer über 10 s protokolliert | `updateSelfCheck` (`js/diag.js`, ab 2.26.0) | Service Worker legt Speicher neu an; ebenda getestet |
+| Technische Störungsmeldungen, deren Ursache verschwunden ist | Nach 24 h ohne erneutes Auftreten als behoben markiert, nach weiteren 7 Tagen entfernt | `js/incident.js` (seit 2.16) | – |
 | Hintergrund-Agent: abgebrochener Lauf hinterlässt Sperre | Sperre läuft nach 10 Min. ab; der nächste Lauf arbeitet normal | Agent (`lockMs`) | – |
 | Hintergrund-Agent: abgelaufene Vorgänge und Vermerke | Werden bei jedem Lauf bereinigt | Agent (`sweep`) | – |
 | Hintergrund-Agent: Problem ist von selbst verschwunden | Zugehörige Meldung wird automatisch geschlossen | Agent (`resolveIdem`) | Protokoll |
@@ -45,9 +49,9 @@ Regeln: `docs/RICHTLINIE-AUTONOMIE.md` Abschnitt 4. Selbstständig nur risikoarm
 | Nr. | Ausbau | Heute | Danach | Risiko |
 |---|---|---|---|---|
 | 1 | Erreichbarkeit von Webseite und Kunden-App im Gesundheitscheck (nur öffentlicher Abruf, ohne Zugang) | keine Prüfung | erkennen und melden; meldet sich selbst ab, wenn wieder erreichbar | niedrig (nur lesen); nimmt an der Bereitstellung von Agent 1.1.x teil, also mit Freigabe |
-| 2 | Hängende Synchronisierung in der App (Durchgang beendet sich nicht) | wartet bis zu 2 × 30 s | Zustand nach Zeitgrenze sauber zurücksetzen und neu starten, protokolliert | niedrig; keine Daten betroffen |
-| 3 | Veraltete Störungsmeldungen und Hinweise in der App | bleiben stehen, bis bestätigt | automatisch als erledigt markieren, wenn die Ursache nachweislich weg ist (wie beim Agenten) | niedrig |
-| 4 | Selbstprüfung nach Updates: Startzeit, Service-Worker-Zustand und Offline-Speicher | nur in Tests | in der App prüfen; Abweichungen protokollieren und reparieren (z. B. fremde alte Speicher entfernen) | niedrig |
+| 2 | Hängende Synchronisierung in der App | ✅ umgesetzt in 2.26.0 (Ursache gefunden: Anfragen hatten keine Zeitgrenze) | – | niedrig; keine Daten betroffen |
+| 3 | Veraltete Störungsmeldungen in der App | ✅ war bereits vorhanden (Prüfung im Quelltext: nach 24 h ohne Auftreten „behoben“) – Bestandsaufnahme berichtigt | – | – |
+| 4 | Selbstprüfung nach Updates | ✅ umgesetzt in 2.26.0 | – | niedrig |
 | 5 | Stau freigegebener interner Vorgänge im Agenten | nur Hinweis | einmalige Wiederholung nur für interne Aktionen (`technik.reparatur`), sonst weiterhin Hinweis | niedrig; erst mit Agent 1.1.x (Freigabe) |
 
-Reihenfolge: 2, 3 und 4 ohne Worker-Änderung, also in der App mit der nächsten Version. 1 und 5 brauchen eine neue Agent-Bereitstellung, die Sie separat freigeben.
+2 und 4 sind in 2.26.0 umgesetzt, 3 bestand bereits. 1 und 5 brauchen eine neue Agent-Bereitstellung, die Sie separat freigeben.
