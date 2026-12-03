@@ -22,6 +22,7 @@ Stand: 03.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
 - **Cloudflare-Kontentrennung (Analyse 03.12.2026, Entscheidung des Gründers offen):** `docs/CLOUDFLARE-KONTENTRENNUNG.md`.
   - Empfehlung: kein Umzug, stattdessen das neue kontoeigene Token nur für die drei Management-Worker (seit 09/2026 möglich); Anleitung `EINRICHTUNG-EXTERN.md` Abschnitt 1 angepasst.
   - Eigenes Konto nur als Ausweichlösung, dann vor der Google-Einrichtung.
+- **2.25.0 (Zweig `claude/email-entwurf`, Freigabe ausstehend):** E-Mail-Antwortentwürfe nach Variante B unter „Mehr › E-Mail-Antwort entwerfen“. Text wird nicht gespeichert; personenbezogene Angaben werden vor der KI ersetzt; Hinweise auf erfundene Zahlen und Zusagen. Keine Worker-, Datenformat- oder Zugangsänderung. Tests: `tests/maildraft.spec.mjs`, `tests/layout.spec.mjs`.
 - **Gerätetests 2.24.0 (Gründer):** Unter „Mehr › Autonomie“ erscheint keine Möglichkeit mehr, eine Berechtigung zu erteilen; im Studio „Freigeben“ nur durch Sie.
 - **Gerätetests 2.22.x (Gründer):**
   - Gedächtnis-Eintrag über den KI-Chat speichern; der Inhalt muss vollständig erscheinen.

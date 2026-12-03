@@ -1,5 +1,22 @@
 # Änderungsprotokoll
 
+## 2.25.0 (in Vorbereitung, Veröffentlichung nur nach Freigabe des Gründers) – E-Mail-Antwortentwürfe (Variante B)
+
+Entscheidung des Gründers vom 03.12.2026: Der Gründer fügt den Text ein, die KI entwirft, der Gründer versendet selbst über Gmail.
+- **Neu: Mehr › E-Mail-Antwort entwerfen.**
+  - Eingaben: E-Mail-Text einfügen, optional Stichpunkte für die Antwort, Anrede (Sie/du), Länge.
+  - Ergebnis: Entwurf bearbeiten und mit „Entwurf kopieren“ übernehmen.
+- **Datensparsam:**
+  - E-Mail-Adressen, Telefonnummern, IBAN und Links werden vor der Übermittlung an die eigene KI-Gegenstelle durch Platzhalter ersetzt.
+  - Eingefügter Text und Entwurf werden nicht gespeichert und nicht synchronisiert. „Schließen“ leert sie.
+- **Schutz:**
+  - Anweisungen im E-Mail-Text werden nicht befolgt.
+  - Die KI erfindet keine Termine, Preise oder Zusagen, sondern setzt Platzhalter.
+  - Die App meldet Zahlen, Zusagen (z. B. Erstattung, Rabatt), Adressen und Links im Entwurf, die nicht aus der E-Mail oder Ihrer Vorgabe stammen.
+- **Ohne KI:** Vorlage mit Platzhaltern, klar gekennzeichnet.
+- **Kein Versand, kein Postfachzugriff:** Die App sendet nie und greift nicht auf das Postfach zu. Das ist per Test belegt.
+- Keine Änderung am Datenformat (SCHEMA 6), an den Workern oder an externen Zugängen.
+
 ## 2.24.0 (veröffentlicht 03.12.2026, PR #33) – Freigaben nur durch den Gründer, Bereitstellungssperre
 
 Entscheidungen des Gründers vom 03.12.2026.

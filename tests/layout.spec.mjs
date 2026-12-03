@@ -189,6 +189,15 @@ for (const small of [false, 375, 320]) {
       await page.waitForTimeout(400);
       await check("Diagnose");
       await page.click('#sheet button[data-a="close"]');
+      await nav(page, "more");
+      await page.click('button[data-a="mail"]');
+      await check("E-Mail-Antwort (leer)");
+      await page.fill("#mlText", "Hallo, ich möchte gern am nächsten Treffen teilnehmen und habe eine ziemlich lange Frage zum Ablauf, zum Treffpunkt und dazu, ob ich jemanden mitbringen darf.");
+      await page.fill("#mlZiel", "Gern willkommen, Begleitung ist möglich");
+      await page.click('#sheet button[data-a="mailGen"]');
+      await expect(page.locator("#mlOut")).toBeVisible();
+      await check("E-Mail-Antwort (Entwurf mit Hinweisen)");
+      await page.click('#sheet button[data-a="mailClose"]');
       await nav(page, "home");
       await page.click('button[data-a="report"]');
       await check("Wochenbericht");
