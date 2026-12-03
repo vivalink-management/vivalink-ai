@@ -424,6 +424,41 @@ for (const small of [false, 375, 320]) {
       expect(n404.filter((u) => !/\/v1\/vault\/[0-9a-f]{32}$/.test(u))).toEqual([]);
       expect(g.errors.filter((e) => !/status of 404/.test(e) || n404.length === 0)).toEqual([]);
     });
+
+    test("Finanzen (ab 2.21): Übersicht, Prognose, lange Texte, Formular, CSV-Vorschau", async ({ page }) => {
+      const g = await guard(page);
+      const s = rich();
+      const r = (o) => ({ plan: false, rhythmus: "", bis: "", text: "", quelle: "manuell", deleted: false, updatedAt: 1, ...o });
+      s.fin = [
+        r({ id: "fl-st", art: "stand", betrag: 123456.78, datum: "2026-02-01", kat: "Geschäftskonto" }),
+        r({ id: "fl-sw", art: "ausgabe", betrag: 1234.56, datum: "2025-10-05", kat: "Honorare und Personal", rhythmus: "monat", text: "Ein sehr langer Buchungstext mit Fachbegriffen wie Veranstaltungsraumvermietungsgesellschaft und weiteren Angaben" }),
+        r({ id: "fl-e", art: "einnahme", betrag: 98765.43, datum: "2026-01-20", kat: "Kooperationen" }),
+        r({ id: "fl-p", art: "ausgabe", betrag: 250000, datum: "2026-05-01", kat: "Location und Raummiete", plan: true }),
+      ];
+      await seed(page, { state: s });
+      const found = {};
+      const check = async (name) => {
+        await page.waitForTimeout(150);
+        const i = await issues(page, "#sheet");
+        if (i.length) found[name] = i;
+      };
+      await nav(page, "more");
+      await page.click('button[data-a="fin"]');
+      await expect(page.locator("#finOver")).toBeVisible();
+      await check("Finanzen");
+      await page.click('button[data-a="finNew"][data-v="ausgabe"]');
+      await expect(page.locator("#finBetrag")).toBeVisible();
+      await check("Finanzen/Formular");
+      await page.click('button[data-a="finBack"]');
+      await page.click('button[data-a="finCsv"]');
+      await page.fill("#finCsvText", "Buchungstag;Betrag;Verwendungszweck\n01.03.2026;-12,50;" + "Sehr langer Verwendungszweck ".repeat(8));
+      await page.click('button[data-a="finCsvCheck"]');
+      await expect(page.locator("#finCsvRes")).toBeVisible();
+      await check("Finanzen/CSV");
+      expect(found).toEqual({});
+      expect(g.errors).toEqual([]);
+      expect(g.external).toEqual([]);
+    });
   });
 }
 

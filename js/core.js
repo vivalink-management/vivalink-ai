@@ -1,7 +1,7 @@
 /* Grundlagen: Konstanten, Hilfsfunktionen, Speicher, technisches Protokoll */
-const APP_VERSION = "2.20.0";
+const APP_VERSION = "2.21.0";
 const IS_TEST = window.VL_CHANNEL === "test";
-const SCHEMA = 5; // Datenversion: 1 = GitHub-Version, 2 = Artefakt (Kennzahlen), 3 = Konflikterkennung, 4 = Instagram-Studio, 5 = KI-Chat
+const SCHEMA = 6; // Datenversion: 1 = GitHub-Version, 2 = Artefakt (Kennzahlen), 3 = Konflikterkennung, 4 = Instagram-Studio, 5 = KI-Chat, 6 = Finanzen
 const CATS = [
   "Ziele",
   "Geschäftsmodell",

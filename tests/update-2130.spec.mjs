@@ -3,7 +3,7 @@
 // 2.13 speichert Unternehmensprofil und Playbook-Freigabe als besondere Gedächtniseinträge (Bereich „KI“); die
 // Datenversion bleibt 5. Ältere Versionen zeigen sie als normale Einträge. Nur künstliche Daten; nichts wird an echte Server gesendet.
 import { test, expect } from "@playwright/test";
-import { APP } from "./version.mjs";
+import { APP, SCHEMA } from "./version.mjs";
 import { spawn } from "node:child_process";
 import { ready, reloadReady, state } from "./helpers.mjs";
 import { v2State } from "./fixtures.mjs";
@@ -79,7 +79,7 @@ test("2.12.1 → 2.13 → Rückbau → 2.13: Profil und Playbook-Freigabe, Chats
   let s = await state(page);
   for (const k of ["tasks", "memory", "meetup", "metrics", "chats", "chatMsgs"]) expect(oldMetrics(s)[k], k).toEqual(before[k]);
   expect(s.metrics.some((m) => m.key === "reg_hist")).toBe(true);
-  expect(s.v).toBe(5);
+  expect(s.v).toBe(SCHEMA); // aktuelle Datenversion (ab 2.21: 6 = Finanzen)
   expect(await kvAll(page)).toEqual(kvBefore);
   await page.evaluate(async () => {
     profileSave(profileDraft(), true);

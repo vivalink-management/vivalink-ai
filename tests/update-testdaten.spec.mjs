@@ -3,7 +3,7 @@
 // Alte Werte (ohne Kennzeichen, möglicherweise mit Testkonten) bleiben gespeichert, werden aber nicht verwendet;
 // verifizierte Werte überstehen einen Rückbau. Keine Daten gehen verloren. Nur künstliche Daten, nichts wird gesendet.
 import { test, expect } from "@playwright/test";
-import { APP } from "./version.mjs";
+import { APP, SCHEMA } from "./version.mjs";
 import { spawn } from "node:child_process";
 import { ready, reloadReady, state } from "./helpers.mjs";
 import { v2State } from "./fixtures.mjs";
@@ -97,7 +97,7 @@ test("Update 2.9.0 → aktuell → Rückbau → aktuell: Werte aus der Verwaltun
   });
   expect(await page.evaluate(() => cur(S.metrics.find((m) => m.key === "reg_total")).src)).toBe("verwaltung-v2");
   // Datenversion 5: Sicherheitskopie des Stands vor dem Update; Chats werden angelegt
-  expect(s.v).toBe(5);
+  expect(s.v).toBe(SCHEMA); // aktuelle Datenversion (ab 2.21: 6 = Finanzen)
   expect((await page.evaluate(() => kvGet("safety-v4"))).data.tasks).toEqual(v290.tasks);
   await page.evaluate(async () => {
     const c = newChat("Chat vor dem Rückbau");

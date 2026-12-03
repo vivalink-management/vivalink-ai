@@ -3,7 +3,7 @@
 // Synchronisierung erhalten), Ersetzen mit Verlauf (supersedes/supersededBy), und die Kennzahl „reg_hist“. Datenversion bleibt 5.
 // 2.13.1 muss das fehlerfrei anzeigen und darf nichts davon verlieren. Nur künstliche Daten; nichts geht an echte Server.
 import { test, expect } from "@playwright/test";
-import { APP } from "./version.mjs";
+import { APP, SCHEMA } from "./version.mjs";
 import { spawn } from "node:child_process";
 import { ready, reloadReady, state } from "./helpers.mjs";
 import { v2State } from "./fixtures.mjs";
@@ -75,7 +75,7 @@ test("2.13.1 → 2.14 → Rückbau → 2.14: Arten, Ersetzen mit Verlauf, Lösch
   await switchTo(page, port, null, APP);
   let s = await state(page);
   for (const k of ["tasks", "memory", "meetup", "chats", "chatMsgs"]) expect(s[k], k).toEqual(before[k]);
-  expect(s.v).toBe(5);
+  expect(s.v).toBe(SCHEMA); // aktuelle Datenversion (ab 2.21: 6 = Finanzen)
   expect(s.metrics.some((m) => m.key === "reg_hist")).toBe(true);
   for (const m of before.metrics) expect(s.metrics.find((x) => x.id === m.id), m.key).toEqual(m);
   expect(await kvAll(page)).toEqual(kvBefore);
