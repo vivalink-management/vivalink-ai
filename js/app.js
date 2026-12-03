@@ -668,6 +668,24 @@ document.addEventListener("change", (e) => {
       logEvent("error", "cycle", (e && e.message) || "Zyklus fehlgeschlagen");
     }
   });
-  if ("serviceWorker" in navigator)
-    navigator.serviceWorker.register("sw.js").catch((e) => logEvent("warn", "sw.register", (e && e.message) || "Registrierung fehlgeschlagen"));
+  if ("serviceWorker" in navigator) {
+    /* Neue Version erst nach vollständigem Laden übernehmen (sw.js wartet auf „vl-aktivieren“): Eine Aktivierung mitten im
+       Laden ließ WebKit die restlichen Skripte dauerhaft anhalten. Die laufende Seite bleibt bis zum nächsten Öffnen bei
+       ihren Dateien; die neue Version liefert danach direkt aus. */
+    const aktivieren = (w) => {
+      if (!w || !navigator.serviceWorker.controller) return;
+      const los = () => w.state === "installed" && w.postMessage("vl-aktivieren");
+      if (document.readyState === "complete") los();
+      else addEventListener("load", los, { once: true });
+    };
+    const beobachten = (w) => w && w.addEventListener("statechange", () => w.state === "installed" && aktivieren(w));
+    navigator.serviceWorker
+      .register("sw.js")
+      .then((reg) => {
+        aktivieren(reg.waiting);
+        beobachten(reg.installing);
+        reg.addEventListener("updatefound", () => beobachten(reg.installing));
+      })
+      .catch((e) => logEvent("warn", "sw.register", (e && e.message) || "Registrierung fehlgeschlagen"));
+  }
 })();

@@ -1,6 +1,33 @@
 # Änderungsprotokoll
 
-## 2.27.0 (in Vorbereitung, Veröffentlichung nur nach Freigabe des Gründers) – Selbstreparatur: Grenzen, Meldung, Funktionsprüfung
+## 2.27.1 (in Vorbereitung, Veröffentlichung nur nach Freigabe des Gründers) – Datenschutz der Störungsmeldungen
+
+Vorgabe des Gründers vom 03.12.2026: Automatische Störungsmeldungen an Claude enthalten keine vertraulichen Unternehmensdaten, keine Zugangsdaten und keine personenbezogenen Kundendaten. Sie verursachen keine Kosten.
+- **Gefundene Lücke:** Browser übernehmen bei manchen Fehlern Ausschnitte der Eingabe in die Fehlermeldung, zum Beispiel bei JSON-Fehlern einen Namen. Die bisherige Bereinigung entfernte nur E-Mail-Adressen, Telefonnummern und Zahlen ab 4 Stellen.
+- **Jetzt:** Vor dem Senden werden zusätzlich entfernt:
+  - zitierte Inhalte jeder Art;
+  - Links;
+  - IBAN;
+  - lange Kennungen, Schlüssel und Tokens;
+  - alles nach „Bearer“.
+- **Was übrig bleibt:** Fehlerart, Fehlercode, die gekürzte Meldung ohne Inhalte, Fundstelle, Version und Zeitpunkte. Nur diese Felder werden übertragen.
+- **Keine Kosten:** Für Störungsmeldungen gibt es keine KI-Aufrufe und keine Netzanfragen außer dem vorhandenen kostenlosen Aufgaben-Postfach. Gesendet werden höchstens 3 Meldungen je Woche. Beides ist durch einen Test gesichert.
+- **Schlüsselwechsel in der Live-Prüfung, Ursache gefunden:** Die veröffentlichte Testversion war noch 2.8.3. Sie brach mit „Läuft bereits“ ab, wenn gerade eine Hintergrund-Synchronisierung lief, etwa die automatische Abholung nach dem Koppeln. Je nach Zeitpunkt trat das nur manchmal auf.
+  - Die aktuelle App wartet in diesem Fall. Das ist gezielt nachgestellt: 2.8.3 scheitert, 2.27.0 erneuert erfolgreich.
+  - Neuer dauerhafter Test in `tests/sync-laufend.spec.mjs`.
+  - Die Testversion ist auf 2.27.0 aktualisiert.
+  - Der Punkt wird in weiteren Live-Prüfungen beobachtet und gilt erst nach mehreren bestandenen Läufen als erledigt.
+- Tests: `tests/stoerung-datenschutz.spec.mjs` mit künstlichen Daten: Name, E-Mail-Adresse, Telefonnummer, IBAN, Token, Link und Unternehmenszahl gelangen nicht in die Meldung.
+- **GitHub-Abläufe:** Die Browser-Installation war wegen langsamer Ubuntu-Paketquellen mehrfach bis zur Zeitgrenze gelaufen (bis 17 Min.), Läufe wurden abgebrochen. Jetzt brechen hängende Downloads nach 30 s ab und werden bis zu 5-mal erneut versucht; die Installation hat eine eigene Grenze von 20 Min. Prüfungen und Tests selbst sind unverändert und werden nie wiederholt.
+- **Start nach Updates (Safari/WebKit), zweite Korrektur:**
+  - Fehlerbild in GitHub Actions (WebKit, iPad, Update-Test 2.20.0 → 2.27.1): 21 von 32 Skripten waren geladen, dann blieb der Service Worker dauerhaft „activating“ – trotz der 3-s-Grenze aus 2.25.0. Die App startete nicht.
+  - Ursache (aus der Diagnose abgeleitet): Der Browser prüft bei jedem Öffnen auf eine neue Version und installiert sie, während die Seite noch lädt. Bisher übernahm die neue Version sofort; die Aktivierung begann mitten im Laden, und WebKit hielt die restlichen Skripte an. Das genaue Verhalten im Inneren von WebKit ist nicht einsehbar.
+  - Behebung: Die neue Version wartet, bis die App vollständig gestartet ist, und übernimmt erst dann. Bis zum nächsten Öffnen läuft die Seite mit den bereits geladenen Dateien weiter.
+  - Zusätzlich: Das nachgeholte Aufräumen nach einem Neustart des Service Workers löscht nur noch ältere Offline-Speicher, nie den einer neueren, wartenden Version.
+  - Tests: `tests/sw-aktivierung.spec.mjs`, zwei Tests schlagen mit dem alten Service Worker fehl; Update im echten Browser (Übernahme erst nach dem Laden, alter Speicher entfernt).
+
+
+## 2.27.0 (veröffentlicht 03.12.2026, PR #37) – Selbstreparatur: Grenzen, Meldung, Funktionsprüfung
 
 Umsetzung der Vorgaben des Gründers vom 03.12.2026 (`docs/SELBSTREPARATUR.md`):
 - **Kein paralleles Schreiben nach einem Neustart der Synchronisierung.** Ein als hängend abgelöster Durchgang holt, führt zusammen und schreibt nichts mehr.

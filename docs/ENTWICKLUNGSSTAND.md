@@ -1,7 +1,7 @@
 # Zentrale Entwicklungsübersicht: Vivalink Management AI
 
 **Fortsetzungsdokument für alle weiteren Entwicklungsaufträge.** Bei jedem Auftrag zuerst lesen und am Ende aktualisieren. Arbeitsweise (Tests, Gerätetests, Grenzen): **`CLAUDE.md`**.
-Stand: 03.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Version 2.10.0** (`main`, Pull Request #8; echte Kennzahlen, Testdaten getrennt; Supabase-Erweiterung, neue Edge Function und Kennzeichnung der vier Testkonten durch den Gründer erledigt – App zeigt 0 echte Nutzer) · Veröffentlicht: **2.12.1** (PR #12) · Veröffentlicht: **2.13.0** (PR #13, Phase 1) · Veröffentlicht: **2.13.1** (PR #14) · Veröffentlicht: **2.14.0** (PR #15, Phase 2 Gesprächsgedächtnis, 30.11.2026) · Veröffentlicht: **2.15.0** (PR #16, 30.11.2026) · Veröffentlicht: **2.16.0** (PR #17, 30.11.2026; Störungsprüfung aktiv) · Veröffentlicht: **2.17.0** (PR #18, 30.11.2026, Merge durch den Gründer) · Veröffentlicht: **2.17.1** (PR #19, 30.11.2026, Synchronisierung KI-Chat) · Veröffentlicht: **2.18.0** (PR #20, 01.12.2026, Freigabe 3c; geprüfte Geschäftskennzahlen v2, Parallelbetrieb läuft) · Veröffentlicht: **2.18.1** (PR #21, 01.12.2026; Korrektur Synchronisierung bei großen Datenmengen; auf iPhone und iPad bestätigt) · Veröffentlicht: **2.18.2** (PR #22, 01.12.2026; Speichergrenze, Komprimierung, Schutz vor Überlauf; Worker 19d874e0) · Testversion „VL Test“: 2.8.3
+Stand: 03.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Version 2.10.0** (`main`, Pull Request #8; echte Kennzahlen, Testdaten getrennt; Supabase-Erweiterung, neue Edge Function und Kennzeichnung der vier Testkonten durch den Gründer erledigt – App zeigt 0 echte Nutzer) · Veröffentlicht: **2.12.1** (PR #12) · Veröffentlicht: **2.13.0** (PR #13, Phase 1) · Veröffentlicht: **2.13.1** (PR #14) · Veröffentlicht: **2.14.0** (PR #15, Phase 2 Gesprächsgedächtnis, 30.11.2026) · Veröffentlicht: **2.15.0** (PR #16, 30.11.2026) · Veröffentlicht: **2.16.0** (PR #17, 30.11.2026; Störungsprüfung aktiv) · Veröffentlicht: **2.17.0** (PR #18, 30.11.2026, Merge durch den Gründer) · Veröffentlicht: **2.17.1** (PR #19, 30.11.2026, Synchronisierung KI-Chat) · Veröffentlicht: **2.18.0** (PR #20, 01.12.2026, Freigabe 3c; geprüfte Geschäftskennzahlen v2, Parallelbetrieb läuft) · Veröffentlicht: **2.18.1** (PR #21, 01.12.2026; Korrektur Synchronisierung bei großen Datenmengen; auf iPhone und iPad bestätigt) · Veröffentlicht: **2.18.2** (PR #22, 01.12.2026; Speichergrenze, Komprimierung, Schutz vor Überlauf; Worker 19d874e0) · Testversion „VL Test“: 2.27.0 (03.12.2026)
 
 ## Verbindlich seit 03.12.2026: Sicherheits- und Autonomierichtlinie
 - **`docs/RICHTLINIE-AUTONOMIE.md` zuerst lesen.** Dauerhaft untersagt (auf keiner Stufe, durch keine Freigabe aufhebbar): E-Mails senden, Instagram veröffentlichen, Kommentare/Direktnachrichten beantworten, folgen, liken, Zahlungen, Verträge, kostenpflichtige Dienste, externe Konto- oder Rechteänderungen.
@@ -31,7 +31,22 @@ Stand: 03.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
   - Allgemeine Live-Prüfung (Testversion über den echten Server): einmal in WebKit/iPhone beim Schlüsselwechsel fehlgeschlagen (lief gleichzeitig mit anderen Live-Prüfungen; vermutlich Fehlversuchssperre des Servers je Adresse). Einzeln wiederholt in allen drei Varianten bestanden. Die Diagnose der Fehlermeldung ist ergänzt.
   - Worker unverändert.
 - **Cloudflare-Token (Entscheidung 03.12.2026):** nur Worker `vivalink-agent`, Rolle Editor, ohne D1 und ohne alles andere, 7 Tage. Vor der Bereitstellung lesende Rechteprüfung `scripts/pruefe-token.mjs`. Gibt es die Worker-Auswahl im kostenlosen Tarif nicht, wird kein Token angelegt und der Gründer entscheidet neu. Kein Umzug.
-- **2.27.0 (Zweig `claude/selbstreparatur-2`, Freigabe ausstehend):** Selbstreparatur nach den Vorgaben des Gründers.
+- **2.27.1 (PR #38, Zweig `claude/stoerung-datenschutz`, alle Tests grün, Freigabe ausstehend):** Störungsmeldungen an Claude werden strenger bereinigt.
+  - Entfernt werden zusätzlich: zitierte Inhalte, Links, IBAN, Tokens und lange Kennungen.
+  - Übertragen werden nur die erlaubten Felder.
+  - Keine Kosten: keine KI-Aufrufe, höchstens 3 Meldungen je Woche.
+  - Start nach Updates (WebKit): Die neue Version übernimmt erst nach vollständigem App-Start, nicht mehr mitten im Laden (Hänger „activating“ im CI trotz 3-s-Grenze). Das Verhalten im Inneren von WebKit ist nicht einsehbar; die Korrektur gilt erst nach mehreren grünen WebKit-Läufen als bestätigt.
+- **Beobachten (Ursache gefunden, noch nicht als erledigt gewertet):** gelegentlicher Fehlschlag beim Schlüsselwechsel in der allgemeinen Live-Prüfung.
+  - Die Diagnose vom 03.12. abends lautet „Läuft bereits“. Ursache: Die Testversion war noch 2.8.3 und brach ab, wenn gleichzeitig eine Hintergrund-Synchronisierung lief.
+  - Gezielt nachgestellt: 2.8.3 scheitert, 2.27.0 wartet und erneuert erfolgreich.
+  - Die Testversion ist auf 2.27.0 aktualisiert; ein dauerhafter Test ist in `tests/sync-laufend.spec.mjs` ergänzt.
+  - Erledigt erst nach mehreren bestandenen Live-Läufen mit der neuen Testversion.
+- **Frühere Einschätzung (überholt):**
+  - Bisher nur bei automatisch gestarteten bzw. gleichzeitig laufenden Prüfungen, einzeln gestartet immer bestanden.
+  - Die Ursache ist nicht festgestellt; der Punkt gilt nicht als behoben.
+  - Die Fehlermeldung steht seit 2.27.0 direkt im Prüfergebnis. Beim nächsten Auftreten wird sie ausgewertet.
+- ✅ **2.27.0 veröffentlicht (03.12.2026, PR #37, Freigabe des Gründers):** Selbstreparatur begrenzt, Störungsmeldung bei Misserfolg, Behebung nur nach Funktionsprüfung, abgelöster Sync-Durchgang schreibt nicht mehr. 44 Dateien identisch mit `main`; Sicherheitssperren unverändert; Selbstprüfung live (alter Speicher entfernt und protokolliert).
+- **2.27.0 (Zweig `claude/selbstreparatur-2`):** Selbstreparatur nach den Vorgaben des Gründers.
   - Höchstens 3 Versuche in 24 h; danach eine verständliche Störungsmeldung.
   - „Behoben“ nur nach bestandener Funktionsprüfung.
   - Ein abgelöster Synchronisierungsdurchgang schreibt nicht mehr.

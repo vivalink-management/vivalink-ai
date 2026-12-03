@@ -142,12 +142,25 @@ async function incidentPruefung(it, now = Date.now()) {
   }
   return null; // z. B. gehäufte Laufzeitfehler: keine eindeutige Funktionsprüfung → nicht automatisch „behoben“
 }
+/* Datenschutz für Störungsmeldungen (ab 2.27.1, Vorgabe des Gründers): Meldungen an Claude enthalten nur technische
+   Angaben. Zusätzlich zur Bereinigung beim Protokollieren (redact) werden hier entfernt: zitierte Inhalte (z. B. Ausschnitte,
+   die Browser in Fehlermeldungen übernehmen), Links, IBAN, lange Kennungen/Schlüssel/Tokens und alles nach „Bearer“.
+   Übrig bleiben Fehlerart, Fehlercode, gekürzte Meldung ohne Inhalte, Version und Zeitpunkte. */
+const incSafe = (t, max = 200) =>
+  redact(
+    String(t == null ? "" : t)
+      .replace(/Bearer\s+\S+/gi, "Bearer [entfernt]")
+      .replace(/https?:\/\/\S+/gi, "[Link]")
+      .replace(/"[^"]*"|'[^']*'|„[^“"]*[“"]|“[^”"]*[”"]|«[^»]*»|`[^`]*`/g, "[Inhalt entfernt]")
+      .replace(/\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}(?:[ ]?[A-Z0-9]{1,4})?\b/g, "[IBAN]")
+      .replace(/[A-Za-z0-9_\-+/=]{20,}/g, "[Kennung]"),
+  ).slice(0, max);
 /* Offene Meldungen für das Postfach (an Claude gesendet, noch ohne Rückmeldung, höchstens 7 Tage alt) */
 async function incidentAlarms(now = Date.now()) {
   const st = await incState();
   return Object.values(st.items)
     .filter((it) => it.sentAt && !it.ackAt && now - it.sentAt < 7 * 864e5)
-    .map((it) => ({ id: it.id, art: it.key.split(":")[0], titel: it.title, details: it.detail, seit: new Date(it.first).toISOString(), gemeldet: new Date(it.sentAt).toISOString(), version: APP_VERSION, analyse: incidentAnalyse(it) }));
+    .map((it) => ({ id: it.id, art: it.key.split(":")[0], titel: redact(it.title).slice(0, 120) /* von der App aus dem Fehlercode erzeugt */, details: incSafe(it.detail), seit: new Date(it.first).toISOString(), gemeldet: new Date(it.sentAt).toISOString(), version: APP_VERSION, analyse: incidentAnalyse(it) }));
 }
 /* Baustein B (ab 2.21): Ursachenanalyse aus dem Katalog (js/ursachen.js) – wahrscheinliche Ursachen, Prüfung,
    Lösungsvorschlag, Risikostufe und Rückweg. Nur technische Angaben; Grundlage für Claudes Korrekturvorschlag. */
@@ -155,7 +168,7 @@ function incidentAnalyse(it) {
   if (typeof ursacheFuer !== "function") return null;
   const u = ursacheFuer(it.key);
   const h = typeof ursacheHinweis === "function" ? ursacheHinweis(it.detail) : "";
-  return { katalog: u.id, ursache: u.titel, moeglich: u.ursachen.slice(0, 4), pruefung: u.pruefung, vorschlag: u.vorschlag, risiko: u.risiko, freigabe: u.risiko !== "niedrig", rueckweg: u.rueckweg, ...(h ? { hinweis: h } : {}) };
+  return { katalog: u.id, ursache: u.titel, moeglich: u.ursachen.slice(0, 4), pruefung: u.pruefung, vorschlag: u.vorschlag, risiko: u.risiko, freigabe: u.risiko !== "niedrig", rueckweg: u.rueckweg, ...(h ? { hinweis: incSafe(h) } : {}) };
 }
 /* Rückmeldung der Claude-Aufgabe („stoerung“): Kennung im Text → als bearbeitet vermerken */
 async function incidentAck(hb, now = Date.now()) {

@@ -22,7 +22,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 45 # Suite mit ~1.500 Läufen (Chromium + WebKit) braucht ~21 Min.; zwei gleichzeitige Läufe (Push + PR) brauchten am 01.12.2026 über 30 Min.
+    timeout-minutes: 62 # Installation höchstens 20 Min.; Suite mit ~2.300 Läufen (Chromium + WebKit) braucht ~28 Min.; zwei gleichzeitige Läufe (Push + PR) brauchten am 01.12.2026 über 30 Min.
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -36,8 +36,14 @@ jobs:
         run: npm run check:syntax
       - name: Bereitstellungssperre (nur eigene Worker, keine Routen, Domains oder fremden Datenbanken)
         run: npm run check:deploy
-      - name: Browser installieren (Chromium und WebKit/Safari-Technik)
-        run: npx playwright install --with-deps chromium webkit
+      # Paketquellen von Ubuntu waren am 03.12.2026 zeitweise sehr langsam (Installation bis 17 Min.). apt bricht hängende
+      # Verbindungen nach 30 s ab und versucht sie bis zu 5-mal erneut; die Installation hat eine eigene Zeitgrenze.
+      # Kein Abbrechen und Neustarten von außen (ließ apt weiterlaufen und blockierte die Paketsperre). Die Prüfung selbst wird nie wiederholt.
+      - name: Browser installieren (mit Zeitgrenze)
+        timeout-minutes: 20
+        run: |
+          printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' | sudo tee /etc/apt/apt.conf.d/80-vl-netz
+          npx playwright install --with-deps chromium webkit
       - name: Echten Cloudflare Worker lokal starten (wrangler dev, lokaler D1-Speicher, ohne Konto und ohne Zugangsdaten)
         working-directory: server
         env:
