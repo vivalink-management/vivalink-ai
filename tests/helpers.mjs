@@ -28,7 +28,33 @@ export async function ready(page) {
 export async function reloadReady(page) {
   await page.reload({ waitUntil: "commit" });
   // versionsunabhängig (auch alte Versionen ohne VL_READY): Navigation sichtbar und Daten geladen
-  await expect.poll(() => page.evaluate(() => !!document.querySelector('nav button[data-id="home"]') && typeof S !== "undefined" && !!S && Array.isArray(S.tasks)).catch(() => false), { timeout: 30_000 }).toBe(true);
+  const ok = () => page.evaluate(() => !!document.querySelector('nav button[data-id="home"]') && typeof S !== "undefined" && !!S && Array.isArray(S.tasks)).catch(() => false);
+  try {
+    await expect.poll(ok, { timeout: 30_000 }).toBe(true);
+  } catch (e) {
+    // Diagnose für seltene Startfehler (WebKit, CI 03.12.2026, 1 von 26 Läufen): Zustand der Seite und des Service Workers
+    // in die Fehlermeldung übernehmen – der Test schlägt weiterhin fehl, es wird nichts wiederholt.
+    const d = await page
+      .evaluate(async () => {
+        const sw = navigator.serviceWorker;
+        const reg = sw ? await Promise.race([sw.getRegistration(), new Promise((r) => setTimeout(() => r("zeitüberschreitung"), 2000))]) : null;
+        const st = (w) => (w ? w.state + " " + (w.scriptURL || "").split("/").pop() : "-");
+        return {
+          url: location.href,
+          readyState: document.readyState,
+          version: typeof APP_VERSION === "undefined" ? "?" : APP_VERSION,
+          skripte: [...document.scripts].map((s) => (s.src || "").split("/").pop()).filter(Boolean).length,
+          nav: !!document.querySelector("nav"),
+          S: typeof S === "undefined" ? "undefiniert" : S ? "vorhanden" : String(S),
+          controller: sw && sw.controller ? st(sw.controller) : "-",
+          reg: reg && typeof reg === "object" ? { aktiv: st(reg.active), wartend: st(reg.waiting), installierend: st(reg.installing) } : String(reg),
+          koerper: (document.body ? document.body.innerText : "").slice(0, 200),
+        };
+      })
+      .catch((x) => "Seite nicht auswertbar: " + (x && x.message));
+    e.message += "\nDiagnose: " + JSON.stringify(d);
+    throw e;
+  }
   await ready(page);
 }
 export async function open(page) {

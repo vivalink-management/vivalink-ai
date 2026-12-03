@@ -1,6 +1,27 @@
 # Änderungsprotokoll
 
-## 2.24.0 (in Vorbereitung, Veröffentlichung nur nach Freigabe des Gründers) – Freigaben nur durch den Gründer, Bereitstellungssperre
+## 2.25.0 (in Vorbereitung, Veröffentlichung nur nach Freigabe des Gründers) – E-Mail-Antwortentwürfe (Variante B)
+
+Entscheidung des Gründers vom 03.12.2026: Der Gründer fügt den Text ein, die KI entwirft, der Gründer versendet selbst über Gmail.
+- **Neu: Mehr › E-Mail-Antwort entwerfen.**
+  - Eingaben: E-Mail-Text einfügen, optional Stichpunkte für die Antwort, Anrede (Sie/du), Länge.
+  - Ergebnis: Entwurf bearbeiten und mit „Entwurf kopieren“ übernehmen.
+- **Datensparsam:**
+  - E-Mail-Adressen, Telefonnummern, IBAN und Links werden vor der Übermittlung an die eigene KI-Gegenstelle durch Platzhalter ersetzt.
+  - Eingefügter Text und Entwurf werden nicht gespeichert und nicht synchronisiert. „Schließen“ leert sie.
+- **Schutz:**
+  - Anweisungen im E-Mail-Text werden nicht befolgt.
+  - Die KI erfindet keine Termine, Preise oder Zusagen, sondern setzt Platzhalter.
+  - Die App meldet Zahlen, Zusagen (z. B. Erstattung, Rabatt), Adressen und Links im Entwurf, die nicht aus der E-Mail oder Ihrer Vorgabe stammen.
+- **Ohne KI:** Vorlage mit Platzhaltern, klar gekennzeichnet.
+- **Kein Versand, kein Postfachzugriff:** Die App sendet nie und greift nicht auf das Postfach zu. Das ist per Test belegt.
+- **Korrektur Start nach Updates (Safari/WebKit):**
+  - Fehlerbild: Der neue Service Worker konnte beim Aktivieren hängen bleiben. Solange er „activating“ ist, hält der Browser alle Anfragen der Seite an; die App blieb dann beim Laden stehen. Gefunden in GitHub Actions (WebKit) mit einer neuen Diagnose.
+  - Behebung: Die Aktivierung wartet höchstens 3 s. Alte Speicher werden danach weiter aufgeräumt bzw. bei der nächsten Anfrage nachgeholt.
+  - Test: `tests/sw-aktivierung.spec.mjs`; er schlägt mit dem alten Service Worker fehl.
+- Keine Änderung am Datenformat (SCHEMA 6), an den Workern oder an externen Zugängen.
+
+## 2.24.0 (veröffentlicht 03.12.2026, PR #33) – Freigaben nur durch den Gründer, Bereitstellungssperre
 
 Entscheidungen des Gründers vom 03.12.2026.
 - **Keine automatische Freigabe mehr:**
