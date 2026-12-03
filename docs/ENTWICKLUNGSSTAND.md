@@ -48,7 +48,22 @@ Stand: 03.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
   - Agent: Gesundheitscheck in Ordnung, Not-Aus aus.
   - KI-Worker weist einen fremden Tresor mit 403 ab, ohne Modellaufruf.
   - Worker-Versionen unverändert. Selbstdiagnose ohne Störung.
-- **2.22.0 in Vorbereitung (Zweig `claude/gedaechtnis-inhalt`, Veröffentlichung erst nach Freigabe):**
+- ✅ **2.22.0 veröffentlicht (03.12.2026, PR #29, Freigabe des Gründers) und live geprüft:**
+  - Alle GitHub-Tests vor dem Zusammenführen grün: Chromium und WebKit, Sicherheitsprüfung, echter Worker.
+  - Die veröffentlichten Dateien sind identisch mit `main` (34 Dateien).
+  - Live-Prüfung „Veröffentlichung“ (Chromium und WebKit, 6/6):
+    - Start auf iPhone und iPad;
+    - Update von 2.20.0 mit vollständigen Daten;
+    - ein leerer Gedächtniseintrag wird als Befund erkannt und für die KI gekennzeichnet, der Inhalt wird nicht ergänzt;
+    - Kopplung und Synchronisierung über den echten Server, auch Finanzen; nur verschlüsselter Text; falscher Zugang 401; Test-Tresor gesperrt und gelöscht.
+  - Live-Prüfung Agent und KI-Schutz bestanden; Selbstdiagnose ohne Störung. Die Worker sind unverändert (seit 2.21.0 wurde nichts bereitgestellt).
+  - **Gerätetests durch den Gründer offen:**
+    - vorhandenen leeren Eintrag ergänzen oder neu bestätigen;
+    - neues Ziel im Chat merken lassen und im neuen Chat abfragen;
+    - Synchronisierung iPhone ↔ iPad.
+  - Vorgeschlagen, noch nicht veröffentlicht: Zweig `claude/ziele-leer`. Die Zielübersicht der KI soll einen leeren, als „Entscheidung“ eingeordneten Ziel-Eintrag ausdrücklich nennen; heute steht der Hinweis nur im Gedächtnis-Kontext.
+  - Einrichtung der externen Anbindungen gebündelt in `docs/EINRICHTUNG-EXTERN.md`.
+- **2.22.0 – Entwicklung (Zweig `claude/gedaechtnis-inhalt`):**
   - Korrektur des Gedächtnis-Fehlers aus dem Gerätetest: leerer Inhalt, falsche Art und Kategorie, Ziel im neuen Chat nicht abrufbar.
   - Ursache und Änderungen: siehe `CHANGELOG.md`.
   - **Bestehender fehlerhafter Eintrag auf den Geräten:** Er wird nach dem Update als Befund und in der Gedächtnis-Ansicht angezeigt. Der Gründer ergänzt den Inhalt oder löscht den Eintrag; die App ergänzt nichts selbst.
