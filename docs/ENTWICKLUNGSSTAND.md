@@ -22,7 +22,16 @@ Stand: 03.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
 - **Cloudflare-Kontentrennung (Analyse 03.12.2026, Entscheidung des Gründers offen):** `docs/CLOUDFLARE-KONTENTRENNUNG.md`.
   - Empfehlung: kein Umzug, stattdessen das neue kontoeigene Token nur für die drei Management-Worker (seit 09/2026 möglich); Anleitung `EINRICHTUNG-EXTERN.md` Abschnitt 1 angepasst.
   - Eigenes Konto nur als Ausweichlösung, dann vor der Google-Einrichtung.
-- **2.25.0 (Zweig `claude/email-entwurf`, Freigabe ausstehend):** E-Mail-Antwortentwürfe nach Variante B unter „Mehr › E-Mail-Antwort entwerfen“. Text wird nicht gespeichert; personenbezogene Angaben werden vor der KI ersetzt; Hinweise auf erfundene Zahlen und Zusagen. Dazu: Korrektur eines seltenen Hängers beim Start nach Updates in Safari/WebKit (Service-Worker-Aktivierung höchstens 3 s, `tests/sw-aktivierung.spec.mjs`). Keine Worker-, Datenformat- oder Zugangsänderung. Tests: `tests/maildraft.spec.mjs`, `tests/layout.spec.mjs`.
+- ✅ **2.25.0 veröffentlicht (03.12.2026, PR #34, Freigabe des Gründers):** E-Mail-Antwortentwürfe (Variante B), Korrektur der Service-Worker-Aktivierung (WebKit), Analyse Kontentrennung.
+  - Live geprüft: 44 Dateien und `sw.js` identisch mit `main`.
+  - Live-Prüfungen Veröffentlichung, Agent, KI-Schutz und Speichergrenze/Synchronisierung erfolgreich.
+  - Sicherheitssperren direkt geprüft (iPhone, iPad): alles gesperrt, keine erteilbaren Berechtigungen, Chat-Ablehnungen, keine Fehler, nur eigene Adresse.
+  - Service Worker live: aktiviert, nur der Speicher `vivalink-2.25.0`, Start nach Neuladen problemlos.
+  - E-Mail-Fenster live: Vorlage, Kopieren, nichts gespeichert, keine Sendeanfragen.
+  - Allgemeine Live-Prüfung (Testversion über den echten Server): einmal in WebKit/iPhone beim Schlüsselwechsel fehlgeschlagen (lief gleichzeitig mit anderen Live-Prüfungen; vermutlich Fehlversuchssperre des Servers je Adresse). Einzeln wiederholt in allen drei Varianten bestanden. Die Diagnose der Fehlermeldung ist ergänzt.
+  - Worker unverändert.
+- **Cloudflare-Token (Entscheidung 03.12.2026):** nur Worker `vivalink-agent`, Rolle Editor, ohne D1 und ohne alles andere, 7 Tage. Vor der Bereitstellung lesende Rechteprüfung `scripts/pruefe-token.mjs`. Gibt es die Worker-Auswahl im kostenlosen Tarif nicht, wird kein Token angelegt und der Gründer entscheidet neu. Kein Umzug.
+- **Selbstreparatur:** Bestandsaufnahme „behebt selbst“ vs. „erkennt nur“ in `docs/SELBSTREPARATUR.md`, mit Ausbauplan.
 - **Gerätetests 2.24.0 (Gründer):** Unter „Mehr › Autonomie“ erscheint keine Möglichkeit mehr, eine Berechtigung zu erteilen; im Studio „Freigeben“ nur durch Sie.
 - **Gerätetests 2.22.x (Gründer):**
   - Gedächtnis-Eintrag über den KI-Chat speichern; der Inhalt muss vollständig erscheinen.

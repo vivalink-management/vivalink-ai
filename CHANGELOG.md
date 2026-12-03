@@ -1,6 +1,6 @@
 # Änderungsprotokoll
 
-## 2.25.0 (in Vorbereitung, Veröffentlichung nur nach Freigabe des Gründers) – E-Mail-Antwortentwürfe (Variante B)
+## 2.25.0 (veröffentlicht 03.12.2026, PR #34) – E-Mail-Antwortentwürfe (Variante B)
 
 Entscheidung des Gründers vom 03.12.2026: Der Gründer fügt den Text ein, die KI entwirft, der Gründer versendet selbst über Gmail.
 - **Neu: Mehr › E-Mail-Antwort entwerfen.**
