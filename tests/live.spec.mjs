@@ -78,6 +78,6 @@ test("Live: Synchronisierung der Testversion über den echten Server", async ({ 
   // aufräumen: Kopplung des iPhones lösen (Daten bleiben nur im Browser dieses Tests)
   await A.evaluate(() => syncRotate());
 
-  expect(out).toMatchObject({ errors: [], ext: [], recoveryKey: true, sasMatch: true, aHas: true, conflicts: 1, recover: true, pkg: true, taskFetch: true, rotate: true, bBlocked: true });
+  expect(out, "Diagnose: " + JSON.stringify({ rotateFehler: out.rotateFehler, bFehler: out.bFehler })).toMatchObject({ errors: [], ext: [], recoveryKey: true, sasMatch: true, aHas: true, conflicts: 1, recover: true, pkg: true, taskFetch: true, rotate: true, bBlocked: true });
   expect(out.bTasks).toBe(out.demoTasks);
 });
