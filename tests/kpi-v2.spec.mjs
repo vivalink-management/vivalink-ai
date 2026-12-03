@@ -284,7 +284,7 @@ test("Strenge Prüfung: legacy ohne Sperrkennzeichen, Personendaten oder unbekan
 });
 
 test("Kaltstart: einmalige 503 → genau ein weiterer Versuch, dann Erfolg; bestehendes Gerät ruft nach dem Update ohne neue Kopplung ab", async ({ browser }) => {
-  const { ctx, p } = await dev(browser, "503once-" + test.info().project.name);
+  const { ctx, p } = await dev(browser, "503once-" + test.info().project.name + "-" + Date.now()); // je Lauf eindeutig: ein lokal wiederverwendeter Testserver merkt sich bereits gesendete 503
   const urls = [];
   p.on("response", (r) => r.url().includes("/kpis") && urls.push(r.status()));
   expect(await p.evaluate(() => kpiSync())).toMatchObject({ ok: true, format: 2 });

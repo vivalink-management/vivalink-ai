@@ -113,7 +113,7 @@ test("Speicherschicht und andere Arten: memCreate lehnt leeren Inhalt ab; Art/Ka
   const r = await page.evaluate(() => {
     const out = {};
     try {
-      memCreate({ title: "Nur ein Titel", text: "" });
+      memCreate({ title: "Aktuelles operatives Unternehmensziel", text: "" });
       out.leer = "gespeichert";
     } catch (e) {
       out.leer = e.message;
@@ -130,6 +130,8 @@ test("Speicherschicht und andere Arten: memCreate lehnt leeren Inhalt ab; Art/Ka
       kein_zielgruppe: det("Die Zielgruppe sind Berufstätige zwischen 25 und 40."),
     };
     out.legacy = memProposal({ title: "Aktuelles operatives Unternehmensziel", cat: "Entscheidung" });
+    // Antwort von Claude/ChatGPT einlesen: auch Ein-Satz-Aussagen behalten ihren Inhalt
+    out.extern = externalSuggestions("[Empfehlung] Kooperation mit dem Sportverein im Viertel testen.", "Claude").map((c) => c.text);
     return out;
   });
   expect(r.leer).toMatch(/Inhalt fehlt/);
@@ -139,6 +141,7 @@ test("Speicherschicht und andere Arten: memCreate lehnt leeren Inhalt ab; Art/Ka
   expect(r.arten.erfahrung.startsWith("erfahrung/")).toBe(true);
   expect(r.arten.kein_zielgruppe.startsWith("ziel/")).toBe(false);
   expect(r.legacy.fehlt).toBe("Inhalt"); // Titel allein ist kein Inhalt – nichts erfinden
+  expect(r.extern).toEqual(["Kooperation mit dem Sportverein im Viertel testen."]);
   // Aufgaben: leerer/zu kurzer Titel wird nicht als erledigt gemeldet
   const t0 = (await state(page)).tasks.filter((t) => !t.deleted).length;
   const a = await page.evaluate(() => runAction({ id: "x1", type: "task.add", args: { title: " " } }, "gruender").catch((e) => ({ fehler: e.message })));
@@ -207,4 +210,25 @@ test("Lokaler Weg ohne KI: „Merke dir …“ speichert den vollständigen Satz
   const m = live(await state(page)).find((m) => (m.text || "").includes("40 zahlende Teilnehmer"));
   expect(m.title.length).toBeGreaterThan(3);
   expect([m.art, m.cat]).toEqual(["ziel", "Ziele"]);
+});
+
+test("Übernahme mehrerer Vorschläge: ein Eintrag ohne Inhalt blockiert die übrigen nicht und wird nicht als übernommen gemeldet", async ({ page }) => {
+  await setupVoice(page, { ki: false });
+  const n0 = live(await state(page)).length;
+  await page.evaluate(() =>
+    memExtractSheet(
+      [
+        { title: "Feste Patenschaften für Neue einführen", text: "Feste Patenschaften für Neue einführen, damit der Erstbesuch leichter fällt.", art: "empfehlung", cat: "Meetup", status: "estimate" },
+        { title: "Aktuelles operatives Unternehmensziel", text: "", art: "ziel", cat: "Ziele" },
+      ],
+      "Test",
+      "Test"
+    )
+  );
+  await page.click('#sheet button[data-a="chatMemXSave"]');
+  await expect(page.locator("#toast")).toContainText("1 ins Gedächtnis übernommen");
+  await expect(page.locator("#toast")).toContainText("1 ohne Inhalt nicht gespeichert");
+  const L = live(await state(page));
+  expect(L.length).toBe(n0 + 1);
+  expect(L.some((m) => m.title === "Aktuelles operatives Unternehmensziel")).toBe(false);
 });

@@ -186,8 +186,12 @@ function memIncomplete(m) {
   const t = String(m.title || "").trim();
   if (!t) return true;
   if (/\d/.test(t) || t.split(/\s+/).length > 8) return false;
+  if (/[.!]$/.test(t)) return false; // ausformulierter Satz
   // Aussage mit Verb oder Verneinung = in sich vollständig („Meetups immer dienstags“, „Keine bezahlte Werbung“)
   if (/\b(ist|sind|war|wird|werden|haben|hat|machen|macht|wollen|will|soll|sollen|bleibt|gilt|nicht|kein|keine|keinen|nie|immer|ab|bis|statt|nur|lieber|zuerst)\b/i.test(t)) return false;
+  // Handlungssatz mit Verb am Ende („Kooperation mit dem Sportverein testen“); Überschriften enden auf ein Substantiv (groß)
+  const w = t.split(/\s+/);
+  if (w.length >= 3 && /^[a-zäöüß]+$/.test(w[w.length - 1])) return false;
   return true;
 }
 function memFindings(add) {
@@ -237,6 +241,8 @@ function memSuggestions(text, via) {
 }
 /* Speichern eines bestätigten Vorschlags (aus runAction): neuer Eintrag; bei Ersetzen bleibt der alte im Verlauf */
 function memCreate(a) {
+  // in sich vollständige Aussage als Titel ohne Inhalt: Titel ist der Inhalt (wie memProposal); reine Überschrift → abgelehnt
+  if (String(a.title || "").trim() && !String(a.text || "").trim() && !memIncomplete({ title: a.title })) a = { ...a, text: String(a.title).trim() };
   if (!String(a.title || "").trim() || !String(a.text || "").trim()) throw new Error("Inhalt fehlt – nichts gespeichert");
   const art = MEM_ART[a.art] ? a.art : "fakt";
   const n = { id: uid(), cat: CATS.includes(a.cat) ? a.cat : MEM_ART_CAT[art] || "Entscheidung", art, title: str(a.title, 200), text: str(a.text, 2000), status: a.status === "estimate" || ["annahme", "empfehlung"].includes(art) ? "estimate" : "confirmed", date: today(), reason: str(a.reason || "aus dem KI-Chat übernommen (bestätigt durch Tippen)", 500), result: "", private: false, active: true, createdAt: Date.now(), dev: S.dev };

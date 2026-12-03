@@ -305,11 +305,17 @@ async function chatAction(a, id, b) {
   }
   if (a === "chatMemXSave") {
     const pick = [...document.querySelectorAll(".mx")].filter((x) => x.checked).map((x) => MEM_EXTRACT[Number(x.dataset.i)]).filter(Boolean);
-    for (const c of pick) memCreate(c);
-    if (pick.length) logAction("chat.memory", "gruender", true, pick.length + " Erkenntnis(se) aus dem Chat übernommen");
+    // ab 2.22: jeder Eintrag einzeln geprüft; einer ohne Inhalt verhindert nicht die übrigen und wird nie als übernommen gemeldet
+    let ok = 0;
+    for (const c of pick)
+      try {
+        memCreate(c);
+        ok++;
+      } catch (e) {}
+    if (ok) logAction("chat.memory", "gruender", true, ok + " Erkenntnis(se) aus dem Chat übernommen");
     close();
     await save();
-    toast(pick.length ? pick.length + " ins Gedächtnis übernommen" : "Nichts übernommen");
+    toast((ok ? ok + " ins Gedächtnis übernommen" : "Nichts übernommen") + (pick.length > ok ? " – " + (pick.length - ok) + " ohne Inhalt nicht gespeichert" : ""));
     return true;
   }
   if (a === "chatRename") {

@@ -62,7 +62,7 @@ test("Befund mit offener Aufgabe oder Ausblendung erscheint nicht erneut", async
 test("Ohne Auffälligkeiten: „Aktuell kein Handlungsbedarf erkannt“", async ({ page }) => {
   const s = scenario();
   s.tasks = [];
-  s.memory = ["Ziele", "Geschäftsmodell", "Finanzen", "Meetup", "Marketing", "Instagram", "App", "Webseite"].map((c, i) => ({ id: "k" + i, cat: c, title: "Testwissen " + c, text: "", status: "confirmed", date: day(-1), reason: "", result: "", private: false, active: true, createdAt: 1, updatedAt: 1 }));
+  s.memory = ["Ziele", "Geschäftsmodell", "Finanzen", "Meetup", "Marketing", "Instagram", "App", "Webseite"].map((c, i) => ({ id: "k" + i, cat: c, title: "Testwissen " + c, text: "Künstlicher Testinhalt zu " + c, /* ab 2.22: Überschrift ohne Inhalt ist ein Befund (g-leer) */ status: "confirmed", date: day(-1), reason: "", result: "", private: false, active: true, createdAt: 1, updatedAt: 1 }));
   s.metrics = [];
   s.meetup = { date: day(40), place: "Testort", goal: "10", note: "", updatedAt: 1 };
   s.lastBackup = day(0);

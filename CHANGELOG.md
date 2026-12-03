@@ -28,6 +28,9 @@
   - Hinweis „Inhalt fehlt“ in der Gedächtnis-Ansicht.
   - Die KI sieht „INHALT FEHLT – nichts ergänzen, beim Gründer nachfragen“.
   - Bestätigt der Gründer das Ziel erneut mit Inhalt, gilt das nicht als Dublette. Der leere Eintrag wird ersetzt (Verlauf bleibt erhalten, „Rückgängig“ stellt ihn wieder her).
+- **Gleicher Fehler an zwei weiteren Stellen behoben:**
+  - Beim Einlesen von Antworten von Claude oder ChatGPT wurden Aussagen aus einem einzigen Satz ohne Inhalt gespeichert. Jetzt bleibt der vollständige Satz erhalten.
+  - Bei der Übernahme mehrerer Vorschläge brach ein ungültiger Eintrag das Speichern aller übrigen ab. Jetzt wird jeder einzeln geprüft, und die Meldung nennt, was nicht gespeichert wurde.
 - **Datenformat:** unverändert, Datenversion 6. Kein Update-Risiko, Rückbau auf 2.21.0 möglich.
 - **Tests:**
   - Neu: `tests/gedaechtnis-inhalt.spec.mjs` deckt den gesamten Ablauf ab: Chat-Nachricht → Vorschau → Bestätigung → Speicherung → Abruf im neuen Chat und nach Neuladen. Außerdem: alter Werkzeugaufruf ohne Inhalt, Sperre ohne Inhalt, Bearbeiten, alle Arten, Aufgaben, vorhandene fehlerhafte Einträge, lokaler Weg.
