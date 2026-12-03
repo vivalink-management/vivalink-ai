@@ -65,9 +65,15 @@ test("Live: Update von 2.20.0 (Datenversion 5) auf die veröffentlichte Version 
   await p.goto(BASE);
   await ready(p);
   expect(await p.evaluate(() => APP_VERSION)).toBe("2.20.0");
-  await p.evaluate(async (s) => kvPut("state", s), v2State());
-  await p.reload();
-  await ready(p);
+  // künstliche Startdaten einspielen; die alte App speichert beim Start ggf. selbst (Wettlauf, in WebKit beobachtet) –
+  // deshalb prüfen, dass sie wirklich geladen sind, und höchstens dreimal einspielen
+  const seedN = v2State().tasks.length;
+  for (let i = 0; i < 3 && (await p.evaluate(() => S.tasks.length)) < seedN; i++) {
+    await p.evaluate(async (s) => kvPut("state", s), v2State());
+    await p.reload();
+    await ready(p);
+  }
+  expect(await p.evaluate(() => S.tasks.length)).toBe(seedN);
   await p.evaluate(async () => {
     S.tasks.push({ id: "t-live", title: "Aufgabe aus 2.20.0 (künstlich)", prio: "hoch", area: "App", due: "2026-12-10", done: false, updatedAt: Date.now() });
     // Fehlerbild aus dem Gerätetest 2.20.0: Gedächtniseintrag ohne Inhalt (künstlich)
