@@ -102,6 +102,7 @@ async function chatSend(text, via = "text", chatId = chatOpen) {
     let autoTasks = 0;
     for (const a of dedupeActions(r.actions).slice(0, 6)) {
       if (!ACT_DEF[a.type]) continue;
+      if (a.type === "memory.add") a.args = memProposal(a.args, text); // Inhalt, Art und Kategorie vervollständigen (ab 2.22)
       const x = { id: uid(), type: a.type, args: a.args, title: ACT_DEF[a.type].t(a.args), lvl: 0, status: "offen" };
       x.lvl = lvlOf(x);
       if (x.type === "task.add") x.key = q.id + ":" + normTitle(a.args.title); // gegen doppelte Ausführung
@@ -120,7 +121,7 @@ async function chatSend(text, via = "text", chatId = chatOpen) {
     }
     // Gedächtnis-Vorschläge aus der eigenen Nachricht (lokal erkannt; gespeichert nur durch Tippen)
     if (!actions.some((x) => x.type === "memory.add") && !RISKY.some(([re]) => re.test(text)))
-      for (const sg of memSuggestions(text, via)) actions.push({ id: uid(), type: "memory.add", args: sg.args, title: ACT_DEF["memory.add"].t(sg.args), lvl: 2, status: "vorschlag", note: sg.note });
+      for (const sg of memSuggestions(text, via)) actions.push({ id: uid(), type: "memory.add", args: memProposal(sg.args, text), title: ACT_DEF["memory.add"].t(sg.args), lvl: 2, status: "vorschlag", note: sg.note });
     // Phase 3: empfohlene Option einer Beratung als messbare Maßnahme vorschlagen (nur durch Tippen, keine Dublette)
     if (r.engine === "ki" && r.mode === "beratung" && !actions.some((x) => x.type === "task.add")) {
       const ms = measureFromAnswer(blocksText(r.blocks));
@@ -182,6 +183,12 @@ function mdLite(t) {
     .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
     .replace(/\n/g, "<br>");
 }
+/* Gedächtnis-Vorschlag: vor der Bestätigung Titel, Art, Kategorie und vollständigen Inhalt zeigen (ab 2.22) */
+function memActDetail(x) {
+  if (x.type !== "memory.add" || !x.args) return "";
+  const p = memProposal(x.args);
+  return `<div class="memprev"><div><span class="mut">Titel:</span> ${esc(p.title || "–")}</div><div><span class="mut">Art · Kategorie:</span> ${esc(MEM_ART[p.art] + " · " + p.cat)}</div><div><span class="mut">Inhalt:</span> ${p.text ? esc(p.text) : '<b class="warn-t">fehlt – bitte ergänzen (wird ohne Inhalt nicht gespeichert)</b>'}</div>${p.quelle === "eigene Worte" ? '<div class="mut">Inhalt aus deiner Nachricht übernommen.</div>' : ""}</div>`;
+}
 function msgHtml(m) {
   const mine = m.role === "user";
   const body = mine
@@ -192,8 +199,8 @@ function msgHtml(m) {
   const acts = (m.actions || [])
     .map(
       (x) =>
-        `<div class="card ca"><div>${esc(x.title)}</div><div class="mut">${x.status === "erledigt" ? "✅ erledigt" + (x.undo ? "" : "") : x.status === "offen" ? "⏳ wartet auf deine Bestätigung" + (x.note ? " – " + esc(x.note) : "") : x.status === "vorschlag" ? "💡 Vorschlag – " + esc(x.note || "nicht ausgeführt") : x.status === "doppelt" ? "↔︎ " + esc(x.note || "schon vorhanden") : x.status === "verworfen" ? "✕ verworfen" : x.status === "laeuft" ? "⏳ wird ausgeführt …" : x.status === "rueckgaengig" ? "↩︎ rückgängig gemacht" : x.status === "abgelehnt" ? "⛔ abgelehnt" + (x.note ? " – " + esc(x.note) : "") : "⚠️ " + esc(x.note || "nicht ausgeführt")}</div>${
-          x.status === "offen" || x.status === "vorschlag" ? `<div class="row"><button class="p" data-a="chatAct" data-id="${esc(m.id)}" data-v="${esc(x.id)}">${x.status === "vorschlag" ? "Ausführen" : "Bestätigen"}</button><button data-a="chatActNo" data-id="${esc(m.id)}" data-v="${esc(x.id)}">${x.status === "vorschlag" ? "Verwerfen" : "Ablehnen"}</button></div>` : x.status === "erledigt" && x.undo ? `<div class="row"><button class="s" data-a="chatUndo" data-id="${esc(m.id)}" data-v="${esc(x.id)}">Rückgängig</button></div>` : ""
+        `<div class="card ca"><div>${esc(x.title)}</div>${memActDetail(x)}<div class="mut">${x.status === "erledigt" ? "✅ erledigt" + (x.undo ? "" : "") : x.status === "offen" ? "⏳ wartet auf deine Bestätigung" + (x.note ? " – " + esc(x.note) : "") : x.status === "vorschlag" ? "💡 Vorschlag – " + esc(x.note || "nicht ausgeführt") : x.status === "doppelt" ? "↔︎ " + esc(x.note || "schon vorhanden") : x.status === "verworfen" ? "✕ verworfen" : x.status === "laeuft" ? "⏳ wird ausgeführt …" : x.status === "rueckgaengig" ? "↩︎ rückgängig gemacht" : x.status === "abgelehnt" ? "⛔ abgelehnt" + (x.note ? " – " + esc(x.note) : "") : "⚠️ " + esc(x.note || "nicht ausgeführt")}</div>${
+          x.status === "offen" || x.status === "vorschlag" ? `<div class="row">${x.type === "memory.add" && memProposal(x.args).fehlt ? "" : `<button class="p" data-a="chatAct" data-id="${esc(m.id)}" data-v="${esc(x.id)}">${x.status === "vorschlag" ? "Ausführen" : "Bestätigen"}</button>`}${x.type === "memory.add" ? `<button data-a="chatActEdit" data-id="${esc(m.id)}" data-v="${esc(x.id)}">${memProposal(x.args).fehlt ? "Inhalt ergänzen" : "Bearbeiten"}</button>` : ""}<button data-a="chatActNo" data-id="${esc(m.id)}" data-v="${esc(x.id)}">${x.status === "vorschlag" ? "Verwerfen" : "Ablehnen"}</button></div>` : x.status === "erledigt" && x.undo ? `<div class="row"><button class="s" data-a="chatUndo" data-id="${esc(m.id)}" data-v="${esc(x.id)}">Rückgängig</button></div>` : ""
         }</div>`,
     )
     .join("");
@@ -298,11 +305,17 @@ async function chatAction(a, id, b) {
   }
   if (a === "chatMemXSave") {
     const pick = [...document.querySelectorAll(".mx")].filter((x) => x.checked).map((x) => MEM_EXTRACT[Number(x.dataset.i)]).filter(Boolean);
-    for (const c of pick) memCreate(c);
-    if (pick.length) logAction("chat.memory", "gruender", true, pick.length + " Erkenntnis(se) aus dem Chat übernommen");
+    // ab 2.22: jeder Eintrag einzeln geprüft; einer ohne Inhalt verhindert nicht die übrigen und wird nie als übernommen gemeldet
+    let ok = 0;
+    for (const c of pick)
+      try {
+        memCreate(c);
+        ok++;
+      } catch (e) {}
+    if (ok) logAction("chat.memory", "gruender", true, ok + " Erkenntnis(se) aus dem Chat übernommen");
     close();
     await save();
-    toast(pick.length ? pick.length + " ins Gedächtnis übernommen" : "Nichts übernommen");
+    toast((ok ? ok + " ins Gedächtnis übernommen" : "Nichts übernommen") + (pick.length > ok ? " – " + (pick.length - ok) + " ohne Inhalt nicht gespeichert" : ""));
     return true;
   }
   if (a === "chatRename") {
@@ -356,18 +369,43 @@ async function chatAction(a, id, b) {
   }
   if (a === "chatMem") {
     const m = S.chatMsgs.find((x) => x.id === id);
-    sheet(`<h1>Ins Gedächtnis übernehmen?</h1><p class="mut">Nur wenn es eine bestätigte, dauerhaft wichtige Information ist. Wird gespeichert, sobald du auf „Übernehmen“ tippst.</p><label>Titel</label><input id="cm-t" value="${esc(m.text.slice(0, 120))}"><label>Bereich</label><select id="cm-c">${opts(CATS, "Entscheidung")}</select><label>Text</label><textarea id="cm-x">${esc(m.text.slice(0, 2000))}</textarea><button class="p" data-a="chatMemSave">Übernehmen</button><button data-a="close">Abbrechen</button>`);
+    const p = memProposal({ title: memTitleOf(memFromUser(m.text) || m.text), text: memFromUser(m.text) || m.text });
+    sheet(`<h1>Ins Gedächtnis übernehmen?</h1><p class="mut">Nur wenn es eine bestätigte, dauerhaft wichtige Information ist. Wird gespeichert, sobald du auf „Übernehmen“ tippst.</p><label for="cm-t">Titel</label><input id="cm-t" value="${esc(p.title)}"><label for="cm-a">Art</label><select id="cm-a">${Object.entries(MEM_ART).map(([k, v]) => `<option value="${k}"${k === p.art ? " selected" : ""}>${esc(v)}</option>`).join("")}</select><label for="cm-c">Kategorie</label><select id="cm-c">${opts(CATS, p.cat)}</select><label for="cm-x">Inhalt</label><textarea id="cm-x">${esc(p.text.slice(0, 2000))}</textarea><button class="p" data-a="chatMemSave">Übernehmen</button><button data-a="close">Abbrechen</button>`);
     return true;
   }
   if (a === "chatMemSave") {
     const t = val("cm-t").trim();
     if (!t) return toast("Bitte einen Titel eingeben"), true;
-    const x = { id: uid(), type: "memory.add", args: { title: t, text: val("cm-x"), cat: val("cm-c") } };
+    if (!val("cm-x").trim()) return toast("Bitte den Inhalt eingeben"), true;
+    const x = { id: uid(), type: "memory.add", args: { title: t, text: val("cm-x"), art: val("cm-a"), cat: val("cm-c") } };
     const r = await runAction(x, "gruender");
     await save();
     close();
-    toast(r && r.ok ? "Ins Gedächtnis übernommen" : "Nicht gespeichert");
+    toast(r && r.ok ? "Ins Gedächtnis übernommen" : "Nicht gespeichert" + (r && r.error ? ": " + r.error : ""));
     return render(), true;
+  }
+  if (a === "chatActEdit" || a === "chatActEditSave") {
+    const m = S.chatMsgs.find((x) => x.id === id),
+      x = m && (m.actions || []).find((y) => y.id === b.dataset.v);
+    if (!x || x.type !== "memory.add" || !["offen", "vorschlag"].includes(x.status)) return true;
+    if (a === "chatActEdit") {
+      const p = memProposal(x.args);
+      sheet(`<h1>Gedächtniseintrag prüfen</h1><p class="mut">Gespeichert wird erst, wenn du anschließend „Ausführen“ bzw. „Bestätigen“ tippst.</p><label for="ce-t">Titel</label><input id="ce-t" value="${esc(p.title)}" maxlength="200"><label for="ce-a">Art</label><select id="ce-a">${Object.entries(MEM_ART).map(([k, v]) => `<option value="${k}"${k === p.art ? " selected" : ""}>${esc(v)}</option>`).join("")}</select><label for="ce-c">Kategorie</label><select id="ce-c">${opts(CATS, p.cat)}</select><label for="ce-x">Inhalt</label><textarea id="ce-x" rows="4">${esc(p.text)}</textarea><button class="p" data-a="chatActEditSave" data-id="${esc(id)}" data-v="${esc(x.id)}">Übernehmen</button><button data-a="close">Abbrechen</button>`);
+      return true;
+    }
+    const art = val("ce-a"),
+      cat = val("ce-c");
+    // eigene Kategorie des Gründers hat Vorrang; die Art bestimmt sie nur bei Zielen und Entscheidungen
+    const np = memProposal({ ...x.args, title: val("ce-t"), text: val("ce-x"), art, cat, quelle: "bearbeitet" });
+    if (CATS.includes(cat)) np.cat = cat;
+    if (np.fehlt) return toast(np.fehlt + " fehlt – bitte ergänzen"), true;
+    x.args = np;
+    x.title = ACT_DEF["memory.add"].t(np);
+    touch(m);
+    close();
+    render();
+    await save();
+    return true;
   }
   if (a === "chatAct" || a === "chatActNo" || a === "chatUndo") {
     const m = S.chatMsgs.find((x) => x.id === id),
@@ -391,6 +429,10 @@ async function chatAction(a, id, b) {
         touch(m);
         render();
         await save();
+        return true;
+      }
+      if (x.type === "memory.add" && memProposal(x.args).fehlt) {
+        toast("Inhalt fehlt – bitte zuerst ergänzen");
         return true;
       }
       x.status = "laeuft";

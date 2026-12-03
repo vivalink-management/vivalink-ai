@@ -40,6 +40,19 @@ Stand: 03.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
   - Inhalt siehe `CHANGELOG.md`: Finanzen nur lokal (Datenversion 6), Fehlererkennung und Ursachenanalyse (`docs/FEHLERBEHEBUNG.md`), Antwortqualität II.
   - Konnektoren für E-Mail, Instagram, Webseite und Kundenservice vorbereitet, nicht angebunden (`docs/BAUSTEINE-VORBEREITUNG.md`).
   - Einrichtungen durch den Gründer erst bei Freigabe des jeweiligen Bausteins: Google Teil A, Meta-App, Angaben zur Webseite, neues Cloudflare-Token (nur für Worker-Bereitstellungen).
+- ✅ **2.21.0 veröffentlicht (03.12.2026, PR #28, Freigabe des Gründers) und live geprüft:**
+  - Die veröffentlichten Dateien sind identisch mit `main`.
+  - Start auf iPhone und iPad (Chromium und WebKit): Datenversion 6, Finanzen erreichbar, keine Fehler, keine fremden Adressen.
+  - Migration 2.20.0 (Datenversion 5) → 6 mit den echten Dateien: Daten vollständig, Sicherungspunkt vorhanden.
+  - Kopplung und Synchronisierung zweier Geräte über den echten Server, einschließlich Finanzen. Auf dem Server liegt nur verschlüsselter Text; ein falscher Zugang erhält 401; der Test-Tresor wurde danach gesperrt und gelöscht.
+  - Agent: Gesundheitscheck in Ordnung, Not-Aus aus.
+  - KI-Worker weist einen fremden Tresor mit 403 ab, ohne Modellaufruf.
+  - Worker-Versionen unverändert. Selbstdiagnose ohne Störung.
+- **2.22.0 in Vorbereitung (Zweig `claude/gedaechtnis-inhalt`, Veröffentlichung erst nach Freigabe):**
+  - Korrektur des Gedächtnis-Fehlers aus dem Gerätetest: leerer Inhalt, falsche Art und Kategorie, Ziel im neuen Chat nicht abrufbar.
+  - Ursache und Änderungen: siehe `CHANGELOG.md`.
+  - **Bestehender fehlerhafter Eintrag auf den Geräten:** Er wird nach dem Update als Befund und in der Gedächtnis-Ansicht angezeigt. Der Gründer ergänzt den Inhalt oder löscht den Eintrag; die App ergänzt nichts selbst.
+  - Plan zur Beschleunigung, frühester Abschluss und Einrichtungsschritte: `docs/PLAN-AUTONOMIE-2026-12.md`, Abschnitt 11.
 - ✅ **KI-Worker abgesichert (02.12.2026, Freigabe des Gründers):**
   - Nur der Tresor des Gründers wird angenommen (`KI_OWNER`). Fremde Tresore erhalten 403 ohne Modellaufruf.
   - Version c7193f44, Rückweg b6f2a4b5.

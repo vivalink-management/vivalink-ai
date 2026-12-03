@@ -57,7 +57,7 @@ function memScore(m, words) {
 function memLine(m) {
   const art = memArt(m);
   const chk = memCheck(m);
-  return `- [${MEM_ART[art]}${m.date ? ", " + fmt(m.date) : ""}${m.status === "confirmed" ? ", bestätigt" : ", ungeprüft"}${chk.includes("veraltet?") ? ", VIELLEICHT VERALTET" : ""}] ${m.title}${m.text ? ": " + m.text.replace(/\s+/g, " ").slice(0, 200) : ""}${m.reason ? " (Grund: " + m.reason.slice(0, 120) + ")" : ""}${m.result ? " (Ergebnis: " + m.result.slice(0, 120) + ")" : ""}`;
+  return `- [${MEM_ART[art]}${m.date ? ", " + fmt(m.date) : ""}${m.status === "confirmed" ? ", bestätigt" : ", ungeprüft"}${chk.includes("veraltet?") ? ", VIELLEICHT VERALTET" : ""}] ${m.title}${m.text ? ": " + m.text.replace(/\s+/g, " ").slice(0, 400) : memIncomplete(m) ? " (INHALT FEHLT – nichts ergänzen, beim Gründer nachfragen)" : ""}${m.reason ? " (Grund: " + m.reason.slice(0, 120) + ")" : ""}${m.result ? " (Ergebnis: " + m.result.slice(0, 120) + ")" : ""}`;
 }
 /* Erfahrungen aus Maßnahmen mit Ergebnis (aus den Aufgaben) */
 function memMeasures(T = S) {
@@ -109,7 +109,7 @@ function memCandidatesFromText(text) {
     if (!hit) continue;
     const art = hit[0];
     const title = sent.replace(/^(also|übrigens|ok|okay|gut|ja)[,:]?\s+/i, "").replace(/[.!]+$/, "").slice(0, 140);
-    out.push({ art, cat: MEM_ART_CAT[art] || memGuessCat(sent), title: title.charAt(0).toUpperCase() + title.slice(1), text: "" });
+    out.push({ art, cat: MEM_ART_CAT[art] || memGuessCat(sent), title: title.charAt(0).toUpperCase() + title.slice(1), text: str(sent.replace(/^(also|übrigens|ok|okay|gut|ja)[,:]?\s+/i, ""), 2000) }); // ab 2.22: vollständiger Satz als Inhalt
   }
   return out.slice(0, 2);
 }
@@ -117,10 +117,95 @@ function memGuessCat(t) {
   const x = t.toLowerCase();
   return /instagram|beitrag|post|reel|stor/.test(x) ? "Instagram" : /meetup|treffen|termin|ort|café|cafe/.test(x) ? "Meetup" : /preis|kosten|budget|€|euro|zahlung/.test(x) ? "Finanzen" : /website|webseite/.test(x) ? "Webseite" : /app|rork|supabase/.test(x) ? "App" : /werb|marketing|flyer|kooperation|partner/.test(x) ? "Marketing" : "Geschäftsmodell";
 }
+/* ---------- Vorschläge aus dem KI-Chat vervollständigen und prüfen (ab 2.22) ----------
+   Ursache des Fehlers bis 2.21: Das Werkzeug „merken_vorschlagen“ kannte nur einen Titel; die App setzte den Inhalt
+   leer und die Kategorie fest auf „Entscheidung“. Ein Ziel war dadurch weder als Ziel erkennbar noch inhaltlich abrufbar.
+   Jetzt: Inhalt ist Pflicht; fehlt er, wird er nur aus den EIGENEN Worten des Gründers übernommen (nie erfunden);
+   sonst bleibt der Vorschlag unvollständig und lässt sich erst nach dem Ergänzen speichern. Art und Kategorie werden
+   aus Titel und Inhalt erkannt, wenn das Modell keine gültige Art liefert. */
+const MEM_ZIEL_RE = /(?<![a-zäöüß])(unternehmens|haupt|jahres|quartals|monats|wochen|teil|zwischen|etappen|umsatz|wachstums|operative[sn]?\s+|aktuelle[sn]?\s+|wichtigste[sn]?\s+)?(?<!er)ziel(e|en|s|setzung)?(?![a-zäöüß])|\bwir wollen bis\b|\bbis (ende|mitte|anfang) (des jahres|\w+ 20\d\d)/i;
+function memDetectArt(t) {
+  const x = String(t || "");
+  const hit = MEM_SIGNAL.find(([, re]) => re.test(x));
+  if (hit) return hit[0];
+  if (MEM_ZIEL_RE.test(x)) return "ziel";
+  if (/\b(entscheidung|entschieden|beschlossen|beschluss|festgelegt)\b/i.test(x)) return "entscheidung";
+  if (/\b(bevorzug\w*|lieber|präferenz|mir ist wichtig)\b/i.test(x)) return "praeferenz";
+  if (/\b(erfahrung|ha(t|ben) (gut |nicht |kaum )?(funktioniert|geklappt)|ha(t|ben) sich (nicht )?bewährt|(mehr|weniger) \S+ gebracht( als)?|lief (gut|schlecht|besser|schlechter))\b/i.test(x)) return "erfahrung";
+  if (/\b(erkenntnis|gelernt|aufgefallen)\b/i.test(x)) return "erkenntnis";
+  if (/\b(annahme|vermutlich|schätzung|geschätzt)\b/i.test(x)) return "annahme";
+  return "fakt";
+}
+/* Inhalt aus der eigenen Nachricht des Gründers (Befehl entfernt, nur Aussagen, keine Fragen) */
+function memFromUser(text) {
+  const t = String(text || "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^(bitte\s+)?(merk(e)?\s+dir|speicher(e)?(\s+(dir|im gedächtnis|als|das|folgendes))?|notier(e)?(\s+dir)?|halte?\s+fest|nimm\s+(ins|in das) gedächtnis( auf)?)\s*[:,]?\s*(dass\s+|folgendes\s*:?\s*)?/i, "");
+  const sents = t.split(/(?<=[.!?])\s+/).filter((x) => x && !/\?\s*$/.test(x));
+  return sents.join(" ").trim();
+}
+const memNorm = (x) => String(x || "").toLowerCase().replace(/[^0-9a-zäöüß]+/g, " ").trim();
+/* Kurzer Titel aus einer Aussage: Teil vor dem Doppelpunkt, sonst die ersten Wörter */
+function memTitleOf(t) {
+  const x = String(t || "").trim();
+  const c = x.match(/^([^:]{4,80}):\s*\S/);
+  let ti = c ? c[1].replace(/^(unser(e[sn]?)?|mein(e[sn]?)?|das|die|der)\s+/i, "") : x.split(/\s+/).slice(0, 10).join(" ");
+  ti = ti.replace(/[.,;:!]+$/, "");
+  return str(ti.charAt(0).toUpperCase() + ti.slice(1), 120);
+}
+function memProposal(a, userText = "") {
+  const o = a && typeof a === "object" ? a : {};
+  let title = String(o.title || "").replace(/\s+/g, " ").trim();
+  let text = String(o.text || "").replace(/\s+/g, " ").trim();
+  let quelle = text ? o.quelle || "ki" : "";
+  const own = memFromUser(userText);
+  // Inhalt fehlt oder wiederholt nur den Titel: eigene Worte des Gründers verwenden, wenn sie mehr als den Titel enthalten
+  if ((!text || memNorm(text) === memNorm(title)) && own && memNorm(own) !== memNorm(title) && memNorm(own).length > memNorm(title).length) {
+    text = own;
+    quelle = "eigene Worte";
+  }
+  // Titel ist selbst eine vollständige Aussage („Keine bezahlte Werbung im ersten Jahr“): er ist der Inhalt (nichts erfunden)
+  if (!text && title && !memIncomplete({ title })) {
+    text = title;
+    quelle = "Titel";
+  }
+  if (!title && text) title = memTitleOf(text);
+  const art = MEM_ART[o.art] ? o.art : memDetectArt(title + " " + text);
+  const cat = MEM_ART_CAT[art] || (CATS.includes(o.cat) && o.cat !== "Entscheidung" ? o.cat : memGuessCat(title + " " + text));
+  const fehlt = !title ? "Titel" : !text || memNorm(text).length < 3 ? "Inhalt" : "";
+  const out = { ...o, title: str(title, 200), text: str(text, 2000), art, cat, quelle, fehlt };
+  if (!fehlt) delete out.fehlt;
+  return out;
+}
+/* Bestehende Einträge ohne verwertbaren Inhalt (z. B. aus dem Fehler bis 2.21): nur der Titel als Überschrift, kein
+   Inhalt. Werden markiert und gemeldet – nie automatisch ergänzt. */
+function memIncomplete(m) {
+  if (!m || m.kind || m.deleted || m.active === false) return false;
+  if (String(m.text || "").trim() || String(m.result || "").trim()) return false;
+  const t = String(m.title || "").trim();
+  if (!t) return true;
+  if (/\d/.test(t) || t.split(/\s+/).length > 8) return false;
+  if (/[.!]$/.test(t)) return false; // ausformulierter Satz
+  // Aussage mit Verb oder Verneinung = in sich vollständig („Meetups immer dienstags“, „Keine bezahlte Werbung“)
+  if (/\b(ist|sind|war|wird|werden|haben|hat|machen|macht|wollen|will|soll|sollen|bleibt|gilt|nicht|kein|keine|keinen|nie|immer|ab|bis|statt|nur|lieber|zuerst)\b/i.test(t)) return false;
+  // Handlungssatz mit Verb am Ende („Kooperation mit dem Sportverein testen“); Überschriften enden auf ein Substantiv (groß)
+  const w = t.split(/\s+/);
+  if (w.length >= 3 && /^[a-zäöüß]+$/.test(w[w.length - 1])) return false;
+  return true;
+}
+function memFindings(add) {
+  const L = memLive().filter(memIncomplete);
+  if (!L.length) return;
+  add("g-leer", "memory", 2, "fakt", L.length + " Gedächtniseintrag/-einträge ohne Inhalt", "Ergänze den Inhalt unter „Ändern“ oder lösche den Eintrag. Die KI kennt sonst nur die Überschrift – sie ergänzt nichts selbst.", L.slice(0, 5).map((m) => "„" + m.title + "“ (" + MEM_ART[memArt(m)] + " · " + m.cat + ")"), "memory");
+}
 /* Abgleich mit vorhandenem Wissen: Dublette (nicht vorschlagen) oder möglicher Widerspruch/Aktualisierung */
 function memMatch(c, T = S) {
   const L = memLive(T);
-  const dup = L.find((m) => similarTitle(m.title, c.title) && !memDiffers(m.title + " " + m.text, c.title + " " + c.text));
+  // Eintrag ohne Inhalt (Fehler bis 2.21) ist keine Dublette: der neue Vorschlag ersetzt ihn (nur nach Bestätigung)
+  const leer = c.text && L.find((m) => memIncomplete(m) && similarTitle(m.title, c.title));
+  if (leer) return { conflict: leer };
+  const dup = L.find((m) => !memIncomplete(m) && similarTitle(m.title, c.title) && !memDiffers(m.title + " " + m.text, c.title + " " + c.text));
   if (dup) return { dup };
   const words = memWords(c.title);
   const related = L.filter((m) => memArt(m) === c.art || m.cat === c.cat)
@@ -132,8 +217,9 @@ function memMatch(c, T = S) {
 }
 /* Unterscheiden sich zwei Aussagen in Zahlen, Wochentagen oder Verneinung? (Hinweis auf Widerspruch/Aktualisierung) */
 function memDiffers(a, b) {
-  const nums = (x) => (x.match(/\d+(?:[.,]\d+)?/g) || []).join("|");
-  const days = (x) => (x.toLowerCase().match(/montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|wöchentlich|monatlich|täglich/g) || []).sort().join("|");
+  // als Mengen: dieselbe Zahl bzw. derselbe Tag in Titel und Inhalt ist kein Unterschied (ab 2.22)
+  const nums = (x) => [...new Set(x.match(/\d+(?:[.,]\d+)?/g) || [])].sort().join("|");
+  const days = (x) => [...new Set(x.toLowerCase().match(/montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|wöchentlich|monatlich|täglich/g) || [])].sort().join("|");
   const neg = (x) => /\b(nicht|kein|keine|keinen|nie)\b/i.test(x);
   return nums(a) !== nums(b) || days(a) !== days(b) || neg(a) !== neg(b);
 }
@@ -155,6 +241,9 @@ function memSuggestions(text, via) {
 }
 /* Speichern eines bestätigten Vorschlags (aus runAction): neuer Eintrag; bei Ersetzen bleibt der alte im Verlauf */
 function memCreate(a) {
+  // in sich vollständige Aussage als Titel ohne Inhalt: Titel ist der Inhalt (wie memProposal); reine Überschrift → abgelehnt
+  if (String(a.title || "").trim() && !String(a.text || "").trim() && !memIncomplete({ title: a.title })) a = { ...a, text: String(a.title).trim() };
+  if (!String(a.title || "").trim() || !String(a.text || "").trim()) throw new Error("Inhalt fehlt – nichts gespeichert");
   const art = MEM_ART[a.art] ? a.art : "fakt";
   const n = { id: uid(), cat: CATS.includes(a.cat) ? a.cat : MEM_ART_CAT[art] || "Entscheidung", art, title: str(a.title, 200), text: str(a.text, 2000), status: a.status === "estimate" || ["annahme", "empfehlung"].includes(art) ? "estimate" : "confirmed", date: today(), reason: str(a.reason || "aus dem KI-Chat übernommen (bestätigt durch Tippen)", 500), result: "", private: false, active: true, createdAt: Date.now(), dev: S.dev };
   if (typeof pw === "function" && pw(n.title + " " + n.text)) n.private = true; // Personendaten → vertraulich
@@ -199,6 +288,10 @@ async function memExtractKi(chat) {
     const art = MEM_ART[e.art] ? e.art : "fakt";
     const c = { art, cat: MEM_ART_CAT[art] || memGuessCat(e.titel + " " + e.text), title: str(e.titel, 140), text: str(e.text, 400), reason: str(e.grund, 300) };
     if (!c.title || c.title.length < 4) continue;
+    if (!c.text.trim()) {
+      if (memIncomplete({ title: c.title })) continue; // nur eine Überschrift ohne Inhalt: nicht vorschlagen (nichts erfinden)
+      c.text = c.title;
+    }
     const mt = memMatch(c);
     if (mt.dup) continue;
     if (mt.conflict) c.replaces = mt.conflict.id;

@@ -10,6 +10,7 @@
 import { test, expect } from "@playwright/test";
 import { seed, nav, guard, openAuftraege } from "./helpers.mjs";
 import { v2State } from "./fixtures.mjs";
+import { setupVoice, msgCount } from "./voice-fakes.mjs";
 
 const NOW = new Date("2026-03-02T09:00:00");
 function rich() {
@@ -458,6 +459,31 @@ for (const small of [false, 375, 320]) {
       expect(found).toEqual({});
       expect(g.errors).toEqual([]);
       expect(g.external).toEqual([]);
+    });
+
+    test("Gedächtnis-Vorschlag (ab 2.22): Vorschau mit langem Inhalt, Bearbeiten-Fenster, Hinweis bei fehlendem Inhalt", async ({ page }) => {
+      const lang = "Bis Ende März 40 zahlende Teilnehmer pro Meetup in Berlin gewinnen, Veranstaltungsraumvermietungsgesellschaft und Kooperationspartnerschaftsvereinbarung eingeschlossen";
+      const { errors } = await setupVoice(page, { freigaben: { aufgaben: true, kennzahlen: true, gedaechtnis: true }, chat: () => (input) => (input.tools ? { response: "Soll ich das festhalten?", tool_calls: [{ name: "merken_vorschlagen", arguments: { titel: "Aktuelles operatives Unternehmensziel mit sehr langem Titel zur Prüfung", inhalt: /ohne/.test(input.messages.at(-1).content) ? "" : lang, art: "ziel" } }] } : { response: "ok" }) });
+      const found = {};
+      const check = async (name, scope = "#app") => {
+        await page.waitForTimeout(150);
+        const i = await issues(page, scope);
+        if (i.length) found[name] = i;
+      };
+      await page.click('button[data-a="chatNew"]');
+      for (const q of ["Merke dir unser Ziel: " + lang, "Merke dir das ohne Inhalt."]) {
+        const n = await msgCount(page);
+        await page.fill("#chatIn", q);
+        await page.click('button[data-a="chatSend"]');
+        await expect.poll(() => msgCount(page)).toBe(n + 2);
+      }
+      await expect(page.locator(".memprev")).toHaveCount(2);
+      await check("Chat/Gedächtnis-Vorschlag");
+      await page.locator('button[data-a="chatActEdit"]').last().click();
+      await expect(page.locator("#ce-x")).toBeVisible();
+      await check("Chat/Gedächtnis bearbeiten", "#sheet");
+      expect(found).toEqual({});
+      expect(errors).toEqual([]);
     });
   });
 }

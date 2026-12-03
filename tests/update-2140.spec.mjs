@@ -82,7 +82,7 @@ test("2.13.1 → 2.14 → Rückbau → 2.14: Arten, Ersetzen mit Verlauf, Lösch
   await page.evaluate(async () => {
     memCreate({ title: "Testentscheidung: Treffen mittwochs", text: "künstlich", cat: "Entscheidung", art: "entscheidung", replaces: "e131", reason: "Testgrund" });
     memCreate({ title: "Testpräferenz: keine bezahlte Werbung", text: "", cat: "Marketing", art: "praeferenz" });
-    const del = memCreate({ title: "Testeintrag zum Löschen", text: "", cat: "Meetup", art: "fakt" });
+    const del = memCreate({ title: "Testeintrag zum Löschen", text: "künstlicher Inhalt", cat: "Meetup", art: "fakt" }); // ab 2.22: reine Überschrift ohne Inhalt wird abgelehnt
     memDelete(del.id);
     addVal(S.metrics.find((x) => x.key === "reg_hist").id, { date: "2026-02-01", value: 123, status: "confirmed", src: "manual" });
     await save();
