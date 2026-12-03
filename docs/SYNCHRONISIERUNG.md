@@ -56,7 +56,7 @@ Quellen: [Cloudflare Workers Limits](https://developers.cloudflare.com/workers/p
   - Worker `vivalink-sync`, erreichbar unter https://vivalink-sync.hidden-art-0326.workers.dev (nicht unter vivalink.me)
   - eigene D1-Datenbank `vivalink-sync`, **EU-Rechtsraum**
 - **Prüfung vor und nach der Einrichtung:** Der Worker `vivalink-webseite` ist unverändert (Änderungsdatum, Prüfwert, Einstellungen), ebenso die workers.dev-Subdomain. Neu sind nur Worker und Datenbank `vivalink-sync`.
-- **API-Token:** eigenes Token mit nur drei Rechten (Workers Scripts: Edit, D1: Edit, Account Settings: Read), ohne Rechte an Domains bzw. Zonen, DNS oder Routen.
+- **API-Token:** aktuell empfohlen ist ein kontoeigenes Token nur für die drei Management-Worker (`docs/EINRICHTUNG-EXTERN.md`, Abschnitt 1; `docs/CLOUDFLARE-KONTENTRENNUNG.md`). Frühere Einrichtung: eigenes Token mit nur drei Rechten (Workers Scripts: Edit, D1: Edit, Account Settings: Read), ohne Rechte an Domains bzw. Zonen, DNS oder Routen.
   - Es liegt nur als geschützter Netzwerkschlüssel in der Claude-Umgebung „Vivalink“.
   - Gültig bis 2.12.2026; für spätere Aktualisierungen des Workers ein neues Token anlegen (gleiche Anleitung).
 - **Live geprüft:**

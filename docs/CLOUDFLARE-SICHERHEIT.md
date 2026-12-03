@@ -6,14 +6,16 @@ Angaben zu Cloudflare beruhen auf der Dokumentation nach unserem Stand. **Vor de
 ## 1. Technisch durch Cloudflare begrenzt (gilt auch, wenn unsere Software fehlerhaft wäre)
 | Grenze | Wirkung |
 |---|---|
-| Nur drei Rechte: Workers Scripts · Edit, D1 · Edit, Account Settings · Read | Kein Zugriff auf DNS, Domains, Zonen, Routen, Zertifikate, Firewall, Abrechnung, Mitglieder, andere Tokens. |
+| Nur die nötigen Rechte: Workers (nur die drei ausgewählten Worker, Editor), ggf. Account Settings · Read; kein D1 | Kein Zugriff auf DNS, Domains, Zonen, Routen, Zertifikate, Firewall, Abrechnung, Mitglieder, andere Tokens. |
 | **Keine** Zonen-Rechte | Domain `vivalink.me`, DNS-Einträge und die Zuordnung von Adressen zu Workern bleiben unveränderbar. |
 | Nur Ihr eigenes Konto (Account Resources) | Andere Konten sind nicht erreichbar. |
 | Ablaufdatum (TTL) | Das Token wird nach Ablauf wertlos. |
 | Kein Abrechnungsrecht | Kein Tarifwechsel, keine Zahlungsmittel, keine kostenpflichtigen Zusatzdienste über das Token. |
 | Widerruf jederzeit | Im Dashboard unter „API Tokens“ sofort wirksam. |
 
-**Was Cloudflare NICHT begrenzen kann:**
+**Neu seit 09/2026 (empfohlen, siehe `docs/CLOUDFLARE-KONTENTRENNUNG.md`):** kontoeigene Tokens lassen sich auf namentlich ausgewählte Worker beschränken (Rolle „Editor“, kann keine neuen Worker anlegen). Dann gilt die folgende Einschränkung **nicht** mehr, und D1 wird gar nicht freigegeben.
+
+**Was Cloudflare beim alten Token-Modell NICHT begrenzen kann:**
 - „Workers Scripts · Edit“ gilt für **alle Worker des Kontos**. Läuft die Webseite als Worker im selben Konto, könnte ein fehlerhafter oder missbrauchter Einsatz des Tokens deren **Programm** überschreiben. Ihre Domain und DNS-Zuordnung bleiben unberührt.
 - „D1 · Edit“ gilt für **alle D1-Datenbanken des Kontos**.
 

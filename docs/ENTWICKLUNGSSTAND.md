@@ -14,20 +14,22 @@ Stand: 03.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
   - Vor dem Zusammenführen schlug die Live-Prüfung erwartungsgemäß fehl, weil sie die veröffentlichte Version 2.22.0 mit 2.22.1 verglich. Nach der Veröffentlichung bestand sie.
 - ✅ **2.23.0 veröffentlicht (03.12.2026, PR #32, Freigabe des Gründers):** Live geprüft: 34 Dateien identisch mit `main`; Live-Prüfungen für Veröffentlichung, Agent, KI-Schutz, allgemeine Funktionen und Speichergrenze/Synchronisierung erfolgreich. Sicherheitssperren in der veröffentlichten App direkt geprüft (iPhone- und iPad-Größe, keine Fehler, keine fremden Adressen).
   - Die Selbstdiagnose meldet zu Recht „Agent nicht auf dem Programmstand“ (bereitgestellt 1.0.0, `main` 1.1.0). Bis zur freigegebenen Bereitstellung von 1.1.0 kommt diese Meldung täglich.
-- **2.24.0 (Zweig `claude/freigabe-nur-gruender`, Freigabe ausstehend):**
-  - keine automatische Freigabe mehr
-  - Bereitstellungssperre `scripts/check-deploy.mjs`
-  - Instagram zurückgestellt
-  - Google nur lesend, mit Tests belegt
-  - Cloudflare-Sicherheitskonzept (`docs/CLOUDFLARE-SICHERHEIT.md`)
-  - Plan Abschnitt 13
+- ✅ **2.24.0 veröffentlicht (03.12.2026, PR #33, Freigabe des Gründers):**
+  - Inhalt: keine automatische Freigabe mehr, Bereitstellungssperre `scripts/check-deploy.mjs`, Instagram zurückgestellt, Google nur lesend mit Tests, Cloudflare-Sicherheitskonzept, Plan Abschnitt 13.
+  - Live geprüft: 34 Dateien identisch mit `main`; Live-Prüfungen Veröffentlichung, Agent, KI-Schutz, allgemeine Funktionen und Speichergrenze/Synchronisierung erfolgreich.
+  - Sicherheitssperren in der veröffentlichten App direkt geprüft (iPhone- und iPad-Größe): alle untersagten Aktionen gesperrt, keine erteilbaren Berechtigungen, keine automatische Freigabe, Chat-Ablehnungen greifen, keine Fehler, keine fremden Adressen.
+  - Bestehende Systeme unverändert: Synchronisierungs-, Agent- und KI-Worker nicht neu bereitgestellt (Agent weiter 1.0.0, Stufe 2, ohne Konnektoren).
+- **Cloudflare-Kontentrennung (Analyse 03.12.2026, Entscheidung des Gründers offen):** `docs/CLOUDFLARE-KONTENTRENNUNG.md`.
+  - Empfehlung: kein Umzug, stattdessen das neue kontoeigene Token nur für die drei Management-Worker (seit 09/2026 möglich); Anleitung `EINRICHTUNG-EXTERN.md` Abschnitt 1 angepasst.
+  - Eigenes Konto nur als Ausweichlösung, dann vor der Google-Einrichtung.
+- **Gerätetests 2.24.0 (Gründer):** Unter „Mehr › Autonomie“ erscheint keine Möglichkeit mehr, eine Berechtigung zu erteilen; im Studio „Freigeben“ nur durch Sie.
 - **Gerätetests 2.22.x (Gründer):**
   - Gedächtnis-Eintrag über den KI-Chat speichern; der Inhalt muss vollständig erscheinen.
   - Vorhandener leerer Eintrag: Hinweis „Inhalt fehlt“; die KI fragt nach, statt etwas zu erfinden.
 - **Gerätetests 2.23.0 (nach Veröffentlichung):**
   - Im Studio einen Beitrag als „veröffentlicht“ vermerken.
   - Im KI-Chat „Sende die E-Mail …“ bzw. „Veröffentliche …“: Ablehnung erscheint.
-  - Unter „Mehr › Autonomie“: nur „Beiträge automatisch freigeben“ wählbar.
+  - (Mit 2.24.0 überholt: unter „Mehr › Autonomie“ ist keine Berechtigung mehr wählbar.)
 
 ## 0. Aktueller Auftrag: geprüfte Geschäftskennzahlen (Übergabe vom 30.11.2026) – Stand 2.18.0
 

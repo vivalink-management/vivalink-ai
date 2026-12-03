@@ -1,6 +1,6 @@
 # Änderungsprotokoll
 
-## 2.24.0 (in Vorbereitung, Veröffentlichung nur nach Freigabe des Gründers) – Freigaben nur durch den Gründer, Bereitstellungssperre
+## 2.24.0 (veröffentlicht 03.12.2026, PR #33) – Freigaben nur durch den Gründer, Bereitstellungssperre
 
 Entscheidungen des Gründers vom 03.12.2026.
 - **Keine automatische Freigabe mehr:**

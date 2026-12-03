@@ -22,17 +22,18 @@ Diese Schritte **verursachen keine Kosten und aktivieren noch nichts.**
 | 4 | ~~Angaben zur neuen Webseite~~ | – | **Entfällt.** Die Webseite wird nur von außen auf Erreichbarkeit geprüft; dafür ist kein Zugang nötig. Eine Formular-Weiterleitung ist nicht geplant. | – |
 
 ## 1. Cloudflare-Token (ersetzt das am 02.12.2026 abgelaufene)
-1. dash.cloudflare.com → Profil (oben rechts) → **API Tokens** → **Create Token** → **Custom token**.
+Empfohlen ist ein **kontoeigenes Token nur für die drei Management-Worker** (Lösung B in `docs/CLOUDFLARE-KONTENTRENNUNG.md`). Die Webseite ist damit durch Cloudflare selbst ausgeschlossen, nicht nur durch unsere Software.
+1. dash.cloudflare.com → **Manage Account** → **Account API Tokens** → **Create Token** → **Custom token**.
 2. Name: „vivalink-claude-2026-12“.
-3. Rechte, genau diese drei:
-   - Account · Workers Scripts · Edit
-   - Account · D1 · Edit
-   - Account · Account Settings · Read
-4. **Keine** Zone-Rechte (keine Domains, kein DNS, keine Routen). Domain und DNS von vivalink.me bleiben damit unerreichbar.
-   - **Ehrlicher Hinweis:** Das Recht „Workers Scripts · Edit“ erlaubt technisch das Ändern **aller** Worker des Kontos, auch des Webseiten-Workers. Cloudflare bietet keine Einschränkung auf einzelne Worker.
-   - Claude stellt nur `vivalink-sync`, `vivalink-agent` und `vivalink-ki` bereit. Vor und nach jeder Bereitstellung prüft Claude, dass der Webseiten-Worker unverändert ist (Änderungsdatum, Prüfwert, Einstellungen).
-5. Account Resources: nur Ihr eigenes Konto. **TTL kurz halten:** nur für das anstehende Bereitstellungsfenster (Empfehlung 7 Tage), danach löschen und bei Bedarf neu anlegen. Was Cloudflare begrenzt, was unsere Software zusätzlich begrenzt und wie Schäden klein bleiben: `docs/CLOUDFLARE-SICHERHEIT.md`.
-6. Token erstellen und den angezeigten Wert **nur** in das sichere Formular eingeben. Claude öffnet es auf Ihr Zeichen hin („Token ist bereit“).
+3. Rechte:
+   - **Workers**, Bereich **Specified Workers**: nur `vivalink-sync`, `vivalink-agent`, `vivalink-ki`, Rolle **Editor**.
+   - Falls verlangt: Account · Account Settings · Read.
+   - **Nicht** erteilen: D1, Zonen, DNS, Domains, Pages, Abrechnung, Mitglieder, andere Tokens. Agent 1.1.0 legt seine Tabellen selbst an; für die Bereitstellung ist kein Datenbankrecht nötig.
+4. **TTL kurz halten:** nur für das anstehende Bereitstellungsfenster (Empfehlung 7 Tage), danach löschen und bei Bedarf neu anlegen.
+5. Token erstellen und den angezeigten Wert **nur** in das sichere Formular eingeben. Claude öffnet es auf Ihr Zeichen hin („Token ist bereit“).
+6. **Falls die Auswahl „Specified Workers“ nicht angeboten wird:** Kein Token mit Rechten für alle Worker anlegen. Sagen Sie mir Bescheid; dann entscheiden Sie zwischen dem alten Token-Modell (Schutz nur durch unsere Software) und einem eigenen Konto (Lösung C).
+
+Was Cloudflare begrenzt, was unsere Software zusätzlich begrenzt und wie Schäden klein bleiben: `docs/CLOUDFLARE-SICHERHEIT.md`. Vor jeder Bereitstellung prüft Claude weiterhin die Bereitstellungssperre. Mit dem beschränkten Token sieht Claude andere Worker gar nicht; die Prüfung vor und nach der Bereitstellung umfasst dann die drei eigenen Worker.
 
 ## 2. Google Teil A (Gmail, nur Kopfzeilen)
 Genaue Anleitung: `docs/EMAIL-DATENSPARSAM.md`, Abschnitt „Teil A“. In Kürze:
