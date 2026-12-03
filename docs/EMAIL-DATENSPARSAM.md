@@ -9,10 +9,12 @@ Stand: 02.12.2026 · **Nur Prüfung, nichts umgesetzt.** Die Speicherung und Ver
 | Dienstkonto mit **domainweiter Delegation** (bisheriger Vorschlag) | **Nein, nicht technisch.** Die Delegation gilt für alle Nutzer der Domain, die Begrenzung entsteht nur im Code. | **Nicht mehr empfohlen.** |
 | **OAuth-App vom Typ „Intern“** (Google-Cloud-Projekt der eigenen Workspace-Organisation, kostenlos), einmalige Zustimmung durch das Geschäftspostfach | **Ja.** Der Zugang ist an genau das Konto gebunden, das zustimmt. Andere Postfächer sind damit nicht erreichbar. | **Empfohlen.** Interne Apps brauchen keine Google-Prüfung, und die Zugänge laufen nicht nach 7 Tagen ab (das gilt nur für externe Apps im Testmodus). Der Zugang lässt sich jederzeit im Google-Konto widerrufen. |
 
-**Kleinste Rechte (Scopes)**, stufenweise:
-1. **`gmail.metadata`**: nur Kopfzeilen (Absender, Betreff, Datum, Labels), **keine** Nachrichtentexte und Anhänge. Genügt für „neue Kundenanfrage“, Priorität und Fristen.
-2. **`gmail.compose`**: Entwürfe anlegen. Die Entwürfe liegen in Gmail und werden von Ihnen gesendet.
-3. **`gmail.send`**: erst mit eigener Freigabe und Stufe 3 oder höher.
+**Kleinste Rechte (Scopes)** – nach der Sicherheits- und Autonomierichtlinie vom 03.12.2026 (`docs/RICHTLINIE-AUTONOMIE.md`):
+1. **`gmail.metadata`** – das **einzige** angeforderte Recht: nur Kopfzeilen (Absender, Betreff, Datum, Labels), **keine** Nachrichtentexte und Anhänge. Genügt für „neue Kundenanfrage“, Priorität und Fristen.
+2. ~~`gmail.compose`~~ – **entfällt.** Antwortentwürfe entstehen in der App zum Kopieren; Sie fügen sie selbst in Gmail ein und senden selbst.
+3. ~~`gmail.send`~~ – **dauerhaft ausgeschlossen.** E-Mails versendet nur der Gründer.
+
+Ein Zugang mit mehr Rechten als `gmail.metadata` wird vom Agenten automatisch abgelehnt (getestet).
 
 `gmail.readonly` (Nachrichtentexte) wird erst gebraucht, wenn Antworten inhaltlich vorbereitet werden sollen; siehe Abschnitt 2.
 
@@ -22,7 +24,7 @@ Stand: 02.12.2026 · **Nur Prüfung, nichts umgesetzt.** Die Speicherung und Ver
 |---|---|---|
 | **Hintergrund:** neue E-Mails erkennen, einordnen, priorisieren | Agent (Server), nur `gmail.metadata` | **Kein Nachrichtentext.** Je Vorgang nur: Gmail-Kennung, Absender-Domain, gekürzter Betreff (z. B. 80 Zeichen), Kategorie, Frist. Nach Erledigung gelöscht; das Protokoll enthält keine Inhalte. |
 | **Inhalt lesen und Antwort entwerfen** | **Auf dem Gerät** (App, beim Öffnen des Vorgangs) | Der Text wird nur auf dem Gerät aus Gmail geladen und dort verarbeitet. Gespeichert wird er höchstens im Ende-zu-Ende verschlüsselten Tresor, nicht auf dem Server. Optional wertet die KI-Gegenstelle den Text aus, ohne ihn zu speichern; das ist schon heute so geregelt. |
-| **Entwurf in Gmail anlegen** | Gerät oder Agent (`gmail.compose`) | Nur in Gmail selbst. |
+| **Antwortentwurf** | App (Text zum Kopieren) | Nur auf dem Gerät bzw. im verschlüsselten Tresor. Kein Entwurf in Gmail, kein Versand durch die App. |
 
 **Vorteile:**
 - Der Server sieht keine E-Mail-Texte.
@@ -34,13 +36,13 @@ Stand: 02.12.2026 · **Nur Prüfung, nichts umgesetzt.** Die Speicherung und Ver
 - Wollen Sie später vollautomatische Entwürfe im Hintergrund, müsste der Server Texte kurzzeitig verarbeiten (nur im Arbeitsspeicher, ohne Speicherung). Das wäre eine eigene Freigabe.
 
 ## 3. Nächste Schritte (erst nach Ihrer Freigabe)
-1. **Sie (etwa 10 Minuten, einmalig):** Google-Cloud-Projekt anlegen, OAuth-Zustimmungsbildschirm auf „Intern“ stellen, Rechte `gmail.metadata` und `gmail.compose`. Ich führe Schritt für Schritt durch. Schlüssel gehen nur in das sichere Formular.
+1. **Sie (etwa 10 Minuten, einmalig):** Google-Cloud-Projekt anlegen, OAuth-Zustimmungsbildschirm auf „Intern“ stellen, nur das Recht `gmail.metadata`. Ich führe Schritt für Schritt durch. Schlüssel gehen nur in das sichere Formular.
 2. **Claude:** Konnektor „email“ im Agenten bauen (nur Metadaten), dazu die Ansicht „E-Mail-Vorgänge“ und die Tests; dann Bereitstellung mit Freigabe.
 3. Ergänzung der Datenschutzerklärung der Webseite. Das ist Ihre Entscheidung; ich kann einen Formulierungsvorschlag liefern, ohne Rechtsberatung.
 
 ## 4. Konkrete Einrichtung (vorbereitet, noch nicht ausführen – eigene Freigabe)
 
-**Ziel:** Der Hintergrund-Agent darf für genau ein Postfach nur die Kopfzeilen lesen (`gmail.metadata`). Später kommen nach Freigabe Entwürfe dazu (`gmail.compose`). Kein Senden, keine Nachrichtentexte auf dem Server.
+**Ziel:** Der Hintergrund-Agent darf für genau ein Postfach nur die Kopfzeilen lesen (`gmail.metadata`). Keine weiteren Rechte: kein Entwurfsrecht in Gmail, kein Senden, keine Nachrichtentexte auf dem Server.
 
 **Teil A – Google Cloud (etwa 10 Minuten, am Mac oder iPad in Safari, als Administrator des Workspace):**
 1. console.cloud.google.com öffnen und mit dem Geschäftskonto anmelden.

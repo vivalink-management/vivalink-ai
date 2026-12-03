@@ -9,7 +9,7 @@
 - Datenformat unverändert (Datenversion 6), Rückbau auf 2.22.0 möglich.
 - Test ergänzt in `tests/gedaechtnis-inhalt.spec.mjs`.
 
-## 2.22.0 (in Vorbereitung, Veröffentlichung nur nach Freigabe des Gründers) – Gedächtnis speichert den vollständigen Inhalt
+## 2.22.0 (veröffentlicht 03.12.2026, PR #29, Freigabe des Gründers) – Gedächtnis speichert den vollständigen Inhalt
 
 - **Fehler aus dem Gerätetest 2.20.0:**
   - Ein über den KI-Chat bestätigter Eintrag „Aktuelles operatives Unternehmensziel“ wurde ohne Inhalt gespeichert.
