@@ -68,8 +68,13 @@ test("Live: Synchronisierung der Testversion über den echten Server", async ({ 
   await abgeben(SYNC, { analysis: { text: "Künstliche Wochenanalyse für den Live-Test der Testversion (keine echten Daten)." } }, pkg.id, tk);
   out.taskFetch = await A.evaluate(() => taskFetch()).then((r) => r.ok && r.analysis);
   // Schlüsselwechsel: iPad und neues Gerät gesperrt
-  out.rotate = await A.evaluate(() => syncRotate()).then((r) => r.ok);
-  out.bBlocked = await B.evaluate(() => syncOnce()).then((r) => !r.ok && /gesperrt/.test(r.error));
+  // Fehlermeldungen festhalten (CI 03.12.2026: Schlüsselwechsel einmalig in WebKit fehlgeschlagen, Ursache unbekannt)
+  const rot = await A.evaluate(() => syncRotate());
+  out.rotate = rot.ok;
+  if (!rot.ok) out.rotateFehler = String(rot.error || JSON.stringify(rot)).slice(0, 200);
+  const bl = await B.evaluate(() => syncOnce());
+  out.bBlocked = !bl.ok && /gesperrt/.test(bl.error);
+  if (!out.bBlocked) out.bFehler = String(bl.error || JSON.stringify(bl)).slice(0, 200);
   // aufräumen: Kopplung des iPhones lösen (Daten bleiben nur im Browser dieses Tests)
   await A.evaluate(() => syncRotate());
 

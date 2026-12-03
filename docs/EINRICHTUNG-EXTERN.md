@@ -16,24 +16,40 @@ Diese Schritte **verursachen keine Kosten und aktivieren noch nichts.**
 
 | # | Schritt | Dauer | Wofür | Was dann passiert |
 |---|---|---|---|---|
-| 1 | **Neues Cloudflare-Token** | etwa 5 Min. | Jede Worker-Bereitstellung (u. a. der gehärtete Agent nach der Richtlinie, E-Mail-Rückruf) | Sie sagen Bescheid; Claude öffnet das sichere Formular für `api.cloudflare.com`. Danach prüft Claude nur lesend, dass das Token funktioniert und **keine** Zonen- bzw. Domain-Rechte hat. |
+| 1 | **Neues Cloudflare-Token** | etwa 5 Min. | Bereitstellung von Agent 1.1.0 (nur Worker `vivalink-agent`) | Sie sagen Bescheid; Claude öffnet das sichere Formular für `api.cloudflare.com`. Danach prüft Claude nur lesend mit `scripts/pruefe-token.mjs`, dass das Token nur den Agenten erreicht und sonst nichts. |
 | 2 | **Google Teil A** | etwa 10 Min. | E-Mail-Baustein: nur Kopfzeilen lesen und einordnen; Antwortentwürfe entstehen in der App | Nichts, bis Sie den E-Mail-Baustein freigeben. Dann übernimmt Claude Client-ID und Secret über das sichere Formular. |
 | 3 | ~~Meta-Entwickler-App~~ | – | **Entfällt (Entscheidung 03.12.2026).** Keine Instagram-Anbindung; Statistiken tragen Sie selbst ein. | – |
 | 4 | ~~Angaben zur neuen Webseite~~ | – | **Entfällt.** Die Webseite wird nur von außen auf Erreichbarkeit geprüft; dafür ist kein Zugang nötig. Eine Formular-Weiterleitung ist nicht geplant. | – |
 
 ## 1. Cloudflare-Token (ersetzt das am 02.12.2026 abgelaufene)
-Empfohlen ist ein **kontoeigenes Token nur für die drei Management-Worker** (Lösung B in `docs/CLOUDFLARE-KONTENTRENNUNG.md`). Die Webseite ist damit durch Cloudflare selbst ausgeschlossen, nicht nur durch unsere Software.
-1. dash.cloudflare.com → **Manage Account** → **Account API Tokens** → **Create Token** → **Custom token**.
-2. Name: „vivalink-claude-2026-12“.
-3. Rechte:
-   - **Workers**, Bereich **Specified Workers**: nur `vivalink-sync`, `vivalink-agent`, `vivalink-ki`, Rolle **Editor**.
-   - Falls verlangt: Account · Account Settings · Read.
-   - **Nicht** erteilen: D1, Zonen, DNS, Domains, Pages, Abrechnung, Mitglieder, andere Tokens. Agent 1.1.0 legt seine Tabellen selbst an; für die Bereitstellung ist kein Datenbankrecht nötig.
-4. **TTL kurz halten:** nur für das anstehende Bereitstellungsfenster (Empfehlung 7 Tage), danach löschen und bei Bedarf neu anlegen.
-5. Token erstellen und den angezeigten Wert **nur** in das sichere Formular eingeben. Claude öffnet es auf Ihr Zeichen hin („Token ist bereit“).
-6. **Falls die Auswahl „Specified Workers“ nicht angeboten wird:** Kein Token mit Rechten für alle Worker anlegen. Sagen Sie mir Bescheid; dann entscheiden Sie zwischen dem alten Token-Modell (Schutz nur durch unsere Software) und einem eigenen Konto (Lösung C).
+Entscheidung des Gründers vom 03.12.2026: **Token technisch auf einzelne Worker beschränkt**, kein Umzug in ein eigenes Konto (`docs/CLOUDFLARE-KONTENTRENNUNG.md`).
 
-Was Cloudflare begrenzt, was unsere Software zusätzlich begrenzt und wie Schäden klein bleiben: `docs/CLOUDFLARE-SICHERHEIT.md`. Vor jeder Bereitstellung prüft Claude weiterhin die Bereitstellungssperre. Mit dem beschränkten Token sieht Claude andere Worker gar nicht; die Prüfung vor und nach der Bereitstellung umfasst dann die drei eigenen Worker.
+**Benötigt wird zunächst nur der Hintergrund-Agent.** Die unmittelbar anstehende Arbeit ist die Bereitstellung von Agent 1.1.0 (separate Freigabe). Synchronisierung und KI-Worker bleiben unverändert und werden nicht freigegeben. Für weitere Worker gibt es später, nur bei Bedarf, ein eigenes kurzlebiges Token.
+
+| Recht | Nötig? | Begründung |
+|---|---|---|
+| Workers · **nur `vivalink-agent`** · Rolle **Editor** | ja | Programm des Agenten aktualisieren; der Zeitplan (alle 15 Min.) gehört zum Worker |
+| Neue Worker anlegen (Rolle Admin) | **nein** | Der Agent existiert bereits |
+| D1 (Datenbanken) | **nein** | Agent 1.1.0 legt seine Tabellen selbst an; Datenbank-Verknüpfungen werden ohne D1-Recht übernommen |
+| Geheimnisse des Workers | **nein** | `AGENT_OWNER` ist bereits gesetzt und bleibt |
+| Zonen, DNS, Domains, Routen, Pages, Abrechnung, Mitglieder, Tokens, Kontoeinstellungen | **nein** | Webseite und Konto bleiben unerreichbar |
+
+**Schritte:**
+1. dash.cloudflare.com → **Manage Account** → **Account API Tokens** → **Create Token** → **Custom token**.
+2. Name: „vivalink-agent-2026-12“.
+3. Rechte: **Workers**, Bereich **Specified Workers**, nur **`vivalink-agent`**, Rolle **Editor**. Nichts weiter hinzufügen.
+   - Verlangt Cloudflare zwingend ein weiteres Recht (z. B. „Account Settings · Read“), bitte **nicht** hinzufügen, sondern mir den Hinweis nennen; ich prüfe es und Sie entscheiden.
+4. **TTL:** 7 Tage. Nach der Bereitstellung kann das Token sofort gelöscht werden.
+5. Kontokennung (Account ID) notieren. Sie steht rechts auf der Übersichtsseite des Kontos und ist kein Geheimnis; sie kommt aber nicht ins Repository.
+6. Token erstellen und den Wert **nur** in das sichere Formular eingeben. Claude öffnet es auf Ihr Zeichen hin („Token ist bereit“).
+7. **Wird die Auswahl „Specified Workers“ nicht angeboten** (z. B. im kostenlosen Tarif): **kein Token anlegen.** Sie entscheiden dann neu.
+
+**Prüfung vor jeder Bereitstellung (nur lesend, verändert nichts):** `CF_ACCOUNT_ID=… node scripts/pruefe-token.mjs` prüft über die Cloudflare-Schnittstelle:
+- Token gültig und höchstens 8 Tage gültig.
+- `vivalink-agent` erreichbar; `vivalink-sync`, `vivalink-ki` und jeder andere Worker (z. B. der Webseite) **nicht**.
+- D1, Zonen/DNS, Pages, Abrechnung, Mitglieder, Tokens und Worker-Domains **gesperrt**.
+
+Nur wenn alles bestanden ist, lege ich Ihnen das Ergebnis vor. Die Bereitstellung von Agent 1.1.0 erfolgt erst nach Ihrer separaten Freigabe. Zusätzlich gilt weiter die Bereitstellungssperre (`scripts/check-deploy.mjs`). Getestet: `tests/token-pruefung.spec.mjs`.
 
 ## 2. Google Teil A (Gmail, nur Kopfzeilen)
 Genaue Anleitung: `docs/EMAIL-DATENSPARSAM.md`, Abschnitt „Teil A“. In Kürze:
