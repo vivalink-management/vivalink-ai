@@ -1,5 +1,16 @@
 # Änderungsprotokoll
 
+## 2.23.0 (in Vorbereitung, Veröffentlichung nur nach Freigabe des Gründers) – Sicherheits- und Autonomierichtlinie technisch durchgesetzt
+
+Verbindliche Richtlinie des Gründers vom 03.12.2026: `docs/RICHTLINIE-AUTONOMIE.md`.
+- **Dauerhaft gesperrt, auf jeder Stufe und auch bei Bedienung durch den Gründer:** E-Mails senden, Instagram veröffentlichen (Beiträge, Reels, Storys), Kommentare und Direktnachrichten beantworten, folgen, liken, Zahlungen, Verträge, kostenpflichtige Dienste, externe Konto- und Rechteänderungen.
+- **Studio:** „Veröffentlicht“ ist nur noch ein **Vermerk**, nachdem Sie selbst in Instagram veröffentlicht haben (`post.markPublished`). Die Berechtigung „automatisch veröffentlichen“ ist nicht mehr erteilbar; eine ältere bleibt sichtbar, wirkt nie und lässt sich widerrufen.
+- **KI-Chat:** Aufträge zum Senden, Veröffentlichen, Antworten, Folgen, Liken, zu Verträgen und Kontoänderungen werden verständlich abgelehnt („Ich habe nichts ausgeführt“) und protokolliert.
+- **Hintergrund-Agent 1.1.0** (Bereitstellung nur mit Freigabe und neuem Cloudflare-Token): feste, eingefrorene Sperrliste plus Sperrwörter; Außenbereiche höchstens Stufe 2; untersagte Vorgänge werden nicht angelegt; letzte Prüfung vor jeder Wirkung; ausführend nur interne, risikoarme Selbstreparatur.
+- **Konnektoren:** nur Leserechte (`gmail.metadata`; Instagram nur Profil und Statistiken). Der vorbereitete Instagram-Veröffentlichungsweg ist entfernt; Zugänge mit mehr Rechten werden abgelehnt.
+- **Tests:** neue `tests/richtlinie.spec.mjs` prüft jede Schicht (Agent, Konnektoren, App, KI-Chat, Quelltext); bestehende Tests auf die neue Regel umgestellt, keiner abgeschwächt oder entfernt.
+- Datenformat unverändert (Datenversion 6), Rückbau auf 2.22.1 möglich.
+
 ## 2.22.1 (Freigabe des Gründers 03.12.2026) – Zielübersicht nennt leere Ziel-Einträge
 
 - Die Live-Prüfung von 2.22.0 hat gezeigt: Ein vorhandener leerer Eintrag, der als „Entscheidung“ gespeichert wurde, aber ein Ziel benennt (z. B. „Aktuelles operatives Unternehmensziel“), erschien nicht in der Zielübersicht der KI. Er stand nur im Gedächtnis-Kontext, dort mit „INHALT FEHLT“.
