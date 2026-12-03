@@ -12,6 +12,11 @@ Vorgabe des Gründers vom 03.12.2026: Automatische Störungsmeldungen an Claude 
   - alles nach „Bearer“.
 - **Was übrig bleibt:** Fehlerart, Fehlercode, die gekürzte Meldung ohne Inhalte, Fundstelle, Version und Zeitpunkte. Nur diese Felder werden übertragen.
 - **Keine Kosten:** Für Störungsmeldungen gibt es keine KI-Aufrufe und keine Netzanfragen außer dem vorhandenen kostenlosen Aufgaben-Postfach. Gesendet werden höchstens 3 Meldungen je Woche. Beides ist durch einen Test gesichert.
+- **Schlüsselwechsel in der Live-Prüfung, Ursache gefunden:** Die veröffentlichte Testversion war noch 2.8.3. Sie brach mit „Läuft bereits“ ab, wenn gerade eine Hintergrund-Synchronisierung lief, etwa die automatische Abholung nach dem Koppeln. Je nach Zeitpunkt trat das nur manchmal auf.
+  - Die aktuelle App wartet in diesem Fall. Das ist gezielt nachgestellt: 2.8.3 scheitert, 2.27.0 erneuert erfolgreich.
+  - Neuer dauerhafter Test in `tests/sync-laufend.spec.mjs`.
+  - Die Testversion ist auf 2.27.0 aktualisiert.
+  - Der Punkt wird in weiteren Live-Prüfungen beobachtet und gilt erst nach mehreren bestandenen Läufen als erledigt.
 - Tests: `tests/stoerung-datenschutz.spec.mjs` mit künstlichen Daten: Name, E-Mail-Adresse, Telefonnummer, IBAN, Token, Link und Unternehmenszahl gelangen nicht in die Meldung.
 
 

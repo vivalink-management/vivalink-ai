@@ -79,3 +79,35 @@ test("Änderung während einer laufenden Synchronisierung: ausdrückliches Synch
     .toBe(true);
   expect([...A.errors, ...B.errors]).toEqual([]);
 });
+
+// Ursache der gelegentlich fehlgeschlagenen Live-Prüfung (Schlüsselwechsel, „Läuft bereits“, 03.12.2026): Die damals
+// veröffentlichte Testversion 2.8.3 brach ab, wenn gerade eine Hintergrund-Synchronisierung lief (z. B. die automatische
+// Abholung 15/45 s nach dem Koppeln). Die App muss in diesem Fall warten und den Schlüssel erfolgreich erneuern.
+test("Schlüsselwechsel während einer laufenden Hintergrund-Synchronisierung: wartet und erneuert erfolgreich", async ({ browser }) => {
+  const A = await device(browser, "iPhone");
+  const R = (await A.evaluate(() => syncCreate())).recovery;
+  expect(R).toBeTruthy();
+  const r = await A.evaluate(async () => {
+    const f0 = window.fetch;
+    let once = true;
+    window.fetch = async (u, o) => {
+      if (once && (!o || !o.method || o.method === "GET") && String(u).includes("/v1/vault/")) {
+        once = false;
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+      return f0(u, o);
+    };
+    syncOnce(); // Hintergrund-Durchgang läuft (verlangsamt)
+    await new Promise((r) => setTimeout(r, 200));
+    const busy = SYNC.busy;
+    const rot = await syncRotate();
+    window.fetch = f0;
+    return { busy, ok: rot.ok, err: rot.error || null };
+  });
+  expect(r).toEqual({ busy: true, ok: true, err: null });
+  // das alte Gerät (Wiederherstellung mit dem alten Schlüssel) ist danach gesperrt
+  const B = await device(browser, "iPad", false);
+  const b = await B.evaluate((k) => syncRecover(k), R);
+  expect(b.ok).toBe(false);
+  expect(A.errors).toEqual([]);
+});
