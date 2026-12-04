@@ -53,7 +53,14 @@ Stand: 03.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
     - Alternativ ohne Token: im Cloudflare-Dashboard unter „Deployments“ zurückrollen oder in der App den Not-Aus betätigen.
   - Nicht live prüfbar: Die Inhaber-Bedienung (Not-Aus-Knopf, Freigaben, Protokoll) braucht den Tresor des Gründers. Sie ist durch Tests in der echten Laufzeit belegt; eine kurze Prüfung in der App wird empfohlen.
   - Keine Kosten (kostenloser Tarif). Freigaben 4 und 5 unberührt.
-  - Das Token wird nicht mehr benötigt und kann widerrufen werden.
+  - Das Token wurde vom Gründer am 04.12.2026 widerrufen.
+  - ✅ **Gerätetest Not-Aus (Gründer, iPhone, 04.12.2026):**
+    - 12:05 Agent angehalten; 12:06 Status „angehalten (Not-Aus)“; 12:07 wieder eingeschaltet, Status „aktiv“.
+    - Abgleich ohne neue Zugriffsrechte:
+      - Die öffentliche Statusabfrage zeigt danach `notaus: false`, Version 1.1.0, Zeitplan läuft, keine Störungen. Das passt zum Bericht.
+      - Die Zwischenzustände von 12:05 bis 12:07 hat keine automatische Prüfung erfasst; in diesem Zeitraum lief keine.
+    - Serverprotokoll: Jede Änderung wird als Eintrag „einstellung“ („Not-Aus EIN“ bzw. „Not-Aus aus“) in der Agent-Datenbank gespeichert. Lesbar ist er nur mit dem Tresor des Gründers, in der App unter Hintergrund-Agent → Protokoll; Claude hat dafür bewusst keinen Zugang.
+    - Damit sind Not-Aus in der App (Gerät) und auf Server-Ebene (`AGENT_AUS`, 04.12.2026) beide erfolgreich geprüft.
 - ✅ **Cloudflare-Token „twilight-paper-5357“ (04.12.2026): lesende Rechteprüfung BESTANDEN.**
   - Ersetzt durch den Gründer. Das Token ist kontoeigen, aktiv und läuft am 10.12.2026 um 22:59:59 UTC ab.
   - Erreichbar ist nur `vivalink-agent`; in der Worker-Liste ist nur er sichtbar.
