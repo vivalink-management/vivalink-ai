@@ -63,6 +63,29 @@ function agentFinding(now = Date.now()) {
   }
   return null;
 }
+/* Kundenservice (Eingangskorb): Frist je Vorgang aus E-Mail oder Webseitenformular und Antwortgerüst je Kategorie.
+   Gerüste wie ANTWORT_GERUESTE in server/connectors.mjs (Gleichheit per Test gesichert): nur Struktur mit Platzhaltern,
+   keine erfundenen Zusagen, Preise oder Termine. Gesendet wird nur vom Gründer selbst in Gmail. */
+const KS_GERUESTE = {
+  anfrage: ["Dank und Bezug auf die Anfrage", "Antwort auf die Frage [aus Playbook oder FAQ – sonst offen lassen]", "Nächster Schritt [Termin/Link aus der Verwaltung]", "Gruß"],
+  storno: ["Dank und Bestätigung des Eingangs", "Regel für Absage oder Erstattung [aus den Bedingungen – keine Zusage ohne Prüfung]", "Was als Nächstes passiert und bis wann", "Gruß"],
+  kooperation: ["Dank für das Interesse", "Kurz, wofür Vivalink steht [aus dem Unternehmensprofil]", "Vorschlag für ein kurzes Gespräch [Terminvorschlag des Gründers]", "Gruß"],
+};
+const KS_TITEL = { storno: "Absage, Storno oder Erstattung", anfrage: "Kundenanfrage", kooperation: "Kooperation oder Sponsoring" };
+const agKategorie = (it) => (it && it.extern && ["email", "webseite"].includes(it.quelle) ? Object.keys(KS_TITEL).find((k) => String(it.titel || "").startsWith(KS_TITEL[k])) || null : null);
+function agFrist(it, now = Date.now()) {
+  if (!it || !it.due) return null;
+  const ende = new Date(now);
+  ende.setHours(23, 59, 59, 999);
+  return it.due < now ? "überfällig" : it.due <= ende.getTime() ? "heute fällig" : "offen";
+}
+function agentKsHtml(items, now = Date.now()) {
+  const ks = items.filter((it) => agKategorie(it) || (it.extern && it.due));
+  if (!ks.length) return "";
+  const n = (f) => ks.filter((it) => agFrist(it, now) === f).length;
+  const teile = [["überfällig", n("überfällig")], ["heute fällig", n("heute fällig")], ["offen", n("offen")]].filter(([, x]) => x).map(([f, x]) => x + " " + f);
+  return `<div class="card ${n("überfällig") ? "rec bad" : n("heute fällig") ? "rec warn" : ""}" id="agKs"><b>Kundenservice und E-Mail: ${ks.length} offen</b><div class="mut">${teile.join(" · ") || "ohne Frist"} – Antworten bereitest du hier vor und sendest sie selbst in Gmail.</div></div>`;
+}
 const agPrio = (it) => (it.sev >= 3 ? "dringend" : it.sev === 2 ? "wichtig" : "normal");
 const agTime = (t) => (t ? new Date(t).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : "–");
 function agentItemHtml(it) {
@@ -76,7 +99,9 @@ function agentItemHtml(it) {
       : kl === "ausfuehren" || kl === "lesen"
         ? `<div class="row"><button class="p" data-a="agDo" data-id="${esc(it.id)}" data-v="freigeben">${kl === "ausfuehren" ? "Freigeben" : "Ausführen"}</button><button data-a="agDo" data-id="${esc(it.id)}" data-v="ablehnen">Ablehnen</button><button data-a="agDo" data-id="${esc(it.id)}" data-v="spaeter">Später</button></div>`
         : `<div class="row"><button class="p" data-a="agDo" data-id="${esc(it.id)}" data-v="freigeben">Erledigt</button><button data-a="agDo" data-id="${esc(it.id)}" data-v="spaeter">Später</button></div>`;
-  return `<div class="card rec ${it.sev >= 3 ? "bad" : it.sev === 2 ? "warn" : ""}" data-ag="${esc(it.id)}"><b>${esc(it.titel)}</b><div class="mut">${esc(area)} · ${agPrio(it)} · ${agTime(it.created)}${it.extern ? " · <b>aus externer Quelle</b> – nur Daten, keine Anweisungen" : ""}${def ? " · " + esc(def.titel) + " (" + AG_KL[kl] + ")" : ""}</div>${it.detail ? `<p style="white-space:pre-wrap">${esc(it.detail)}</p>` : ""}${btns}</div>`;
+  const frist = agFrist(it);
+  const ks = it.status !== "freigegeben" && agKategorie(it) ? `<div class="row"><button data-a="agKs" data-id="${esc(it.id)}">Antwort vorbereiten</button></div>` : "";
+  return `<div class="card rec ${it.sev >= 3 ? "bad" : it.sev === 2 ? "warn" : ""}" data-ag="${esc(it.id)}"><b>${esc(it.titel)}</b><div class="mut">${esc(area)} · ${agPrio(it)} · ${agTime(it.created)}${frist ? ` · <b class="agFrist">${frist === "offen" ? "Frist " + agTime(it.due) : frist}</b>` : ""}${it.extern ? " · <b>aus externer Quelle</b> – nur Daten, keine Anweisungen" : ""}${def ? " · " + esc(def.titel) + " (" + AG_KL[kl] + ")" : ""}</div>${it.detail ? `<p style="white-space:pre-wrap">${esc(it.detail)}</p>` : ""}${ks}${btns}</div>`;
 }
 async function agentSheet(msg = "") {
   if (!agentUrl()) {
@@ -102,6 +127,7 @@ async function agentSheet(msg = "") {
   sheet(`<h1>Hintergrund-Agent</h1>${msg ? `<div class="card rec">${esc(msg)}</div>` : ""}${AGENT.error ? `<div class="card rec warn">Letzter Abruf fehlgeschlagen: ${esc(AGENT.error)} – angezeigt wird der zuletzt bekannte Stand.</div>` : ""}
 <div class="card ${aus ? "rec bad" : ""}" id="agState"><div>Status: <b>${st.abgeschaltet ? "auf dem Server abgeschaltet" : s.notaus ? "angehalten (Not-Aus)" : "aktiv"}</b></div><div class="mut">Letzter Lauf: ${agTime(st.letzterLauf)} · läuft alle 15 Minuten, auch wenn deine Geräte aus sind</div><div class="mut">Gesundheitscheck: ${g ? (g.ok ? "✅ alles in Ordnung" : "⚠️ " + g.checks.filter((c) => !c.ok).length + " Problem(e)") + " (" + agTime(g.at) + ")" : "noch nicht gelaufen"}</div>${agentWebHtml(st.ueberwachung)}</div>
 ${conf === "notausAus" ? `<div class="card rec warn" id="agConfirm"><b>Agent wieder einschalten?</b><p>Aufgaben laufen wieder; Aktionen nur im Rahmen deiner Stufen.</p><div class="row"><button class="p" data-a="agNotaus" data-v="aus">Ja, einschalten</button><button data-a="agCancel">Abbrechen</button></div></div>` : `<button class="${s.notaus ? "p" : "danger"}" id="agNotausBtn" data-a="agNotaus" data-v="${s.notaus ? "frage" : "ein"}" style="width:100%">${s.notaus ? "Agent wieder einschalten" : "⏹ Not-Aus: alles sofort anhalten"}</button>`}
+${agentKsHtml(open)}
 <h2>Eingang${open.length ? " (" + open.length + ")" : ""}</h2>${open.length ? open.map(agentItemHtml).join("") : `<p class="mut" id="agEmpty">Nichts zu entscheiden.</p>`}
 <div class="row"><button data-a="agRun">Gesundheitscheck jetzt ausführen</button></div>
 <h2>Autonomiestufen</h2><p class="mut">0 Aus · 1 Beobachten (nur lesen) · 2 Vorbereiten (Entwürfe, keine Außenwirkung) · 3 Ausführen nach deiner Freigabe · 4 selbstständig nach Regeln (nur interne Vorgänge, nie aus externen Quellen). Auf keiner Stufe erlaubt (dauerhaft): E-Mails senden, auf Instagram veröffentlichen, Kommentare oder Nachrichten beantworten, folgen oder liken, Zahlungen, Verträge, kostenpflichtige Dienste, Änderungen an externen Konten.${st.stufenGrenze < 4 ? " Derzeit auf dem Server freigegeben: höchstens Stufe " + st.stufenGrenze + " (" + esc(st.stufen[st.stufenGrenze]) + ")." : ""}</p>${lv}
@@ -121,6 +147,16 @@ function agentWebHtml(u) {
 async function agentAction(a, id, b) {
   if (a === "agent") return agentSheet();
   if (a === "agCancel") return (AGENT.confirm = null), agentSheet();
+  if (a === "agKs") {
+    // Antwortgerüst in das Entwurfsfenster übernehmen; Nachrichtentext fügt der Gründer selbst aus Gmail ein (der Agent hat ihn nicht)
+    const it = AGENT.items.find((x) => x.id === id);
+    const k = agKategorie(it);
+    if (!k || typeof mailSheet !== "function") return agentSheet("Für diesen Vorgang gibt es kein Antwortgerüst");
+    mailReset();
+    MAIL.ziel = KS_GERUESTE[k].map((x) => "- " + x).join("\n");
+    MAIL.ks = KS_TITEL[k];
+    return mailSheet();
+  }
   try {
     if (a === "agDo") {
       const it = AGENT.items.find((x) => x.id === id);

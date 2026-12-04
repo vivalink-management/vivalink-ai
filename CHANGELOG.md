@@ -8,6 +8,11 @@
   - Eine Störung entsteht erst nach 2 Fehlschlägen in Folge, ohne Doppelung. Sie wird erst als behoben markiert, wenn eine Prüfung wieder erfolgreich war (mit Statuscode und Antwortzeit als Nachweis).
   - Seiteninhalte werden nicht gespeichert, nur ein Fingerabdruck zur Erkennung von Änderungen. Die öffentliche Statusabfrage nennt nur Kennungen, keine Adressen.
   - Not-Aus und die Stufe „Aus“ für Technik verhindern die Abrufe. Kosten: keine (wenige Abrufe im kostenlosen Rahmen).
+- **Kundenservice in der App:**
+  - Vorgänge aus E-Mail und Webseitenformular zeigen ihre Frist („überfällig“, „heute fällig“ oder das Datum).
+  - Eine Übersicht oben im Eingang zählt die offenen Fälle.
+  - „Antwort vorbereiten“ übernimmt das Antwortgerüst der Kategorie (Anfrage, Storno, Kooperation) in das Entwurfsfenster. Den Nachrichtentext fügt der Gründer selbst aus Gmail ein; gesendet wird nur von ihm.
+  - Sicherheitskorrektur der Entwurfsprüfung: Unveränderte Gerüstzeilen zählen nicht als Vorgabe. Ein Wort wie „Erstattung“ im Gerüst unterdrückt also nie den Hinweis „Mögliche Zusage – bitte selbst entscheiden“. Ein Test schlägt ohne diese Korrektur fehl.
 - **App:** Die Agent-Ansicht zeigt je Adresse „erreichbar“ mit Antwortzeit oder „nicht erreichbar“ und die letzte Änderung; ohne Einrichtung „Überwachung nicht eingerichtet“.
 - Tests: `tests/agent-ueberwachung.spec.mjs` (Adressprüfung, Rhythmus, Störung/Behebung, Not-Aus, keine Inhalte) und ein Oberflächentest in `tests/agent-app.spec.mjs` (Desktop, iPhone, iPad).
 

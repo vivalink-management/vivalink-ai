@@ -202,3 +202,43 @@ test("Erreichbarkeit von Webseite und Kunden-App: „nicht eingerichtet“, dana
   expect(page.errs).toEqual([]);
   expect(ext).toEqual([]);
 });
+
+test("Kundenservice: Fristen im Eingang, Übersicht, Antwortgerüst im Entwurfsfenster – Senden nur durch den Gründer", async ({ page }) => {
+  test.setTimeout(60_000);
+  const { ANTWORT_GERUESTE } = await import("../server/connectors.mjs");
+  const base = await serve();
+  const ext = await open(page, base);
+  await page.evaluate(async (s) => ((S = s), migrate(), await save(), syncCreate()), v2State());
+  await own(page, base);
+  await cron(base);
+  // App und Server verwenden dieselben Gerüste (keine erfundenen Zusagen, nur Platzhalter)
+  expect(await page.evaluate(() => KS_GERUESTE)).toEqual(ANTWORT_GERUESTE);
+  const jetzt = Date.now();
+  // künstliche Vorgänge wie aus dem E-Mail-Konnektor bzw. dem Webseitenformular (nur Kopfzeilen, kein Nachrichtentext)
+  await item(base, { area: "kundenservice", titel: "Absage, Storno oder Erstattung: „Meetup Samstag“", detail: "E-Mail von privates Postfach (ungelesen).", sev: 2, extern: true, quelle: "email", due: jetzt - 3600e3, idem: "email:t1" });
+  await item(base, { area: "kundenservice", titel: "Kundenanfrage (Webseite): „Frage zum Ablauf“", detail: "Formular der Webseite.", sev: 1, extern: true, quelle: "webseite", due: jetzt + 3 * 86400e3, idem: "formular:t2" });
+  await item(base, { area: "email", titel: "Rechnung oder Beleg: „Dezember“", sev: 1, extern: true, quelle: "email", idem: "email:t3" });
+  await openAgent(page);
+  await expect(page.locator("#agKs")).toContainText("Kundenservice und E-Mail: 2 offen");
+  await expect(page.locator("#agKs")).toContainText("1 überfällig · 1 offen");
+  const storno = page.locator("[data-ag]").filter({ hasText: "Meetup Samstag" });
+  await expect(storno.locator(".agFrist")).toHaveText("überfällig");
+  await expect(page.locator("[data-ag]").filter({ hasText: "Frage zum Ablauf" }).locator(".agFrist")).toContainText("Frist ");
+  await expect(page.locator("[data-ag]").filter({ hasText: "Rechnung" }).locator('[data-a="agKs"]')).toHaveCount(0); // kein Gerüst für Rechnungen
+  // Gerüst übernehmen → Entwurfsfenster mit Struktur; ohne eingefügten Text kein Entwurf
+  await storno.locator('[data-a="agKs"]').click();
+  await expect(page.locator("#mlKs")).toContainText("Antwortgerüst: Absage, Storno oder Erstattung");
+  expect(await page.locator("#mlZiel").inputValue()).toBe(ANTWORT_GERUESTE.storno.map((x) => "- " + x).join("\n"));
+  await expect(page.locator("#mlText")).toHaveValue("");
+  // Entwurf ohne KI: Eine im Gerüst nur als Struktur genannte „Erstattung“ deckt keine Zusage – Prüfhinweis bleibt
+  await page.fill("#mlText", "Hallo, ich kann am Samstag nicht kommen. Bekomme ich das Geld zurück?");
+  await page.click("#mlGen");
+  await expect(page.locator("#mlOut")).toBeVisible();
+  await expect(page.locator("#mlHinweise")).toContainText(/Zusage|Erstattung|erstatt/i);
+  await expect(page.locator("#sheet")).not.toContainText("Senden"); // es gibt keinen Senden-Knopf
+  expect(await page.locator("#sheet button").allInnerTexts()).not.toContain("Senden");
+  // nichts davon wird gespeichert oder an den Agenten geschickt
+  expect(JSON.stringify(await page.evaluate(() => S))).not.toContain("Geld zurück");
+  expect(page.errs).toEqual([]);
+  expect(ext).toEqual([]);
+});
