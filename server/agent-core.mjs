@@ -398,13 +398,31 @@ async function healthCheck(c, settings, deps) {
   return { ok: true, text: sum.ok ? "alles in Ordnung (" + res.length + " Prüfungen)" : res.filter((r) => !r.ok).length + " Problem(e)" };
 }
 
-/* Selbstprüfung bei jedem Lauf: Kontingente, angehaltene Aufgaben, Stau freigegebener Vorgänge */
-async function selfCheck(c, q) {
+/* Warum wartet ein freigegebener Vorgang? Nur Analyse – ändert nichts und führt nichts aus (Richtlinie: keine neue
+   Autonomie). Ursachen ohne Inhalte: Stufe, Not-Aus, Tagesgrenze, letzter technischer Fehler. */
+export function stauUrsache(it, s, env, q = {}) {
+  if (!it.action || !ACTIONS[it.action.type]) return "unbekannte Aktion";
+  const p = permit({ type: it.action.type, approved: true, extern: it.extern }, s, env);
+  if (!p.ok) return p.why;
+  if ((q.exec || 0) >= LIMITS.execPerDay) return "Tagesgrenze für Ausführungen erreicht";
+  if (it.fehler) return "letzter Versuch fehlgeschlagen (" + str(it.fehler, 60) + ")";
+  return "Ursache unklar (wartet auf den nächsten Lauf)";
+}
+/* Selbstprüfung bei jedem Lauf: Kontingente, angehaltene Aufgaben, Stau freigegebener Vorgänge (mit Ursachen) */
+async function selfCheck(c, q, s) {
   const near = q.req >= LIMITS.requestsPerDay * 0.8 || q.writes >= LIMITS.writesPerDay * 0.8;
   if (near) await createItem(c, { area: "technik", titel: HEALTH_CODES.agent_quota.titel, detail: `Heute ${q.req} Anfragen, ${q.writes} Schreibvorgänge (eigene Grenzen ${LIMITS.requestsPerDay}/${LIMITS.writesPerDay}, kostenlos 100.000).`, sev: 2, idem: "gesundheit:agent_quota", action: { type: "hinweis" } });
   else await resolveIdem(c, "gesundheit:agent_quota", "Kontingent wieder unkritisch");
   const st = (await c.store.listItems({ statuses: ["freigegeben"], limit: 50 })).filter((i) => c.now - i.updated > 3600e3);
-  if (st.length) await createItem(c, { area: "technik", titel: HEALTH_CODES.agent_stau.titel, detail: st.length + " freigegebene Vorgänge seit über einer Stunde offen.", sev: 2, idem: "gesundheit:agent_stau", action: { type: "hinweis" } });
+  if (st.length) {
+    const n = {};
+    for (const it of st) {
+      const u = s ? stauUrsache(it, s, c.env, q) : "Ursache unklar";
+      n[u] = (n[u] || 0) + 1;
+    }
+    const ursachen = Object.entries(n).sort((a, b) => b[1] - a[1]).map(([u, k]) => k + "× " + u).join("; ");
+    await createItem(c, { area: "technik", titel: HEALTH_CODES.agent_stau.titel, detail: st.length + " freigegebene Vorgänge seit über einer Stunde offen. Ursachen: " + ursachen + ". Empfehlung: Stufe bzw. Not-Aus prüfen oder den Vorgang ablehnen; der Agent ändert dafür nichts selbst.", sev: 2, idem: "gesundheit:agent_stau", action: { type: "hinweis" } });
+  }
   else await resolveIdem(c, "gesundheit:agent_stau", "keine wartenden Vorgänge mehr");
 }
 
@@ -423,7 +441,7 @@ export async function runCron(deps, { now = Date.now(), manual = null } = {}) {
     // Notbremse Kontingent: über der eigenen Tagesgrenze nur noch Selbstprüfung
     const over = q.req >= LIMITS.requestsPerDay || q.writes >= LIMITS.writesPerDay;
     if (s.notaus || over) {
-      if (over) await selfCheck(c, q);
+      if (over) await selfCheck(c, q, s);
       out.why = s.notaus ? "Not-Aus aktiv" : "Kontingent-Grenze";
       return out;
     }
@@ -441,7 +459,7 @@ export async function runCron(deps, { now = Date.now(), manual = null } = {}) {
       try {
         let r;
         if (name === "gesundheit") r = await healthCheck(c, s, deps);
-        else if (name === "selbstpruefung") r = (await selfCheck(c, q), { ok: true, text: "ok" });
+        else if (name === "selbstpruefung") r = (await selfCheck(c, q, s), { ok: true, text: "ok" });
         else if (name === "erreichbarkeit") {
           if (!webZiele(c.env).length) continue; // nicht eingerichtet: kein Abruf, kein Protokolleintrag
           r = await webCheck(c);
