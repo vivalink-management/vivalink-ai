@@ -13,7 +13,7 @@ Stand: 03.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
 - ✅ **2.22.1 veröffentlicht (03.12.2026, PR #31, Freigabe des Gründers):** Die Zielübersicht nennt Einträge ohne Inhalt. Live geprüft: 34 Dateien identisch mit `main`; Live-Prüfung Veröffentlichung, Agent und KI-Schutz erfolgreich.
   - Vor dem Zusammenführen schlug die Live-Prüfung erwartungsgemäß fehl, weil sie die veröffentlichte Version 2.22.0 mit 2.22.1 verglich. Nach der Veröffentlichung bestand sie.
 - ✅ **2.23.0 veröffentlicht (03.12.2026, PR #32, Freigabe des Gründers):** Live geprüft: 34 Dateien identisch mit `main`; Live-Prüfungen für Veröffentlichung, Agent, KI-Schutz, allgemeine Funktionen und Speichergrenze/Synchronisierung erfolgreich. Sicherheitssperren in der veröffentlichten App direkt geprüft (iPhone- und iPad-Größe, keine Fehler, keine fremden Adressen).
-  - Die Selbstdiagnose meldet zu Recht „Agent nicht auf dem Programmstand“ (bereitgestellt 1.0.0, `main` 1.1.0). Bis zur freigegebenen Bereitstellung von 1.1.0 kommt diese Meldung täglich.
+  - Die Selbstdiagnose meldete „Agent nicht auf dem Programmstand“; seit der Bereitstellung von Agent 1.1.0 (04.12.2026) ist sie wieder grün.
 - ✅ **2.24.0 veröffentlicht (03.12.2026, PR #33, Freigabe des Gründers):**
   - Inhalt: keine automatische Freigabe mehr, Bereitstellungssperre `scripts/check-deploy.mjs`, Instagram zurückgestellt, Google nur lesend mit Tests, Cloudflare-Sicherheitskonzept, Plan Abschnitt 13.
   - Live geprüft: 34 Dateien identisch mit `main`; Live-Prüfungen Veröffentlichung, Agent, KI-Schutz, allgemeine Funktionen und Speichergrenze/Synchronisierung erfolgreich.
@@ -30,6 +30,58 @@ Stand: 03.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
   - E-Mail-Fenster live: Vorlage, Kopieren, nichts gespeichert, keine Sendeanfragen.
   - Allgemeine Live-Prüfung (Testversion über den echten Server): einmal in WebKit/iPhone beim Schlüsselwechsel fehlgeschlagen (lief gleichzeitig mit anderen Live-Prüfungen; vermutlich Fehlversuchssperre des Servers je Adresse). Einzeln wiederholt in allen drei Varianten bestanden. Die Diagnose der Fehlermeldung ist ergänzt.
   - Worker unverändert.
+- ✅ **2.27.1 veröffentlicht (03.12.2026, PR #38, Freigabe des Gründers), live geprüft:**
+  - 35 Dateien sind identisch mit `main`.
+  - iPhone und iPad: Start in etwa 3 s, 0 Fehler, nur die eigene Adresse.
+  - Der neue Service Worker ist aktiv, nichts wartet, der alte Speicher ist entfernt.
+  - Alle untersagten Handlungen bleiben gesperrt.
+  - Störungsmeldung mit künstlichen Daten ohne jeden vertraulichen Inhalt.
+  - Live-Abläufe Veröffentlichung, Agent, KI-Schutz und Speichergrenze grün; allgemeine Live-Prüfung zweimal grün (Testversion 2.27.1).
+  - Beobachtung Schlüsselwechsel: zwei weitere bestandene Läufe in Folge; noch nicht als erledigt gewertet.
+  - Beobachtung Safari-Update: noch nicht als erledigt gewertet.
+- ✅ **Agent 1.1.0 bereitgestellt (04.12.2026, Freigabe des Gründers):**
+  - Voraussetzungen:
+    - Auf `main` 1993 Tests grün (Chromium und WebKit); lokal 159 Agent-, Richtlinien- und Autonomietests gegen den echten Worker.
+    - Token unmittelbar vorher erneut lesend geprüft und bestanden.
+  - Ablauf: Nur `vivalink-agent`, neue Version `aa787c1d` hochgeladen, dann auf 100 % geschaltet.
+  - Übernommen: Inhabernachweis, Datenbank-Bindungen, `AGENT_MAX_STUFE=2`, `AGENT_AUS=0`, Zeitplan alle 15 Min.
+  - Not-Aus auf Server-Ebene geprüft: Version `cf3da8cd` mit `AGENT_AUS=1` griff nach etwa 36 s durchgängig; zurück auf `aa787c1d` nach etwa 32 s.
+  - Vorher/Nachher-Vergleich: App, Testversion, Sync-Worker, KI-Worker, Webseiten-Worker und Zeitplan unverändert; geändert nur die Agent-Version 1.0.0 → 1.1.0.
+  - GitHub nach der Bereitstellung grün: Live-Prüfung Agent (1.1.0, Zugriffsschutz, fremder Tresor an allen Bedienpunkten abgewiesen), Selbstdiagnose, Wächter, allgemeine Live-Prüfung, Veröffentlichung.
+  - **Rückkehr:**
+    - Version 1.0.0 `eace3d15` ist erhalten: `wrangler versions deploy eace3d15-0a9a-49c6-9d08-d439979185a1@100% -c agent-wrangler.toml` (aus `server/`).
+    - Alternativ ohne Token: im Cloudflare-Dashboard unter „Deployments“ zurückrollen oder in der App den Not-Aus betätigen.
+  - Nicht live prüfbar: Die Inhaber-Bedienung (Not-Aus-Knopf, Freigaben, Protokoll) braucht den Tresor des Gründers. Sie ist durch Tests in der echten Laufzeit belegt; eine kurze Prüfung in der App wird empfohlen.
+  - Keine Kosten (kostenloser Tarif). Freigaben 4 und 5 unberührt.
+  - Das Token wurde vom Gründer am 04.12.2026 widerrufen.
+  - ✅ **Gerätetest Not-Aus (Gründer, iPhone, 04.12.2026):**
+    - 12:05 Agent angehalten; 12:06 Status „angehalten (Not-Aus)“; 12:07 wieder eingeschaltet, Status „aktiv“.
+    - Abgleich ohne neue Zugriffsrechte:
+      - Die öffentliche Statusabfrage zeigt danach `notaus: false`, Version 1.1.0, Zeitplan läuft, keine Störungen. Das passt zum Bericht.
+      - Die Zwischenzustände von 12:05 bis 12:07 hat keine automatische Prüfung erfasst; in diesem Zeitraum lief keine.
+    - Serverprotokoll: Jede Änderung wird als Eintrag „einstellung“ („Not-Aus EIN“ bzw. „Not-Aus aus“) in der Agent-Datenbank gespeichert. Lesbar ist er nur mit dem Tresor des Gründers, in der App unter Hintergrund-Agent → Protokoll; Claude hat dafür bewusst keinen Zugang.
+    - Damit sind Not-Aus in der App (Gerät) und auf Server-Ebene (`AGENT_AUS`, 04.12.2026) beide erfolgreich geprüft.
+- ✅ **Cloudflare-Token „twilight-paper-5357“ (04.12.2026): lesende Rechteprüfung BESTANDEN.**
+  - Ersetzt durch den Gründer. Das Token ist kontoeigen, aktiv und läuft am 10.12.2026 um 22:59:59 UTC ab.
+  - Erreichbar ist nur `vivalink-agent`; in der Worker-Liste ist nur er sichtbar.
+  - Mit 401/403 gesperrt bzw. ohne Einträge:
+    - die Worker `vivalink-sync`, `vivalink-ki` und `vivalink-webseite` (Einstellungen und Code);
+    - D1, KV, R2;
+    - Zonen/DNS (0 Einträge), Pages;
+    - Abrechnung, Mitglieder, Token-Verwaltung, Kontoeinstellungen;
+    - Worker-Domains und Subdomain.
+  - Nur GET-Anfragen, nichts verändert.
+  - Agent 1.1.0 wird erst nach gesonderter Freigabe bereitgestellt.
+- **Vorheriges Token (03.12.2026 nachts): NICHT bestanden, inzwischen ersetzt.**
+  - Das in der Claude-Umgebung hinterlegte Token ist gültig und läuft am 09.12.2026 um 22:59 UTC ab.
+  - Abweichungen von der Vorgabe:
+    - Es ist benutzereigen statt kontoeigen.
+    - Es erreicht alle vier Worker (auch `vivalink-sync`, `vivalink-ki` und `vivalink-webseite`).
+    - Es sieht beide D1-Datenbanken, die Domain-Zone (DNS) und die Mitgliederliste.
+  - Gesperrt sind: Pages, Abrechnung, Token-Verwaltung; Worker-Domains sind leer.
+  - Geprüft wurde nur lesend (GET); nichts wurde verändert.
+  - Ob das hinterlegte Token das neue ist oder ein älteres, ist von hier aus nicht feststellbar. Der Gründer prüft das in Cloudflare.
+  - Das Prüfskript meldet jetzt ein fehlendes Token eindeutig, wertet 400/429/5xx nie als „gesperrt“, prüft „kontoeigen“ und nutzt den Proxy der Umgebung automatisch.
 - **Cloudflare-Token (Entscheidung 03.12.2026):** nur Worker `vivalink-agent`, Rolle Editor, ohne D1 und ohne alles andere, 7 Tage. Vor der Bereitstellung lesende Rechteprüfung `scripts/pruefe-token.mjs`. Gibt es die Worker-Auswahl im kostenlosen Tarif nicht, wird kein Token angelegt und der Gründer entscheidet neu. Kein Umzug.
 - **2.27.1 (PR #38, Zweig `claude/stoerung-datenschutz`, alle Tests grün, Freigabe ausstehend):** Störungsmeldungen an Claude werden strenger bereinigt.
   - Entfernt werden zusätzlich: zitierte Inhalte, Links, IBAN, Tokens und lange Kennungen.

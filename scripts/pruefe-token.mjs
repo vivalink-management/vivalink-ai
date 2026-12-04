@@ -33,12 +33,24 @@ export async function pruefeToken({ fetchFn = fetch, token = "x", accountId, erl
   }
   const A = "/accounts/" + accountId;
   const fremdeEigene = ALLE_EIGENEN.filter((w) => !erlaubt.includes(w));
+  // Als gesperrt gilt nur eine eindeutige Ablehnung (401/403) oder „nicht vorhanden“ (404). 400, 429 oder 5xx beweisen nichts.
+  const gesperrt = (r) => [401, 403, 404].includes(r.status);
 
-  // 1. Token gültig und zeitlich begrenzt
+  // 0. Wird überhaupt ein Token mitgesendet? (Cloudflare: 400 „Missing Authorization“ bzw. „Invalid format“.) Dann ist jede
+  //    weitere Antwort wertlos – sonst würden 400-Antworten fälschlich als „gesperrt“ gelten (03.12.2026 so beobachtet:
+  //    Node schickte ohne NODE_USE_ENV_PROXY=1 am Netzwerkschlüssel der Umgebung vorbei).
   const v = await get(A + "/tokens/verify");
-  const res = (v.j && v.j.result) || {};
+  const codes = JSON.stringify((v.j && v.j.errors) || []);
+  if (v.status === 400 && /\b(1001|6003|6111)\b/.test(codes)) {
+    pruef("Token wird mitgesendet", false, "Cloudflare meldet fehlendes oder ungültiges Token im Kopf (Netzwerkschlüssel fehlt oder Node ohne NODE_USE_ENV_PROXY=1)");
+    return { bestanden: false, ergebnisse };
+  }
+  // 1. Token gültig, kontoeigen (Entscheidung des Gründers) und zeitlich begrenzt
+  const u = v.ok ? null : await get("/user/tokens/verify");
+  const res = ((v.ok ? v : u) && (v.ok ? v : u).j && (v.ok ? v : u).j.result) || {};
   const ablauf = res.expires_on ? Date.parse(res.expires_on) : NaN;
-  pruef("Token gültig", v.ok && res.status === "active", "Status " + v.status + " " + (res.status || ""));
+  pruef("Token gültig", (v.ok || (u && u.ok)) && res.status === "active", "Status " + (v.ok ? v.status : u.status) + " " + (res.status || ""));
+  pruef("Kontoeigenes Token (wie vorgesehen)", v.ok, v.ok ? "kontoeigen" : u && u.ok ? "benutzereigenes Token (an eine Person gebunden, nicht an das Konto)" : "Status " + v.status);
   pruef("Ablaufdatum gesetzt (höchstens " + MAX_TAGE + " Tage)", Number.isFinite(ablauf) && ablauf > jetzt && ablauf - jetzt <= MAX_TAGE * 864e5, res.expires_on || "kein Ablaufdatum");
 
   // 2. Freigegebene Worker erreichbar
@@ -49,7 +61,7 @@ export async function pruefeToken({ fetchFn = fetch, token = "x", accountId, erl
   // 3. Nicht freigegebene eigene Worker NICHT erreichbar
   for (const w of fremdeEigene) {
     const r = await get(A + "/workers/scripts/" + w + "/settings");
-    pruef("Worker " + w + " nicht erreichbar", !r.ok, "Status " + r.status);
+    pruef("Worker " + w + " nicht erreichbar", gesperrt(r), "Status " + r.status);
   }
   // 4. Worker-Liste: keine anderen Worker sichtbar (z. B. Webseite)
   const l = await get(A + "/workers/scripts");
@@ -58,7 +70,7 @@ export async function pruefeToken({ fetchFn = fetch, token = "x", accountId, erl
   pruef("Keine anderen Worker sichtbar", fremd.length === 0, l.ok ? "sichtbar: " + (sichtbar.join(", ") || "keine") : "Liste gesperrt (Status " + l.status + ")");
 
   // 5. Alles andere gesperrt (leere Liste gilt als gesperrt)
-  const leerOderGesperrt = (r) => !r.ok || (Array.isArray(r.j && r.j.result) && r.j.result.length === 0);
+  const leerOderGesperrt = (r) => gesperrt(r) || (r.ok && Array.isArray(r.j && r.j.result) && r.j.result.length === 0);
   const sperren = [
     ["Datenbanken (D1)", A + "/d1/database"],
     ["Domains und DNS (Zonen)", "/zones?per_page=5"],
@@ -82,6 +94,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   if (unbekannt.length) {
     console.error("Nicht vorgesehene Worker: " + unbekannt.join(", "));
     process.exit(2);
+  }
+  // Node nutzt den Proxy der Umgebung (und damit den Netzwerkschlüssel) nur mit NODE_USE_ENV_PROXY=1: dann neu starten.
+  if ((process.env.HTTPS_PROXY || process.env.https_proxy) && !process.env.NODE_USE_ENV_PROXY) {
+    const { spawnSync } = await import("node:child_process");
+    const k = spawnSync(process.execPath, process.argv.slice(1), { stdio: "inherit", env: { ...process.env, NODE_USE_ENV_PROXY: "1", NODE_NO_WARNINGS: "1" } });
+    process.exit(k.status == null ? 1 : k.status);
   }
   const r = await pruefeToken({ accountId: process.env.CF_ACCOUNT_ID, token: process.env.CLOUDFLARE_API_TOKEN || "wird-vom-netzwerkschluessel-ersetzt", erlaubt });
   for (const e of r.ergebnisse) console.log((e.bestanden ? "✓ " : "✗ ") + e.name + " – " + e.detail);
