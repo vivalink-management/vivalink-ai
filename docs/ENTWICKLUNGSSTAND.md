@@ -30,6 +30,15 @@ Stand: 03.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
   - E-Mail-Fenster live: Vorlage, Kopieren, nichts gespeichert, keine Sendeanfragen.
   - Allgemeine Live-Prüfung (Testversion über den echten Server): einmal in WebKit/iPhone beim Schlüsselwechsel fehlgeschlagen (lief gleichzeitig mit anderen Live-Prüfungen; vermutlich Fehlversuchssperre des Servers je Adresse). Einzeln wiederholt in allen drei Varianten bestanden. Die Diagnose der Fehlermeldung ist ergänzt.
   - Worker unverändert.
+- ✅ **2.27.1 veröffentlicht (03.12.2026, PR #38, Freigabe des Gründers), live geprüft:**
+  - 35 Dateien sind identisch mit `main`.
+  - iPhone und iPad: Start in etwa 3 s, 0 Fehler, nur die eigene Adresse.
+  - Der neue Service Worker ist aktiv, nichts wartet, der alte Speicher ist entfernt.
+  - Alle untersagten Handlungen bleiben gesperrt.
+  - Störungsmeldung mit künstlichen Daten ohne jeden vertraulichen Inhalt.
+  - Live-Abläufe Veröffentlichung, Agent, KI-Schutz und Speichergrenze grün; allgemeine Live-Prüfung zweimal grün (Testversion 2.27.1).
+  - Beobachtung Schlüsselwechsel: zwei weitere bestandene Läufe in Folge; noch nicht als erledigt gewertet.
+  - Beobachtung Safari-Update: noch nicht als erledigt gewertet.
 - **Cloudflare-Token, lesende Rechteprüfung (03.12.2026 nachts): NICHT bestanden – keine Bereitstellung.**
   - Das in der Claude-Umgebung hinterlegte Token ist gültig und läuft am 09.12.2026 um 22:59 UTC ab.
   - Abweichungen von der Vorgabe:
