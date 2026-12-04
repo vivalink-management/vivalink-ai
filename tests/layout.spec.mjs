@@ -410,6 +410,7 @@ for (const small of [false, 375, 320]) {
       for (const [i, o] of [
         [1, { area: "technik", titel: lang + " " + Math.random(), detail: "Empfehlung: " + "Worker prüfen und Protokoll ansehen. ".repeat(6), sev: 3, action: { type: "hinweis" } }],
         [2, { area: "email", titel: "Antwort an Kundin mit einem sehr langen Namen Beispielhausen-Musterfrau " + Math.random(), detail: "x".repeat(300), sev: 2, extern: true, action: { type: "email.entwurf", args: {} } }],
+        [3, { area: "kundenservice", titel: "Absage, Storno oder Erstattung: „Sehr langer Betreff zur Veranstaltungsteilnahmeabsage am Wochenende“", detail: "E-Mail von privates Postfach (ungelesen).", sev: 2, extern: true, quelle: "email", due: Date.now() - 3600e3, idem: "email:layout" }],
       ])
         await page.evaluate(async (o) => fetch("/__agent-item", { method: "POST", body: JSON.stringify(o) }), o), void i;
       const found = {};
@@ -430,6 +431,10 @@ for (const small of [false, 375, 320]) {
       await page.click('button[data-a="agLog"]');
       await expect(page.locator("#agLogBox")).not.toBeEmpty();
       await check("Hintergrund-Agent/Protokoll");
+      await expect(page.locator("#agKs")).toBeVisible();
+      await page.locator('[data-a="agKs"]').first().click();
+      await expect(page.locator("#mlKs")).toBeVisible();
+      await check("Kundenservice/Antwortgerüst");
       expect(found).toEqual({});
       expect(n404.filter((u) => !/\/v1\/vault\/[0-9a-f]{32}$/.test(u))).toEqual([]);
       expect(g.errors.filter((e) => !/status of 404/.test(e) || n404.length === 0)).toEqual([]);

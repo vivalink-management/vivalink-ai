@@ -175,3 +175,157 @@ test("Agent nicht erreichbar: letzter bekannter Stand mit Hinweis, keine Fehler"
   await expect(page.locator("#agState")).toContainText("aktiv");
   expect(page.errs).toEqual([]);
 });
+
+test("Erreichbarkeit von Webseite und Kunden-App: „nicht eingerichtet“, danach Status je Adresse als Text", async ({ page }) => {
+  test.setTimeout(60_000);
+  const base = await serve();
+  const ext = await open(page, base);
+  await page.evaluate(async (s) => ((S = s), migrate(), await save(), syncCreate()), v2State());
+  await own(page, base);
+  await cron(base);
+  await openAgent(page);
+  await expect(page.locator("#agWeb")).toHaveText("Webseite und Kunden-App: Überwachung nicht eingerichtet");
+  await page.click('button[data-a="close"]');
+  // wie per Worker-Variable: zwei künstliche Adressen, eine erreichbar, eine nicht (zweimal in Folge)
+  const ziele = "Webseite=https://web.example.invalid/,Kunden-App=https://app.example.invalid/";
+  await fetch(base + "/__agent-web?ziele=" + encodeURIComponent(ziele) + "&zustand=" + encodeURIComponent('{"web.example.invalid":200,"app.example.invalid":"aus"}'));
+  const t = cronNow();
+  await fetch(base + "/__agent-cron?now=" + t);
+  await fetch(base + "/__agent-cron?now=" + (t + 3 * 3600e3));
+  await openAgent(page);
+  const w = page.locator("#agWeb");
+  await expect(w).toContainText("Erreichbarkeit (alle 3 Std.)");
+  await expect(w).toContainText(/Webseite ✅ \d+ ms/);
+  await expect(w).toContainText("Kunden-App ⚠️ nicht erreichbar (2× in Folge)");
+  await expect(w).not.toContainText("example.invalid"); // Adressen stehen nicht in der Ansicht
+  await expect(page.locator("[data-ag]").filter({ hasText: "Nicht erreichbar: Kunden-App" })).toHaveCount(1);
+  expect(page.errs).toEqual([]);
+  expect(ext).toEqual([]);
+});
+
+test("Kundenservice: Fristen im Eingang, Übersicht, Antwortgerüst im Entwurfsfenster – Senden nur durch den Gründer", async ({ page }) => {
+  test.setTimeout(60_000);
+  const { ANTWORT_GERUESTE } = await import("../server/connectors.mjs");
+  const base = await serve();
+  const ext = await open(page, base);
+  await page.evaluate(async (s) => ((S = s), migrate(), await save(), syncCreate()), v2State());
+  await own(page, base);
+  await cron(base);
+  // App und Server verwenden dieselben Gerüste (keine erfundenen Zusagen, nur Platzhalter)
+  expect(await page.evaluate(() => KS_GERUESTE)).toEqual(ANTWORT_GERUESTE);
+  const jetzt = Date.now();
+  // künstliche Vorgänge wie aus dem E-Mail-Konnektor bzw. dem Webseitenformular (nur Kopfzeilen, kein Nachrichtentext)
+  await item(base, { area: "kundenservice", titel: "Absage, Storno oder Erstattung: „Meetup Samstag“", detail: "E-Mail von privates Postfach (ungelesen).", sev: 2, extern: true, quelle: "email", due: jetzt - 3600e3, idem: "email:t1" });
+  await item(base, { area: "kundenservice", titel: "Kundenanfrage (Webseite): „Frage zum Ablauf“", detail: "Formular der Webseite.", sev: 1, extern: true, quelle: "webseite", due: jetzt + 3 * 86400e3, idem: "formular:t2" });
+  await item(base, { area: "email", titel: "Rechnung oder Beleg: „Dezember“", sev: 1, extern: true, quelle: "email", idem: "email:t3" });
+  await openAgent(page);
+  await expect(page.locator("#agKs")).toContainText("Kundenservice und E-Mail: 2 offen");
+  await expect(page.locator("#agKs")).toContainText("1 überfällig · 1 offen");
+  const storno = page.locator("[data-ag]").filter({ hasText: "Meetup Samstag" });
+  await expect(storno.locator(".agFrist")).toHaveText("überfällig");
+  await expect(page.locator("[data-ag]").filter({ hasText: "Frage zum Ablauf" }).locator(".agFrist")).toContainText("Frist ");
+  await expect(page.locator("[data-ag]").filter({ hasText: "Rechnung" }).locator('[data-a="agKs"]')).toHaveCount(0); // kein Gerüst für Rechnungen
+  // Gerüst übernehmen → Entwurfsfenster mit Struktur; ohne eingefügten Text kein Entwurf
+  await storno.locator('[data-a="agKs"]').click();
+  await expect(page.locator("#mlKs")).toContainText("Antwortgerüst: Absage, Storno oder Erstattung");
+  expect(await page.locator("#mlZiel").inputValue()).toBe(ANTWORT_GERUESTE.storno.map((x) => "- " + x).join("\n"));
+  await expect(page.locator("#mlText")).toHaveValue("");
+  // Entwurf ohne KI: Eine im Gerüst nur als Struktur genannte „Erstattung“ deckt keine Zusage – Prüfhinweis bleibt
+  await page.fill("#mlText", "Hallo, ich kann am Samstag nicht kommen. Bekomme ich das Geld zurück?");
+  await page.click("#mlGen");
+  await expect(page.locator("#mlOut")).toBeVisible();
+  await expect(page.locator("#mlHinweise")).toContainText(/Zusage|Erstattung|erstatt/i);
+  await expect(page.locator("#sheet")).not.toContainText("Senden"); // es gibt keinen Senden-Knopf
+  expect(await page.locator("#sheet button").allInnerTexts()).not.toContain("Senden");
+  // nichts davon wird gespeichert oder an den Agenten geschickt
+  expect(JSON.stringify(await page.evaluate(() => S))).not.toContain("Geld zurück");
+  expect(page.errs).toEqual([]);
+  expect(ext).toEqual([]);
+});
+
+test("E-Mail: „nicht eingerichtet“, dann Google verbinden (nur Zustimmungsseite von Google), Status, Trennen mit Bestätigung", async ({ page }) => {
+  test.setTimeout(60_000);
+  const base = await serve();
+  const ext = await open(page, base);
+  await page.evaluate(async (s) => ((S = s), migrate(), await save(), syncCreate()), v2State());
+  await own(page, base);
+  await openAgent(page);
+  await expect(page.locator("#agMail")).toContainText("Google noch nicht eingerichtet");
+  await expect(page.locator('[data-a="agGoogle"]')).toHaveCount(0);
+  await page.click('button[data-a="close"]');
+  await fetch(base + "/__agent-google");
+  await page.evaluate(() => ((window.__geoeffnet = []), (window.open = (u) => (window.__geoeffnet.push(u), { opener: 1 }))));
+  await openAgent(page);
+  await expect(page.locator("#agMail")).toContainText("keine Texte, kein Senden");
+  await page.click('[data-a="agGoogle"]');
+  await expect(page.locator("#sheet")).toContainText("Google-Anmeldung geöffnet");
+  const urls = await page.evaluate(() => window.__geoeffnet);
+  expect(urls.length).toBe(1);
+  const u = new URL(urls[0]);
+  expect(u.origin).toBe("https://accounts.google.com");
+  expect(u.searchParams.get("scope")).toBe("https://www.googleapis.com/auth/gmail.metadata");
+  // Google leitet zurück (hier direkt an den Test-Agenten)
+  const r = await fetch(base + "/agent/v1/agent/google/rueckruf?state=" + u.searchParams.get("state") + "&code=gut");
+  expect(r.status).toBe(200);
+  expect(await r.text()).toContain("Google verbunden");
+  await page.click('button[data-a="close"]');
+  await openAgent(page);
+  await expect(page.locator("#agMail")).toContainText("✅ verbunden seit");
+  // Trennen nur mit Bestätigung
+  await page.click('[data-a="agGoogleAus"]');
+  await expect(page.locator("#agConfirm")).toContainText("Google trennen?");
+  await page.click('[data-a="agCancel"]');
+  await expect(page.locator("#agMail")).toContainText("✅ verbunden");
+  await page.click('[data-a="agGoogleAus"]');
+  await page.click('#agConfirm [data-a="agGoogleAus"][data-v="ok"]');
+  await expect(page.locator("#sheet")).toContainText("Google getrennt – Berechtigung bei Google widerrufen und gespeicherter Zugang gelöscht");
+  await expect(page.locator("#agMail")).toContainText("nicht verbunden");
+  expect(page.errs).toEqual([]);
+  expect(ext).toEqual([]);
+});
+
+test("Verträglich mit dem aktiven Agenten 1.1.0 (ohne Felder für Überwachung und E-Mail): Ansicht, Eingang, Not-Aus ohne Fehler", async ({ page }) => {
+  test.setTimeout(60_000);
+  const base = await serve();
+  const ext = await open(page, base);
+  // Antworten wie Agent 1.1.0: Status ohne „ueberwachung“ und „email“, Aufgaben ohne „erreichbarkeit“/„email“, Vorgänge ohne Frist
+  await page.route(base + "/agent/v1/agent/status", async (r) => {
+    const res = await r.fetch();
+    const j = await res.json();
+    if (j.version) {
+      j.version = "1.1.0";
+      delete j.ueberwachung;
+      delete j.email;
+      delete j.aufgaben.erreichbarkeit;
+      delete j.aufgaben.email;
+    }
+    await r.fulfill({ response: res, json: j });
+  });
+  await page.evaluate(async (s) => ((S = s), migrate(), await save(), syncCreate()), v2State());
+  await own(page, base);
+  await cron(base);
+  await item(base, { area: "kundenservice", titel: "Kundenanfrage: „Ohne Frist (alter Agent)“", sev: 1, extern: true, quelle: "email", idem: "email:alt1" });
+  await openAgent(page);
+  await expect(page.locator("#agState")).toContainText("aktiv");
+  await expect(page.locator("#agWeb")).toHaveCount(0);
+  await expect(page.locator("#agMail")).toHaveCount(0);
+  await expect(page.locator('[data-a="agGoogle"]')).toHaveCount(0);
+  const karte = page.locator("[data-ag]").filter({ hasText: "Ohne Frist" });
+  await expect(karte).toHaveCount(1);
+  await expect(karte.locator(".agFrist")).toHaveCount(0);
+  await expect(page.locator("#agKs")).toContainText("1 offen");
+  await expect(page.locator("#agKs")).toContainText("ohne Frist");
+  // Antwortgerüst funktioniert auch mit Vorgängen des alten Agenten
+  await karte.locator('[data-a="agKs"]').click();
+  await expect(page.locator("#mlKs")).toContainText("Antwortgerüst: Kundenanfrage");
+  await page.click('[data-a="mailClose"]');
+  // Not-Aus und Wiedereinschalten wie bisher
+  await openAgent(page);
+  await page.click("#agNotausBtn");
+  await expect(page.locator("#agState")).toContainText("angehalten (Not-Aus)");
+  await page.click("#agNotausBtn");
+  await page.click('#agConfirm [data-v="aus"]');
+  await expect(page.locator("#agState")).toContainText("aktiv");
+  expect(page.errs).toEqual([]);
+  expect(ext).toEqual([]);
+});

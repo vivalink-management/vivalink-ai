@@ -1,0 +1,274 @@
+// E-Mail-Baustein des Agenten (Google, nur „Kopfzeilen lesen“) – nur mit Google-Attrappe, ohne echte Zugänge.
+// Sichert: Zustimmung nur über einen einmaligen, kurz gültigen Zustand; nur genau gmail.metadata mit Erneuerungsschlüssel
+// wird gespeichert, und zwar verschlüsselt; mehr Rechte → nichts gespeichert; Abruf nur Kopfzeilen (GET, format=metadata),
+// keine Nachrichtentexte oder Vorschauen in Vorgängen, Status oder Protokoll; gesehene Nachrichten werden nicht erneut
+// abgerufen; widerrufener Zugang → Hinweis; Trennen löscht den Zugang; Not-Aus, Stufe „Aus“ und fehlende Einrichtung
+// verhindern jeden Abruf; Senden bleibt unmöglich.
+import { test, expect } from "@playwright/test";
+import { handleAgent, runCron, sha256hex, LIMITS } from "../server/agent-core.mjs";
+import { agentStore, readOnlyVault } from "../server/agent-store.mjs";
+import { d1Store } from "../server/d1-store.mjs";
+import { GMAIL } from "../server/connectors.mjs";
+import { sqliteD1 } from "./sqlite-d1.mjs";
+
+const VID = "c".repeat(32),
+  TOK = "d".repeat(64);
+const T0 = Date.UTC(2026, 11, 4, 1, 0, 0); // vor dem täglichen Gesundheitscheck
+const RT = "RT-GEHEIM-erneuerung-123";
+const ENV = { GOOGLE_CLIENT_ID: "client-test", GOOGLE_CLIENT_SECRET: "secret-test", GOOGLE_KEY: "k".repeat(40), GOOGLE_REDIRECT: "https://agent.example.invalid/v1/agent/google/rueckruf", EIGENE_DOMAINS: "vivalink.example" };
+
+/* Google-Attrappe */
+function google() {
+  const g = { calls: [], widerrufen: false, inbox: [], revoke: "ok" };
+  g.fetch = async (url, init = {}) => {
+    const u = new URL(String(url));
+    g.calls.push({ url: String(url), method: init.method || "GET", body: init.body || null });
+    if (String(url) === GMAIL.tokenUrl) {
+      const p = new URLSearchParams(init.body);
+      if (p.get("client_secret") !== ENV.GOOGLE_CLIENT_SECRET) return new Response("{}", { status: 401 });
+      if (p.get("grant_type") === "authorization_code") {
+        const code = p.get("code");
+        if (code === "gut") return Response.json({ access_token: "at-1", refresh_token: RT, scope: GMAIL.scope, expires_in: 3599 });
+        if (code === "breit") return Response.json({ access_token: "at-1", refresh_token: RT, scope: GMAIL.scope + " https://www.googleapis.com/auth/gmail.readonly" });
+        if (code === "ohneRT") return Response.json({ access_token: "at-1", scope: GMAIL.scope });
+        return new Response('{"error":"invalid_grant"}', { status: 400 });
+      }
+      if (p.get("grant_type") === "refresh_token") {
+        if (g.widerrufen || p.get("refresh_token") !== RT) return new Response('{"error":"invalid_grant"}', { status: 400 });
+        return Response.json({ access_token: "at-2", scope: GMAIL.scope });
+      }
+    }
+    if (String(url) === "https://oauth2.googleapis.com/revoke") {
+      if (g.revoke === "netz") throw new Error("ENOTFOUND");
+      if (g.revoke === "fehler") return new Response("{}", { status: 503 });
+      if (g.widerrufen || g.revoke === "ungueltig") return new Response('{"error":"invalid_token"}', { status: 400 });
+      if (new URLSearchParams(init.body).get("token") !== RT) return new Response('{"error":"invalid_token"}', { status: 400 });
+      g.widerrufen = true;
+      return new Response("", { status: 200 });
+    }
+    if (u.hostname === "gmail.googleapis.com") {
+      if ((init.headers || {}).authorization !== "Bearer at-2") return new Response("{}", { status: 401 });
+      const m = u.pathname.match(/\/messages\/([^/]+)$/);
+      if (!m) return Response.json({ messages: g.inbox.map((x) => ({ id: x.id })) });
+      if (u.searchParams.get("format") !== "metadata") return new Response("{}", { status: 403 });
+      const x = g.inbox.find((y) => y.id === m[1]);
+      return Response.json({ id: x.id, internalDate: String(x.t), labelIds: ["INBOX", "UNREAD"], snippet: "GEHEIMTEXT aus der Nachricht", payload: { headers: x.h } });
+    }
+    return new Response("unerwartet", { status: 599 });
+  };
+  return g;
+}
+async function setup(env0 = ENV) {
+  const env = { AGENT_OWNER: await sha256hex("agent:" + VID), ...env0 };
+  const db = sqliteD1();
+  await d1Store(db).put("v:" + VID, { th: await sha256hex(TOK), version: 1, blob: "{}" });
+  const g = google();
+  const agentDb = sqliteD1();
+  const deps = { store: agentStore(agentDb), vaultStore: readOnlyVault(db), env, fetch: g.fetch, connectors: {} };
+  const call = (what, body = {}, now = T0) => handleAgent({ method: "POST", path: "/v1/agent/" + what, auth: "Bearer " + TOK, body: JSON.stringify({ vault: VID, ...body }), client: "1.2.3.4", now }, deps).then((r) => ({ status: r.status, j: JSON.parse(r.body) }));
+  const rueckruf = (q, now = T0, client = "5.6.7.8") => handleAgent({ method: "GET", path: "/v1/agent/google/rueckruf", query: "?" + new URLSearchParams(q), client, now }, deps);
+  const roh = async () => JSON.stringify(await agentDb.prepare("SELECT * FROM ag_meta").all()) + JSON.stringify(await agentDb.prepare("SELECT * FROM ag_items").all()) + JSON.stringify(await agentDb.prepare("SELECT * FROM ag_log").all());
+  return { deps, call, rueckruf, g, roh };
+}
+const stateAus = (url) => new URL(url).searchParams.get("state");
+async function verbinden(s, now = T0) {
+  const st = await s.call("google/start", {}, now);
+  expect(st.status).toBe(200);
+  const r = await s.rueckruf({ state: stateAus(st.j.url), code: "gut" }, now + 60e3);
+  expect(r.status).toBe(200);
+  return r;
+}
+const H = (from, subject, extra = []) => [{ name: "From", value: from }, { name: "Subject", value: subject }, { name: "Date", value: "Fri, 4 Dec 2026 01:00:00 +0000" }, ...extra];
+
+test("Ohne Einrichtung: keine Zustimmung, kein Abruf, Rückruf abgewiesen", async () => {
+  const s = await setup({});
+  expect((await s.call("status")).j.email).toEqual({ bereit: false, verbunden: false });
+  expect((await s.call("google/start")).status).toBe(412);
+  expect((await s.rueckruf({ state: "x".repeat(32), code: "gut" })).status).toBe(400);
+  const r = await runCron(s.deps, { now: T0 });
+  expect(r.jobs.map((j) => j.name)).not.toContain("email");
+  expect(s.g.calls).toEqual([]);
+});
+
+test("Zustimmung: nur gmail.metadata, Zustand einmalig und 10 Minuten gültig, Erneuerungsschlüssel nur verschlüsselt", async () => {
+  const s = await setup();
+  const st = await s.call("google/start");
+  const u = new URL(st.j.url);
+  expect(u.origin + u.pathname).toBe(GMAIL.authUrl);
+  expect(u.searchParams.get("scope")).toBe(GMAIL.scope); // genau ein Recht
+  expect(u.searchParams.get("include_granted_scopes")).toBe("false");
+  expect(u.searchParams.get("redirect_uri")).toBe(ENV.GOOGLE_REDIRECT);
+  const state = stateAus(st.j.url);
+  // fremder oder fehlender Zustand
+  expect((await s.rueckruf({ state: "y".repeat(32), code: "gut" }, T0 + 1000)).status).toBe(400);
+  expect((await s.rueckruf({ code: "gut" }, T0 + 1000)).status).toBe(400);
+  expect(s.g.calls).toEqual([]); // ohne gültigen Zustand kein Code-Tausch
+  // abgelaufen nach 10 Minuten
+  const alt = stateAus((await s.call("google/start")).j.url);
+  expect((await s.rueckruf({ state: alt, code: "gut" }, T0 + 11 * 60e3)).status).toBe(400);
+  // gültig
+  const r = await s.rueckruf({ state, code: "gut" }, T0 + 60e3);
+  expect(r.status).toBe(200);
+  expect(r.body).toContain("Google verbunden");
+  expect(r.headers["content-security-policy"]).toContain("default-src 'none'");
+  expect(r.body).not.toContain(RT);
+  // genau einmal
+  expect((await s.rueckruf({ state, code: "gut" }, T0 + 90e3)).status).toBe(400);
+  const stat = (await s.call("status", {}, T0 + 2 * 60e3)).j.email;
+  expect(stat.bereit && stat.verbunden).toBe(true);
+  // im Speicher, im Protokoll und in Antworten nie im Klartext
+  expect(await s.roh()).not.toContain(RT);
+  expect(JSON.stringify(stat)).not.toContain(RT);
+  const log = (await s.call("protokoll", {}, T0 + 2 * 60e3)).j.eintraege;
+  expect(log.map((e) => e.was)).toContain("Google verbunden (nur Kopfzeilen lesen)");
+  expect(JSON.stringify(log)).not.toContain(RT);
+});
+
+test("Mehr Rechte oder kein Erneuerungsschlüssel: nichts gespeichert; Abbruch durch den Gründer: nichts gespeichert", async () => {
+  for (const code of ["breit", "ohneRT", "falsch"]) {
+    const s = await setup();
+    const state = stateAus((await s.call("google/start")).j.url);
+    const r = await s.rueckruf({ state, code }, T0 + 1000);
+    expect(r.status).toBeGreaterThanOrEqual(400);
+    expect(r.body).toContain("nichts gespeichert");
+    expect((await s.call("status", {}, T0 + 2000)).j.email.verbunden).toBe(false);
+    expect(await s.roh()).not.toContain(RT);
+  }
+  const s = await setup();
+  const state = stateAus((await s.call("google/start")).j.url);
+  const r = await s.rueckruf({ state, error: "access_denied" }, T0 + 1000);
+  expect(r.body).toContain("Es wurde nichts gespeichert");
+  expect(s.g.calls).toEqual([]);
+});
+
+test("Abruf: nur Kopfzeilen, Vorgänge ohne Inhalte, gesehene Nachrichten nicht erneut, alle 30 Minuten", async () => {
+  const s = await setup();
+  await verbinden(s);
+  s.g.inbox = [
+    { id: "m1", t: T0 - 3600e3, h: H("Erika Beispiel <erika.beispiel@example.com>", "Storno Meetup Samstag, Tel. 0170 1234567") },
+    { id: "m2", t: T0 - 7200e3, h: H("Firma <info@example.org>", "Frage zur Anmeldung") },
+    { id: "m3", t: T0 - 1800e3, h: H("News <news@example.com>", "Angebote der Woche", [{ name: "List-Unsubscribe", value: "<mailto:x@example.com>" }]) },
+    { id: "m4", t: T0 - 5 * 864e5, h: H("Alt <alt@example.org>", "Frage von letzter Woche") }, // vor dem Rückblick von 2 Tagen
+  ];
+  s.g.calls.length = 0;
+  const r1 = await runCron(s.deps, { now: T0 + 5 * 60e3 });
+  expect(r1.jobs.find((j) => j.name === "email").ok).toBe(true);
+  // nur lesend: Code-Tausch per POST an den Token-Endpunkt, sonst nur GET mit format=metadata
+  for (const c of s.g.calls) {
+    if (c.url === GMAIL.tokenUrl) expect(c.method).toBe("POST");
+    else {
+      expect(c.method).toBe("GET");
+      expect(c.url).toMatch(/\/messages\?labelIds=INBOX|format=metadata/);
+    }
+  }
+  const items = (await s.call("eingang", {}, T0 + 6 * 60e3)).j.items;
+  expect(items.map((i) => i.titel).sort()).toEqual(["Absage, Storno oder Erstattung: „Storno Meetup Samstag, Tel. [Telefon]“", "Kundenanfrage: „Frage zur Anmeldung“"].sort());
+  expect(items.every((i) => i.extern && i.quelle === "email" && i.due && i.action === null)).toBe(true);
+  const alles = JSON.stringify(items) + (await s.roh());
+  for (const geheim of ["GEHEIMTEXT", "erika.beispiel", "Erika", "1234567", RT]) expect(alles).not.toContain(geheim);
+  // innerhalb von 30 Minuten kein weiterer Abruf; danach nur die Liste, keine erneuten Einzelabrufe
+  s.g.calls.length = 0;
+  await runCron(s.deps, { now: T0 + 20 * 60e3 });
+  expect(s.g.calls).toEqual([]);
+  await runCron(s.deps, { now: T0 + 40 * 60e3 });
+  expect(s.g.calls.filter((c) => c.url.includes("format=metadata"))).toEqual([]);
+  expect((await s.call("eingang", {}, T0 + 41 * 60e3)).j.items.length).toBe(2);
+  // neue Nachricht → genau ein Einzelabruf
+  s.g.inbox.unshift({ id: "m5", t: T0 + 50 * 60e3, h: H("Kunde <k@example.org>", "Kooperation Sommerfest") });
+  s.g.calls.length = 0;
+  await runCron(s.deps, { now: T0 + 75 * 60e3 });
+  expect(s.g.calls.filter((c) => c.url.includes("format=metadata")).length).toBe(1);
+  expect((await s.call("eingang", {}, T0 + 76 * 60e3)).j.items.map((i) => i.titel)).toContain("Kooperation oder Sponsoring: „Kooperation Sommerfest“");
+  // Senden ist auf keinem Weg möglich
+  expect((await s.call("status", {}, T0 + 76 * 60e3)).j.aktionen["email.senden"].klasse).toBe("verboten");
+});
+
+test("Widerrufener Zugang: Hinweis an den Gründer; Trennen löscht den Zugang, danach kein Abruf", async () => {
+  const s = await setup();
+  await verbinden(s);
+  s.g.widerrufen = true;
+  const r = await runCron(s.deps, { now: T0 + 5 * 60e3 });
+  expect(r.jobs.find((j) => j.name === "email").ok).toBe(false);
+  const e = (await s.call("eingang", {}, T0 + 6 * 60e3)).j.items;
+  expect(e.map((i) => i.titel)).toContain("Google-Zugang funktioniert nicht mehr");
+  expect((await s.call("status", {}, T0 + 6 * 60e3)).j.email.fehler).toMatch(/HTTP 400/);
+  const t = await s.call("google/trennen", {}, T0 + 7 * 60e3);
+  expect(t.j).toMatchObject({ ok: true, getrennt: true, widerrufen: true }); // bei Google bereits ungültig = widerrufen
+  expect((await s.call("status", {}, T0 + 8 * 60e3)).j.email.verbunden).toBe(false);
+  expect(await s.roh()).not.toContain('"enc"');
+  s.g.calls.length = 0;
+  await runCron(s.deps, { now: T0 + 60 * 60e3 });
+  expect(s.g.calls).toEqual([]);
+});
+
+test("Not-Aus und Stufe „Aus“ für E-Mail: kein Abruf bei Google", async () => {
+  const s = await setup();
+  await verbinden(s);
+  s.g.inbox = [{ id: "m1", t: T0 - 60e3, h: H("a@example.org", "Frage") }];
+  let cur = (await s.call("einstellungen")).j;
+  await s.call("einstellungen", { ver: cur.ver, neu: { ...cur.einstellungen, notaus: true } });
+  s.g.calls.length = 0;
+  await runCron(s.deps, { now: T0 + 5 * 60e3 });
+  expect(s.g.calls).toEqual([]);
+  cur = (await s.call("einstellungen")).j;
+  await s.call("einstellungen", { ver: cur.ver, neu: { ...cur.einstellungen, notaus: false, levels: { ...cur.einstellungen.levels, email: 0 } } });
+  await runCron(s.deps, { now: T0 + 60 * 60e3 });
+  expect(s.g.calls).toEqual([]);
+});
+
+test("Rückruf: wiederholte ungültige Versuche werden gesperrt", async () => {
+  const s = await setup();
+  let last;
+  for (let i = 0; i <= LIMITS.authFails; i++) last = await s.rueckruf({ state: "z".repeat(20) + i, code: "gut" }, T0 + i, "9.9.9.9");
+  expect(last.status).toBe(429);
+  expect((await s.rueckruf({ state: "z".repeat(32), code: "gut" }, T0 + 100, "8.8.8.8")).status).toBe(400); // andere Herkunft nicht betroffen
+});
+
+test("Trennen widerruft die Berechtigung bei Google (POST revoke mit dem Erneuerungsschlüssel) und löscht den Zugang", async () => {
+  const s = await setup();
+  await verbinden(s);
+  s.g.calls.length = 0;
+  const t = await s.call("google/trennen", {}, T0 + 5 * 60e3);
+  expect(t.j).toMatchObject({ ok: true, getrennt: true, widerrufen: true });
+  const rv = s.g.calls.filter((c) => c.url === "https://oauth2.googleapis.com/revoke");
+  expect(rv.length).toBe(1);
+  expect(rv[0].method).toBe("POST");
+  expect(new URLSearchParams(rv[0].body).get("token")).toBe(RT);
+  expect(s.g.widerrufen).toBe(true); // bei Google tatsächlich entzogen
+  expect((await s.call("status", {}, T0 + 6 * 60e3)).j.email.verbunden).toBe(false);
+  expect(await s.roh()).not.toContain('"enc"');
+  expect(JSON.stringify(t.j) + (await s.roh())).not.toContain(RT);
+  const log = (await s.call("protokoll", {}, T0 + 6 * 60e3)).j.eintraege.map((e) => e.was);
+  expect(log).toContain("Google getrennt: Berechtigung bei Google widerrufen, gespeicherter Zugang gelöscht");
+  // erneutes Trennen: nichts mehr da, kein weiterer Aufruf bei Google
+  s.g.calls.length = 0;
+  expect((await s.call("google/trennen", {}, T0 + 7 * 60e3)).j).toMatchObject({ getrennt: false, widerrufen: false });
+  expect(s.g.calls).toEqual([]);
+});
+
+test("Widerruf scheitert (Google-Fehler oder nicht erreichbar): Zugang trotzdem gelöscht, Gründer wird zum Selbst-Widerruf aufgefordert", async () => {
+  for (const art of ["fehler", "netz"]) {
+    const s = await setup();
+    await verbinden(s);
+    s.g.revoke = art;
+    const t = await s.call("google/trennen", {}, T0 + 5 * 60e3);
+    expect(t.j).toMatchObject({ ok: true, getrennt: true, widerrufen: false });
+    expect(t.j.hinweis).toContain("Bitte selbst widerrufen: myaccount.google.com");
+    expect((await s.call("status", {}, T0 + 6 * 60e3)).j.email.verbunden).toBe(false);
+    expect(await s.roh()).not.toContain('"enc"');
+    expect((await s.call("protokoll", {}, T0 + 6 * 60e3)).j.eintraege.map((e) => e.was)).toContain("Google getrennt: gespeicherter Zugang gelöscht, Widerruf bei Google NICHT bestätigt");
+  }
+});
+
+test("Der Agent widerruft nie selbstständig: Läufe, Fehler und Not-Aus rufen den Widerruf nicht auf", async () => {
+  const s = await setup();
+  await verbinden(s);
+  s.g.inbox = [{ id: "m1", t: T0 - 60e3, h: H("a@example.org", "Frage") }];
+  await runCron(s.deps, { now: T0 + 5 * 60e3 });
+  s.g.widerrufen = true; // Zugang ungültig → nur Hinweis
+  await runCron(s.deps, { now: T0 + 40 * 60e3 });
+  const cur = (await s.call("einstellungen", {}, T0 + 41 * 60e3)).j;
+  await s.call("einstellungen", { ver: cur.ver, neu: { ...cur.einstellungen, notaus: true } }, T0 + 41 * 60e3);
+  await runCron(s.deps, { now: T0 + 80 * 60e3 });
+  expect(s.g.calls.filter((c) => c.url.includes("/revoke"))).toEqual([]);
+});

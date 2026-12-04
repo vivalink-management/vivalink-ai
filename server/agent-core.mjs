@@ -18,7 +18,8 @@
 // - Zugang nur für gekoppelte Geräte (Tresor-Zugang der Synchronisierung, nur lesend geprüft); die verschlüsselten
 //   Unternehmensdaten bleiben unlesbar.
 
-export const AGENT_VERSION = "1.1.0";
+import { emailBereit, emailAbruf, emailStatus, googleStart, googleRueckruf, googleTrennen, EMAIL_INTERVALL_MS } from "./agent-email.mjs";
+export const AGENT_VERSION = "1.2.0";
 
 /* Bereiche: Standardstufe und Obergrenze */
 export const AREAS = {
@@ -76,7 +77,12 @@ export const istVerboten = (type) => VERBOTEN.includes(String(type)) || (ACTIONS
 export const JOBS = {
   gesundheit: { area: "technik", klasse: "lesen", titel: "Täglicher technischer Gesundheitscheck", daily: true },
   selbstpruefung: { area: "technik", klasse: "lesen", titel: "Selbstprüfung des Agenten", everyRun: true },
+  // Webseite und Kunden-App: öffentliche Erreichbarkeit, alle 3 Stunden, ohne Zugang (nur wenn Adressen eingetragen sind)
+  erreichbarkeit: { area: "technik", klasse: "lesen", titel: "Erreichbarkeit von Webseite und Kunden-App", everyMs: 3 * 3600e3 },
+  // E-Mail: nur Kopfzeilen neuer Nachrichten (gmail.metadata), alle 30 Minuten – nur wenn Google verbunden ist
+  email: { area: "email", klasse: "lesen", titel: "Neue E-Mails einordnen (nur Kopfzeilen)", everyMs: EMAIL_INTERVALL_MS },
 };
+const eigeneDomains = (env = {}) => String(env.EIGENE_DOMAINS || "").split(",").map((x) => x.trim().toLowerCase()).filter((x) => /^[a-z0-9.-]+\.[a-z]{2,}$/.test(x));
 
 /* Grenzen (kostenloser Tarif: 100.000 Anfragen/Tag, D1 100.000 geschriebene Zeilen/Tag, 50 Unteranfragen je Aufruf) */
 export const LIMITS = {
@@ -296,7 +302,69 @@ export const HEALTH_CODES = {
   agent_quota: { sev: 2, titel: "Agent nahe am kostenlosen Kontingent", rat: "Agent hält Nicht-Notwendiges an; Ursache prüfen" },
   agent_job: { sev: 2, titel: "Aufgabe des Agenten angehalten", rat: "Fehlerursache im Protokoll prüfen" },
   agent_stau: { sev: 2, titel: "Freigegebene Vorgänge werden nicht ausgeführt", rat: "Protokoll prüfen" },
+  web_down: { sev: 3, titel: "Nicht erreichbar", rat: "Im Browser öffnen und beim Anbieter (Hosting, App-Plattform) prüfen; der Agent ändert dort nichts" },
 };
+
+/* ---------- Überwachung von Webseite und Kunden-App (nur öffentliche Erreichbarkeit, ohne Zugang) ----------
+   Adressen kommen ausschließlich aus der Worker-Variable UEBERWACHUNG („Name=https://…“, durch Komma getrennt, höchstens
+   4). Nur HTTPS, keine Zugangsdaten oder Schlüssel in der Adresse, nur GET. Gespeichert werden Status, Antwortzeit und ein
+   Fingerabdruck der Seite (für „zuletzt geändert“) – keine Inhalte. Störung erst nach 2 Fehlschlägen in Folge (keine
+   Fehlalarme bei kurzen Aussetzern); behoben erst, wenn eine Prüfung wieder erfolgreich ist. */
+export const WEB_MAX = 4;
+export function webZiele(env = {}) {
+  const out = [];
+  for (const teil of String(env.UEBERWACHUNG || "").split(",")) {
+    const i = teil.indexOf("=");
+    if (i < 1) continue;
+    const name = teil.slice(0, i).trim(),
+      url = teil.slice(i + 1).trim();
+    if (!/^[A-Za-zÄÖÜäöüß0-9 -]{1,30}$/.test(name)) continue;
+    let u;
+    try {
+      u = new URL(url);
+    } catch {
+      continue;
+    }
+    if (u.protocol !== "https:" || u.username || u.password || /(token|key|secret|passw|auth|sig)/i.test(u.search)) continue;
+    const key = name.toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    if (!key || out.some((z) => z.key === key)) continue;
+    out.push({ key, name, url: u.href });
+    if (out.length >= WEB_MAX) break;
+  }
+  return out;
+}
+async function webCheck(c) {
+  const ziele = webZiele(c.env);
+  if (!ziele.length) return { ok: true, text: "keine Adressen eingetragen" };
+  const sum = [];
+  for (const z of ziele) {
+    const r = await probe(c, z.url, { redirect: "follow" });
+    const m = ((await c.store.getMeta("web:" + z.key)) || { v: {} }).v;
+    const ok = r.ok && r.status >= 200 && r.status < 400;
+    const fp = ok ? (await sha256hex(r.text || "")).slice(0, 16) : m.fp || null;
+    const n = {
+      name: z.name,
+      ok,
+      status: r.status || 0,
+      fehler: ok ? null : str(r.error || "HTTP " + r.status, 80),
+      ms: r.ms,
+      at: c.now,
+      fails: ok ? 0 : (m.fails || 0) + 1,
+      seitOk: ok ? m.seitOk || c.now : m.seitOk || null,
+      fp,
+      geaendert: ok && m.fp && m.fp !== fp ? c.now : m.geaendert || null,
+    };
+    if (!ok) n.seitOk = null;
+    await c.store.putMeta("web:" + z.key, n);
+    const idem = "gesundheit:web_down:" + z.key;
+    if (ok) await resolveIdem(c, idem, "wieder erreichbar (HTTP " + r.status + ", " + r.ms + " ms)");
+    else if (n.fails >= 2) await createItem(c, { area: "technik", titel: HEALTH_CODES.web_down.titel + ": " + z.name, detail: n.fehler + " bei " + n.fails + " Prüfungen in Folge. Empfehlung: " + HEALTH_CODES.web_down.rat, sev: HEALTH_CODES.web_down.sev, idem, action: { type: "hinweis" } });
+    sum.push({ key: z.key, name: z.name, ok, status: n.status, ms: n.ms, fails: n.fails, geaendert: n.geaendert });
+  }
+  await c.store.putMeta("web:letzter", { at: c.now, ziele: sum });
+  const bad = sum.filter((x) => !x.ok);
+  return { ok: true, text: bad.length ? bad.map((x) => x.name).join(", ") + " nicht erreichbar" : "alle " + sum.length + " erreichbar" };
+}
 async function healthCheck(c, settings, deps) {
   const env = c.env;
   const res = [];
@@ -368,12 +436,20 @@ export async function runCron(deps, { now = Date.now(), manual = null } = {}) {
       if (lvl < NEED[job.klasse]) continue;
       const js = ((await c.store.getMeta("job:" + name)) || { v: {} }).v;
       if (js.pausiert && !manual) continue;
-      const due = manual || job.everyRun || (job.daily && js.lastDay !== day(now) && new Date(now).getUTCHours() >= s.gesundheitStunde);
+      const due = manual || job.everyRun || (job.daily && js.lastDay !== day(now) && new Date(now).getUTCHours() >= s.gesundheitStunde) || (job.everyMs && (!js.last || now - js.last >= job.everyMs));
       if (!due) continue;
       try {
         let r;
         if (name === "gesundheit") r = await healthCheck(c, s, deps);
         else if (name === "selbstpruefung") r = (await selfCheck(c, q), { ok: true, text: "ok" });
+        else if (name === "erreichbarkeit") {
+          if (!webZiele(c.env).length) continue; // nicht eingerichtet: kein Abruf, kein Protokolleintrag
+          r = await webCheck(c);
+        } else if (name === "email") {
+          if (!emailBereit(c.env)) continue;
+          r = await emailAbruf(c, createItem, { eigeneDomains: eigeneDomains(c.env) });
+          if (!r) continue; // nicht verbunden: kein Abruf, kein Protokolleintrag
+        }
         await c.store.putMeta("job:" + name, { ...js, last: now, lastDay: job.daily ? day(now) : js.lastDay, fails: 0, pausiert: false, ergebnis: str(r && r.text, 200) });
         if (name !== "selbstpruefung") await c.protokoll({ art: "aufgabe", was: job.titel, bereich: job.area, klasse: job.klasse, ergebnis: str(r && r.text, 200), manuell: !!manual });
         out.jobs.push({ name, ok: true, text: r && r.text });
@@ -441,8 +517,13 @@ async function authorize(vaultStore, b, auth) {
    einen eigenen Tresor anlegen; ein gültiger Tresor allein genügt deshalb nicht. */
 const owners = (env = {}) => String(env.AGENT_OWNER || "").split(",").map((x) => x.trim()).filter((x) => /^[0-9a-f]{64}$/.test(x));
 
-export async function handleAgent({ method, path, auth, body, client = "", now = Date.now() }, deps) {
+export async function handleAgent({ method, path, auth, body, client = "", now = Date.now(), query = "" }, deps) {
   const { store, vaultStore } = deps;
+  if (method === "GET" && path === "/v1/agent/google/rueckruf") {
+    // Rückruf der Google-Zustimmung: ohne Gerätezugang erreichbar, geschützt durch den einmaligen Zustand (state)
+    if (await blocked(store, client, now)) return json(429, { error: "too many attempts" });
+    return googleRueckruf(ctxOf(deps, now), new URLSearchParams(query), { fehlversuch: () => authFailed(store, client, now) });
+  }
   if (method === "GET" && path === "/v1/agent/health") {
     // öffentlich, ohne Unternehmensdaten: lebt der Agent, Not-Aus, offene technische Störungen (nur Kennungen)
     const run = await store.getMeta("run");
@@ -451,7 +532,7 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
     const age = run ? Math.round((now - run.v.at) / 60e3) : null;
     return json(200, { ok: run ? now - run.v.at < LIMITS.staleRunMs : false, service: "vivalink-agent", version: AGENT_VERSION, letzterLaufMin: age, notaus: s.notaus || (deps.env || {}).AGENT_AUS === "1", stoerungen: open });
   }
-  if (method !== "POST" || !/^\/v1\/agent\/(status|eingang|entscheiden|einstellungen|protokoll|ausfuehren)$/.test(path)) return json(404, { error: "not found" });
+  if (method !== "POST" || !/^\/v1\/agent\/(status|eingang|entscheiden|einstellungen|protokoll|ausfuehren|google\/start|google\/trennen)$/.test(path)) return json(404, { error: "not found" });
   if (await blocked(store, client, now)) return json(429, { error: "too many attempts" });
   if (typeof body !== "string" || body.length > 20000) return json(413, { error: "too large" });
   let b;
@@ -492,9 +573,19 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
         laeufe: run ? run.v.n : 0,
         aufgaben: jobs,
         gesundheit: ((await c.store.getMeta("gesundheit:letzter")) || {}).v || null,
+        ueberwachung: webZiele(c.env).length ? ((await c.store.getMeta("web:letzter")) || {}).v || { at: null, ziele: webZiele(c.env).map((z) => ({ key: z.key, name: z.name, ok: null })) } : null,
         kontingent: { ...q, grenzen: { anfragen: LIMITS.requestsPerDay, schreiben: LIMITS.writesPerDay, kostenlos: 100000 } },
         offen: await c.store.countItems("offen"),
+        email: await emailStatus(c),
       });
+    }
+    if (what === "google/start") {
+      const r = await googleStart(c, wer);
+      return json(r.status, r.body);
+    }
+    if (what === "google/trennen") {
+      const r = await googleTrennen(c, wer);
+      return json(r.status, r.body);
     }
     if (what === "eingang") {
       const items = await c.store.listItems({ statuses: ["offen", "freigegeben"], limit: 100 });

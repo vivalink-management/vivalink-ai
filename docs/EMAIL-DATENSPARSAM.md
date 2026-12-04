@@ -81,9 +81,9 @@ Der Agent lehnt jeden Zugang ab, der mehr als `gmail.metadata` enthält. Er ruft
    - Danach erscheinen Client-ID und Client-Secret. **Nicht kopieren, nicht in den Chat.** Claude öffnet dafür das sichere Formular; die Werte landen nur als Worker-Secrets im Agenten.
 
 **Teil B – einmalige Zustimmung (etwa 1 Minute, iPhone oder iPad):**
-1. In der App unter „Mehr › Hintergrund-Agent › Google verbinden“ tippen. Diese Funktion kommt mit dem E-Mail-Baustein.
+1. In der App unter „Mehr › Hintergrund-Agent › Google verbinden“ tippen. Die Funktion ist gebaut und getestet (App 2.28.0, Agent 1.2.0). Sie erscheint, sobald der Agent mit den Worker-Secrets `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` und `GOOGLE_KEY` bereitgestellt ist; das geschieht nur nach Freigabe.
 2. Mit dem Geschäftskonto anmelden und „Kopfzeilen lesen“ erlauben.
-3. Der Agent speichert den Zugang verschlüsselt mit einem eigenen Schlüssel im Worker. Er ist **nur** für dieses Postfach gültig.
+3. Der Agent speichert den Zugang verschlüsselt (AES-GCM, Schlüssel `GOOGLE_KEY` nur als Worker-Secret). Er ist **nur** für dieses Postfach gültig. Hat der Zugang mehr Rechte als „Kopfzeilen lesen“, wird nichts gespeichert. „Trennen“ in der App widerruft die Berechtigung bei Google und löscht den gespeicherten Zugang. Scheitert der Widerruf, erscheint die Aufforderung, ihn selbst unter myaccount.google.com vorzunehmen.
 
 **Teil C – optional, Admin-Konsole:** Falls der App-Zugriff Dritter in Ihrem Workspace eingeschränkt ist: admin.google.com › Sicherheit › Zugriffs- und Datenkontrolle › API-Steuerung › App-Zugriff verwalten. Dort die interne App „Vivalink Management AI“ als vertrauenswürdig eintragen.
 

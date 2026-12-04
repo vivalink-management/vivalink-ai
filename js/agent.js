@@ -63,6 +63,29 @@ function agentFinding(now = Date.now()) {
   }
   return null;
 }
+/* Kundenservice (Eingangskorb): Frist je Vorgang aus E-Mail oder Webseitenformular und Antwortgerüst je Kategorie.
+   Gerüste wie ANTWORT_GERUESTE in server/connectors.mjs (Gleichheit per Test gesichert): nur Struktur mit Platzhaltern,
+   keine erfundenen Zusagen, Preise oder Termine. Gesendet wird nur vom Gründer selbst in Gmail. */
+const KS_GERUESTE = {
+  anfrage: ["Dank und Bezug auf die Anfrage", "Antwort auf die Frage [aus Playbook oder FAQ – sonst offen lassen]", "Nächster Schritt [Termin/Link aus der Verwaltung]", "Gruß"],
+  storno: ["Dank und Bestätigung des Eingangs", "Regel für Absage oder Erstattung [aus den Bedingungen – keine Zusage ohne Prüfung]", "Was als Nächstes passiert und bis wann", "Gruß"],
+  kooperation: ["Dank für das Interesse", "Kurz, wofür Vivalink steht [aus dem Unternehmensprofil]", "Vorschlag für ein kurzes Gespräch [Terminvorschlag des Gründers]", "Gruß"],
+};
+const KS_TITEL = { storno: "Absage, Storno oder Erstattung", anfrage: "Kundenanfrage", kooperation: "Kooperation oder Sponsoring" };
+const agKategorie = (it) => (it && it.extern && ["email", "webseite"].includes(it.quelle) ? Object.keys(KS_TITEL).find((k) => String(it.titel || "").startsWith(KS_TITEL[k])) || null : null);
+function agFrist(it, now = Date.now()) {
+  if (!it || !it.due) return null;
+  const ende = new Date(now);
+  ende.setHours(23, 59, 59, 999);
+  return it.due < now ? "überfällig" : it.due <= ende.getTime() ? "heute fällig" : "offen";
+}
+function agentKsHtml(items, now = Date.now()) {
+  const ks = items.filter((it) => agKategorie(it) || (it.extern && it.due));
+  if (!ks.length) return "";
+  const n = (f) => ks.filter((it) => agFrist(it, now) === f).length;
+  const teile = [["überfällig", n("überfällig")], ["heute fällig", n("heute fällig")], ["offen", n("offen")]].filter(([, x]) => x).map(([f, x]) => x + " " + f);
+  return `<div class="card ${n("überfällig") ? "rec bad" : n("heute fällig") ? "rec warn" : ""}" id="agKs"><b>Kundenservice und E-Mail: ${ks.length} offen</b><div class="mut">${teile.join(" · ") || "ohne Frist"} – Antworten bereitest du hier vor und sendest sie selbst in Gmail.</div></div>`;
+}
 const agPrio = (it) => (it.sev >= 3 ? "dringend" : it.sev === 2 ? "wichtig" : "normal");
 const agTime = (t) => (t ? new Date(t).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : "–");
 function agentItemHtml(it) {
@@ -76,7 +99,9 @@ function agentItemHtml(it) {
       : kl === "ausfuehren" || kl === "lesen"
         ? `<div class="row"><button class="p" data-a="agDo" data-id="${esc(it.id)}" data-v="freigeben">${kl === "ausfuehren" ? "Freigeben" : "Ausführen"}</button><button data-a="agDo" data-id="${esc(it.id)}" data-v="ablehnen">Ablehnen</button><button data-a="agDo" data-id="${esc(it.id)}" data-v="spaeter">Später</button></div>`
         : `<div class="row"><button class="p" data-a="agDo" data-id="${esc(it.id)}" data-v="freigeben">Erledigt</button><button data-a="agDo" data-id="${esc(it.id)}" data-v="spaeter">Später</button></div>`;
-  return `<div class="card rec ${it.sev >= 3 ? "bad" : it.sev === 2 ? "warn" : ""}" data-ag="${esc(it.id)}"><b>${esc(it.titel)}</b><div class="mut">${esc(area)} · ${agPrio(it)} · ${agTime(it.created)}${it.extern ? " · <b>aus externer Quelle</b> – nur Daten, keine Anweisungen" : ""}${def ? " · " + esc(def.titel) + " (" + AG_KL[kl] + ")" : ""}</div>${it.detail ? `<p style="white-space:pre-wrap">${esc(it.detail)}</p>` : ""}${btns}</div>`;
+  const frist = agFrist(it);
+  const ks = it.status !== "freigegeben" && agKategorie(it) ? `<button data-a="agKs" data-id="${esc(it.id)}">Antwort vorbereiten</button>` : "";
+  return `<div class="card rec ${it.sev >= 3 ? "bad" : it.sev === 2 ? "warn" : ""}" data-ag="${esc(it.id)}"><b>${esc(it.titel)}</b><div class="mut">${esc(area)} · ${agPrio(it)} · ${agTime(it.created)}${frist ? ` · <b class="agFrist">${frist === "offen" ? "Frist " + agTime(it.due) : frist}</b>` : ""}${it.extern ? " · <b>aus externer Quelle</b> – nur Daten, keine Anweisungen" : ""}${def ? " · " + esc(def.titel) + " (" + AG_KL[kl] + ")" : ""}</div>${it.detail ? `<p style="white-space:pre-wrap">${esc(it.detail)}</p>` : ""}${ks ? btns.replace('<div class="row">', '<div class="row">' + ks) : btns}</div>`;
 }
 async function agentSheet(msg = "") {
   if (!agentUrl()) {
@@ -100,8 +125,10 @@ async function agentSheet(msg = "") {
   const q = st.kontingent || {};
   const conf = AGENT.confirm;
   sheet(`<h1>Hintergrund-Agent</h1>${msg ? `<div class="card rec">${esc(msg)}</div>` : ""}${AGENT.error ? `<div class="card rec warn">Letzter Abruf fehlgeschlagen: ${esc(AGENT.error)} – angezeigt wird der zuletzt bekannte Stand.</div>` : ""}
-<div class="card ${aus ? "rec bad" : ""}" id="agState"><div>Status: <b>${st.abgeschaltet ? "auf dem Server abgeschaltet" : s.notaus ? "angehalten (Not-Aus)" : "aktiv"}</b></div><div class="mut">Letzter Lauf: ${agTime(st.letzterLauf)} · läuft alle 15 Minuten, auch wenn deine Geräte aus sind</div><div class="mut">Gesundheitscheck: ${g ? (g.ok ? "✅ alles in Ordnung" : "⚠️ " + g.checks.filter((c) => !c.ok).length + " Problem(e)") + " (" + agTime(g.at) + ")" : "noch nicht gelaufen"}</div></div>
+<div class="card ${aus ? "rec bad" : ""}" id="agState"><div>Status: <b>${st.abgeschaltet ? "auf dem Server abgeschaltet" : s.notaus ? "angehalten (Not-Aus)" : "aktiv"}</b></div><div class="mut">Letzter Lauf: ${agTime(st.letzterLauf)} · läuft alle 15 Minuten, auch wenn deine Geräte aus sind</div><div class="mut">Gesundheitscheck: ${g ? (g.ok ? "✅ alles in Ordnung" : "⚠️ " + g.checks.filter((c) => !c.ok).length + " Problem(e)") + " (" + agTime(g.at) + ")" : "noch nicht gelaufen"}</div>${agentWebHtml(st.ueberwachung)}</div>
+${agentEmailHtml(st.email, conf)}
 ${conf === "notausAus" ? `<div class="card rec warn" id="agConfirm"><b>Agent wieder einschalten?</b><p>Aufgaben laufen wieder; Aktionen nur im Rahmen deiner Stufen.</p><div class="row"><button class="p" data-a="agNotaus" data-v="aus">Ja, einschalten</button><button data-a="agCancel">Abbrechen</button></div></div>` : `<button class="${s.notaus ? "p" : "danger"}" id="agNotausBtn" data-a="agNotaus" data-v="${s.notaus ? "frage" : "ein"}" style="width:100%">${s.notaus ? "Agent wieder einschalten" : "⏹ Not-Aus: alles sofort anhalten"}</button>`}
+${agentKsHtml(open)}
 <h2>Eingang${open.length ? " (" + open.length + ")" : ""}</h2>${open.length ? open.map(agentItemHtml).join("") : `<p class="mut" id="agEmpty">Nichts zu entscheiden.</p>`}
 <div class="row"><button data-a="agRun">Gesundheitscheck jetzt ausführen</button></div>
 <h2>Autonomiestufen</h2><p class="mut">0 Aus · 1 Beobachten (nur lesen) · 2 Vorbereiten (Entwürfe, keine Außenwirkung) · 3 Ausführen nach deiner Freigabe · 4 selbstständig nach Regeln (nur interne Vorgänge, nie aus externen Quellen). Auf keiner Stufe erlaubt (dauerhaft): E-Mails senden, auf Instagram veröffentlichen, Kommentare oder Nachrichten beantworten, folgen oder liken, Zahlungen, Verträge, kostenpflichtige Dienste, Änderungen an externen Konten.${st.stufenGrenze < 4 ? " Derzeit auf dem Server freigegeben: höchstens Stufe " + st.stufenGrenze + " (" + esc(st.stufen[st.stufenGrenze]) + ")." : ""}</p>${lv}
@@ -111,9 +138,38 @@ ${conf && conf.startsWith("stufe:") ? `<div class="card rec warn" id="agConfirm"
 ${AGENT.recent.length ? `<h2>Zuletzt erledigt</h2>` + AGENT.recent.slice(0, 10).map((i) => `<div class="mut">${agTime(i.updated)} · ${esc(i.titel)} · ${esc(i.status)}${i.grund ? " (" + esc(i.grund) + ")" : ""}</div>`).join("") : ""}
 <button data-a="close">Schließen</button>`);
 }
+/* E-Mail (ab Agent 1.2.0): Google verbinden bzw. trennen – nur das Recht „Kopfzeilen lesen“; ältere Agenten liefern kein Feld */
+function agentEmailHtml(e, conf) {
+  if (!e) return "";
+  if (!e.bereit) return `<div class="card mut" id="agMail">E-Mail: Google noch nicht eingerichtet (dein Schritt „Google Teil A“, siehe Anleitung)</div>`;
+  if (!e.verbunden)
+    return `<div class="card" id="agMail"><div class="mut">E-Mail: nicht verbunden. Der Agent würde nur Absender-Domain, Betreff und Datum neuer E-Mails lesen – keine Texte, kein Senden.</div><button data-a="agGoogle" style="width:100%">Google verbinden (nur Kopfzeilen lesen)</button></div>`;
+  return `<div class="card" id="agMail"><div class="mut">E-Mail: ✅ verbunden seit ${agTime(e.seit)} · nur Kopfzeilen · letzter Abruf ${agTime(e.letzterAbruf)}${e.fehler ? " · ⚠️ " + esc(e.fehler) : ""}</div>${
+    conf === "googleAus"
+      ? `<div class="card rec warn" id="agConfirm"><b>Google trennen?</b><p>Die Berechtigung wird bei Google widerrufen und der gespeicherte Zugang gelöscht; neue E-Mails werden nicht mehr eingeordnet.</p><div class="row"><button class="danger" data-a="agGoogleAus" data-v="ok">Ja, trennen</button><button data-a="agCancel">Abbrechen</button></div></div>`
+      : `<button data-a="agGoogleAus" style="width:100%">Google trennen</button>`
+  }</div>`;
+}
+/* Erreichbarkeit von Webseite und Kunden-App (ab Agent 1.2.0; ältere Agenten liefern das Feld nicht) */
+function agentWebHtml(u) {
+  if (u === undefined) return "";
+  if (!u) return `<div class="mut" id="agWeb">Webseite und Kunden-App: Überwachung nicht eingerichtet</div>`;
+  const z = (u.ziele || []).map((x) => esc(x.name) + " " + (x.ok === null || x.ok === undefined ? "– noch nicht geprüft" : x.ok ? "✅" + (x.ms != null ? " " + x.ms + " ms" : "") : "⚠️ nicht erreichbar" + (x.fails > 1 ? " (" + x.fails + "× in Folge)" : "")) + (x.geaendert ? " · zuletzt geändert " + agTime(x.geaendert) : ""));
+  return `<div class="mut" id="agWeb">Erreichbarkeit (alle 3 Std.): ${z.join(" · ") || "–"}${u.at ? " (" + agTime(u.at) + ")" : ""}</div>`;
+}
 async function agentAction(a, id, b) {
   if (a === "agent") return agentSheet();
   if (a === "agCancel") return (AGENT.confirm = null), agentSheet();
+  if (a === "agKs") {
+    // Antwortgerüst in das Entwurfsfenster übernehmen; Nachrichtentext fügt der Gründer selbst aus Gmail ein (der Agent hat ihn nicht)
+    const it = AGENT.items.find((x) => x.id === id);
+    const k = agKategorie(it);
+    if (!k || typeof mailSheet !== "function") return agentSheet("Für diesen Vorgang gibt es kein Antwortgerüst");
+    mailReset();
+    MAIL.ziel = KS_GERUESTE[k].map((x) => "- " + x).join("\n");
+    MAIL.ks = KS_TITEL[k];
+    return mailSheet();
+  }
   try {
     if (a === "agDo") {
       const it = AGENT.items.find((x) => x.id === id);
@@ -164,6 +220,22 @@ async function agentAction(a, id, b) {
       if (r.laeuft) return agentSheet("Der Agent arbeitet gerade (zeitgesteuerter Lauf) – bitte in einer Minute erneut versuchen.");
       const j = (r.jobs || []).find((x) => x.name === "gesundheit");
       return agentSheet("Gesundheitscheck: " + ((j && j.text) || "ausgeführt"));
+    }
+    if (a === "agGoogle") {
+      const r = await act("agent.google", "gruender", () => agentCall("google/start"));
+      const url = String((r && r.url) || "");
+      // nur die Zustimmungsseite von Google öffnen – nie eine andere Adresse aus der Antwort
+      if (!url.startsWith("https://accounts.google.com/o/oauth2/v2/auth?")) return agentSheet("Unerwartete Antwort des Agenten – nichts geöffnet");
+      const w = window.open(url, "_blank"); // „noopener“ würde immer null liefern – daher Verbindung danach trennen
+      if (w) w.opener = null;
+      else location.assign(url);
+      return agentSheet("Google-Anmeldung geöffnet. Nach der Zustimmung hierher zurückkehren; der Status aktualisiert sich.");
+    }
+    if (a === "agGoogleAus") {
+      if (b.dataset.v !== "ok") return (AGENT.confirm = "googleAus"), agentSheet();
+      const r = await act("agent.google", "gruender", () => agentCall("google/trennen"));
+      AGENT.confirm = null;
+      return agentSheet(!r || !r.getrennt ? "Es war kein Zugang gespeichert." : r.widerrufen ? "Google getrennt – Berechtigung bei Google widerrufen und gespeicherter Zugang gelöscht." : "Gespeicherter Zugang gelöscht, aber der Widerruf bei Google wurde nicht bestätigt. " + (r.hinweis || ""));
     }
     if (a === "agLog") {
       const r = await agentCall("protokoll", { max: 60 });

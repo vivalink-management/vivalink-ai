@@ -137,13 +137,15 @@ export function emailMeta(msg, { eigeneDomains = [] } = {}) {
 }
 /* Neue Nachrichten im Posteingang (nur Kopfzeilen). Hinweis: Mit gmail.metadata ist die Suche (q) bei Google nicht
    erlaubt – daher Posteingang nach Label und Zeitfilter hier. Höchstens max Abrufe je Lauf (Kontingent des Agenten). */
-export async function gmailNeu(http, token, { seit = 0, max = 20 } = {}) {
+export async function gmailNeu(http, token, { seit = 0, max = 20, bekannt = null } = {}) {
   const auth = { headers: { authorization: "Bearer " + token } };
   const list = await getJson(http, GMAIL.api + "/messages?labelIds=INBOX&maxResults=" + Math.min(50, max), auth);
   const out = [];
-  for (const m of (list.messages || []).slice(0, max)) {
+  // bereits gesehene Nachrichten nicht erneut abrufen (spart Unteranfragen und Kontingent)
+  for (const m of (list.messages || []).filter((x) => !(bekannt && bekannt.has(String(x.id)))).slice(0, max)) {
     const q = GMAIL.headers.map((x) => "metadataHeaders=" + encodeURIComponent(x)).join("&");
     const msg = await getJson(http, GMAIL.api + "/messages/" + encodeURIComponent(m.id) + "?format=metadata&" + q, auth);
+    if (bekannt) bekannt.add(String(m.id)); // jede abgerufene Nachricht gilt als gesehen – auch ältere, nicht übernommene
     if ((Number(msg.internalDate) || 0) <= seit) continue;
     out.push(msg);
   }

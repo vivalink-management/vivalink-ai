@@ -83,6 +83,15 @@ function mailClean(t) {
     .trim();
 }
 
+/* Zeilen aus dem Antwortgerüst (Kundenservice) sind Struktur, keine Vorgabe des Gründers: Sie zählen bei der Prüfung nicht
+   als Deckung für Zusagen („Erstattung“) oder Zahlen. Nur was der Gründer selbst ergänzt oder ändert, zählt. */
+function mailOhneGeruest(t) {
+  const g = typeof KS_GERUESTE === "object" ? new Set(Object.values(KS_GERUESTE).flat().map((x) => "- " + x)) : new Set();
+  return String(t || "")
+    .split("\n")
+    .filter((l) => !g.has(l.trim()))
+    .join("\n");
+}
 function mailRead() {
   const g = (id) => {
     const e = document.getElementById(id);
@@ -98,7 +107,7 @@ function mailRead() {
 function mailSheet() {
   const m = MAIL;
   sheet(`<h1>E-Mail-Antwort entwerfen</h1>
-<div class="card rec" id="mlInfo">Du fügst den Text einer E-Mail ein, die App schreibt einen Entwurf. Du prüfst ihn, kopierst ihn und versendest ihn selbst über Gmail. Die App hat keinen Zugriff auf dein Postfach und sendet nie etwas. Eingefügter Text und Entwurf werden nicht gespeichert.</div>
+${m.ks ? `<div class="card rec warn" id="mlKs"><b>Antwortgerüst: ${esc(m.ks)}</b><div>Öffne die E-Mail in Gmail und füge ihren Text unten ein. Platzhalter in [eckigen Klammern] nur mit geprüften Angaben füllen, sonst offen lassen.</div></div>` : ""}<div class="card rec" id="mlInfo">Du fügst den Text einer E-Mail ein, die App schreibt einen Entwurf. Du prüfst ihn, kopierst ihn und versendest ihn selbst über Gmail. Die App hat keinen Zugriff auf dein Postfach und sendet nie etwas. Eingefügter Text und Entwurf werden nicht gespeichert.</div>
 <label for="mlText">Text der eingegangenen E-Mail</label><textarea id="mlText" maxlength="${MAIL_MAX}" rows="7" placeholder="E-Mail-Text hier einfügen">${esc(m.text)}</textarea>
 <label for="mlZiel">Was soll die Antwort sagen? (optional, Stichpunkte)</label><textarea id="mlZiel" maxlength="${MAIL_ZIEL_MAX}" rows="3" placeholder="z. B. Zusage für Samstag, Treffpunkt folgt per Mail">${esc(m.ziel)}</textarea>
 <div class="row"><div style="flex:1;min-width:130px"><label for="mlAnrede">Anrede</label><select id="mlAnrede"><option value="Sie"${m.anrede === "Sie" ? " selected" : ""}>Sie</option><option value="du"${m.anrede === "du" ? " selected" : ""}>du</option></select></div><div style="flex:1;min-width:130px"><label for="mlLaenge">Länge</label><select id="mlLaenge"><option value="kurz"${m.laenge === "kurz" ? " selected" : ""}>kurz</option><option value="lang"${m.laenge === "lang" ? " selected" : ""}>ausführlicher</option></select></div></div>
@@ -148,7 +157,7 @@ async function mailGen() {
   }
   MAIL.out = draft;
   MAIL.quelle = quelle;
-  MAIL.hinweise = mailCheck(draft, a.text, z.text);
+  MAIL.hinweise = mailCheck(draft, a.text, mailOhneGeruest(z.text)); // unveränderte Gerüstzeilen decken keine Zusagen
   MAIL.busy = false;
   if (typeof logEvent === "function") logEvent("info", "mail.entwurf", quelle.startsWith("Entwurf der KI") ? "KI" : "Vorlage"); // ohne Inhalt
   mailSheet();

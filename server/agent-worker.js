@@ -14,11 +14,13 @@ export default {
     const cors = { "access-control-allow-origin": origin, "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-allow-headers": "authorization, content-type", "access-control-max-age": "86400", vary: "origin" };
     const url = new URL(request.url);
     // Browser: nur die eigene App. Ohne Herkunft (Wächter in GitHub Actions) nur die öffentliche Statusabfrage.
-    if (reqOrigin ? reqOrigin !== origin : !(request.method === "GET" && url.pathname === "/v1/agent/health")) return new Response("forbidden", { status: 403 });
+    // Ausnahme: Rückruf der Google-Zustimmung (Weiterleitung von Google, geschützt durch einen einmaligen Zustand)
+    const offen = request.method === "GET" && (url.pathname === "/v1/agent/health" || url.pathname === "/v1/agent/google/rueckruf");
+    if (reqOrigin ? reqOrigin !== origin : !offen) return new Response("forbidden", { status: 403 });
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     try {
       const r = await handleAgent(
-        { method: request.method, path: url.pathname, auth: request.headers.get("authorization"), body: request.method === "POST" ? await request.text() : null, client: request.headers.get("cf-connecting-ip") || "" },
+        { method: request.method, path: url.pathname, auth: request.headers.get("authorization"), body: request.method === "POST" ? await request.text() : null, client: request.headers.get("cf-connecting-ip") || "", query: url.search },
         deps(env),
       );
       return new Response(r.body, { status: r.status, headers: { ...r.headers, ...cors } });

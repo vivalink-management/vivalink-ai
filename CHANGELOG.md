@@ -1,6 +1,31 @@
 # Änderungsprotokoll
 
-## 2.27.1 (in Vorbereitung, Veröffentlichung nur nach Freigabe des Gründers) – Datenschutz der Störungsmeldungen
+## 2.28.0 (in Vorbereitung, Veröffentlichung nur nach Freigabe des Gründers) – Überwachung von Webseite und Kunden-App (Agent 1.2.0)
+
+- **Neu im Hintergrund-Agenten (1.2.0, Bereitstellung nur nach Freigabe):** Er prüft alle 3 Stunden, ob Webseite und Kunden-App öffentlich erreichbar sind.
+  - Nur ein einfacher Abruf (GET) je Adresse, ohne Anmeldung und ohne Zugang. Der Agent ändert an Webseite und App nie etwas.
+  - Die Adressen trägt nur der Gründer ein (Worker-Variable `UEBERWACHUNG`, höchstens 4, nur HTTPS, keine Zugangsdaten oder Schlüssel in der Adresse). Ohne Eintrag gibt es keine Abrufe.
+  - Eine Störung entsteht erst nach 2 Fehlschlägen in Folge, ohne Doppelung. Sie wird erst als behoben markiert, wenn eine Prüfung wieder erfolgreich war (mit Statuscode und Antwortzeit als Nachweis).
+  - Seiteninhalte werden nicht gespeichert, nur ein Fingerabdruck zur Erkennung von Änderungen. Die öffentliche Statusabfrage nennt nur Kennungen, keine Adressen.
+  - Not-Aus und die Stufe „Aus“ für Technik verhindern die Abrufe. Kosten: keine (wenige Abrufe im kostenlosen Rahmen).
+- **E-Mail-Baustein (Agent, Bereitstellung und Google-Einrichtung nur nach Freigabe):**
+  - „Google verbinden“ in der Agent-Ansicht. Erst nach Google Teil A und den Worker-Secrets sichtbar; vorher nur „noch nicht eingerichtet“.
+  - Rückruf im Agenten (`/v1/agent/google/rueckruf`). Er ist durch einen einmaligen, 10 Minuten gültigen Zustand geschützt und wird nach wiederholten Fehlversuchen gesperrt.
+  - Gespeichert wird nur ein Zugang mit genau „Kopfzeilen lesen“ (`gmail.metadata`) und Erneuerungsschlüssel, AES-GCM-verschlüsselt mit einem eigenen Worker-Secret. Mehr Rechte, Abbruch oder Fehler: Es wird nichts gespeichert.
+  - Alle 30 Minuten werden neue E-Mails eingeordnet, nur aus den Kopfzeilen. Vorgänge enthalten keinen Nachrichtentext, keine Vorschau und keine Absenderadresse, nur Domain bzw. „privates Postfach“.
+  - Bereits gesehene Nachrichten werden nicht erneut abgerufen; beim ersten Abruf nur die letzten 2 Tage.
+  - Widerrufener Zugang → Hinweis an den Gründer. „Google trennen“ (nur nach Bestätigung durch den Gründer) widerruft die Berechtigung bei Google (`oauth2.googleapis.com/revoke`) und löscht den gespeicherten Zugang. Scheitert der Widerruf, wird der Zugang trotzdem gelöscht und der Gründer zum Selbst-Widerruf aufgefordert. Der Agent widerruft nie selbstständig.
+  - Senden, Gmail-Entwürfe, Löschen und Ändern bleiben unmöglich.
+  - Tests: `tests/agent-email.spec.mjs` (Google-Attrappe) und ein Oberflächentest in `tests/agent-app.spec.mjs`.
+- **Kundenservice in der App:**
+  - Vorgänge aus E-Mail und Webseitenformular zeigen ihre Frist („überfällig“, „heute fällig“ oder das Datum).
+  - Eine Übersicht oben im Eingang zählt die offenen Fälle.
+  - „Antwort vorbereiten“ übernimmt das Antwortgerüst der Kategorie (Anfrage, Storno, Kooperation) in das Entwurfsfenster. Den Nachrichtentext fügt der Gründer selbst aus Gmail ein; gesendet wird nur von ihm.
+  - Sicherheitskorrektur der Entwurfsprüfung: Unveränderte Gerüstzeilen zählen nicht als Vorgabe. Ein Wort wie „Erstattung“ im Gerüst unterdrückt also nie den Hinweis „Mögliche Zusage – bitte selbst entscheiden“. Ein Test schlägt ohne diese Korrektur fehl.
+- **App:** Die Agent-Ansicht zeigt je Adresse „erreichbar“ mit Antwortzeit oder „nicht erreichbar“ und die letzte Änderung; ohne Einrichtung „Überwachung nicht eingerichtet“.
+- Tests: `tests/agent-ueberwachung.spec.mjs` (Adressprüfung, Rhythmus, Störung/Behebung, Not-Aus, keine Inhalte) und ein Oberflächentest in `tests/agent-app.spec.mjs` (Desktop, iPhone, iPad).
+
+## 2.27.1 (veröffentlicht 04.12.2026, PR #38) – Datenschutz der Störungsmeldungen
 
 Vorgabe des Gründers vom 03.12.2026: Automatische Störungsmeldungen an Claude enthalten keine vertraulichen Unternehmensdaten, keine Zugangsdaten und keine personenbezogenen Kundendaten. Sie verursachen keine Kosten.
 - **Gefundene Lücke:** Browser übernehmen bei manchen Fehlern Ausschnitte der Eingabe in die Fehlermeldung, zum Beispiel bei JSON-Fehlern einen Namen. Die bisherige Bereinigung entfernte nur E-Mail-Adressen, Telefonnummern und Zahlen ab 4 Stellen.

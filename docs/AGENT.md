@@ -75,6 +75,23 @@ Läuft täglich ab 4 Uhr UTC; die Uhrzeit ist einstellbar. Er prüft:
 
 Probleme werden zu priorisierten Vorgängen mit Empfehlung, ohne Doppelungen. Ist ein Problem behoben, wird der Vorgang automatisch „erledigt“. Die Kennzahl-Schnittstelle der Verwaltung wird bewusst **nicht** abgefragt, damit der Parallelbetrieb unberührt bleibt.
 
+### 6a. Erreichbarkeit von Webseite und Kunden-App (ab Agent 1.2.0)
+- Alle 3 Stunden ein einfacher Abruf (GET) je Adresse, ohne Anmeldung. Der Agent ändert dort nichts; er hat keinen Zugang.
+- Adressen nur über die Worker-Variable `UEBERWACHUNG`, die der Gründer setzt: `Webseite=https://…,Kunden-App=https://…` (höchstens 4, nur HTTPS, keine Zugangsdaten, keine Schlüssel in der Adresse). Leer = keine Abrufe.
+- Störung „Nicht erreichbar: <Name>“ erst nach 2 Fehlschlägen in Folge; erledigt erst nach einer wieder erfolgreichen Prüfung (Statuscode und Antwortzeit im Grund).
+- Gespeichert werden nur Status, Antwortzeit, Fehlerzahl und ein Fingerabdruck des Inhalts (zur Anzeige „zuletzt geändert“), nie der Inhalt selbst.
+- Not-Aus und Stufe „Aus“ (Technik) verhindern die Abrufe. Tests: `tests/agent-ueberwachung.spec.mjs`.
+
+### 6b. E-Mail (ab Agent 1.2.0, `server/agent-email.mjs`)
+- Wirksam erst mit den Worker-Secrets `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` und `GOOGLE_KEY` (mindestens 32 Zeichen) und `GOOGLE_REDIRECT` (https). Vorher: keine Zustimmung, kein Abruf.
+- `POST /v1/agent/google/start` (nur Gründer) liefert die Zustimmungsadresse mit genau `gmail.metadata`; der Zustand ist einmalig und 10 Minuten gültig.
+- `GET /v1/agent/google/rueckruf`: ohne Herkunftsprüfung erreichbar, weil Google weiterleitet. Geschützt durch den Zustand und die Sperre nach Fehlversuchen. Gespeichert wird nur genau `gmail.metadata` mit Erneuerungsschlüssel, verschlüsselt.
+- Aufgabe „email“ (Stufe Beobachten), alle 30 Minuten:
+  - liest nur Kopfzeilen und legt Vorgänge ohne Inhalte an;
+  - ruft gesehene Nachrichten nicht erneut ab, höchstens 15 Einzelabrufe je Lauf.
+- `POST /v1/agent/google/trennen` (nur nach Bestätigung durch den Gründer in der App) widerruft die Berechtigung bei Google und löscht den gespeicherten Zugang. Scheitert der Widerruf, wird trotzdem gelöscht und der Gründer zum Selbst-Widerruf aufgefordert. Selbstständig widerruft der Agent nie (Richtlinie: Zugriffsrechte ändert nur der Gründer).
+- Tests: `tests/agent-email.spec.mjs`.
+
 ## 7. Vorbereitung der Anbindungen
 Für E-Mail, Instagram, Webseite und Kundenservice sind Aktionen mit Klasse und Bereich festgelegt. Zahlungen sind verboten. Ohne Konnektor melden sie „nicht verbunden“.
 

@@ -11,6 +11,7 @@ const POLICY = {
   "sync.pair": { lvl: 2, n: "Gerät koppeln (Prüfzahl bestätigt) oder Synchronisierung einrichten" },
   "agent.decide": { lvl: 2, n: "Vorgang des Hintergrund-Agenten freigeben, ablehnen oder verschieben" },
   "agent.notaus": { lvl: 2, n: "Not-Aus des Hintergrund-Agenten schalten" },
+  "agent.google": { lvl: 2, n: "Google-Postfach mit dem Hintergrund-Agenten verbinden oder trennen (nur Kopfzeilen lesen)" },
   "agent.levels": { lvl: 2, n: "Autonomiestufen des Hintergrund-Agenten ändern" },
   "sync.rotate": { lvl: 2, n: "Synchronisierungs-Schlüssel erneuern und alten Tresor sperren" },
   "grant.manage": { lvl: 2, n: "Berechtigungen erteilen oder widerrufen" },
