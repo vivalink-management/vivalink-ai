@@ -137,10 +137,10 @@ test("Abruf: nur Kopfzeilen, Vorgänge ohne Inhalte, gesehene Nachrichten nicht 
   const s = await setup();
   await verbinden(s);
   s.g.inbox = [
-    { id: "m1", t: T0 - 3600e3, h: H("Erika Beispiel <erika.beispiel@gmail.com>", "Storno Meetup Samstag, Tel. 0170 1234567") },
-    { id: "m2", t: T0 - 7200e3, h: H("Firma <info@partner.example>", "Frage zur Anmeldung") },
-    { id: "m3", t: T0 - 1800e3, h: H("News <news@shop.example>", "Angebote der Woche", [{ name: "List-Unsubscribe", value: "<mailto:x@shop.example>" }]) },
-    { id: "m4", t: T0 - 5 * 864e5, h: H("Alt <alt@partner.example>", "Frage von letzter Woche") }, // vor dem Rückblick von 2 Tagen
+    { id: "m1", t: T0 - 3600e3, h: H("Erika Beispiel <erika.beispiel@example.com>", "Storno Meetup Samstag, Tel. 0170 1234567") },
+    { id: "m2", t: T0 - 7200e3, h: H("Firma <info@example.org>", "Frage zur Anmeldung") },
+    { id: "m3", t: T0 - 1800e3, h: H("News <news@example.com>", "Angebote der Woche", [{ name: "List-Unsubscribe", value: "<mailto:x@example.com>" }]) },
+    { id: "m4", t: T0 - 5 * 864e5, h: H("Alt <alt@example.org>", "Frage von letzter Woche") }, // vor dem Rückblick von 2 Tagen
   ];
   s.g.calls.length = 0;
   const r1 = await runCron(s.deps, { now: T0 + 5 * 60e3 });
@@ -166,7 +166,7 @@ test("Abruf: nur Kopfzeilen, Vorgänge ohne Inhalte, gesehene Nachrichten nicht 
   expect(s.g.calls.filter((c) => c.url.includes("format=metadata"))).toEqual([]);
   expect((await s.call("eingang", {}, T0 + 41 * 60e3)).j.items.length).toBe(2);
   // neue Nachricht → genau ein Einzelabruf
-  s.g.inbox.unshift({ id: "m5", t: T0 + 50 * 60e3, h: H("Kunde <k@firma.example>", "Kooperation Sommerfest") });
+  s.g.inbox.unshift({ id: "m5", t: T0 + 50 * 60e3, h: H("Kunde <k@example.org>", "Kooperation Sommerfest") });
   s.g.calls.length = 0;
   await runCron(s.deps, { now: T0 + 75 * 60e3 });
   expect(s.g.calls.filter((c) => c.url.includes("format=metadata")).length).toBe(1);
@@ -197,7 +197,7 @@ test("Widerrufener Zugang: Hinweis an den Gründer; Trennen löscht den Zugang, 
 test("Not-Aus und Stufe „Aus“ für E-Mail: kein Abruf bei Google", async () => {
   const s = await setup();
   await verbinden(s);
-  s.g.inbox = [{ id: "m1", t: T0 - 60e3, h: H("a@firma.example", "Frage") }];
+  s.g.inbox = [{ id: "m1", t: T0 - 60e3, h: H("a@example.org", "Frage") }];
   let cur = (await s.call("einstellungen")).j;
   await s.call("einstellungen", { ver: cur.ver, neu: { ...cur.einstellungen, notaus: true } });
   s.g.calls.length = 0;
