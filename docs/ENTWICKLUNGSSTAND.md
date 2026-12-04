@@ -1,7 +1,7 @@
 # Zentrale Entwicklungsübersicht: Vivalink Management AI
 
 **Fortsetzungsdokument für alle weiteren Entwicklungsaufträge.** Bei jedem Auftrag zuerst lesen und am Ende aktualisieren. Arbeitsweise (Tests, Gerätetests, Grenzen): **`CLAUDE.md`**.
-Stand: 03.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Version 2.10.0** (`main`, Pull Request #8; echte Kennzahlen, Testdaten getrennt; Supabase-Erweiterung, neue Edge Function und Kennzeichnung der vier Testkonten durch den Gründer erledigt – App zeigt 0 echte Nutzer) · Veröffentlicht: **2.12.1** (PR #12) · Veröffentlicht: **2.13.0** (PR #13, Phase 1) · Veröffentlicht: **2.13.1** (PR #14) · Veröffentlicht: **2.14.0** (PR #15, Phase 2 Gesprächsgedächtnis, 30.11.2026) · Veröffentlicht: **2.15.0** (PR #16, 30.11.2026) · Veröffentlicht: **2.16.0** (PR #17, 30.11.2026; Störungsprüfung aktiv) · Veröffentlicht: **2.17.0** (PR #18, 30.11.2026, Merge durch den Gründer) · Veröffentlicht: **2.17.1** (PR #19, 30.11.2026, Synchronisierung KI-Chat) · Veröffentlicht: **2.18.0** (PR #20, 01.12.2026, Freigabe 3c; geprüfte Geschäftskennzahlen v2, Parallelbetrieb läuft) · Veröffentlicht: **2.18.1** (PR #21, 01.12.2026; Korrektur Synchronisierung bei großen Datenmengen; auf iPhone und iPad bestätigt) · Veröffentlicht: **2.18.2** (PR #22, 01.12.2026; Speichergrenze, Komprimierung, Schutz vor Überlauf; Worker 19d874e0) · Testversion „VL Test“: 2.27.0 (03.12.2026)
+Stand: 04.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Version 2.10.0** (`main`, Pull Request #8; echte Kennzahlen, Testdaten getrennt; Supabase-Erweiterung, neue Edge Function und Kennzeichnung der vier Testkonten durch den Gründer erledigt – App zeigt 0 echte Nutzer) · Veröffentlicht: **2.12.1** (PR #12) · Veröffentlicht: **2.13.0** (PR #13, Phase 1) · Veröffentlicht: **2.13.1** (PR #14) · Veröffentlicht: **2.14.0** (PR #15, Phase 2 Gesprächsgedächtnis, 30.11.2026) · Veröffentlicht: **2.15.0** (PR #16, 30.11.2026) · Veröffentlicht: **2.16.0** (PR #17, 30.11.2026; Störungsprüfung aktiv) · Veröffentlicht: **2.17.0** (PR #18, 30.11.2026, Merge durch den Gründer) · Veröffentlicht: **2.17.1** (PR #19, 30.11.2026, Synchronisierung KI-Chat) · Veröffentlicht: **2.18.0** (PR #20, 01.12.2026, Freigabe 3c; geprüfte Geschäftskennzahlen v2, Parallelbetrieb läuft) · Veröffentlicht: **2.18.1** (PR #21, 01.12.2026; Korrektur Synchronisierung bei großen Datenmengen; auf iPhone und iPad bestätigt) · Veröffentlicht: **2.18.2** (PR #22, 01.12.2026; Speichergrenze, Komprimierung, Schutz vor Überlauf; Worker 19d874e0) · Testversion „VL Test“: 2.27.0 (03.12.2026)
 
 ## Verbindlich seit 03.12.2026: Sicherheits- und Autonomierichtlinie
 - **`docs/RICHTLINIE-AUTONOMIE.md` zuerst lesen.** Dauerhaft untersagt (auf keiner Stufe, durch keine Freigabe aufhebbar): E-Mails senden, Instagram veröffentlichen, Kommentare/Direktnachrichten beantworten, folgen, liken, Zahlungen, Verträge, kostenpflichtige Dienste, externe Konto- oder Rechteänderungen.
@@ -61,6 +61,29 @@ Stand: 03.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
       - Die Zwischenzustände von 12:05 bis 12:07 hat keine automatische Prüfung erfasst; in diesem Zeitraum lief keine.
     - Serverprotokoll: Jede Änderung wird als Eintrag „einstellung“ („Not-Aus EIN“ bzw. „Not-Aus aus“) in der Agent-Datenbank gespeichert. Lesbar ist er nur mit dem Tresor des Gründers, in der App unter Hintergrund-Agent → Protokoll; Claude hat dafür bewusst keinen Zugang.
     - Damit sind Not-Aus in der App (Gerät) und auf Server-Ebene (`AGENT_AUS`, 04.12.2026) beide erfolgreich geprüft.
+- ✅ **PR #39 zusammengeführt (04.12.2026, Freigabe des Gründers nach vollständig bestandenen Tests):** GitHub-Prüfung zweimal 2008 bestanden, 0 fehlgeschlagen (inkl. WebKit). Inhalt: Token-Prüfskript, Dokumentation Agent 1.1.0 und Gerätetest Not-Aus.
+- 🔧 **In Arbeit: App 2.28.0 und Agent 1.2.0 (Zweig `claude/vivalink-ai-audit-5jsxqp`, nicht veröffentlicht, nicht bereitgestellt):**
+  - **Überwachung Webseite und Kunden-App:**
+    - Alle 3 Stunden ein GET je Adresse, ohne Zugang.
+    - Störung nach 2 Fehlschlägen; behoben erst nach erfolgreicher Prüfung.
+    - Keine Inhalte gespeichert.
+    - Adressen trägt nur der Gründer ein (`UEBERWACHUNG`, leer = aus).
+  - **E-Mail-Baustein** (`server/agent-email.mjs`):
+    - „Google verbinden“ nur mit `gmail.metadata`; einmaliger Zustand, Sperre nach Fehlversuchen.
+    - Zugang AES-GCM-verschlüsselt (`GOOGLE_KEY`); mit mehr Rechten wird nichts gespeichert.
+    - Abruf alle 30 Minuten, nur Kopfzeilen, gesehene Nachrichten nicht erneut.
+    - Trennen löscht den Zugang. Senden bleibt unmöglich.
+  - **Kundenservice in der App:**
+    - Fristen je Vorgang und Übersicht der offenen Fälle.
+    - „Antwort vorbereiten“ mit Antwortgerüst; der Gründer sendet selbst.
+    - Gerüstzeilen decken in der Entwurfsprüfung keine Zusagen.
+  - **Tests:** `agent-ueberwachung`, `agent-email`, `agent-app` (Desktop, iPhone, iPad), echter Worker (`agent-worker`, lokal mit wrangler dev bestanden), Layout. Bildschirmfotos iPhone und iPad selbst geprüft; zwei Abstandsfehler behoben.
+  - **Für den Betrieb nötig (jeweils gesonderte Freigabe):**
+    - neues, auf `vivalink-agent` beschränktes Token zur Bereitstellung;
+    - Adressen für `UEBERWACHUNG`;
+    - Google Teil A und die Worker-Secrets `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_KEY`;
+    - danach Zustimmung Teil B in der App.
+  - **Restrisiko:** Das Öffnen der Google-Anmeldung aus der Home-Bildschirm-App und die Rückkehr lassen sich nur auf einem echten iPhone prüfen.
 - ✅ **Cloudflare-Token „twilight-paper-5357“ (04.12.2026): lesende Rechteprüfung BESTANDEN.**
   - Ersetzt durch den Gründer. Das Token ist kontoeigen, aktiv und läuft am 10.12.2026 um 22:59:59 UTC ab.
   - Erreichbar ist nur `vivalink-agent`; in der Worker-Liste ist nur er sichtbar.
