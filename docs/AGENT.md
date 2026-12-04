@@ -75,6 +75,13 @@ Läuft täglich ab 4 Uhr UTC; die Uhrzeit ist einstellbar. Er prüft:
 
 Probleme werden zu priorisierten Vorgängen mit Empfehlung, ohne Doppelungen. Ist ein Problem behoben, wird der Vorgang automatisch „erledigt“. Die Kennzahl-Schnittstelle der Verwaltung wird bewusst **nicht** abgefragt, damit der Parallelbetrieb unberührt bleibt.
 
+### 6a. Erreichbarkeit von Webseite und Kunden-App (ab Agent 1.2.0)
+- Alle 3 Stunden ein einfacher Abruf (GET) je Adresse, ohne Anmeldung. Der Agent ändert dort nichts; er hat keinen Zugang.
+- Adressen nur über die Worker-Variable `UEBERWACHUNG`, die der Gründer setzt: `Webseite=https://…,Kunden-App=https://…` (höchstens 4, nur HTTPS, keine Zugangsdaten, keine Schlüssel in der Adresse). Leer = keine Abrufe.
+- Störung „Nicht erreichbar: <Name>“ erst nach 2 Fehlschlägen in Folge; erledigt erst nach einer wieder erfolgreichen Prüfung (Statuscode und Antwortzeit im Grund).
+- Gespeichert werden nur Status, Antwortzeit, Fehlerzahl und ein Fingerabdruck des Inhalts (zur Anzeige „zuletzt geändert“), nie der Inhalt selbst.
+- Not-Aus und Stufe „Aus“ (Technik) verhindern die Abrufe. Tests: `tests/agent-ueberwachung.spec.mjs`.
+
 ## 7. Vorbereitung der Anbindungen
 Für E-Mail, Instagram, Webseite und Kundenservice sind Aktionen mit Klasse und Bereich festgelegt. Zahlungen sind verboten. Ohne Konnektor melden sie „nicht verbunden“.
 

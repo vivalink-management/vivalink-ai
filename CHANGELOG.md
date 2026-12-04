@@ -1,6 +1,17 @@
 # Änderungsprotokoll
 
-## 2.27.1 (in Vorbereitung, Veröffentlichung nur nach Freigabe des Gründers) – Datenschutz der Störungsmeldungen
+## 2.28.0 (in Vorbereitung, Veröffentlichung nur nach Freigabe des Gründers) – Überwachung von Webseite und Kunden-App (Agent 1.2.0)
+
+- **Neu im Hintergrund-Agenten (1.2.0, Bereitstellung nur nach Freigabe):** Er prüft alle 3 Stunden, ob Webseite und Kunden-App öffentlich erreichbar sind.
+  - Nur ein einfacher Abruf (GET) je Adresse, ohne Anmeldung und ohne Zugang. Der Agent ändert an Webseite und App nie etwas.
+  - Die Adressen trägt nur der Gründer ein (Worker-Variable `UEBERWACHUNG`, höchstens 4, nur HTTPS, keine Zugangsdaten oder Schlüssel in der Adresse). Ohne Eintrag gibt es keine Abrufe.
+  - Eine Störung entsteht erst nach 2 Fehlschlägen in Folge, ohne Doppelung. Sie wird erst als behoben markiert, wenn eine Prüfung wieder erfolgreich war (mit Statuscode und Antwortzeit als Nachweis).
+  - Seiteninhalte werden nicht gespeichert, nur ein Fingerabdruck zur Erkennung von Änderungen. Die öffentliche Statusabfrage nennt nur Kennungen, keine Adressen.
+  - Not-Aus und die Stufe „Aus“ für Technik verhindern die Abrufe. Kosten: keine (wenige Abrufe im kostenlosen Rahmen).
+- **App:** Die Agent-Ansicht zeigt je Adresse „erreichbar“ mit Antwortzeit oder „nicht erreichbar“ und die letzte Änderung; ohne Einrichtung „Überwachung nicht eingerichtet“.
+- Tests: `tests/agent-ueberwachung.spec.mjs` (Adressprüfung, Rhythmus, Störung/Behebung, Not-Aus, keine Inhalte) und ein Oberflächentest in `tests/agent-app.spec.mjs` (Desktop, iPhone, iPad).
+
+## 2.27.1 (veröffentlicht 04.12.2026, PR #38) – Datenschutz der Störungsmeldungen
 
 Vorgabe des Gründers vom 03.12.2026: Automatische Störungsmeldungen an Claude enthalten keine vertraulichen Unternehmensdaten, keine Zugangsdaten und keine personenbezogenen Kundendaten. Sie verursachen keine Kosten.
 - **Gefundene Lücke:** Browser übernehmen bei manchen Fehlern Ausschnitte der Eingabe in die Fehlermeldung, zum Beispiel bei JSON-Fehlern einen Namen. Die bisherige Bereinigung entfernte nur E-Mail-Adressen, Telefonnummern und Zahlen ab 4 Stellen.

@@ -175,3 +175,30 @@ test("Agent nicht erreichbar: letzter bekannter Stand mit Hinweis, keine Fehler"
   await expect(page.locator("#agState")).toContainText("aktiv");
   expect(page.errs).toEqual([]);
 });
+
+test("Erreichbarkeit von Webseite und Kunden-App: „nicht eingerichtet“, danach Status je Adresse als Text", async ({ page }) => {
+  test.setTimeout(60_000);
+  const base = await serve();
+  const ext = await open(page, base);
+  await page.evaluate(async (s) => ((S = s), migrate(), await save(), syncCreate()), v2State());
+  await own(page, base);
+  await cron(base);
+  await openAgent(page);
+  await expect(page.locator("#agWeb")).toHaveText("Webseite und Kunden-App: Überwachung nicht eingerichtet");
+  await page.click('button[data-a="close"]');
+  // wie per Worker-Variable: zwei künstliche Adressen, eine erreichbar, eine nicht (zweimal in Folge)
+  const ziele = "Webseite=https://web.example.invalid/,Kunden-App=https://app.example.invalid/";
+  await fetch(base + "/__agent-web?ziele=" + encodeURIComponent(ziele) + "&zustand=" + encodeURIComponent('{"web.example.invalid":200,"app.example.invalid":"aus"}'));
+  const t = cronNow();
+  await fetch(base + "/__agent-cron?now=" + t);
+  await fetch(base + "/__agent-cron?now=" + (t + 3 * 3600e3));
+  await openAgent(page);
+  const w = page.locator("#agWeb");
+  await expect(w).toContainText("Erreichbarkeit (alle 3 Std.)");
+  await expect(w).toContainText(/Webseite ✅ \d+ ms/);
+  await expect(w).toContainText("Kunden-App ⚠️ nicht erreichbar (2× in Folge)");
+  await expect(w).not.toContainText("example.invalid"); // Adressen stehen nicht in der Ansicht
+  await expect(page.locator("[data-ag]").filter({ hasText: "Nicht erreichbar: Kunden-App" })).toHaveCount(1);
+  expect(page.errs).toEqual([]);
+  expect(ext).toEqual([]);
+});

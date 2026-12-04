@@ -100,7 +100,7 @@ async function agentSheet(msg = "") {
   const q = st.kontingent || {};
   const conf = AGENT.confirm;
   sheet(`<h1>Hintergrund-Agent</h1>${msg ? `<div class="card rec">${esc(msg)}</div>` : ""}${AGENT.error ? `<div class="card rec warn">Letzter Abruf fehlgeschlagen: ${esc(AGENT.error)} – angezeigt wird der zuletzt bekannte Stand.</div>` : ""}
-<div class="card ${aus ? "rec bad" : ""}" id="agState"><div>Status: <b>${st.abgeschaltet ? "auf dem Server abgeschaltet" : s.notaus ? "angehalten (Not-Aus)" : "aktiv"}</b></div><div class="mut">Letzter Lauf: ${agTime(st.letzterLauf)} · läuft alle 15 Minuten, auch wenn deine Geräte aus sind</div><div class="mut">Gesundheitscheck: ${g ? (g.ok ? "✅ alles in Ordnung" : "⚠️ " + g.checks.filter((c) => !c.ok).length + " Problem(e)") + " (" + agTime(g.at) + ")" : "noch nicht gelaufen"}</div></div>
+<div class="card ${aus ? "rec bad" : ""}" id="agState"><div>Status: <b>${st.abgeschaltet ? "auf dem Server abgeschaltet" : s.notaus ? "angehalten (Not-Aus)" : "aktiv"}</b></div><div class="mut">Letzter Lauf: ${agTime(st.letzterLauf)} · läuft alle 15 Minuten, auch wenn deine Geräte aus sind</div><div class="mut">Gesundheitscheck: ${g ? (g.ok ? "✅ alles in Ordnung" : "⚠️ " + g.checks.filter((c) => !c.ok).length + " Problem(e)") + " (" + agTime(g.at) + ")" : "noch nicht gelaufen"}</div>${agentWebHtml(st.ueberwachung)}</div>
 ${conf === "notausAus" ? `<div class="card rec warn" id="agConfirm"><b>Agent wieder einschalten?</b><p>Aufgaben laufen wieder; Aktionen nur im Rahmen deiner Stufen.</p><div class="row"><button class="p" data-a="agNotaus" data-v="aus">Ja, einschalten</button><button data-a="agCancel">Abbrechen</button></div></div>` : `<button class="${s.notaus ? "p" : "danger"}" id="agNotausBtn" data-a="agNotaus" data-v="${s.notaus ? "frage" : "ein"}" style="width:100%">${s.notaus ? "Agent wieder einschalten" : "⏹ Not-Aus: alles sofort anhalten"}</button>`}
 <h2>Eingang${open.length ? " (" + open.length + ")" : ""}</h2>${open.length ? open.map(agentItemHtml).join("") : `<p class="mut" id="agEmpty">Nichts zu entscheiden.</p>`}
 <div class="row"><button data-a="agRun">Gesundheitscheck jetzt ausführen</button></div>
@@ -110,6 +110,13 @@ ${conf && conf.startsWith("stufe:") ? `<div class="card rec warn" id="agConfirm"
 <h2>Protokoll</h2><button data-a="agLog">Protokoll anzeigen</button><div id="agLogBox"></div>
 ${AGENT.recent.length ? `<h2>Zuletzt erledigt</h2>` + AGENT.recent.slice(0, 10).map((i) => `<div class="mut">${agTime(i.updated)} · ${esc(i.titel)} · ${esc(i.status)}${i.grund ? " (" + esc(i.grund) + ")" : ""}</div>`).join("") : ""}
 <button data-a="close">Schließen</button>`);
+}
+/* Erreichbarkeit von Webseite und Kunden-App (ab Agent 1.2.0; ältere Agenten liefern das Feld nicht) */
+function agentWebHtml(u) {
+  if (u === undefined) return "";
+  if (!u) return `<div class="mut" id="agWeb">Webseite und Kunden-App: Überwachung nicht eingerichtet</div>`;
+  const z = (u.ziele || []).map((x) => esc(x.name) + " " + (x.ok === null || x.ok === undefined ? "– noch nicht geprüft" : x.ok ? "✅" + (x.ms != null ? " " + x.ms + " ms" : "") : "⚠️ nicht erreichbar" + (x.fails > 1 ? " (" + x.fails + "× in Folge)" : "")) + (x.geaendert ? " · zuletzt geändert " + agTime(x.geaendert) : ""));
+  return `<div class="mut" id="agWeb">Erreichbarkeit (alle 3 Std.): ${z.join(" · ") || "–"}${u.at ? " (" + agTime(u.at) + ")" : ""}</div>`;
 }
 async function agentAction(a, id, b) {
   if (a === "agent") return agentSheet();

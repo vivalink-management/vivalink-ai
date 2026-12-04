@@ -85,7 +85,15 @@ const agentDeps = {
   vaultStore: readOnlyVault(d1),
   env: { APP_URL: `http://127.0.0.1:${port}/`, SYNC_URL: `http://127.0.0.1:${port}/agent-test-sync`, ALLOWED_ORIGIN: `http://127.0.0.1:${port}` },
   connectors: { intern: { run: async (type, args) => (agentSent.push({ type, args }), { ok: true, text: "ausgeführt (Testattrappe)" }) } },
+  /* Erreichbarkeitsprüfung: künstliche Adressen (*.example.invalid) antworten aus agentWeb, alles andere wie gewohnt */
+  fetch: (url, init) => {
+    const h = new URL(String(url)).hostname;
+    if (!h.endsWith(".example.invalid")) return fetch(url, init);
+    const z = agentWeb[h];
+    return z === undefined || z === "aus" ? Promise.reject(new Error("nicht erreichbar (Testattrappe)")) : Promise.resolve(new Response("<html>" + h + "</html>", { status: z }));
+  },
 };
+const agentWeb = {};
 http
   .createServer(async (req, res) => {
     const path = decodeURIComponent(new URL(req.url, "http://x").pathname);
@@ -111,6 +119,14 @@ http
       // nur Testumgebung: Eigentümer setzen wie später per Worker-Secret (Prüfsumme „agent:<Tresor-Kennung>“)
       const q = new URL(req.url, "http://x").searchParams;
       agentDeps.env.AGENT_OWNER = q.has("add") ? [agentDeps.env.AGENT_OWNER, q.get("add")].filter(Boolean).join(",") : q.get("h") || "";
+      return res.writeHead(200).end("ok");
+    }
+    if (path === "/__agent-web") {
+      // nur Testumgebung: Adressen wie später per Worker-Variable UEBERWACHUNG, Zustand je Host (Statuscode oder „aus“)
+      const q = new URL(req.url, "http://x").searchParams;
+      agentDeps.env.UEBERWACHUNG = q.get("ziele") || "";
+      for (const k of Object.keys(agentWeb)) delete agentWeb[k];
+      Object.assign(agentWeb, JSON.parse(q.get("zustand") || "{}"));
       return res.writeHead(200).end("ok");
     }
     if (path === "/__agent-cap") {
