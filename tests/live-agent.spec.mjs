@@ -3,6 +3,7 @@
 // (gültiger) Tresor abgewiesen wird, und wird danach gesperrt. Läuft nur mit LIVE=1 (Ablauf „Live-Prüfung Agent“).
 import { test, expect } from "@playwright/test";
 import { randomBytes } from "node:crypto";
+import { AGENT_VERSION } from "../server/agent-core.mjs";
 
 const AG = process.env.LIVE_AGENT || "https://vivalink-agent.hidden-art-0326.workers.dev";
 const SY = "https://vivalink-sync.hidden-art-0326.workers.dev";
@@ -18,7 +19,7 @@ test("Live: Agent arbeitet im Hintergrund (Zeitplan), Gesundheitscheck, Zugriffs
     .poll(async () => ((h = await (await fetch(AG + "/v1/agent/health")).json()), h.letzterLaufMin), { timeout: 20 * 60e3, intervals: [30e3] })
     .not.toBeNull();
   console.log("ERGEBNIS health " + JSON.stringify(h));
-  expect(h).toMatchObject({ service: "vivalink-agent", version: "1.0.0", ok: true, notaus: false });
+  expect(h).toMatchObject({ service: "vivalink-agent", version: process.env.LIVE_AGENT_VERSION || AGENT_VERSION, ok: true, notaus: false }); // bereitgestellt = Programmstand
   expect(Object.keys(h).sort()).toEqual(["letzterLaufMin", "notaus", "ok", "service", "stoerungen", "version"]); // keine Unternehmensdaten
   // Herkunft: fremde Webseite und Aufrufe ohne Herkunft (außer Status) → 403
   const post = (path, body, { origin = APP, token } = {}) => fetch(AG + path, { method: "POST", headers: { "content-type": "application/json", ...(origin ? { origin } : {}), ...(token ? { authorization: "Bearer " + token } : {}) }, body: JSON.stringify(body) });
