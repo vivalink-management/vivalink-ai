@@ -8,6 +8,10 @@ const iphone = devices["iPhone 15"],
 export default defineConfig({
   testDir: "tests",
   timeout: process.env.CI ? 60_000 : 30_000, // GitHub Actions ist langsamer (zusätzlich WebKit und echter Worker)
+  // Gesamtzeitgrenze in GitHub Actions: endet die Suite nicht (Lauf auf main am 04.12.2026 nach 62 Min. von GitHub ohne
+  // Protokoll abgebrochen), beendet Playwright sie selbst mit Fehler, Protokoll und Bericht der unfertigen Tests –
+  // rechtzeitig vor der Zeitgrenze des Ablaufs. Normal ~28 Min.; kein Test wird dadurch übersprungen oder abgeschwächt.
+  globalTimeout: process.env.CI ? 40 * 60_000 : 0,
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: 0,
