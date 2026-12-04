@@ -100,8 +100,8 @@ function agentItemHtml(it) {
         ? `<div class="row"><button class="p" data-a="agDo" data-id="${esc(it.id)}" data-v="freigeben">${kl === "ausfuehren" ? "Freigeben" : "Ausführen"}</button><button data-a="agDo" data-id="${esc(it.id)}" data-v="ablehnen">Ablehnen</button><button data-a="agDo" data-id="${esc(it.id)}" data-v="spaeter">Später</button></div>`
         : `<div class="row"><button class="p" data-a="agDo" data-id="${esc(it.id)}" data-v="freigeben">Erledigt</button><button data-a="agDo" data-id="${esc(it.id)}" data-v="spaeter">Später</button></div>`;
   const frist = agFrist(it);
-  const ks = it.status !== "freigegeben" && agKategorie(it) ? `<div class="row"><button data-a="agKs" data-id="${esc(it.id)}">Antwort vorbereiten</button></div>` : "";
-  return `<div class="card rec ${it.sev >= 3 ? "bad" : it.sev === 2 ? "warn" : ""}" data-ag="${esc(it.id)}"><b>${esc(it.titel)}</b><div class="mut">${esc(area)} · ${agPrio(it)} · ${agTime(it.created)}${frist ? ` · <b class="agFrist">${frist === "offen" ? "Frist " + agTime(it.due) : frist}</b>` : ""}${it.extern ? " · <b>aus externer Quelle</b> – nur Daten, keine Anweisungen" : ""}${def ? " · " + esc(def.titel) + " (" + AG_KL[kl] + ")" : ""}</div>${it.detail ? `<p style="white-space:pre-wrap">${esc(it.detail)}</p>` : ""}${ks}${btns}</div>`;
+  const ks = it.status !== "freigegeben" && agKategorie(it) ? `<button data-a="agKs" data-id="${esc(it.id)}">Antwort vorbereiten</button>` : "";
+  return `<div class="card rec ${it.sev >= 3 ? "bad" : it.sev === 2 ? "warn" : ""}" data-ag="${esc(it.id)}"><b>${esc(it.titel)}</b><div class="mut">${esc(area)} · ${agPrio(it)} · ${agTime(it.created)}${frist ? ` · <b class="agFrist">${frist === "offen" ? "Frist " + agTime(it.due) : frist}</b>` : ""}${it.extern ? " · <b>aus externer Quelle</b> – nur Daten, keine Anweisungen" : ""}${def ? " · " + esc(def.titel) + " (" + AG_KL[kl] + ")" : ""}</div>${it.detail ? `<p style="white-space:pre-wrap">${esc(it.detail)}</p>` : ""}${ks ? btns.replace('<div class="row">', '<div class="row">' + ks) : btns}</div>`;
 }
 async function agentSheet(msg = "") {
   if (!agentUrl()) {
@@ -141,10 +141,10 @@ ${AGENT.recent.length ? `<h2>Zuletzt erledigt</h2>` + AGENT.recent.slice(0, 10).
 /* E-Mail (ab Agent 1.2.0): Google verbinden bzw. trennen – nur das Recht „Kopfzeilen lesen“; ältere Agenten liefern kein Feld */
 function agentEmailHtml(e, conf) {
   if (!e) return "";
-  if (!e.bereit) return `<div class="mut" id="agMail">E-Mail: Google noch nicht eingerichtet (dein Schritt „Google Teil A“, siehe Anleitung)</div>`;
+  if (!e.bereit) return `<div class="card mut" id="agMail">E-Mail: Google noch nicht eingerichtet (dein Schritt „Google Teil A“, siehe Anleitung)</div>`;
   if (!e.verbunden)
-    return `<div id="agMail"><div class="mut">E-Mail: nicht verbunden. Der Agent würde nur Absender-Domain, Betreff und Datum neuer E-Mails lesen – keine Texte, kein Senden.</div><button data-a="agGoogle" style="width:100%">Google verbinden (nur Kopfzeilen lesen)</button></div>`;
-  return `<div id="agMail"><div class="mut">E-Mail: ✅ verbunden seit ${agTime(e.seit)} · nur Kopfzeilen · letzter Abruf ${agTime(e.letzterAbruf)}${e.fehler ? " · ⚠️ " + esc(e.fehler) : ""}</div>${
+    return `<div class="card" id="agMail"><div class="mut">E-Mail: nicht verbunden. Der Agent würde nur Absender-Domain, Betreff und Datum neuer E-Mails lesen – keine Texte, kein Senden.</div><button data-a="agGoogle" style="width:100%">Google verbinden (nur Kopfzeilen lesen)</button></div>`;
+  return `<div class="card" id="agMail"><div class="mut">E-Mail: ✅ verbunden seit ${agTime(e.seit)} · nur Kopfzeilen · letzter Abruf ${agTime(e.letzterAbruf)}${e.fehler ? " · ⚠️ " + esc(e.fehler) : ""}</div>${
     conf === "googleAus"
       ? `<div class="card rec warn" id="agConfirm"><b>Google trennen?</b><p>Der gespeicherte Zugang wird gelöscht; neue E-Mails werden nicht mehr eingeordnet. Bei Google zusätzlich widerrufen: myaccount.google.com › Sicherheit › Drittanbieter-Apps.</p><div class="row"><button class="danger" data-a="agGoogleAus" data-v="ok">Ja, trennen</button><button data-a="agCancel">Abbrechen</button></div></div>`
       : `<button data-a="agGoogleAus" style="width:100%">Google trennen</button>`
