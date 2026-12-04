@@ -39,7 +39,18 @@ Stand: 03.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
   - Live-Abläufe Veröffentlichung, Agent, KI-Schutz und Speichergrenze grün; allgemeine Live-Prüfung zweimal grün (Testversion 2.27.1).
   - Beobachtung Schlüsselwechsel: zwei weitere bestandene Läufe in Folge; noch nicht als erledigt gewertet.
   - Beobachtung Safari-Update: noch nicht als erledigt gewertet.
-- **Cloudflare-Token, lesende Rechteprüfung (03.12.2026 nachts): NICHT bestanden – keine Bereitstellung.**
+- ✅ **Cloudflare-Token „twilight-paper-5357“ (04.12.2026): lesende Rechteprüfung BESTANDEN.**
+  - Ersetzt durch den Gründer. Das Token ist kontoeigen, aktiv und läuft am 10.12.2026 um 22:59:59 UTC ab.
+  - Erreichbar ist nur `vivalink-agent`; in der Worker-Liste ist nur er sichtbar.
+  - Mit 401/403 gesperrt bzw. ohne Einträge:
+    - die Worker `vivalink-sync`, `vivalink-ki` und `vivalink-webseite` (Einstellungen und Code);
+    - D1, KV, R2;
+    - Zonen/DNS (0 Einträge), Pages;
+    - Abrechnung, Mitglieder, Token-Verwaltung, Kontoeinstellungen;
+    - Worker-Domains und Subdomain.
+  - Nur GET-Anfragen, nichts verändert.
+  - Agent 1.1.0 wird erst nach gesonderter Freigabe bereitgestellt.
+- **Vorheriges Token (03.12.2026 nachts): NICHT bestanden, inzwischen ersetzt.**
   - Das in der Claude-Umgebung hinterlegte Token ist gültig und läuft am 09.12.2026 um 22:59 UTC ab.
   - Abweichungen von der Vorgabe:
     - Es ist benutzereigen statt kontoeigen.
