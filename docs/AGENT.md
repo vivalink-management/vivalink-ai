@@ -82,6 +82,16 @@ Probleme werden zu priorisierten Vorgängen mit Empfehlung, ohne Doppelungen. Is
 - Gespeichert werden nur Status, Antwortzeit, Fehlerzahl und ein Fingerabdruck des Inhalts (zur Anzeige „zuletzt geändert“), nie der Inhalt selbst.
 - Not-Aus und Stufe „Aus“ (Technik) verhindern die Abrufe. Tests: `tests/agent-ueberwachung.spec.mjs`.
 
+### 6b. E-Mail (ab Agent 1.2.0, `server/agent-email.mjs`)
+- Wirksam erst mit den Worker-Secrets `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` und `GOOGLE_KEY` (mindestens 32 Zeichen) und `GOOGLE_REDIRECT` (https). Vorher: keine Zustimmung, kein Abruf.
+- `POST /v1/agent/google/start` (nur Gründer) liefert die Zustimmungsadresse mit genau `gmail.metadata`; der Zustand ist einmalig und 10 Minuten gültig.
+- `GET /v1/agent/google/rueckruf`: ohne Herkunftsprüfung erreichbar, weil Google weiterleitet. Geschützt durch den Zustand und die Sperre nach Fehlversuchen. Gespeichert wird nur genau `gmail.metadata` mit Erneuerungsschlüssel, verschlüsselt.
+- Aufgabe „email“ (Stufe Beobachten), alle 30 Minuten:
+  - liest nur Kopfzeilen und legt Vorgänge ohne Inhalte an;
+  - ruft gesehene Nachrichten nicht erneut ab, höchstens 15 Einzelabrufe je Lauf.
+- `POST /v1/agent/google/trennen` löscht den Zugang. Den Widerruf bei Google erledigt zusätzlich der Gründer.
+- Tests: `tests/agent-email.spec.mjs`.
+
 ## 7. Vorbereitung der Anbindungen
 Für E-Mail, Instagram, Webseite und Kundenservice sind Aktionen mit Klasse und Bereich festgelegt. Zahlungen sind verboten. Ohne Konnektor melden sie „nicht verbunden“.
 

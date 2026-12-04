@@ -28,6 +28,15 @@ test("Echter Agent: Zugang über den Tresor der Synchronisierung, zeitgesteuerte
   expect((await post("/v1/agent/status", { vault }, token, "https://example.com")).status).toBe(403);
   expect((await post("/v1/agent/status", { vault }, token, null)).status).toBe(403);
   expect((await fetch(A + "/v1/agent/health")).status).toBe(200);
+  // Rückruf der Google-Zustimmung: ohne Herkunft erreichbar (Weiterleitung von Google), ohne gültigen Zustand abgewiesen;
+  // andere Pfade per GET und fremde Herkunft bleiben gesperrt
+  const rr = await fetch(A + "/v1/agent/google/rueckruf?state=" + hex(16) + "&code=x");
+  expect(rr.status).toBe(400);
+  expect(rr.headers.get("content-type")).toContain("text/html");
+  expect(rr.headers.get("content-security-policy")).toContain("default-src 'none'");
+  expect((await fetch(A + "/v1/agent/google/rueckruf?state=x", { headers: { origin: "https://example.com" } })).status).toBe(403);
+  expect((await fetch(A + "/v1/agent/status")).status).toBe(403);
+  expect((await post("/v1/agent/google/start", { vault }, token, null)).status).toBe(403);
   // Zugang
   expect((await post("/v1/agent/status", { vault }, hex(32))).status).toBe(401);
   // anderer, gültiger Tresor (jeder kann einen anlegen) → 403

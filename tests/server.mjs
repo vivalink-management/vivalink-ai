@@ -88,6 +88,13 @@ const agentDeps = {
   /* Erreichbarkeitsprüfung: künstliche Adressen (*.example.invalid) antworten aus agentWeb, alles andere wie gewohnt */
   fetch: (url, init) => {
     const h = new URL(String(url)).hostname;
+    if (h === "oauth2.googleapis.com" && agentDeps.env.GOOGLE_CLIENT_ID) {
+      // Google-Attrappe (nur Testumgebung): Code „gut“ → genau „Kopfzeilen lesen“ mit Erneuerungsschlüssel
+      const p = new URLSearchParams(init.body);
+      const ok = p.get("code") === "gut" || p.get("refresh_token") === "rt-test";
+      return Promise.resolve(ok ? Response.json({ access_token: "at-test", refresh_token: "rt-test", scope: "https://www.googleapis.com/auth/gmail.metadata" }) : new Response("{}", { status: 400 }));
+    }
+    if (h === "gmail.googleapis.com" && agentDeps.env.GOOGLE_CLIENT_ID) return Promise.resolve(Response.json({ messages: [] }));
     if (!h.endsWith(".example.invalid")) return fetch(url, init);
     const z = agentWeb[h];
     return z === undefined || z === "aus" ? Promise.reject(new Error("nicht erreichbar (Testattrappe)")) : Promise.resolve(new Response("<html>" + h + "</html>", { status: z }));
@@ -99,7 +106,7 @@ http
     const path = decodeURIComponent(new URL(req.url, "http://x").pathname);
     if (path === "/agent-test-sync/v1/health") return res.writeHead(200, { "content-type": "application/json" }).end('{"ok":true,"service":"vivalink-sync"}');
     if (path.startsWith("/agent/v1/agent/")) {
-      const r = await handleAgent({ method: req.method, path: path.slice(6), auth: req.headers.authorization, body: req.method === "POST" ? await readBody(req) : null, client: req.headers["x-test-client"] || "" }, agentDeps);
+      const r = await handleAgent({ method: req.method, path: path.slice(6), auth: req.headers.authorization, body: req.method === "POST" ? await readBody(req) : null, client: req.headers["x-test-client"] || "", query: new URL(req.url, "http://x").search }, agentDeps);
       return res.writeHead(r.status, r.headers).end(r.body);
     }
     if (path === "/__agent-cron") {
@@ -127,6 +134,11 @@ http
       agentDeps.env.UEBERWACHUNG = q.get("ziele") || "";
       for (const k of Object.keys(agentWeb)) delete agentWeb[k];
       Object.assign(agentWeb, JSON.parse(q.get("zustand") || "{}"));
+      return res.writeHead(200).end("ok");
+    }
+    if (path === "/__agent-google") {
+      // nur Testumgebung: E-Mail-Baustein einrichten wie später per Worker-Secrets (künstliche Werte)
+      Object.assign(agentDeps.env, { GOOGLE_CLIENT_ID: "client-test", GOOGLE_CLIENT_SECRET: "secret-test", GOOGLE_KEY: "t".repeat(40), GOOGLE_REDIRECT: "https://agent.example.invalid/v1/agent/google/rueckruf" });
       return res.writeHead(200).end("ok");
     }
     if (path === "/__agent-cap") {

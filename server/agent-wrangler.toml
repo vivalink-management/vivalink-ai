@@ -22,6 +22,11 @@ AGENT_MAX_STUFE = "2"
 # Überwachung von Webseite und Kunden-App (ab Agent 1.2.0): nur öffentliche Erreichbarkeit, alle 3 Stunden, ohne Zugang.
 # Format: "Name=https://…" durch Komma getrennt, höchstens 4; leer = aus. Adressen legt nur der Gründer fest.
 UEBERWACHUNG = ""
+# E-Mail-Baustein (nur Kopfzeilen lesen): Rückrufadresse der Google-Zustimmung. Wirksam erst, wenn zusätzlich die
+# Worker-Secrets GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET und GOOGLE_KEY (eigener Schlüssel, mind. 32 Zeichen) gesetzt sind.
+GOOGLE_REDIRECT = "https://vivalink-agent.hidden-art-0326.workers.dev/v1/agent/google/rueckruf"
+# eigene Domains (kommagetrennt), damit eigene E-Mails nicht als Kundenanfrage gelten; trägt der Gründer ein
+EIGENE_DOMAINS = ""
 # AGENT_OWNER (Prüfsumme des Tresors des Gründers) wird als Worker-Secret gesetzt, nicht hier – ohne ihn lehnt der Agent
 # jede Bedienung ab.
 

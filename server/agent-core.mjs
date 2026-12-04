@@ -18,6 +18,7 @@
 // - Zugang nur für gekoppelte Geräte (Tresor-Zugang der Synchronisierung, nur lesend geprüft); die verschlüsselten
 //   Unternehmensdaten bleiben unlesbar.
 
+import { emailBereit, emailAbruf, emailStatus, googleStart, googleRueckruf, googleTrennen, EMAIL_INTERVALL_MS } from "./agent-email.mjs";
 export const AGENT_VERSION = "1.2.0";
 
 /* Bereiche: Standardstufe und Obergrenze */
@@ -78,7 +79,10 @@ export const JOBS = {
   selbstpruefung: { area: "technik", klasse: "lesen", titel: "Selbstprüfung des Agenten", everyRun: true },
   // Webseite und Kunden-App: öffentliche Erreichbarkeit, alle 3 Stunden, ohne Zugang (nur wenn Adressen eingetragen sind)
   erreichbarkeit: { area: "technik", klasse: "lesen", titel: "Erreichbarkeit von Webseite und Kunden-App", everyMs: 3 * 3600e3 },
+  // E-Mail: nur Kopfzeilen neuer Nachrichten (gmail.metadata), alle 30 Minuten – nur wenn Google verbunden ist
+  email: { area: "email", klasse: "lesen", titel: "Neue E-Mails einordnen (nur Kopfzeilen)", everyMs: EMAIL_INTERVALL_MS },
 };
+const eigeneDomains = (env = {}) => String(env.EIGENE_DOMAINS || "").split(",").map((x) => x.trim().toLowerCase()).filter((x) => /^[a-z0-9.-]+\.[a-z]{2,}$/.test(x));
 
 /* Grenzen (kostenloser Tarif: 100.000 Anfragen/Tag, D1 100.000 geschriebene Zeilen/Tag, 50 Unteranfragen je Aufruf) */
 export const LIMITS = {
@@ -441,6 +445,10 @@ export async function runCron(deps, { now = Date.now(), manual = null } = {}) {
         else if (name === "erreichbarkeit") {
           if (!webZiele(c.env).length) continue; // nicht eingerichtet: kein Abruf, kein Protokolleintrag
           r = await webCheck(c);
+        } else if (name === "email") {
+          if (!emailBereit(c.env)) continue;
+          r = await emailAbruf(c, createItem, { eigeneDomains: eigeneDomains(c.env) });
+          if (!r) continue; // nicht verbunden: kein Abruf, kein Protokolleintrag
         }
         await c.store.putMeta("job:" + name, { ...js, last: now, lastDay: job.daily ? day(now) : js.lastDay, fails: 0, pausiert: false, ergebnis: str(r && r.text, 200) });
         if (name !== "selbstpruefung") await c.protokoll({ art: "aufgabe", was: job.titel, bereich: job.area, klasse: job.klasse, ergebnis: str(r && r.text, 200), manuell: !!manual });
@@ -509,8 +517,13 @@ async function authorize(vaultStore, b, auth) {
    einen eigenen Tresor anlegen; ein gültiger Tresor allein genügt deshalb nicht. */
 const owners = (env = {}) => String(env.AGENT_OWNER || "").split(",").map((x) => x.trim()).filter((x) => /^[0-9a-f]{64}$/.test(x));
 
-export async function handleAgent({ method, path, auth, body, client = "", now = Date.now() }, deps) {
+export async function handleAgent({ method, path, auth, body, client = "", now = Date.now(), query = "" }, deps) {
   const { store, vaultStore } = deps;
+  if (method === "GET" && path === "/v1/agent/google/rueckruf") {
+    // Rückruf der Google-Zustimmung: ohne Gerätezugang erreichbar, geschützt durch den einmaligen Zustand (state)
+    if (await blocked(store, client, now)) return json(429, { error: "too many attempts" });
+    return googleRueckruf(ctxOf(deps, now), new URLSearchParams(query), { fehlversuch: () => authFailed(store, client, now) });
+  }
   if (method === "GET" && path === "/v1/agent/health") {
     // öffentlich, ohne Unternehmensdaten: lebt der Agent, Not-Aus, offene technische Störungen (nur Kennungen)
     const run = await store.getMeta("run");
@@ -519,7 +532,7 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
     const age = run ? Math.round((now - run.v.at) / 60e3) : null;
     return json(200, { ok: run ? now - run.v.at < LIMITS.staleRunMs : false, service: "vivalink-agent", version: AGENT_VERSION, letzterLaufMin: age, notaus: s.notaus || (deps.env || {}).AGENT_AUS === "1", stoerungen: open });
   }
-  if (method !== "POST" || !/^\/v1\/agent\/(status|eingang|entscheiden|einstellungen|protokoll|ausfuehren)$/.test(path)) return json(404, { error: "not found" });
+  if (method !== "POST" || !/^\/v1\/agent\/(status|eingang|entscheiden|einstellungen|protokoll|ausfuehren|google\/start|google\/trennen)$/.test(path)) return json(404, { error: "not found" });
   if (await blocked(store, client, now)) return json(429, { error: "too many attempts" });
   if (typeof body !== "string" || body.length > 20000) return json(413, { error: "too large" });
   let b;
@@ -563,7 +576,16 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
         ueberwachung: webZiele(c.env).length ? ((await c.store.getMeta("web:letzter")) || {}).v || { at: null, ziele: webZiele(c.env).map((z) => ({ key: z.key, name: z.name, ok: null })) } : null,
         kontingent: { ...q, grenzen: { anfragen: LIMITS.requestsPerDay, schreiben: LIMITS.writesPerDay, kostenlos: 100000 } },
         offen: await c.store.countItems("offen"),
+        email: await emailStatus(c),
       });
+    }
+    if (what === "google/start") {
+      const r = await googleStart(c, wer);
+      return json(r.status, r.body);
+    }
+    if (what === "google/trennen") {
+      const r = await googleTrennen(c, wer);
+      return json(r.status, r.body);
     }
     if (what === "eingang") {
       const items = await c.store.listItems({ statuses: ["offen", "freigegeben"], limit: 100 });

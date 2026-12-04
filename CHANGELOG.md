@@ -8,6 +8,15 @@
   - Eine Störung entsteht erst nach 2 Fehlschlägen in Folge, ohne Doppelung. Sie wird erst als behoben markiert, wenn eine Prüfung wieder erfolgreich war (mit Statuscode und Antwortzeit als Nachweis).
   - Seiteninhalte werden nicht gespeichert, nur ein Fingerabdruck zur Erkennung von Änderungen. Die öffentliche Statusabfrage nennt nur Kennungen, keine Adressen.
   - Not-Aus und die Stufe „Aus“ für Technik verhindern die Abrufe. Kosten: keine (wenige Abrufe im kostenlosen Rahmen).
+- **E-Mail-Baustein (Agent, Bereitstellung und Google-Einrichtung nur nach Freigabe):**
+  - „Google verbinden“ in der Agent-Ansicht. Erst nach Google Teil A und den Worker-Secrets sichtbar; vorher nur „noch nicht eingerichtet“.
+  - Rückruf im Agenten (`/v1/agent/google/rueckruf`). Er ist durch einen einmaligen, 10 Minuten gültigen Zustand geschützt und wird nach wiederholten Fehlversuchen gesperrt.
+  - Gespeichert wird nur ein Zugang mit genau „Kopfzeilen lesen“ (`gmail.metadata`) und Erneuerungsschlüssel, AES-GCM-verschlüsselt mit einem eigenen Worker-Secret. Mehr Rechte, Abbruch oder Fehler: Es wird nichts gespeichert.
+  - Alle 30 Minuten werden neue E-Mails eingeordnet, nur aus den Kopfzeilen. Vorgänge enthalten keinen Nachrichtentext, keine Vorschau und keine Absenderadresse, nur Domain bzw. „privates Postfach“.
+  - Bereits gesehene Nachrichten werden nicht erneut abgerufen; beim ersten Abruf nur die letzten 2 Tage.
+  - Widerrufener Zugang → Hinweis an den Gründer. „Google trennen“ (mit Bestätigung) löscht den gespeicherten Zugang.
+  - Senden, Gmail-Entwürfe, Löschen und Ändern bleiben unmöglich.
+  - Tests: `tests/agent-email.spec.mjs` (Google-Attrappe) und ein Oberflächentest in `tests/agent-app.spec.mjs`.
 - **Kundenservice in der App:**
   - Vorgänge aus E-Mail und Webseitenformular zeigen ihre Frist („überfällig“, „heute fällig“ oder das Datum).
   - Eine Übersicht oben im Eingang zählt die offenen Fälle.

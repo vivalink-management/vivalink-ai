@@ -126,6 +126,7 @@ async function agentSheet(msg = "") {
   const conf = AGENT.confirm;
   sheet(`<h1>Hintergrund-Agent</h1>${msg ? `<div class="card rec">${esc(msg)}</div>` : ""}${AGENT.error ? `<div class="card rec warn">Letzter Abruf fehlgeschlagen: ${esc(AGENT.error)} – angezeigt wird der zuletzt bekannte Stand.</div>` : ""}
 <div class="card ${aus ? "rec bad" : ""}" id="agState"><div>Status: <b>${st.abgeschaltet ? "auf dem Server abgeschaltet" : s.notaus ? "angehalten (Not-Aus)" : "aktiv"}</b></div><div class="mut">Letzter Lauf: ${agTime(st.letzterLauf)} · läuft alle 15 Minuten, auch wenn deine Geräte aus sind</div><div class="mut">Gesundheitscheck: ${g ? (g.ok ? "✅ alles in Ordnung" : "⚠️ " + g.checks.filter((c) => !c.ok).length + " Problem(e)") + " (" + agTime(g.at) + ")" : "noch nicht gelaufen"}</div>${agentWebHtml(st.ueberwachung)}</div>
+${agentEmailHtml(st.email, conf)}
 ${conf === "notausAus" ? `<div class="card rec warn" id="agConfirm"><b>Agent wieder einschalten?</b><p>Aufgaben laufen wieder; Aktionen nur im Rahmen deiner Stufen.</p><div class="row"><button class="p" data-a="agNotaus" data-v="aus">Ja, einschalten</button><button data-a="agCancel">Abbrechen</button></div></div>` : `<button class="${s.notaus ? "p" : "danger"}" id="agNotausBtn" data-a="agNotaus" data-v="${s.notaus ? "frage" : "ein"}" style="width:100%">${s.notaus ? "Agent wieder einschalten" : "⏹ Not-Aus: alles sofort anhalten"}</button>`}
 ${agentKsHtml(open)}
 <h2>Eingang${open.length ? " (" + open.length + ")" : ""}</h2>${open.length ? open.map(agentItemHtml).join("") : `<p class="mut" id="agEmpty">Nichts zu entscheiden.</p>`}
@@ -136,6 +137,18 @@ ${conf && conf.startsWith("stufe:") ? `<div class="card rec warn" id="agConfirm"
 <h2>Protokoll</h2><button data-a="agLog">Protokoll anzeigen</button><div id="agLogBox"></div>
 ${AGENT.recent.length ? `<h2>Zuletzt erledigt</h2>` + AGENT.recent.slice(0, 10).map((i) => `<div class="mut">${agTime(i.updated)} · ${esc(i.titel)} · ${esc(i.status)}${i.grund ? " (" + esc(i.grund) + ")" : ""}</div>`).join("") : ""}
 <button data-a="close">Schließen</button>`);
+}
+/* E-Mail (ab Agent 1.2.0): Google verbinden bzw. trennen – nur das Recht „Kopfzeilen lesen“; ältere Agenten liefern kein Feld */
+function agentEmailHtml(e, conf) {
+  if (!e) return "";
+  if (!e.bereit) return `<div class="mut" id="agMail">E-Mail: Google noch nicht eingerichtet (dein Schritt „Google Teil A“, siehe Anleitung)</div>`;
+  if (!e.verbunden)
+    return `<div id="agMail"><div class="mut">E-Mail: nicht verbunden. Der Agent würde nur Absender-Domain, Betreff und Datum neuer E-Mails lesen – keine Texte, kein Senden.</div><button data-a="agGoogle" style="width:100%">Google verbinden (nur Kopfzeilen lesen)</button></div>`;
+  return `<div id="agMail"><div class="mut">E-Mail: ✅ verbunden seit ${agTime(e.seit)} · nur Kopfzeilen · letzter Abruf ${agTime(e.letzterAbruf)}${e.fehler ? " · ⚠️ " + esc(e.fehler) : ""}</div>${
+    conf === "googleAus"
+      ? `<div class="card rec warn" id="agConfirm"><b>Google trennen?</b><p>Der gespeicherte Zugang wird gelöscht; neue E-Mails werden nicht mehr eingeordnet. Bei Google zusätzlich widerrufen: myaccount.google.com › Sicherheit › Drittanbieter-Apps.</p><div class="row"><button class="danger" data-a="agGoogleAus" data-v="ok">Ja, trennen</button><button data-a="agCancel">Abbrechen</button></div></div>`
+      : `<button data-a="agGoogleAus" style="width:100%">Google trennen</button>`
+  }</div>`;
 }
 /* Erreichbarkeit von Webseite und Kunden-App (ab Agent 1.2.0; ältere Agenten liefern das Feld nicht) */
 function agentWebHtml(u) {
@@ -207,6 +220,22 @@ async function agentAction(a, id, b) {
       if (r.laeuft) return agentSheet("Der Agent arbeitet gerade (zeitgesteuerter Lauf) – bitte in einer Minute erneut versuchen.");
       const j = (r.jobs || []).find((x) => x.name === "gesundheit");
       return agentSheet("Gesundheitscheck: " + ((j && j.text) || "ausgeführt"));
+    }
+    if (a === "agGoogle") {
+      const r = await act("agent.google", "gruender", () => agentCall("google/start"));
+      const url = String((r && r.url) || "");
+      // nur die Zustimmungsseite von Google öffnen – nie eine andere Adresse aus der Antwort
+      if (!url.startsWith("https://accounts.google.com/o/oauth2/v2/auth?")) return agentSheet("Unerwartete Antwort des Agenten – nichts geöffnet");
+      const w = window.open(url, "_blank"); // „noopener“ würde immer null liefern – daher Verbindung danach trennen
+      if (w) w.opener = null;
+      else location.assign(url);
+      return agentSheet("Google-Anmeldung geöffnet. Nach der Zustimmung hierher zurückkehren; der Status aktualisiert sich.");
+    }
+    if (a === "agGoogleAus") {
+      if (b.dataset.v !== "ok") return (AGENT.confirm = "googleAus"), agentSheet();
+      const r = await act("agent.google", "gruender", () => agentCall("google/trennen"));
+      AGENT.confirm = null;
+      return agentSheet(r && r.getrennt ? "Google getrennt – gespeicherter Zugang gelöscht. " + (r.hinweis || "") : "Es war kein Zugang gespeichert.");
     }
     if (a === "agLog") {
       const r = await agentCall("protokoll", { max: 60 });

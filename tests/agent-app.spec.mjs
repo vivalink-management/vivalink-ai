@@ -242,3 +242,44 @@ test("Kundenservice: Fristen im Eingang, Übersicht, Antwortgerüst im Entwurfsf
   expect(page.errs).toEqual([]);
   expect(ext).toEqual([]);
 });
+
+test("E-Mail: „nicht eingerichtet“, dann Google verbinden (nur Zustimmungsseite von Google), Status, Trennen mit Bestätigung", async ({ page }) => {
+  test.setTimeout(60_000);
+  const base = await serve();
+  const ext = await open(page, base);
+  await page.evaluate(async (s) => ((S = s), migrate(), await save(), syncCreate()), v2State());
+  await own(page, base);
+  await openAgent(page);
+  await expect(page.locator("#agMail")).toContainText("Google noch nicht eingerichtet");
+  await expect(page.locator('[data-a="agGoogle"]')).toHaveCount(0);
+  await page.click('button[data-a="close"]');
+  await fetch(base + "/__agent-google");
+  await page.evaluate(() => ((window.__geoeffnet = []), (window.open = (u) => (window.__geoeffnet.push(u), { opener: 1 }))));
+  await openAgent(page);
+  await expect(page.locator("#agMail")).toContainText("keine Texte, kein Senden");
+  await page.click('[data-a="agGoogle"]');
+  await expect(page.locator("#sheet")).toContainText("Google-Anmeldung geöffnet");
+  const urls = await page.evaluate(() => window.__geoeffnet);
+  expect(urls.length).toBe(1);
+  const u = new URL(urls[0]);
+  expect(u.origin).toBe("https://accounts.google.com");
+  expect(u.searchParams.get("scope")).toBe("https://www.googleapis.com/auth/gmail.metadata");
+  // Google leitet zurück (hier direkt an den Test-Agenten)
+  const r = await fetch(base + "/agent/v1/agent/google/rueckruf?state=" + u.searchParams.get("state") + "&code=gut");
+  expect(r.status).toBe(200);
+  expect(await r.text()).toContain("Google verbunden");
+  await page.click('button[data-a="close"]');
+  await openAgent(page);
+  await expect(page.locator("#agMail")).toContainText("✅ verbunden seit");
+  // Trennen nur mit Bestätigung
+  await page.click('[data-a="agGoogleAus"]');
+  await expect(page.locator("#agConfirm")).toContainText("Google trennen?");
+  await page.click('[data-a="agCancel"]');
+  await expect(page.locator("#agMail")).toContainText("✅ verbunden");
+  await page.click('[data-a="agGoogleAus"]');
+  await page.click('#agConfirm [data-a="agGoogleAus"][data-v="ok"]');
+  await expect(page.locator("#sheet")).toContainText("Google getrennt – gespeicherter Zugang gelöscht");
+  await expect(page.locator("#agMail")).toContainText("nicht verbunden");
+  expect(page.errs).toEqual([]);
+  expect(ext).toEqual([]);
+});
