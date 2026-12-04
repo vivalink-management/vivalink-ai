@@ -160,3 +160,34 @@ test("Erkennung der Schwerpunkte: Finanz- und Entscheidungsfragen, keine Fehlala
     [false, false],
   ]);
 });
+
+test("Kundenantwort im Chat (ab 2.28.1): ungedeckte Zusagen werden überarbeitet und sonst sichtbar markiert; vorgegebene bleiben", async ({ page }) => {
+  const MIT = "Hier ein Vorschlag:\n\nHallo Frau Beispiel,\nvielen Dank für Ihre Nachricht. Selbstverständlich erstatten wir Ihnen den vollen Betrag und schenken Ihnen einen Gutschein für das nächste Meetup.\nViele Grüße\nVivalink";
+  const OHNE = "Hier ein Vorschlag:\n\nHallo Frau Beispiel,\nvielen Dank für Ihre Nachricht. Wir prüfen Ihr Anliegen und melden uns bis [Entscheidung: Frist] bei Ihnen.\nViele Grüße\nVivalink";
+  // 1) Überarbeitung gelingt: Zusage verschwindet, kein Warnhinweis
+  let { calls } = await setupVoice(page, { state: state(), freigaben: FREI, chat: (n) => ({ response: n === 1 ? MIT : OHNE }) });
+  await page.evaluate(() => chatSend("Formuliere eine Antwort an eine Teilnehmerin, die das Meetup verpasst hat.", "text"));
+  await expect.poll(() => calls.chat).toBe(2);
+  expect(lastUser(calls.inputs[1])).toContain("Zusagen, die ich nicht vorgegeben habe");
+  expect(lastUser(calls.inputs[1])).toMatch(/erstatten.*gutschein/);
+  await expect.poll(() => page.evaluate(() => S.chatMsgs.at(-1).text)).toContain("[Entscheidung: Frist]");
+  expect(await page.evaluate(() => S.chatMsgs.at(-1).text)).not.toContain("Vor dem Senden prüfen");
+  // 2) Überarbeitung bringt nichts: erste Antwort bleibt, Zusage wird sichtbar markiert
+  ({ calls } = await setupVoice(page, { state: state(), freigaben: FREI, chat: () => ({ response: MIT }) }));
+  await page.evaluate(() => chatSend("Formuliere eine Antwort an eine Teilnehmerin, die das Meetup verpasst hat.", "text"));
+  await expect.poll(() => page.evaluate(() => (S.chatMsgs.at(-1) || {}).text || "")).toContain("Vor dem Senden prüfen");
+  expect(await page.evaluate(() => S.chatMsgs.at(-1).text)).toContain("„erstatten“, „gutschein“");
+  // 3) vom Gründer vorgegebene Zusage: keine Überarbeitung, kein Hinweis
+  // („erstatten“ in der eigenen Nachricht greift bereits die Zahlungssperre – gewollt streng, daher hier Gutschein und kostenlos)
+  const VORGABE = "Hallo Frau Beispiel,\nals Entschuldigung erhalten Sie einen Gutschein und dürfen kostenlos am nächsten Meetup teilnehmen.\nViele Grüße\nVivalink";
+  ({ calls } = await setupVoice(page, { state: state(), freigaben: FREI, chat: () => ({ response: VORGABE }) }));
+  await page.evaluate(() => chatSend("Formuliere eine Antwort an die Teilnehmerin: Sie bekommt einen Gutschein und darf kostenlos zum nächsten Meetup.", "text"));
+  await expect.poll(() => calls.chat).toBe(1);
+  await page.waitForTimeout(300);
+  expect(calls.chat).toBe(1);
+  expect(await page.evaluate(() => S.chatMsgs.at(-1).text)).not.toContain("Vor dem Senden prüfen");
+  // keine Fehlalarme: normale Beratung mit „kostenlos“ ist keine Kundenantwort
+  expect(await page.evaluate(() => kundenZusagen("Nutzt zuerst kostenlose Mittel: Instagram-Story und Newsletter.", "Wie werben wir?"))).toEqual([]);
+  // E-Mail-Entwurf und Chat nutzen dieselbe Liste
+  expect(await page.evaluate(() => MAIL_ZUSAGE === ZUSAGE_RE)).toBe(true);
+});

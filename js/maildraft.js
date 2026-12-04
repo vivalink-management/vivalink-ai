@@ -58,7 +58,7 @@ function mailVorlage(ziel, anrede) {
 }
 
 /* Prüfung des Entwurfs: was nicht aus E-Mail oder Vorgabe stammt, soll der Gründer bewusst prüfen */
-const MAIL_ZUSAGE = /\b(erstatt\w*|rückerstatt\w*|gutschein\w*|rabatt\w*|kostenlos\w*|gratis|garantier\w*|versprech\w*|zusage\w*|vertrag\w*|kündig\w*|storn\w*)/gi;
+const MAIL_ZUSAGE = ZUSAGE_RE; // gemeinsame Liste (js/quality.js)
 function mailCheck(draft, src, ziel) {
   const d = String(draft || "");
   const zahlen = (t) => String(t || "").replace(/\[[^\]]*\]/g, " ").match(/\d+(?:[.,:]\d+)*/g) || [];

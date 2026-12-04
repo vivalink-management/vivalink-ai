@@ -1,5 +1,18 @@
 # Änderungsprotokoll
 
+## 2.28.1 (in Vorbereitung, Veröffentlichung nur nach Freigabe des Gründers) – Zusagen in Kundenantworten, Selbstdiagnose
+
+- **KI-Chat: Kundenantworten ohne ungedeckte Zusagen.**
+  - Enthält eine Antwort einen Text an Kunden (Anrede und Grußformel) mit einer Zusage, die du nicht selbst genannt hast (Erstattung, Gutschein, Rabatt, kostenlos, Garantie, Vertrag, Kündigung, Storno), wird sie einmal gezielt überarbeitet: ohne Zusage, mit Platzhalter [Entscheidung: …].
+  - Bleibt die Zusage stehen, steht unter der Antwort „⚠️ Vor dem Senden prüfen“.
+  - Dieselbe Liste wie bei der Entwurfsprüfung im E-Mail-Bereich.
+- **Selbstdiagnose: abgebrochene Testläufe richtig einordnen.**
+  - Zeitgrenze überschritten → Störung mit eigener Ursachenanalyse.
+  - Durch einen neueren Lauf planmäßig ersetzt → nur Hinweis.
+  - Nur lesende Abfragen bei GitHub.
+- **Agent 1.2.0 (Bereitstellung nur nach gesonderter Freigabe):** Update- und Rückkehrtest gegen den unveränderten Code von 1.1.0 auf derselben Datenbank; Vorher-/Nachher-Prüfung `scripts/systemstand.mjs`; Ablauf in `docs/AGENT.md`, Abschnitt 9.
+- Keine Änderung am Datenformat.
+
 ## 2.28.0 (veröffentlicht 04.12.2026, PR #40) – Überwachung von Webseite und Kunden-App (Agent 1.2.0)
 
 - **Neu im Hintergrund-Agenten (1.2.0, Bereitstellung nur nach Freigabe):** Er prüft alle 3 Stunden, ob Webseite und Kunden-App öffentlich erreichbar sind.

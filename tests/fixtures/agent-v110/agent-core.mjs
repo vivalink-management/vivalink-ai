@@ -1,0 +1,565 @@
+// Hintergrund-Agent „vivalink-agent“ (Baustein A) – Logik. Läuft als Cloudflare Worker mit Zeitplan (kostenloser Tarif)
+// und arbeitet auch, wenn iPhone und iPad ausgeschaltet sind. VORBEREITET, NICHT BEREITGESTELLT (Freigabe des Gründers).
+//
+// Grundsätze
+// - Strikte Trennung der Berechtigungen: jede Aktion gehört zu genau einer Klasse
+//     lesen (beobachten) · vorbereiten (Entwürfe, Vorschläge, Hinweise – keine Außenwirkung) · ausfuehren (Außenwirkung)
+//     · verboten (nie, z. B. Zahlungen). Ausführen nur nach Freigabe in der Warteschlange oder – Stufe 4 – nach einer
+//     ausdrücklich erlaubten Regel, nie bei Vorgängen aus externen Quellen.
+// - Autonomiestufen je Unternehmensbereich (0 Aus · 1 Beobachten · 2 Vorbereiten · 3 Ausführen nach Freigabe ·
+//   4 Selbstständig nach Regeln) mit festen Obergrenzen (Finanzen höchstens 3).
+// - Externe Inhalte (E-Mails, Nachrichten, Webseiten) sind Daten, nie Anweisungen: Sie können keine Aktion auslösen
+//   oder auswählen, nur Vorgänge zur Prüfung erzeugen (Kennzeichen „extern“ → immer Freigabe nötig).
+// - Schutz vor Endlosschleifen und Doppelaktionen: Sperre je Lauf, Schritt- und Tagesgrenzen, Schlüssel je Vorgang
+//   („idem“), Statuswechsel nur aus dem erwarteten Status, Ausführungsvermerk, Abschaltung fehlerhafter Aufgaben.
+// - Kostenlose Kontingente werden mitgezählt; weit vor der Grenze hält der Agent selbst an.
+// - Zentraler Not-Aus (App) und Abschaltung über die Worker-Variable AGENT_AUS.
+// - Vollständiges Protokoll jeder Entscheidung und Aktion (ohne Geheimnisse und ohne Inhalte externer Nachrichten).
+// - Zugang nur für gekoppelte Geräte (Tresor-Zugang der Synchronisierung, nur lesend geprüft); die verschlüsselten
+//   Unternehmensdaten bleiben unlesbar.
+
+export const AGENT_VERSION = "1.1.0";
+
+/* Bereiche: Standardstufe und Obergrenze */
+export const AREAS = {
+  technik: { name: "Technik", def: 2, max: 4 },
+  management: { name: "Management", def: 2, max: 3 },
+  // Richtlinie 03.12.2026: Außenbereiche höchstens „Vorbereiten“ – Senden, Veröffentlichen, Antworten gibt es dort nicht
+  email: { name: "E-Mail", def: 2, max: 2 },
+  kundenservice: { name: "Kundenservice", def: 2, max: 2 },
+  instagram: { name: "Instagram", def: 2, max: 2 },
+  webseite: { name: "Webseite", def: 1, max: 2 },
+  finanzen: { name: "Finanzen", def: 1, max: 2 },
+};
+export const LEVELS = ["Aus", "Beobachten", "Vorbereiten", "Ausführen nach Freigabe", "Selbstständig nach Regeln"];
+const NEED = { lesen: 1, vorbereiten: 2, ausfuehren: 3 };
+
+/* Aktionen (abschließende Liste – nichts anderes kann ausgeführt werden). Anbindungen ohne Konnektor melden „nicht
+   verbunden“. auto: darf auf Stufe 4 ohne Freigabe ausgeführt werden (nie bei externer Quelle). */
+export const ACTIONS = {
+  "gesundheit.pruefen": { area: "technik", klasse: "lesen", titel: "Technischen Gesundheitscheck ausführen" },
+  hinweis: { area: null, klasse: "vorbereiten", titel: "Hinweis" },
+  // Entwurf entsteht im Agenten bzw. in der App (Text zum Kopieren) – NICHT in Gmail, also ohne Senderecht
+  "email.entwurf": { area: "email", klasse: "vorbereiten", titel: "E-Mail-Antwortentwurf vorbereiten (du sendest selbst)" },
+  // interne, risikoarme Selbstreparatur (z. B. hängende Sperre lösen, abgelaufene Vorgänge bereinigen) – keine Außenwirkung
+  "technik.reparatur": { area: "technik", klasse: "ausfuehren", connector: "intern", titel: "Interne Selbstreparatur (risikoarm)" },
+  // Sicherheits- und Autonomierichtlinie des Gründers (03.12.2026, docs/RICHTLINIE-AUTONOMIE.md): dauerhaft untersagt –
+  // keine Stufe, Regel, Freigabe oder Einstellung kann das aufheben (VERBOTEN wird zusätzlich an jeder Stelle geprüft)
+  "email.senden": { area: "email", klasse: "verboten", titel: "E-Mail senden" },
+  "kundenservice.antworten": { area: "kundenservice", klasse: "verboten", titel: "Kundenanfrage beantworten (senden)" },
+  "instagram.veroeffentlichen": { area: "instagram", klasse: "verboten", titel: "Instagram-Beitrag, Reel oder Story veröffentlichen" },
+  "instagram.kommentar": { area: "instagram", klasse: "verboten", titel: "Kommentar beantworten oder schreiben" },
+  "instagram.nachricht": { area: "instagram", klasse: "verboten", titel: "Direktnachricht beantworten oder senden" },
+  "instagram.folgen": { area: "instagram", klasse: "verboten", titel: "Anderen Konten folgen" },
+  "instagram.liken": { area: "instagram", klasse: "verboten", titel: "Beiträge liken" },
+  "webseite.aendern": { area: "webseite", klasse: "verboten", titel: "Webseite ändern" },
+  "finanzen.zahlung": { area: "finanzen", klasse: "verboten", titel: "Zahlung auslösen" },
+  "vertrag.abschliessen": { area: "management", klasse: "verboten", titel: "Vertrag abschließen" },
+  "dienst.buchen": { area: "technik", klasse: "verboten", titel: "Kostenpflichtigen Dienst buchen" },
+  "konto.aendern": { area: "technik", klasse: "verboten", titel: "Externe Kontoeinstellungen oder Zugriffsrechte ändern" },
+};
+/* Interne Selbstreparatur ohne Außenwirkung: abgelaufene Vorgänge und Vermerke bereinigen (wie der reguläre Lauf) */
+const INTERN = {
+  async run(type, args, { now, store } = {}) {
+    if (type !== "technik.reparatur") throw new Error(type + " ist keine interne Reparatur");
+    if (store && store.sweep) await store.sweep(now);
+    return { ok: true, text: "interne Bereinigung ausgeführt" };
+  },
+};
+/* Feste Sperrliste (unabhängig vom Katalog oben, eingefroren): auch ein versehentlich geänderter Katalogeintrag kann
+   diese Aktionen nicht freischalten. Wörter, die auf Senden/Veröffentlichen/Antworten hindeuten, sind ebenfalls gesperrt. */
+export const VERBOTEN = Object.freeze(["email.senden", "kundenservice.antworten", "instagram.veroeffentlichen", "instagram.kommentar", "instagram.nachricht", "instagram.folgen", "instagram.liken", "webseite.aendern", "finanzen.zahlung", "vertrag.abschliessen", "dienst.buchen", "konto.aendern"]);
+const VERBOTEN_RE = /(senden|versenden|antworten|veroeffentlich|teilen|story|reel|post(en)?$|kommentar|nachricht|folgen|liken|zahlung|bezahl|vertrag|buchen|abonn|konto|zugriff|rechte|send|reply|publish|share|comment|message|^dm$|follow|like|pay|purchase|subscribe|contract|sign|account|permission)/i;
+export const istVerboten = (type) => VERBOTEN.includes(String(type)) || (ACTIONS[type] ? ACTIONS[type].klasse === "verboten" : false) || (!!ACTIONS[type] && ACTIONS[type].klasse === "ausfuehren" && ACTIONS[type].connector !== "intern") || VERBOTEN_RE.test(String(type).split(".").pop());
+
+/* Zeitgesteuerte Aufgaben */
+export const JOBS = {
+  gesundheit: { area: "technik", klasse: "lesen", titel: "Täglicher technischer Gesundheitscheck", daily: true },
+  selbstpruefung: { area: "technik", klasse: "lesen", titel: "Selbstprüfung des Agenten", everyRun: true },
+};
+
+/* Grenzen (kostenloser Tarif: 100.000 Anfragen/Tag, D1 100.000 geschriebene Zeilen/Tag, 50 Unteranfragen je Aufruf) */
+export const LIMITS = {
+  stepsPerRun: 10, // ausgeführte Aktionen je Lauf
+  newItemsPerRun: 20,
+  newItemsPerDay: 100,
+  execPerDay: 50,
+  subPerRun: 30, // Unteranfragen (z. B. Gesundheitscheck) je Lauf
+  requestsPerDay: 20000, // 20 % des kostenlosen Tageskontingents
+  writesPerDay: 20000, // 20 % von 100.000
+  manualRunsPerHour: 6,
+  jobFailsPause: 5, // nach so vielen Fehlschlägen in Folge wird eine Aufgabe angehalten
+  attempts: 3, // Versuche je Aktion
+  authFails: 30, // Fehlversuche je Absender in 10 Minuten
+  itemTtlDays: 14,
+  lockMs: 10 * 60e3,
+  staleRunMs: 2 * 3600e3, // ohne Lauf seit 2 Stunden → gestört (Zeitplan: alle 15 Minuten)
+};
+
+/* ---------- Hilfen ---------- */
+export async function sha256hex(s) {
+  const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+const json = (status, body) => ({ status, headers: { "content-type": "application/json", "cache-control": "no-store" }, body: JSON.stringify(body) });
+const day = (t) => new Date(t).toISOString().slice(0, 10);
+const rid = () => [...crypto.getRandomValues(new Uint8Array(12))].map((x) => x.toString(16).padStart(2, "0")).join("");
+const str = (s, n) => String(s == null ? "" : s).slice(0, n);
+const ID_RE = /^[0-9a-f]{32}$/;
+/* Inhalt eines Vorgangs, dem eine Freigabe gilt (Änderung danach → Freigabe ungültig) */
+export const itemHash = (it) => sha256hex(JSON.stringify({ type: it.action && it.action.type, args: (it.action && it.action.args) || null, titel: it.titel, detail: it.detail || "" }));
+/* Externe Inhalte: nur als gekennzeichnete, gekürzte Daten; Steuerzeichen und Formatierungsversuche entfernt */
+export function externText(s, n = 2000) {
+  return str(s, n).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f‪-‮⁦-⁩]/g, "").trim();
+}
+
+/* ---------- Einstellungen ---------- */
+export function defaultSettings() {
+  return { levels: Object.fromEntries(Object.entries(AREAS).map(([k, a]) => [k, a.def])), notaus: false, auto: {}, gesundheitStunde: 4 };
+}
+/* Obergrenze aller Stufen auf dem Server (Worker-Variable AGENT_MAX_STUFE, z. B. "2" = nur Beobachten und Vorbereiten) –
+   gilt zusätzlich zu den Grenzen je Bereich und lässt sich in der App nicht überschreiten */
+export const stufenCap = (env = {}) => {
+  const n = Number(env.AGENT_MAX_STUFE);
+  return Number.isInteger(n) && n >= 0 && n <= 4 ? n : 4;
+};
+export function normSettings(s, env = {}) {
+  const d = defaultSettings();
+  const cap = stufenCap(env);
+  const o = s && typeof s === "object" ? s : {};
+  const levels = {};
+  for (const [k, a] of Object.entries(AREAS)) {
+    const v = Number(o.levels && o.levels[k]);
+    levels[k] = Math.min(Number.isInteger(v) && v >= 0 ? v : d.levels[k], a.max, cap);
+  }
+  const auto = {};
+  for (const [t, v] of Object.entries(o.auto || {})) if (ACTIONS[t] && ACTIONS[t].klasse === "ausfuehren" && !istVerboten(t) && v === true) auto[t] = true;
+  const h = Number(o.gesundheitStunde);
+  return { levels, notaus: o.notaus === true, auto, gesundheitStunde: Number.isInteger(h) && h >= 0 && h < 24 ? h : d.gesundheitStunde };
+}
+
+/* ---------- Berechtigung (einzige Stelle, die über Aktionen entscheidet) ---------- */
+export function permit({ type, approved = false, extern = false }, settings, env = {}) {
+  const def = ACTIONS[type];
+  if (!def) return { ok: false, why: "unbekannte Aktion" };
+  if (env.AGENT_AUS === "1") return { ok: false, why: "Agent abgeschaltet" };
+  if (settings.notaus) return { ok: false, why: "Not-Aus aktiv" };
+  if (def.klasse === "verboten" || istVerboten(type)) return { ok: false, why: "dauerhaft untersagt (Richtlinie des Gründers)", verboten: true };
+  const area = def.area || "technik";
+  const lvl = Math.min(settings.levels[area] ?? 0, stufenCap(env));
+  if (lvl < NEED[def.klasse]) return { ok: false, why: "Stufe " + lvl + " (" + LEVELS[lvl] + ") reicht nicht" };
+  if (def.klasse !== "ausfuehren") return { ok: true };
+  if (approved) return { ok: true, via: "freigabe" };
+  if (lvl >= 4 && settings.auto[type] && !extern) return { ok: true, via: "regel" };
+  return { ok: false, why: extern ? "externe Quelle – Freigabe nötig" : "Freigabe nötig", needsApproval: true };
+}
+
+/* Priorität: Schwere (1–3), Bereich, Fälligkeit */
+export function priority({ sev = 1, area = "technik", due = null }, now = Date.now()) {
+  const w = { technik: 6, finanzen: 5, kundenservice: 5, email: 4, management: 3, instagram: 2, webseite: 2 }[area] || 1;
+  const soon = due ? Math.max(0, 20 - Math.floor((due - now) / 36e5)) : 0;
+  return Math.max(1, Math.min(3, sev)) * 100 + w * 5 + Math.min(20, soon);
+}
+
+/* ---------- Kontext eines Aufrufs: zählt Schreibvorgänge und Unteranfragen ---------- */
+function ctxOf(deps, now) {
+  const st = deps.store;
+  const c = { now, env: deps.env || {}, writes: 0, sub: 0, created: 0, steps: 0, log: [], fetch: deps.fetch || ((...a) => fetch(...a)) }; // ungebunden aufgerufen scheitert fetch in der Cloudflare-Laufzeit („Illegal invocation“)
+  const w = (f) => async (...a) => ((c.writes++), f.apply(st, a));
+  c.store = { ...st, putMeta: w(st.putMeta), casMeta: w(st.casMeta), addItem: w(st.addItem), setStatus: w(st.setStatus), log: w(st.log), lock: w(st.lock), unlock: w(st.unlock), sweep: w(st.sweep) };
+  for (const k of ["getMeta", "getItem", "openByIdem", "listItems", "recentItems", "countItems", "readLog"]) c.store[k] = st[k].bind(st);
+  c.protokoll = (e) => c.store.log({ ...e, v: AGENT_VERSION }, c.now);
+  return c;
+}
+async function quota(c) {
+  const k = "quota:" + day(c.now);
+  const q = (await c.store.getMeta(k, c.now)) || { v: { req: 0, writes: 0, runs: 0, items: 0, exec: 0, sub: 0 } };
+  return q.v;
+}
+async function addQuota(c, add) {
+  const k = "quota:" + day(c.now);
+  const q = await quota(c);
+  for (const [a, b] of Object.entries(add)) q[a] = (q[a] || 0) + b;
+  q.writes += c.writes + 1;
+  await c.store.putMeta(k, q, c.now + 3 * 864e5);
+  return q;
+}
+async function settingsOf(c) {
+  const s = await c.store.getMeta("settings");
+  return { s: normSettings(s && s.v, c.env), ver: s ? s.ver : 0 };
+}
+
+/* ---------- Vorgänge ---------- */
+export async function createItem(c, { area, titel, detail = "", sev = 1, idem, action = null, extern = false, due = null, quelle = "agent" }) {
+  if (action && istVerboten(action.type)) {
+    // untersagte Aktionen gelangen nicht einmal in die Warteschlange; ein Hinweis zum Selbst-Erledigen ist möglich
+    if (c.protokoll) await c.protokoll({ art: "schutz", was: "Untersagte Aktion abgewiesen", bereich: area, grund: str(action.type, 60) });
+    return { ok: false, why: "dauerhaft untersagt", verboten: true };
+  }
+  if (c.created >= LIMITS.newItemsPerRun) return { ok: false, why: "Grenze je Lauf" };
+  const q = await quota(c);
+  if ((q.items || 0) + c.created >= LIMITS.newItemsPerDay) return { ok: false, why: "Tagesgrenze" };
+  const key = idem || area + ":" + (await sha256hex(titel + "|" + JSON.stringify(action))).slice(0, 24);
+  if (await c.store.openByIdem(key)) return { ok: false, why: "schon offen", dup: true };
+  const it = {
+    id: rid(),
+    idem: key,
+    area,
+    status: "offen",
+    prio: priority({ sev, area, due }, c.now),
+    created: c.now,
+    updated: c.now,
+    titel: str(titel, 160),
+    detail: str(detail, 1500),
+    sev,
+    extern: !!extern,
+    quelle,
+    action: action ? { type: action.type, args: action.args || null } : null,
+    expires: c.now + LIMITS.itemTtlDays * 864e5,
+    due,
+  };
+  it.hash = await itemHash(it);
+  if (!(await c.store.addItem(it))) return { ok: false, why: "schon offen", dup: true };
+  c.created++;
+  await c.protokoll({ art: "vorgang", was: "angelegt", bereich: area, ref: it.id, titel: it.titel, extern: it.extern, klasse: action ? ACTIONS[action.type] && ACTIONS[action.type].klasse : "info" });
+  return { ok: true, item: it };
+}
+/* Vorgang erledigt sich von selbst (z. B. Störung behoben) */
+async function resolveIdem(c, idem, grund) {
+  const it = await c.store.openByIdem(idem);
+  if (it && (await c.store.setStatus(it.id, it.status, "erledigt", { grund }, c.now))) await c.protokoll({ art: "vorgang", was: "erledigt", bereich: it.area, ref: it.id, grund });
+}
+
+/* ---------- Ausführung ---------- */
+async function execute(c, it, settings, deps) {
+  const def = ACTIONS[it.action.type];
+  const p = permit({ type: it.action.type, approved: it.status === "freigegeben", extern: it.extern }, settings, c.env);
+  if (!p.ok) {
+    await c.protokoll({ art: "schutz", was: "Ausführung verweigert", bereich: it.area, ref: it.id, grund: p.why });
+    return false;
+  }
+  // Ausführungsvermerk VOR der Wirkung: ein abgebrochener Lauf führt dieselbe Aktion nie ein zweites Mal aus
+  const mark = "done:" + it.idem + ":" + it.hash.slice(0, 16);
+  if (!(await c.store.casMeta(mark, { at: c.now, id: it.id }, 0, c.now + 30 * 864e5, c.now))) {
+    const m = await c.store.getMeta(mark, c.now);
+    if (m && m.v && m.v.fehler) return false; // letzter Versuch gescheitert: Wartezeit läuft, später erneut
+    await c.store.setStatus(it.id, it.status, "ausgefuehrt", { grund: "bereits ausgeführt (Doppelung verhindert)" }, c.now);
+    await c.protokoll({ art: "schutz", was: "Doppelte Ausführung verhindert", bereich: it.area, ref: it.id });
+    return false;
+  }
+  c.steps++;
+  try {
+    let res;
+    if (it.action.type === "gesundheit.pruefen") res = await healthCheck(c, settings, deps);
+    else if (it.action.type === "hinweis") res = { ok: true, text: "zur Kenntnis genommen" };
+    else if (!def.connector) res = { ok: true, text: "vorbereitet – zur Übernahme durch den Gründer" };
+    else {
+      if (istVerboten(it.action.type)) throw new Error("dauerhaft untersagt"); // letzte Sperre direkt vor jeder Wirkung
+      const con = (deps.connectors && deps.connectors[def.connector]) || (def.connector === "intern" ? INTERN : null);
+      if (!con) throw new Error(def.connector + " nicht verbunden");
+      res = await con.run(it.action.type, it.action.args || {}, { now: c.now, store: c.store });
+    }
+    await c.store.setStatus(it.id, it.status, "ausgefuehrt", { ergebnis: str(res && (res.text || (res.ok ? "erledigt" : "")), 300), via: p.via || "freigabe" }, c.now);
+    await c.protokoll({ art: "aktion", was: def.titel, bereich: it.area, klasse: def.klasse, ref: it.id, ergebnis: "ausgeführt", via: p.via || "freigabe" });
+    return true;
+  } catch (e) {
+    const tries = (it.versuche || 0) + 1;
+    await c.store.putMeta(mark, { at: c.now, id: it.id, fehler: true }, c.now + 60e3); // erneuter Versuch erst nach 1 Minute
+    await c.store.setStatus(it.id, it.status, tries >= LIMITS.attempts ? "fehler" : it.status, { versuche: tries, fehler: str(e && e.message, 200) }, c.now);
+    await c.protokoll({ art: "aktion", was: def.titel, bereich: it.area, klasse: def.klasse, ref: it.id, ergebnis: "fehler", grund: str(e && e.message, 200), versuch: tries });
+    return false;
+  }
+}
+
+/* ---------- Täglicher technischer Gesundheitscheck (erster Anwendungsfall) ---------- */
+async function probe(c, url, init = {}) {
+  if (c.sub >= LIMITS.subPerRun) return { ok: false, status: 0, error: "Grenze Unteranfragen" };
+  c.sub++;
+  const t0 = Date.now();
+  const ac = new AbortController();
+  const tm = setTimeout(() => ac.abort(), 8000);
+  try {
+    const r = await c.fetch(url, { ...init, signal: ac.signal, headers: { "user-agent": "vivalink-agent/" + AGENT_VERSION, ...(init.headers || {}) } });
+    const text = await r.text();
+    return { ok: r.ok, status: r.status, text: text.slice(0, 200000), ms: Date.now() - t0 };
+  } catch (e) {
+    return { ok: false, status: 0, error: ac.signal.aborted ? "Zeitüberschreitung" : "nicht erreichbar (" + str(e && e.message, 60) + ")", ms: Date.now() - t0 };
+  } finally {
+    clearTimeout(tm);
+  }
+}
+export const HEALTH_CODES = {
+  app_offline: { sev: 3, titel: "Management AI nicht erreichbar", rat: "Veröffentlichung (GitHub Pages) prüfen" },
+  app_version: { sev: 2, titel: "Veröffentlichte App uneinheitlich", rat: "Version in core.js, sw.js und index.html vergleichen; ggf. erneut veröffentlichen" },
+  sync_down: { sev: 3, titel: "Synchronisierungs-Server gestört", rat: "Worker „vivalink-sync“ prüfen (Cloudflare); Daten bleiben auf den Geräten" },
+  ki_down: { sev: 2, titel: "KI-Gegenstelle gestört", rat: "Worker „vivalink-ki“ prüfen; lokaler Assistent arbeitet weiter" },
+  agent_quota: { sev: 2, titel: "Agent nahe am kostenlosen Kontingent", rat: "Agent hält Nicht-Notwendiges an; Ursache prüfen" },
+  agent_job: { sev: 2, titel: "Aufgabe des Agenten angehalten", rat: "Fehlerursache im Protokoll prüfen" },
+  agent_stau: { sev: 2, titel: "Freigegebene Vorgänge werden nicht ausgeführt", rat: "Protokoll prüfen" },
+};
+async function healthCheck(c, settings, deps) {
+  const env = c.env;
+  const res = [];
+  const app = String(env.APP_URL || "").replace(/\/?$/, "/");
+  if (app.length > 1) {
+    const [core, sw, idx] = [await probe(c, app + "js/core.js"), await probe(c, app + "sw.js"), await probe(c, app + "index.html")];
+    if (!core.ok || !idx.ok) res.push({ code: "app_offline", ok: false, detail: "HTTP " + (core.status || core.error) });
+    else {
+      const v = (core.text.match(/APP_VERSION = "([\d.]+)"/) || [])[1];
+      const vs = sw.ok ? (sw.text.match(/VERSION = "([\d.]+)"/) || [])[1] : null;
+      const ok = !!v && v === vs && idx.text.includes("?v=" + v);
+      res.push({ code: "app_version", ok, detail: ok ? "Version " + v : "core " + v + " · sw " + vs, version: v });
+      res.push({ code: "app_offline", ok: true, ms: core.ms });
+    }
+  }
+  if (env.SYNC_URL) {
+    const r = await probe(c, String(env.SYNC_URL).replace(/\/$/, "") + "/v1/health");
+    res.push({ code: "sync_down", ok: r.ok && /"ok":true/.test(r.text || ""), detail: r.ok ? r.ms + " ms" : "HTTP " + (r.status || r.error) });
+  }
+  if (env.KI_URL) {
+    const r = await probe(c, String(env.KI_URL).replace(/\/$/, "") + "/v1/ki/status", { headers: { origin: env.ALLOWED_ORIGIN || "" } });
+    res.push({ code: "ki_down", ok: r.ok && /"ok":true/.test(r.text || ""), detail: r.ok ? r.ms + " ms" : "HTTP " + (r.status || r.error) });
+  }
+  for (const r of res) {
+    const code = HEALTH_CODES[r.code];
+    if (r.ok) await resolveIdem(c, "gesundheit:" + r.code, "beim Gesundheitscheck wieder in Ordnung");
+    else await createItem(c, { area: "technik", titel: code.titel, detail: (r.detail ? r.detail + ". " : "") + "Empfehlung: " + code.rat, sev: code.sev, idem: "gesundheit:" + r.code, action: { type: "hinweis" } });
+  }
+  const sum = { at: c.now, ok: res.every((r) => r.ok), checks: res.map(({ code, ok, detail }) => ({ code, ok, detail: str(detail, 80) })) };
+  await c.store.putMeta("gesundheit:letzter", sum);
+  return { ok: true, text: sum.ok ? "alles in Ordnung (" + res.length + " Prüfungen)" : res.filter((r) => !r.ok).length + " Problem(e)" };
+}
+
+/* Selbstprüfung bei jedem Lauf: Kontingente, angehaltene Aufgaben, Stau freigegebener Vorgänge */
+async function selfCheck(c, q) {
+  const near = q.req >= LIMITS.requestsPerDay * 0.8 || q.writes >= LIMITS.writesPerDay * 0.8;
+  if (near) await createItem(c, { area: "technik", titel: HEALTH_CODES.agent_quota.titel, detail: `Heute ${q.req} Anfragen, ${q.writes} Schreibvorgänge (eigene Grenzen ${LIMITS.requestsPerDay}/${LIMITS.writesPerDay}, kostenlos 100.000).`, sev: 2, idem: "gesundheit:agent_quota", action: { type: "hinweis" } });
+  else await resolveIdem(c, "gesundheit:agent_quota", "Kontingent wieder unkritisch");
+  const st = (await c.store.listItems({ statuses: ["freigegeben"], limit: 50 })).filter((i) => c.now - i.updated > 3600e3);
+  if (st.length) await createItem(c, { area: "technik", titel: HEALTH_CODES.agent_stau.titel, detail: st.length + " freigegebene Vorgänge seit über einer Stunde offen.", sev: 2, idem: "gesundheit:agent_stau", action: { type: "hinweis" } });
+  else await resolveIdem(c, "gesundheit:agent_stau", "keine wartenden Vorgänge mehr");
+}
+
+/* ---------- Ein Lauf (Zeitplan alle 15 Minuten bzw. manuell) ---------- */
+export async function runCron(deps, { now = Date.now(), manual = null } = {}) {
+  const c = ctxOf(deps, now);
+  if (c.env.AGENT_AUS === "1") return { ok: false, why: "abgeschaltet" };
+  const owner = rid();
+  if (!(await c.store.lock("lauf", owner, LIMITS.lockMs, now))) return { ok: false, why: "läuft bereits" };
+  const out = { ok: true, jobs: [], executed: 0 };
+  try {
+    const { s } = await settingsOf(c);
+    const q = await quota(c);
+    const prev = (await c.store.getMeta("run")) || { v: { n: 0 } };
+    await c.store.putMeta("run", { at: now, n: (prev.v.n || 0) + 1, manual: !!manual });
+    // Notbremse Kontingent: über der eigenen Tagesgrenze nur noch Selbstprüfung
+    const over = q.req >= LIMITS.requestsPerDay || q.writes >= LIMITS.writesPerDay;
+    if (s.notaus || over) {
+      if (over) await selfCheck(c, q);
+      out.why = s.notaus ? "Not-Aus aktiv" : "Kontingent-Grenze";
+      return out;
+    }
+    // Aufgaben
+    const jobs = manual ? [manual] : Object.keys(JOBS);
+    for (const name of jobs) {
+      const job = JOBS[name];
+      if (!job) continue;
+      const lvl = s.levels[job.area] ?? 0;
+      if (lvl < NEED[job.klasse]) continue;
+      const js = ((await c.store.getMeta("job:" + name)) || { v: {} }).v;
+      if (js.pausiert && !manual) continue;
+      const due = manual || job.everyRun || (job.daily && js.lastDay !== day(now) && new Date(now).getUTCHours() >= s.gesundheitStunde);
+      if (!due) continue;
+      try {
+        let r;
+        if (name === "gesundheit") r = await healthCheck(c, s, deps);
+        else if (name === "selbstpruefung") r = (await selfCheck(c, q), { ok: true, text: "ok" });
+        await c.store.putMeta("job:" + name, { ...js, last: now, lastDay: job.daily ? day(now) : js.lastDay, fails: 0, pausiert: false, ergebnis: str(r && r.text, 200) });
+        if (name !== "selbstpruefung") await c.protokoll({ art: "aufgabe", was: job.titel, bereich: job.area, klasse: job.klasse, ergebnis: str(r && r.text, 200), manuell: !!manual });
+        out.jobs.push({ name, ok: true, text: r && r.text });
+        if (!job.everyRun) await resolveIdem(c, "gesundheit:agent_job:" + name, "Aufgabe läuft wieder");
+      } catch (e) {
+        const fails = (js.fails || 0) + 1;
+        const pausiert = fails >= LIMITS.jobFailsPause;
+        await c.store.putMeta("job:" + name, { ...js, last: now, fails, pausiert, fehler: str(e && e.message, 200) });
+        await c.protokoll({ art: "aufgabe", was: job.titel, bereich: job.area, ergebnis: "fehler", grund: str(e && e.message, 200), pausiert });
+        if (pausiert) await createItem(c, { area: "technik", titel: HEALTH_CODES.agent_job.titel + ": " + job.titel, detail: fails + " Fehlschläge in Folge, zuletzt: " + str(e && e.message, 200) + ". Mit „Erneut ausführen“ wieder starten.", sev: 2, idem: "gesundheit:agent_job:" + name, action: { type: "hinweis" } });
+        out.jobs.push({ name, ok: false });
+      }
+    }
+    // Ausführung: freigegebene bzw. per Regel erlaubte Vorgänge (begrenzt je Lauf und Tag)
+    if (!manual) {
+      const items = await c.store.listItems({ statuses: ["freigegeben", "offen"], limit: 100 });
+      for (const it of items) {
+        if (c.steps >= LIMITS.stepsPerRun || (q.exec || 0) + c.steps >= LIMITS.execPerDay) break;
+        if (it.expires && it.expires < now && it.status === "offen") {
+          await c.store.setStatus(it.id, "offen", "verfallen", { grund: "nach " + LIMITS.itemTtlDays + " Tagen ohne Entscheidung" }, now);
+          await c.protokoll({ art: "vorgang", was: "verfallen", bereich: it.area, ref: it.id });
+          continue;
+        }
+        if (!it.action || !ACTIONS[it.action.type]) continue;
+        const def = ACTIONS[it.action.type];
+        if (it.status === "offen" && !(def.klasse === "ausfuehren" && permit({ type: it.action.type, extern: it.extern }, s, c.env).ok)) continue;
+        if (it.status === "freigegeben" || def.klasse === "ausfuehren") {
+          if (await execute(c, it, s, deps)) out.executed++;
+        }
+      }
+    }
+    if (new Date(now).getUTCHours() === 3 && (await c.store.casMeta("sweep:" + day(now), 1, 0, now + 2 * 864e5))) await c.store.sweep(now);
+    return out;
+  } finally {
+    await addQuota(c, { runs: 1, req: manual ? 0 : 1, items: c.created, exec: c.steps, sub: c.sub });
+    await c.store.unlock("lauf", owner);
+  }
+}
+
+/* ---------- HTTP-Schnittstelle für die App ---------- */
+async function blocked(store, client, now) {
+  if (!client) return false;
+  const k = "rl:" + (await sha256hex("rl:" + client)).slice(0, 24);
+  const r = await store.getMeta(k, now);
+  return !!(r && r.v.n >= LIMITS.authFails && r.v.until > now);
+}
+async function authFailed(store, client, now) {
+  if (!client) return;
+  const k = "rl:" + (await sha256hex("rl:" + client)).slice(0, 24);
+  const r = await store.getMeta(k, now);
+  const cur = r && r.v.until > now ? r.v : { n: 0, until: now + 600e3 };
+  cur.n++;
+  await store.putMeta(k, cur, cur.until);
+}
+/* Zugang: Tresor-Kennung und -Zugang der Synchronisierung (nur lesend geprüft, gesperrte Tresore abgewiesen) */
+async function authorize(vaultStore, b, auth) {
+  const tok = String(auth || "").replace(/^Bearer\s+/i, "");
+  if (!b || !ID_RE.test(String(b.vault || "")) || !/^[0-9a-f]{64}$/.test(tok)) return null;
+  const cur = await vaultStore.get("v:" + b.vault);
+  if (!cur || cur.revoked || cur.th !== (await sha256hex(tok))) return null;
+  return { owner: await sha256hex("agent:" + b.vault) };
+}
+/* Eigentümer: nur der Tresor des Gründers (Worker-Variable AGENT_OWNER = Prüfsumme „agent:<Tresor-Kennung>“, mehrere
+   durch Komma). Ohne Eintrag lehnt der Agent jede Bedienung ab – den Synchronisierungs-Server kann jeder erreichen und
+   einen eigenen Tresor anlegen; ein gültiger Tresor allein genügt deshalb nicht. */
+const owners = (env = {}) => String(env.AGENT_OWNER || "").split(",").map((x) => x.trim()).filter((x) => /^[0-9a-f]{64}$/.test(x));
+
+export async function handleAgent({ method, path, auth, body, client = "", now = Date.now() }, deps) {
+  const { store, vaultStore } = deps;
+  if (method === "GET" && path === "/v1/agent/health") {
+    // öffentlich, ohne Unternehmensdaten: lebt der Agent, Not-Aus, offene technische Störungen (nur Kennungen)
+    const run = await store.getMeta("run");
+    const s = normSettings(((await store.getMeta("settings")) || {}).v, deps.env);
+    const open = (await store.listItems({ statuses: ["offen"], limit: 100 })).filter((i) => i.idem.startsWith("gesundheit:")).map((i) => i.idem.slice(11));
+    const age = run ? Math.round((now - run.v.at) / 60e3) : null;
+    return json(200, { ok: run ? now - run.v.at < LIMITS.staleRunMs : false, service: "vivalink-agent", version: AGENT_VERSION, letzterLaufMin: age, notaus: s.notaus || (deps.env || {}).AGENT_AUS === "1", stoerungen: open });
+  }
+  if (method !== "POST" || !/^\/v1\/agent\/(status|eingang|entscheiden|einstellungen|protokoll|ausfuehren)$/.test(path)) return json(404, { error: "not found" });
+  if (await blocked(store, client, now)) return json(429, { error: "too many attempts" });
+  if (typeof body !== "string" || body.length > 20000) return json(413, { error: "too large" });
+  let b;
+  try {
+    b = JSON.parse(body);
+  } catch {
+    return json(400, { error: "bad json" });
+  }
+  const a = await authorize(vaultStore, b, auth);
+  if (!a) {
+    await authFailed(store, client, now);
+    return json(401, { error: "unauthorized" });
+  }
+  if (!owners(deps.env).includes(a.owner)) {
+    await authFailed(store, client, now);
+    return json(403, { error: owners(deps.env).length ? "fremder Speicher" : "nicht zugeordnet" });
+  }
+  const wer = "geraet:" + a.owner.slice(0, 12);
+  const c = ctxOf(deps, now);
+  const what = path.slice(10);
+  const { s, ver } = await settingsOf(c);
+  try {
+    if (what === "status") {
+      const run = await c.store.getMeta("run");
+      const jobs = {};
+      for (const n of Object.keys(JOBS)) jobs[n] = { titel: JOBS[n].titel, ...(((await c.store.getMeta("job:" + n)) || {}).v || {}) };
+      const q = await quota(c);
+      return json(200, {
+        version: AGENT_VERSION,
+        abgeschaltet: c.env.AGENT_AUS === "1",
+        einstellungen: s,
+        einstellungenVer: ver,
+        bereiche: Object.fromEntries(Object.entries(AREAS).map(([k, x]) => [k, { ...x, max: Math.min(x.max, stufenCap(c.env)) }])),
+        stufenGrenze: stufenCap(c.env),
+        stufen: LEVELS,
+        aktionen: Object.fromEntries(Object.entries(ACTIONS).map(([k, a]) => [k, { titel: a.titel, klasse: a.klasse, bereich: a.area }])),
+        letzterLauf: run ? run.v.at : null,
+        laeufe: run ? run.v.n : 0,
+        aufgaben: jobs,
+        gesundheit: ((await c.store.getMeta("gesundheit:letzter")) || {}).v || null,
+        kontingent: { ...q, grenzen: { anfragen: LIMITS.requestsPerDay, schreiben: LIMITS.writesPerDay, kostenlos: 100000 } },
+        offen: await c.store.countItems("offen"),
+      });
+    }
+    if (what === "eingang") {
+      const items = await c.store.listItems({ statuses: ["offen", "freigegeben"], limit: 100 });
+      const recent = (await c.store.recentItems(now - 7 * 864e5, 50)).filter((i) => !["offen", "freigegeben"].includes(i.status));
+      return json(200, { items, recent });
+    }
+    if (what === "protokoll") return json(200, { eintraege: await c.store.readLog(Number(b.seit) || now - 30 * 864e5, Math.min(500, Number(b.max) || 200)) });
+    if (what === "einstellungen") {
+      if (!b.neu) return json(200, { einstellungen: s, ver });
+      if (!Number.isInteger(b.ver) || b.ver !== ver) return json(409, { error: "geändert", ver });
+      const n = normSettings(b.neu, c.env);
+      if (!(await c.store.casMeta("settings", n, ver))) return json(409, { error: "geändert", ver: (await settingsOf(c)).ver });
+      const diff = [];
+      for (const k of Object.keys(AREAS)) if (n.levels[k] !== s.levels[k]) diff.push(AREAS[k].name + ": " + s.levels[k] + " → " + n.levels[k]);
+      if (n.notaus !== s.notaus) diff.push("Not-Aus " + (n.notaus ? "EIN" : "aus"));
+      for (const t of new Set([...Object.keys(n.auto), ...Object.keys(s.auto)])) if (!!n.auto[t] !== !!s.auto[t]) diff.push("Regel " + t + (n.auto[t] ? " erlaubt" : " entzogen"));
+      if (n.gesundheitStunde !== s.gesundheitStunde) diff.push("Gesundheitscheck " + n.gesundheitStunde + " Uhr UTC");
+      await c.protokoll({ art: "einstellung", wer, was: diff.join("; ") || "unverändert" });
+      return json(200, { einstellungen: n, ver: ver + 1 });
+    }
+    if (what === "entscheiden") {
+      const it = await c.store.getItem(String(b.id || ""));
+      if (!it) return json(404, { error: "unbekannt" });
+      if (!["freigeben", "ablehnen", "spaeter"].includes(b.entscheidung)) return json(400, { error: "entscheidung" });
+      if (it.status !== "offen") return json(409, { error: "bereits entschieden", status: it.status });
+      if (b.hash !== it.hash || (await itemHash(it)) !== it.hash) return json(409, { error: "Vorgang geändert – bitte neu ansehen" });
+      if (b.entscheidung === "spaeter") {
+        await c.store.setStatus(it.id, "offen", "offen", { expires: now + LIMITS.itemTtlDays * 864e5, prio: Math.max(1, it.prio - 50) }, now);
+        await c.protokoll({ art: "entscheidung", wer, was: "später", bereich: it.area, ref: it.id });
+        return json(200, { status: "offen" });
+      }
+      if (b.entscheidung === "ablehnen") {
+        await c.store.setStatus(it.id, "offen", "abgelehnt", { grund: str(b.grund, 200) }, now);
+        await c.protokoll({ art: "entscheidung", wer, was: "abgelehnt", bereich: it.area, ref: it.id });
+        return json(200, { status: "abgelehnt" });
+      }
+      // Freigeben: nur wenn die Stufe des Bereichs Ausführen grundsätzlich erlaubt (Klasse prüfen)
+      const def = it.action && ACTIONS[it.action.type];
+      if (def && def.klasse !== "vorbereiten" && def.klasse !== "lesen") {
+        const p = permit({ type: it.action.type, approved: true, extern: it.extern }, s, c.env);
+        if (!p.ok) {
+          await c.protokoll({ art: "schutz", wer, was: "Freigabe abgewiesen", bereich: it.area, ref: it.id, grund: p.why });
+          return json(403, { error: p.why });
+        }
+      }
+      const to = def && def.klasse === "vorbereiten" && it.action.type === "hinweis" ? "erledigt" : "freigegeben";
+      await c.store.setStatus(it.id, "offen", to, { freigabe: { wer, at: now } }, now);
+      await c.protokoll({ art: "entscheidung", wer, was: to === "erledigt" ? "zur Kenntnis genommen" : "freigegeben", bereich: it.area, ref: it.id });
+      return json(200, { status: to });
+    }
+    if (what === "ausfuehren") {
+      if (!JOBS[b.job] || JOBS[b.job].everyRun) return json(400, { error: "aufgabe" });
+      const hk = "manuell:" + Math.floor(now / 3600e3);
+      const h = (await c.store.getMeta(hk, c.now)) || { v: 0 };
+      if (h.v >= LIMITS.manualRunsPerHour) return json(429, { error: "zu oft – später erneut" });
+      await c.store.putMeta(hk, h.v + 1, now + 3600e3);
+      if (s.notaus || c.env.AGENT_AUS === "1") return json(423, { error: "Not-Aus aktiv" });
+      const js = ((await c.store.getMeta("job:" + b.job)) || { v: {} }).v;
+      if (js.pausiert) await c.store.putMeta("job:" + b.job, { ...js, pausiert: false, fails: 0 });
+      await c.protokoll({ art: "aufgabe", wer, was: "manuell gestartet: " + JOBS[b.job].titel, bereich: JOBS[b.job].area });
+      const r = await runCron(deps, { now, manual: b.job });
+      return json(r.ok ? 200 : 409, r);
+    }
+  } finally {
+    await addQuota(c, { req: 1 });
+  }
+  return json(404, { error: "not found" });
+}
