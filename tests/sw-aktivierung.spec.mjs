@@ -5,6 +5,7 @@
 // - im Normalfall werden alte Speicher sofort gelöscht und die Seiten übernommen,
 // - nach einem Neustart des Service Workers wird das Aufräumen bei der nächsten Anfrage nachgeholt.
 import { test, expect } from "@playwright/test";
+import { swReady } from "./helpers.mjs";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
@@ -138,7 +139,7 @@ test.describe("im Browser", () => {
       await serve(null);
       await page.goto(`http://127.0.0.1:${port}/`);
       await ready(page);
-      await page.evaluate(() => navigator.serviceWorker.ready);
+      await swReady(page);
       if (!(await page.evaluate(() => !!navigator.serviceWorker.controller))) await reloadReady(page);
       await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 10_000 }).toBe(true);
       const alt = await page.evaluate(async () => (await caches.keys()).filter((k) => k.startsWith("vivalink-")));

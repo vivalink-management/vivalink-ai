@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { cpSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { guard, open, ready, seed, nav, state, kv, expectToast } from "./helpers.mjs";
+import { guard, open, ready, seed, nav, state, kv, expectToast, swReady } from "./helpers.mjs";
 import { v2State } from "./fixtures.mjs";
 
 const NOW = new Date("2026-03-02T09:00:00");
@@ -152,7 +152,7 @@ test.describe("Unterbrochenes Update", () => {
     await page.evaluate(async (s) => kvPut("state", s), v2State());
     await page.reload();
     await ready(page);
-    await page.evaluate(() => navigator.serviceWorker.ready);
+    await swReady(page);
     if (!(await page.evaluate(() => !!navigator.serviceWorker.controller))) await page.reload(), await ready(page);
     await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 10_000 }).toBe(true);
     const oldCaches = await page.evaluate(async () => (await caches.keys()).sort());

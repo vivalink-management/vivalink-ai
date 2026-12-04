@@ -1,7 +1,7 @@
 // Home-Bildschirm-Installation (PWA) und Offline-Betrieb.
 import { test, expect } from "@playwright/test";
 import { APP, SCHEMA, CACHE } from "./version.mjs";
-import { open, ready, state } from "./helpers.mjs";
+import { open, ready, state, swReady } from "./helpers.mjs";
 import { spawn } from "node:child_process";
 import { v1State } from "./fixtures.mjs";
 import { readFileSync } from "node:fs";
@@ -49,7 +49,7 @@ test.describe("Offline", () => {
     await page.goto(base);
     await ready(page);
     await page.evaluate(async (s) => kvPut("state", s), v1State());
-    await page.evaluate(() => navigator.serviceWorker.ready);
+    await swReady(page);
     await page.reload();
     await ready(page);
     if (!(await page.evaluate(() => !!navigator.serviceWorker.controller))) {
@@ -69,4 +69,13 @@ test.describe("Offline", () => {
     expect(errors).toEqual([]);
   });
   test.afterEach(() => srv && srv.kill());
+});
+
+test("Testhilfe swReady: ohne Service Worker kein endloses Warten, sondern Fehler mit Zustand der Registrierung", async ({ page }) => {
+  // Standard der Testumgebung: Service Worker gesperrt → „ready“ käme nie
+  await open(page);
+  const e = await swReady(page, 1000).then(() => null, (x) => x);
+  expect(e).not.toBeNull();
+  expect(e.message).toContain("Service Worker nach 1 s nicht bereit");
+  expect(e.message).toMatch(/Diagnose: .*"version":"\d+\.\d+\.\d+"/);
 });
