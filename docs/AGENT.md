@@ -102,6 +102,15 @@ Ein Konnektor ist ein Modul `run(type, args)`. Seine Zugänge liegen nur als Wor
 - In GitHub Actions laufen alle Tests zusätzlich in WebKit (Safari-Technik), und der echte Agent-Worker wird mitgestartet.
 
 ## 9. Bereitstellung (nur nach Freigabe)
+
+**Stand 04.12.2026:** Agent 1.1.0 ist bereitgestellt (Version `aa787c1d`). Die Vorversion 1.0.0 (`eace3d15`) bleibt als Rückkehrpunkt erhalten. Ablauf und Ergebnisse stehen in `docs/ENTWICKLUNGSSTAND.md`.
+
+Bereitstellung ab 1.1.0:
+1. Lesende Token-Prüfung mit `scripts/pruefe-token.mjs`.
+2. `wrangler versions upload -c agent-wrangler.toml`: lädt nur hoch, die neue Version ist noch nicht aktiv.
+3. `wrangler versions deploy <id>@100%`: schaltet um.
+4. Prüfung vorher und nachher, dass alle anderen Systeme unverändert sind.
+5. Not-Aus-Probe über eine Version mit `AGENT_AUS=1`.
 1. **Neues Cloudflare-Token:** Das bisherige galt bis 02.12.2026. Anleitung in `docs/SYNCHRONISIERUNG.md`, zusätzlich mit dem Recht „D1: Edit“ für die neue Datenbank.
 2. Claude legt die Datenbank `vivalink-agent` an, trägt ihre Kennung ein und stellt den Worker bereit (`wrangler deploy -c agent-wrangler.toml`). Danach Prüfung: Die anderen Worker und die Webseite bleiben unverändert (Version vorher = nachher).
 3. App 2.19.0 mit eingetragener Agent-Adresse veröffentlichen (Merge mit Freigabe). Ab dann ist der Wächter automatisch aktiv.

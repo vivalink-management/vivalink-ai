@@ -13,7 +13,7 @@ Stand: 03.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
 - ✅ **2.22.1 veröffentlicht (03.12.2026, PR #31, Freigabe des Gründers):** Die Zielübersicht nennt Einträge ohne Inhalt. Live geprüft: 34 Dateien identisch mit `main`; Live-Prüfung Veröffentlichung, Agent und KI-Schutz erfolgreich.
   - Vor dem Zusammenführen schlug die Live-Prüfung erwartungsgemäß fehl, weil sie die veröffentlichte Version 2.22.0 mit 2.22.1 verglich. Nach der Veröffentlichung bestand sie.
 - ✅ **2.23.0 veröffentlicht (03.12.2026, PR #32, Freigabe des Gründers):** Live geprüft: 34 Dateien identisch mit `main`; Live-Prüfungen für Veröffentlichung, Agent, KI-Schutz, allgemeine Funktionen und Speichergrenze/Synchronisierung erfolgreich. Sicherheitssperren in der veröffentlichten App direkt geprüft (iPhone- und iPad-Größe, keine Fehler, keine fremden Adressen).
-  - Die Selbstdiagnose meldet zu Recht „Agent nicht auf dem Programmstand“ (bereitgestellt 1.0.0, `main` 1.1.0). Bis zur freigegebenen Bereitstellung von 1.1.0 kommt diese Meldung täglich.
+  - Die Selbstdiagnose meldete „Agent nicht auf dem Programmstand“; seit der Bereitstellung von Agent 1.1.0 (04.12.2026) ist sie wieder grün.
 - ✅ **2.24.0 veröffentlicht (03.12.2026, PR #33, Freigabe des Gründers):**
   - Inhalt: keine automatische Freigabe mehr, Bereitstellungssperre `scripts/check-deploy.mjs`, Instagram zurückgestellt, Google nur lesend mit Tests, Cloudflare-Sicherheitskonzept, Plan Abschnitt 13.
   - Live geprüft: 34 Dateien identisch mit `main`; Live-Prüfungen Veröffentlichung, Agent, KI-Schutz, allgemeine Funktionen und Speichergrenze/Synchronisierung erfolgreich.
@@ -39,6 +39,21 @@ Stand: 03.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
   - Live-Abläufe Veröffentlichung, Agent, KI-Schutz und Speichergrenze grün; allgemeine Live-Prüfung zweimal grün (Testversion 2.27.1).
   - Beobachtung Schlüsselwechsel: zwei weitere bestandene Läufe in Folge; noch nicht als erledigt gewertet.
   - Beobachtung Safari-Update: noch nicht als erledigt gewertet.
+- ✅ **Agent 1.1.0 bereitgestellt (04.12.2026, Freigabe des Gründers):**
+  - Voraussetzungen:
+    - Auf `main` 1993 Tests grün (Chromium und WebKit); lokal 159 Agent-, Richtlinien- und Autonomietests gegen den echten Worker.
+    - Token unmittelbar vorher erneut lesend geprüft und bestanden.
+  - Ablauf: Nur `vivalink-agent`, neue Version `aa787c1d` hochgeladen, dann auf 100 % geschaltet.
+  - Übernommen: Inhabernachweis, Datenbank-Bindungen, `AGENT_MAX_STUFE=2`, `AGENT_AUS=0`, Zeitplan alle 15 Min.
+  - Not-Aus auf Server-Ebene geprüft: Version `cf3da8cd` mit `AGENT_AUS=1` griff nach etwa 36 s durchgängig; zurück auf `aa787c1d` nach etwa 32 s.
+  - Vorher/Nachher-Vergleich: App, Testversion, Sync-Worker, KI-Worker, Webseiten-Worker und Zeitplan unverändert; geändert nur die Agent-Version 1.0.0 → 1.1.0.
+  - GitHub nach der Bereitstellung grün: Live-Prüfung Agent (1.1.0, Zugriffsschutz, fremder Tresor an allen Bedienpunkten abgewiesen), Selbstdiagnose, Wächter, allgemeine Live-Prüfung, Veröffentlichung.
+  - **Rückkehr:**
+    - Version 1.0.0 `eace3d15` ist erhalten: `wrangler versions deploy eace3d15-0a9a-49c6-9d08-d439979185a1@100% -c agent-wrangler.toml` (aus `server/`).
+    - Alternativ ohne Token: im Cloudflare-Dashboard unter „Deployments“ zurückrollen oder in der App den Not-Aus betätigen.
+  - Nicht live prüfbar: Die Inhaber-Bedienung (Not-Aus-Knopf, Freigaben, Protokoll) braucht den Tresor des Gründers. Sie ist durch Tests in der echten Laufzeit belegt; eine kurze Prüfung in der App wird empfohlen.
+  - Keine Kosten (kostenloser Tarif). Freigaben 4 und 5 unberührt.
+  - Das Token wird nicht mehr benötigt und kann widerrufen werden.
 - ✅ **Cloudflare-Token „twilight-paper-5357“ (04.12.2026): lesende Rechteprüfung BESTANDEN.**
   - Ersetzt durch den Gründer. Das Token ist kontoeigen, aktiv und läuft am 10.12.2026 um 22:59:59 UTC ab.
   - Erreichbar ist nur `vivalink-agent`; in der Worker-Liste ist nur er sichtbar.
