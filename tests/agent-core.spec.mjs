@@ -312,3 +312,39 @@ test("Externe Texte werden bereinigt und gekürzt (keine Steuer- und Richtungsze
   expect(externText("a\u0000b‮c⁦d\u0007e  ")).toBe("abcde");
   expect(externText("x".repeat(5000)).length).toBe(2000);
 });
+
+test("Stau freigegebener Vorgänge: Meldung nennt die Ursache (z. B. Stufe nachträglich gesenkt); der Agent ändert nichts selbst", async () => {
+  const { deps, call, setLevels, connectorCalls } = await setup();
+  const c = { store: deps.store, created: 0, steps: 0, now: T0, env: {}, protokoll: (e) => deps.store.log(e, T0) };
+  const a = (await createItem(c, { area: "technik", titel: "Reparatur mit Stau", action: { type: "technik.reparatur", args: {} }, sev: 2 })).item;
+  await setLevels({ technik: 3 });
+  expect((await call("entscheiden", { id: a.id, entscheidung: "freigeben", hash: a.hash })).j.status).toBe("freigegeben");
+  await setLevels({ technik: 1 }); // nach der Freigabe gesenkt → Ausführung verweigert
+  for (const m of [5, 30, 70, 90]) await runCron(deps, { now: T0 + m * 60e3 });
+  expect(connectorCalls).toEqual([]);
+  const st = (await call("eingang", {}, { now: T0 + 91 * 60e3 })).j.items.find((i) => i.idem === "gesundheit:agent_stau");
+  expect(st.detail).toContain("1 freigegebene Vorgänge seit über einer Stunde offen");
+  expect(st.detail).toContain("1× Stufe 1 (");
+  expect(st.detail).toContain("reicht nicht");
+  expect(st.detail).toContain("der Agent ändert dafür nichts selbst");
+  // Stufe wieder angehoben → ausgeführt, Stau-Meldung erst nach bestandener Prüfung erledigt
+  await setLevels({ technik: 3 });
+  await runCron(deps, { now: T0 + 100 * 60e3 });
+  await runCron(deps, { now: T0 + 115 * 60e3 });
+  expect(connectorCalls.length).toBe(1);
+  const e = (await call("eingang", {}, { now: T0 + 116 * 60e3 })).j;
+  expect(e.items.find((i) => i.idem === "gesundheit:agent_stau")).toBeUndefined();
+  expect(e.recent.find((i) => i.idem === "gesundheit:agent_stau")).toMatchObject({ status: "erledigt", grund: "keine wartenden Vorgänge mehr" });
+});
+
+test("Stau-Ursachen: Not-Aus, Tagesgrenze, letzter Fehler, unbekannte Aktion", async () => {
+  const { stauUrsache, LIMITS } = await import("../server/agent-core.mjs");
+  const s = { notaus: false, levels: { technik: 3 }, auto: {} };
+  const it = { action: { type: "technik.reparatur" }, extern: false };
+  expect(stauUrsache(it, { ...s, notaus: true }, {})).toBe("Not-Aus aktiv");
+  expect(stauUrsache(it, s, { AGENT_AUS: "1" })).toBe("Agent abgeschaltet");
+  expect(stauUrsache(it, s, {}, { exec: LIMITS.execPerDay })).toBe("Tagesgrenze für Ausführungen erreicht");
+  expect(stauUrsache({ ...it, fehler: "intern nicht verbunden" }, s, {})).toBe("letzter Versuch fehlgeschlagen (intern nicht verbunden)");
+  expect(stauUrsache({ action: { type: "gibt.es.nicht" } }, s, {})).toBe("unbekannte Aktion");
+  expect(stauUrsache(it, s, {})).toBe("Ursache unklar (wartet auf den nächsten Lauf)");
+});

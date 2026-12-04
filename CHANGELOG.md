@@ -1,6 +1,6 @@
 # Änderungsprotokoll
 
-## 2.28.0 (in Vorbereitung, Veröffentlichung nur nach Freigabe des Gründers) – Überwachung von Webseite und Kunden-App (Agent 1.2.0)
+## 2.28.0 (veröffentlicht 04.12.2026, PR #40) – Überwachung von Webseite und Kunden-App (Agent 1.2.0)
 
 - **Neu im Hintergrund-Agenten (1.2.0, Bereitstellung nur nach Freigabe):** Er prüft alle 3 Stunden, ob Webseite und Kunden-App öffentlich erreichbar sind.
   - Nur ein einfacher Abruf (GET) je Adresse, ohne Anmeldung und ohne Zugang. Der Agent ändert an Webseite und App nie etwas.

@@ -74,9 +74,9 @@ Vorgaben des Gründers vom 03.12.2026, im Programm durchgesetzt und getestet:
 | Agent nicht auf dem Programmstand | Tägliche Selbstdiagnose (GitHub Actions) | Befund | Bereitstellung vorbereitet | Bereitstellung braucht Token und Freigabe |
 | Datenkonflikte außerhalb des Chats | App | Anzeige beider Fassungen | vorläufig gilt die neuere | Inhaltliche Entscheidung, nur durch Sie |
 | Kennzahlen ungeprüft, veraltet oder widersprüchlich | App | Hinweis | keine strategische Empfehlung daraus | Fachliche Prüfung |
-| Stau freigegebener Vorgänge im Agenten | Agent | Hinweis | – | Ursache unklar |
+| Stau freigegebener Vorgänge im Agenten | Agent | Ursache je Vorgang (ab Agent 1.2.0): Stufe nachträglich gesenkt, Not-Aus, Tagesgrenze, letzter Fehler | Stufe bzw. Not-Aus prüfen oder ablehnen | Wiederholung läuft ohnehin bis zur Versuchsgrenze; die Ursachen sind Entscheidungen des Gründers |
 | Gerätespeicher voll oder durch iOS gelöscht | App (Diagnose) | Hinweis | das andere Gerät synchronisiert zurück | Gerät, nicht Programm |
-| Webseite und Kunden-App nicht erreichbar | **noch nicht vorhanden** | – | – | geplant (D1), nur öffentliche Abrufe |
+| Webseite und Kunden-App nicht erreichbar | Agent 1.2.0 (alle 3 Std., nur öffentlicher Abruf; aktiv erst nach Freigabe und Eintrag der Adressen) | Statuscode, Antwortzeit, 2 Fehlschläge in Folge | Hinweis an den Gründer; „behoben“ nur nach erfolgreichem Abruf | Webseite und App liegen bei externen Anbietern |
 
 ### Funktionsprüfungen für „behoben“ (ab 2.27.0)
 | Störung | Bestätigt durch | Ohne bestandene Prüfung |
@@ -98,7 +98,7 @@ Vorgaben des Gründers vom 03.12.2026, im Programm durchgesetzt und getestet:
 ## D. Geplanter Ausbau (risikoarm, intern; jeweils mit Grenze, Funktionsprüfung, Protokoll, Test und Rückweg)
 | Nr. | Ausbau | Stufe danach | Voraussetzung |
 |---|---|---|---|
-| 1 | Erreichbarkeit von Webseite und Kunden-App im Gesundheitscheck (nur öffentlicher Abruf, ohne Zugang) | 1–2 (Erkennung, Analyse); „behoben“ nur nach erfolgreichem Abruf | Agent 1.1.x, Ihre gesonderte Freigabe |
-| 2 | Einmalige Wiederholung bei Stau interner freigegebener Vorgänge (`technik.reparatur`) | 4, höchstens 1 Versuch, sonst Meldung | Agent 1.1.x, Ihre gesonderte Freigabe |
+| 1 | ✅ Erreichbarkeit von Webseite und Kunden-App (Agent 1.2.0, PR #40) | 1–2 (Erkennung, Analyse); „behoben“ nur nach erfolgreichem Abruf | Bereitstellung und Adressen: Ihre gesonderte Freigabe |
+| 2 | ~~Einmalige Wiederholung bei Stau~~ – nach Prüfung (04.12.2026) nicht nötig: freigegebene Vorgänge werden ohnehin in jedem Lauf bis zur Versuchsgrenze (3) wiederholt; ein Stau entsteht nur durch Stufe, Not-Aus oder Tagesgrenze. Stattdessen nennt die Meldung jetzt die Ursache (Agent 1.2.0). | – | – |
 
 Bereits umgesetzt sind: Hänger der Synchronisierung (2.26.0), Selbstprüfung nach Updates (2.26.0) sowie begrenzte Versuche, Störungsmeldung bei Misserfolg und Behebung nur nach Funktionsprüfung (2.27.0).

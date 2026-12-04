@@ -1,7 +1,7 @@
 # Zentrale Entwicklungsübersicht: Vivalink Management AI
 
 **Fortsetzungsdokument für alle weiteren Entwicklungsaufträge.** Bei jedem Auftrag zuerst lesen und am Ende aktualisieren. Arbeitsweise (Tests, Gerätetests, Grenzen): **`CLAUDE.md`**.
-Stand: 04.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Version 2.10.0** (`main`, Pull Request #8; echte Kennzahlen, Testdaten getrennt; Supabase-Erweiterung, neue Edge Function und Kennzeichnung der vier Testkonten durch den Gründer erledigt – App zeigt 0 echte Nutzer) · Veröffentlicht: **2.12.1** (PR #12) · Veröffentlicht: **2.13.0** (PR #13, Phase 1) · Veröffentlicht: **2.13.1** (PR #14) · Veröffentlicht: **2.14.0** (PR #15, Phase 2 Gesprächsgedächtnis, 30.11.2026) · Veröffentlicht: **2.15.0** (PR #16, 30.11.2026) · Veröffentlicht: **2.16.0** (PR #17, 30.11.2026; Störungsprüfung aktiv) · Veröffentlicht: **2.17.0** (PR #18, 30.11.2026, Merge durch den Gründer) · Veröffentlicht: **2.17.1** (PR #19, 30.11.2026, Synchronisierung KI-Chat) · Veröffentlicht: **2.18.0** (PR #20, 01.12.2026, Freigabe 3c; geprüfte Geschäftskennzahlen v2, Parallelbetrieb läuft) · Veröffentlicht: **2.18.1** (PR #21, 01.12.2026; Korrektur Synchronisierung bei großen Datenmengen; auf iPhone und iPad bestätigt) · Veröffentlicht: **2.18.2** (PR #22, 01.12.2026; Speichergrenze, Komprimierung, Schutz vor Überlauf; Worker 19d874e0) · Testversion „VL Test“: 2.27.0 (03.12.2026)
+Stand: 04.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Version 2.10.0** (`main`, Pull Request #8; echte Kennzahlen, Testdaten getrennt; Supabase-Erweiterung, neue Edge Function und Kennzeichnung der vier Testkonten durch den Gründer erledigt – App zeigt 0 echte Nutzer) · Veröffentlicht: **2.12.1** (PR #12) · Veröffentlicht: **2.13.0** (PR #13, Phase 1) · Veröffentlicht: **2.13.1** (PR #14) · Veröffentlicht: **2.14.0** (PR #15, Phase 2 Gesprächsgedächtnis, 30.11.2026) · Veröffentlicht: **2.15.0** (PR #16, 30.11.2026) · Veröffentlicht: **2.16.0** (PR #17, 30.11.2026; Störungsprüfung aktiv) · Veröffentlicht: **2.17.0** (PR #18, 30.11.2026, Merge durch den Gründer) · Veröffentlicht: **2.17.1** (PR #19, 30.11.2026, Synchronisierung KI-Chat) · Veröffentlicht: **2.18.0** (PR #20, 01.12.2026, Freigabe 3c; geprüfte Geschäftskennzahlen v2, Parallelbetrieb läuft) · Veröffentlicht: **2.18.1** (PR #21, 01.12.2026; Korrektur Synchronisierung bei großen Datenmengen; auf iPhone und iPad bestätigt) · Veröffentlicht: **2.18.2** (PR #22, 01.12.2026; Speichergrenze, Komprimierung, Schutz vor Überlauf; Worker 19d874e0) · Veröffentlicht: **2.28.0** (PR #40, 04.12.2026) · Testversion „VL Test“: 2.28.0 (04.12.2026)
 
 ## Verbindlich seit 03.12.2026: Sicherheits- und Autonomierichtlinie
 - **`docs/RICHTLINIE-AUTONOMIE.md` zuerst lesen.** Dauerhaft untersagt (auf keiner Stufe, durch keine Freigabe aufhebbar): E-Mails senden, Instagram veröffentlichen, Kommentare/Direktnachrichten beantworten, folgen, liken, Zahlungen, Verträge, kostenpflichtige Dienste, externe Konto- oder Rechteänderungen.
@@ -62,7 +62,16 @@ Stand: 04.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
     - Serverprotokoll: Jede Änderung wird als Eintrag „einstellung“ („Not-Aus EIN“ bzw. „Not-Aus aus“) in der Agent-Datenbank gespeichert. Lesbar ist er nur mit dem Tresor des Gründers, in der App unter Hintergrund-Agent → Protokoll; Claude hat dafür bewusst keinen Zugang.
     - Damit sind Not-Aus in der App (Gerät) und auf Server-Ebene (`AGENT_AUS`, 04.12.2026) beide erfolgreich geprüft.
 - ✅ **PR #39 zusammengeführt (04.12.2026, Freigabe des Gründers nach vollständig bestandenen Tests):** GitHub-Prüfung zweimal 2008 bestanden, 0 fehlgeschlagen (inkl. WebKit). Inhalt: Token-Prüfskript, Dokumentation Agent 1.1.0 und Gerätetest Not-Aus.
-- 🔧 **In Arbeit: App 2.28.0 und Agent 1.2.0 (Zweig `claude/vivalink-ai-audit-5jsxqp`, nicht veröffentlicht, nicht bereitgestellt):**
+- ✅ **App 2.28.0 veröffentlicht (PR #40, 04.12.2026, Merge e7b1f9d nach Freigabe des Gründers):**
+  - GitHub-Prüfung vor dem Merge: zweimal 2103 bestanden, 0 fehlgeschlagen (inkl. WebKit), Sicherheitsprüfung und Bereitstellungssperre bestanden; danach auf `main` erneut 2103 bestanden.
+  - Live geprüft:
+    - Seite ausgeliefert; `index.html`, `sw.js` und geänderte Skripte byte-gleich mit `main`; Service Worker aktiv, nur Cache `vivalink-2.28.0`; keine Fehler, nur eigene Adresse (iPhone- und iPad-Bildschirm, Chromium).
+    - Live-Prüfungen Veröffentlichung (iPhone/iPad, Update von 2.20.0 mit Datenerhalt, Kopplung und Synchronisierung zweier Geräte über den echten Server), Speichergrenze, KI-Schutz: bestanden.
+    - Testversion 2.28.0 (künstliche Daten) über den echten Server synchronisiert: bestanden (Lauf nach Auslieferung der Testversion wiederholt).
+  - **Agent 1.1.0 (live, unverändert):** Gesundheitscheck ok, Zeitplan läuft, keine Störungen. Live-Agent-Test gegen 1.1.0 lokal bestanden (Zeitplan, Zugriffsschutz, Herkunftsprüfung). Die App kommt mit fehlenden neuen Feldern zurecht (Test `agent-app`).
+  - **Erwartet rot, bis Agent 1.2.0 nach Freigabe bereitgestellt ist:** „Live-Prüfung Agent“ und Selbstdiagnose melden „bereitgestellt 1.1.0 · Programmstand 1.2.0“. Das ist eine korrekte Meldung und wird nicht unterdrückt.
+  - **Zuverlässigkeit:** Der Testlauf auf `main` nach PR #39 wurde nach 62 Min. von GitHub abgebrochen; das Protokoll war danach nicht mehr abrufbar. Ab dem Folge-PR beendet Playwright die Suite in GitHub Actions nach 40 Min. selbst (mit Protokoll und Liste unfertiger Tests); der Bericht wird auch bei Abbruch hochgeladen. Kein Test abgeschwächt.
+- 🔧 **Agent 1.2.0 (Zweig, nicht bereitgestellt – Bereitstellung nur nach gesonderter Freigabe):**
   - **Überwachung Webseite und Kunden-App:**
     - Alle 3 Stunden ein GET je Adresse, ohne Zugang.
     - Störung nach 2 Fehlschlägen; behoben erst nach erfolgreicher Prüfung.
@@ -84,6 +93,7 @@ Stand: 04.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
     - Google Teil A und die Worker-Secrets `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_KEY`;
     - danach Zustimmung Teil B in der App.
   - **Restrisiko:** Das Öffnen der Google-Anmeldung aus der Home-Bildschirm-App und die Rückkehr lassen sich nur auf einem echten iPhone prüfen.
+  - **Folge-PR (Selbstreparatur, nur Analyse):** Die Stau-Meldung nennt je Vorgang die Ursache (z. B. wartet auf Freigabe, Stufe zu niedrig, Not-Aus, Fehlversuche erschöpft) und empfiehlt den nächsten Schritt; der Agent ändert dafür nichts selbst. Wirksam erst mit Agent-Bereitstellung.
 - ✅ **Cloudflare-Token „twilight-paper-5357“ (04.12.2026): lesende Rechteprüfung BESTANDEN.**
   - Ersetzt durch den Gründer. Das Token ist kontoeigen, aktiv und läuft am 10.12.2026 um 22:59:59 UTC ab.
   - Erreichbar ist nur `vivalink-agent`; in der Worker-Liste ist nur er sichtbar.

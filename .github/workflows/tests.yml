@@ -67,8 +67,9 @@ jobs:
           WORKER_URL: http://127.0.0.1:8787
           AGENT_URL: http://127.0.0.1:8788
           VL_REQUIRE_VERWALTUNG: "1"
+      # auch bei Abbruch (Zeitgrenze), damit die Ursache nachvollziehbar bleibt
       - name: Testbericht bei Fehlern (7 Tage, nur künstliche Testdaten)
-        if: failure()
+        if: failure() || cancelled()
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report
