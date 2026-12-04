@@ -283,3 +283,49 @@ test("E-Mail: „nicht eingerichtet“, dann Google verbinden (nur Zustimmungsse
   expect(page.errs).toEqual([]);
   expect(ext).toEqual([]);
 });
+
+test("Verträglich mit dem aktiven Agenten 1.1.0 (ohne Felder für Überwachung und E-Mail): Ansicht, Eingang, Not-Aus ohne Fehler", async ({ page }) => {
+  test.setTimeout(60_000);
+  const base = await serve();
+  const ext = await open(page, base);
+  // Antworten wie Agent 1.1.0: Status ohne „ueberwachung“ und „email“, Aufgaben ohne „erreichbarkeit“/„email“, Vorgänge ohne Frist
+  await page.route(base + "/agent/v1/agent/status", async (r) => {
+    const res = await r.fetch();
+    const j = await res.json();
+    if (j.version) {
+      j.version = "1.1.0";
+      delete j.ueberwachung;
+      delete j.email;
+      delete j.aufgaben.erreichbarkeit;
+      delete j.aufgaben.email;
+    }
+    await r.fulfill({ response: res, json: j });
+  });
+  await page.evaluate(async (s) => ((S = s), migrate(), await save(), syncCreate()), v2State());
+  await own(page, base);
+  await cron(base);
+  await item(base, { area: "kundenservice", titel: "Kundenanfrage: „Ohne Frist (alter Agent)“", sev: 1, extern: true, quelle: "email", idem: "email:alt1" });
+  await openAgent(page);
+  await expect(page.locator("#agState")).toContainText("aktiv");
+  await expect(page.locator("#agWeb")).toHaveCount(0);
+  await expect(page.locator("#agMail")).toHaveCount(0);
+  await expect(page.locator('[data-a="agGoogle"]')).toHaveCount(0);
+  const karte = page.locator("[data-ag]").filter({ hasText: "Ohne Frist" });
+  await expect(karte).toHaveCount(1);
+  await expect(karte.locator(".agFrist")).toHaveCount(0);
+  await expect(page.locator("#agKs")).toContainText("1 offen");
+  await expect(page.locator("#agKs")).toContainText("ohne Frist");
+  // Antwortgerüst funktioniert auch mit Vorgängen des alten Agenten
+  await karte.locator('[data-a="agKs"]').click();
+  await expect(page.locator("#mlKs")).toContainText("Antwortgerüst: Kundenanfrage");
+  await page.click('[data-a="mailClose"]');
+  // Not-Aus und Wiedereinschalten wie bisher
+  await openAgent(page);
+  await page.click("#agNotausBtn");
+  await expect(page.locator("#agState")).toContainText("angehalten (Not-Aus)");
+  await page.click("#agNotausBtn");
+  await page.click('#agConfirm [data-v="aus"]');
+  await expect(page.locator("#agState")).toContainText("aktiv");
+  expect(page.errs).toEqual([]);
+  expect(ext).toEqual([]);
+});
