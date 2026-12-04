@@ -6,7 +6,7 @@
 // Nur künstliche Daten; keine Anfragen an echte Server.
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { diagnose, markdown, appFiles, katalog } from "../scripts/selbstdiagnose.mjs";
+import { diagnose, markdown, appFiles, katalog, ciLatest } from "../scripts/selbstdiagnose.mjs";
 import { open } from "./helpers.mjs";
 
 const P = "https://pages.test/app/",
@@ -96,6 +96,55 @@ test("Tests auf main fehlgeschlagen: Hinweis auf uhrzeitabhängige Tests bei Lau
   const tag = await run({}, { ci: async () => ({ conclusion: "failure", at: "2026-12-03T12:00:00Z", failed: [] }) });
   expect(tag.befunde[0].detail).not.toContain("uhrzeitabhängig");
   expect((await run({}, { ci: async () => ({ conclusion: "success" }) })).ok).toBe(true);
+});
+
+test("Abgebrochener Testlauf: Zeitgrenze ist eine Störung, planmäßig ersetzter Lauf nur ein Hinweis (GitHub nur lesend)", async () => {
+  const GH = "https://api.github.com/repos/o/r";
+  const lauf = (id, status, conclusion, min) => ({ id, status, conclusion, created_at: new Date(Date.UTC(2026, 11, 4, 11, min)).toISOString(), run_started_at: new Date(Date.UTC(2026, 11, 4, 11, min)).toISOString(), html_url: "https://github.test/run/" + id, jobs_url: GH + "/actions/runs/" + id + "/jobs" });
+  const gh = (runs, annot = {}) => {
+    const calls = [];
+    const f = async (url, init = {}) => {
+      calls.push({ url, method: init.method || "GET" });
+      if (url.includes("/workflows/tests.yml/runs")) return new Response(JSON.stringify({ workflow_runs: runs }));
+      const m = url.match(/runs\/(\d+)\/jobs$/);
+      if (m) return new Response(JSON.stringify({ jobs: [{ name: "test", check_run_url: GH + "/check-runs/" + m[1], steps: [{ name: "Tests", conclusion: null }] }] }));
+      const a = url.match(/check-runs\/(\d+)\/annotations$/);
+      if (a) return new Response(JSON.stringify(annot[a[1]] ? [{ annotation_level: "failure", message: annot[a[1]] }] : []));
+      return new Response("{}", { status: 404 });
+    };
+    f.calls = calls;
+    return f;
+  };
+  // 04.12.2026 nachgestellt: Lauf nach 62 Min. abgebrochen (Zeitgrenze), neuerer Lauf noch nicht fertig
+  let f = gh([lauf(2, "in_progress", null, 46), lauf(1, "completed", "cancelled", 35)], { 1: "The job has exceeded the maximum execution time of 1h2m0s" });
+  let ci = await ciLatest({ fetchFn: f, repo: "o/r" });
+  expect(ci).toMatchObject({ conclusion: "cancelled", grund: "zeitgrenze", neuer: { status: "in_progress" } });
+  expect(f.calls.every((c) => c.method === "GET")).toBe(true);
+  let r = await run({}, { ci: async () => ci });
+  let b = r.befunde.find((x) => x.key === "live:ci_timeout");
+  expect(b).toMatchObject({ sev: 2, titel: "Tests auf main: Zeitgrenze überschritten" });
+  expect(b.detail).toContain("noch nicht fertig");
+  expect(b.analyse.katalog).toBe("tests-zeitgrenze");
+  expect(b.analyse.vorschlag).toContain("nie überspringen");
+  expect(r.ok).toBe(false);
+  // planmäßig durch neueren Lauf ersetzt (keine Zeitgrenze): nur Hinweis, keine Störung
+  f = gh([lauf(3, "completed", "success", 50), lauf(2, "completed", "cancelled", 40)]);
+  // der neueste abgeschlossene Lauf ist erfolgreich → nichts zu melden
+  expect((await run({}, { ci: () => ciLatest({ fetchFn: f, repo: "o/r" }) })).ok).toBe(true);
+  f = gh([lauf(3, "queued", null, 50), lauf(2, "completed", "cancelled", 40)]);
+  ci = await ciLatest({ fetchFn: f, repo: "o/r" });
+  expect(ci.grund).toBe("abgeloest");
+  r = await run({}, { ci: async () => ci });
+  expect(r.ok).toBe(true);
+  b = r.befunde.find((x) => x.key === "hinweis:ci_abgeloest");
+  expect(b).toMatchObject({ sev: 1 });
+  expect(b.analyse).toMatchObject({ katalog: "tests-abgeloest", risiko: "niedrig", freigabe: false });
+  // abgebrochen ohne neueren Lauf und ohne Zeitgrenze (z. B. von Hand): weiterhin als Störung gemeldet
+  ci = await ciLatest({ fetchFn: gh([lauf(2, "completed", "cancelled", 40)]), repo: "o/r" });
+  expect(ci.grund).toBe("abgebrochen");
+  expect((await run({}, { ci: async () => ci })).befunde.find((x) => x.key === "live:ci_failed")).toBeTruthy();
+  // ohne Repository (lokal): keine Abfrage
+  expect(await ciLatest({ fetchFn: gh([]), repo: "" })).toBeNull();
 });
 
 test("Bericht verständlich und ehrlich; Skript ohne schreibende Zugriffe", async () => {

@@ -1180,6 +1180,12 @@ const eurTxt = (n) => n.toLocaleString("de-DE", { minimumFractionDigits: n % 1 ?
 /* Prüfung nach der Antwort: Kennzeichnung korrigieren; bei starker Wiederholung oder unvollständiger Beratung genau EIN
    Nachfass-Aufruf (nicht im Sprachmodus – dort zählt die Antwortzeit). Schlägt er fehl, bleibt die erste Antwort. */
 async function kiReview(t, o) {
+  // Was auch nach der Überarbeitung bleibt, wird sichtbar markiert (ab 2.28.1): ungedeckte Zusagen in Kundenantworten
+  const text0 = await kiReviewInner(t, o);
+  const kz = o.voice ? [] : kundenZusagen(text0, o.question);
+  return kz.length ? text0 + "\n\n" + zusageHinweis(kz) : text0;
+}
+async function kiReviewInner(t, o) {
   const prevs = o.history.filter((m) => m.role === "assistant" && m.engine === "ki").slice(-3).map(kiHistText).concat(o.past || []);
   const label = (x) => relabel(fixLabels(x, o.ctx).text).text;
   let text = label(t);
@@ -1221,6 +1227,9 @@ async function kiReview(t, o) {
       if (o.datenlage) have.push("Datenlage mit " + (o.datenlage.match(/^### (\w+)/gm) || []).map((h) => h.slice(4)).join(", "));
       f.push("Du schreibst, dass Informationen fehlen. Vorhanden sind: " + have.join("; ") + ". Nutze diese Angaben und nenne nur das als fehlend, was dort wirklich nicht steht.");
     }
+    // Antworttext an Kunden: keine Zusagen, die der Gründer nicht vorgegeben hat (ab 2.28.1)
+    const kz = kundenZusagen(x, o.question);
+    if (kz.length) f.push("Der Antworttext an den Kunden enthält Zusagen, die ich nicht vorgegeben habe („" + kz.slice(0, 4).join("“, „") + "“). Formuliere ohne Zusage und setze an diese Stelle einen Platzhalter wie [Entscheidung: …] – über Zusagen entscheide ich selbst.");
     // Schwerpunkt Aufgaben/Ziele: konkrete Inhalte statt Allgemeinplätzen
     const fq = focusFlaws(x, o.focus, o.datenlage);
     if (fq.length) f.push(...fq);

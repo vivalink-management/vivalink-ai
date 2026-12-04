@@ -122,18 +122,37 @@ Ein Konnektor ist ein Modul `run(type, args)`. Seine Zugänge liegen nur als Wor
 
 **Stand 04.12.2026:** Agent 1.1.0 ist bereitgestellt (Version `aa787c1d`). Die Vorversion 1.0.0 (`eace3d15`) bleibt als Rückkehrpunkt erhalten. Ablauf und Ergebnisse stehen in `docs/ENTWICKLUNGSSTAND.md`.
 
-Bereitstellung ab 1.1.0:
-1. Lesende Token-Prüfung mit `scripts/pruefe-token.mjs`.
-2. `wrangler versions upload -c agent-wrangler.toml`: lädt nur hoch, die neue Version ist noch nicht aktiv.
-3. `wrangler versions deploy <id>@100%`: schaltet um.
-4. Prüfung vorher und nachher, dass alle anderen Systeme unverändert sind.
-5. Not-Aus-Probe über eine Version mit `AGENT_AUS=1`.
-1. **Neues Cloudflare-Token:** Das bisherige galt bis 02.12.2026. Anleitung in `docs/SYNCHRONISIERUNG.md`, zusätzlich mit dem Recht „D1: Edit“ für die neue Datenbank.
-2. Claude legt die Datenbank `vivalink-agent` an, trägt ihre Kennung ein und stellt den Worker bereit (`wrangler deploy -c agent-wrangler.toml`). Danach Prüfung: Die anderen Worker und die Webseite bleiben unverändert (Version vorher = nachher).
-3. App 2.19.0 mit eingetragener Agent-Adresse veröffentlichen (Merge mit Freigabe). Ab dann ist der Wächter automatisch aktiv.
-4. Live-Prüfung: erster Lauf, Gesundheitscheck, Freigabe eines Testhinweises, Not-Aus ein und aus.
+### Agent 1.2.0: vollständig vorbereitet, Bereitstellung nur nach gesonderter Freigabe
+**Was sich mit der Bereitstellung allein ändert:**
+- Neu sind die Stau-Ursachen in der Selbstprüfung und die Felder `ueberwachung` und `email` im Status.
+- Überwachung und E-Mail bleiben **aus**: `UEBERWACHUNG = ""`, ohne Google-Secrets, ohne Verbindung. Es gibt keine neuen Abrufe, Rechte oder Kosten. Die Autonomie-Obergrenze bleibt `AGENT_MAX_STUFE = "2"`.
+- Die Datenbank bleibt dieselbe; die Tabellen sind unverändert, also ist keine Migration nötig. Das D1-Recht ist nicht erforderlich.
 
-**Rückbau:** In der App den Not-Aus betätigen, auf dem Server `AGENT_AUS = "1"` setzen oder den Worker löschen. Die App zeigt ohne Adresse nur „vorbereitet“; Daten und Synchronisierung bleiben unberührt.
+**Vorab geprüft (ohne Konto):**
+- `tests/agent-update.spec.mjs` mit dem unveränderten Code von 1.1.0 (`tests/fixtures/agent-v110/`) auf derselben Datenbank:
+  - Vorgänge, Freigaben, Einstellungen und Protokoll bleiben erhalten.
+  - Die unter 1.1.0 freigegebene Aktion wird unter 1.2.0 genau einmal ausgeführt.
+  - Es entstehen keine Doppelungen.
+  - Die Rückkehr zu 1.1.0 funktioniert, auch mit Daten der Überwachung.
+- Echter Worker (`tests/agent-worker.spec.mjs`, wrangler dev).
+- Bündel per `wrangler deploy --dry-run`: 65 KiB, Bindungen und Variablen wie oben.
+- Bereitstellungssperre (`npm run check:deploy`).
+
+**Ablauf (Claude, nach „Token ist bereit“ und der Freigabe):**
+1. Token-Prüfung, nur lesend: `CF_ACCOUNT_ID=… node scripts/pruefe-token.mjs`. Sie muss bestanden sein; sonst Abbruch.
+2. Vorher-Stand, öffentlich und nur lesend: `node scripts/systemstand.mjs > vorher.json`. Dazu `wrangler versions list -c agent-wrangler.toml`, um die aktive Version (`aa787c1d`) als Rückkehrpunkt zu notieren.
+3. `npm run check:deploy`, dann `cd server && npx -y wrangler@4.168.0 versions upload -c agent-wrangler.toml`. Das lädt nur hoch; die neue Version ist noch nicht aktiv.
+4. `npx -y wrangler@4.168.0 versions deploy <neue-id>@100% -c agent-wrangler.toml -y` schaltet um.
+5. Nachher-Prüfung:
+   - `node scripts/systemstand.mjs --vergleich vorher.json --agent 1.2.0`: App, Synchronisierung und KI unverändert; Agent 1.2.0 gesund, ohne Not-Aus.
+   - Nach dem nächsten Zeitplan-Lauf (höchstens 15 Min.) die Live-Prüfung „Agent“ in GitHub Actions; ab dann sind die Live-Prüfung und die Selbstdiagnose wieder grün.
+   - In der App: Status, Eingang und Protokoll ohne Fehler; der Gründer prüft Not-Aus ein und aus auf dem iPhone.
+6. **Rückkehr bei jeder Abweichung:** `npx -y wrangler@4.168.0 versions deploy aa787c1d@100% -c agent-wrangler.toml -y`. Die Daten bleiben; die Rückkehr ist getestet.
+7. Danach kann das Token sofort gelöscht werden. Der Gründer kann es auch selbst widerrufen.
+
+**Grenzen der Nachher-Prüfung:** Synchronisierung und KI-Gegenstelle melden öffentlich keine Programmversion. Geprüft werden Erreichbarkeit, Dienst und Zustand. Dass ihr Code unverändert bleibt, sichern das Token, das nur `vivalink-agent` erreicht (in Schritt 1 geprüft), und die Bereitstellungssperre.
+
+**Rückbau allgemein:** In der App den Not-Aus betätigen, auf dem Server `AGENT_AUS = "1"` setzen oder zur Vorversion zurückkehren. Daten und Synchronisierung bleiben unberührt.
 
 ## 10. Grenzen und Restrisiken
 - **Gesundheitscheck mit Lücken:** Er prüft nur die Erreichbarkeit und die Version, nicht jede Funktion. Tiefere Prüfungen bleiben bei der wöchentlichen Wartung und dem Kontrollabruf.
