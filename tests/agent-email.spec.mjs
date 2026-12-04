@@ -19,7 +19,7 @@ const ENV = { GOOGLE_CLIENT_ID: "client-test", GOOGLE_CLIENT_SECRET: "secret-tes
 
 /* Google-Attrappe */
 function google() {
-  const g = { calls: [], widerrufen: false, inbox: [] };
+  const g = { calls: [], widerrufen: false, inbox: [], revoke: "ok" };
   g.fetch = async (url, init = {}) => {
     const u = new URL(String(url));
     g.calls.push({ url: String(url), method: init.method || "GET", body: init.body || null });
@@ -37,6 +37,14 @@ function google() {
         if (g.widerrufen || p.get("refresh_token") !== RT) return new Response('{"error":"invalid_grant"}', { status: 400 });
         return Response.json({ access_token: "at-2", scope: GMAIL.scope });
       }
+    }
+    if (String(url) === "https://oauth2.googleapis.com/revoke") {
+      if (g.revoke === "netz") throw new Error("ENOTFOUND");
+      if (g.revoke === "fehler") return new Response("{}", { status: 503 });
+      if (g.widerrufen || g.revoke === "ungueltig") return new Response('{"error":"invalid_token"}', { status: 400 });
+      if (new URLSearchParams(init.body).get("token") !== RT) return new Response('{"error":"invalid_token"}', { status: 400 });
+      g.widerrufen = true;
+      return new Response("", { status: 200 });
     }
     if (u.hostname === "gmail.googleapis.com") {
       if ((init.headers || {}).authorization !== "Bearer at-2") return new Response("{}", { status: 401 });
@@ -185,8 +193,7 @@ test("Widerrufener Zugang: Hinweis an den Gründer; Trennen löscht den Zugang, 
   expect(e.map((i) => i.titel)).toContain("Google-Zugang funktioniert nicht mehr");
   expect((await s.call("status", {}, T0 + 6 * 60e3)).j.email.fehler).toMatch(/HTTP 400/);
   const t = await s.call("google/trennen", {}, T0 + 7 * 60e3);
-  expect(t.j).toMatchObject({ ok: true, getrennt: true });
-  expect(t.j.hinweis).toContain("myaccount.google.com");
+  expect(t.j).toMatchObject({ ok: true, getrennt: true, widerrufen: true }); // bei Google bereits ungültig = widerrufen
   expect((await s.call("status", {}, T0 + 8 * 60e3)).j.email.verbunden).toBe(false);
   expect(await s.roh()).not.toContain('"enc"');
   s.g.calls.length = 0;
@@ -215,4 +222,53 @@ test("Rückruf: wiederholte ungültige Versuche werden gesperrt", async () => {
   for (let i = 0; i <= LIMITS.authFails; i++) last = await s.rueckruf({ state: "z".repeat(20) + i, code: "gut" }, T0 + i, "9.9.9.9");
   expect(last.status).toBe(429);
   expect((await s.rueckruf({ state: "z".repeat(32), code: "gut" }, T0 + 100, "8.8.8.8")).status).toBe(400); // andere Herkunft nicht betroffen
+});
+
+test("Trennen widerruft die Berechtigung bei Google (POST revoke mit dem Erneuerungsschlüssel) und löscht den Zugang", async () => {
+  const s = await setup();
+  await verbinden(s);
+  s.g.calls.length = 0;
+  const t = await s.call("google/trennen", {}, T0 + 5 * 60e3);
+  expect(t.j).toMatchObject({ ok: true, getrennt: true, widerrufen: true });
+  const rv = s.g.calls.filter((c) => c.url === "https://oauth2.googleapis.com/revoke");
+  expect(rv.length).toBe(1);
+  expect(rv[0].method).toBe("POST");
+  expect(new URLSearchParams(rv[0].body).get("token")).toBe(RT);
+  expect(s.g.widerrufen).toBe(true); // bei Google tatsächlich entzogen
+  expect((await s.call("status", {}, T0 + 6 * 60e3)).j.email.verbunden).toBe(false);
+  expect(await s.roh()).not.toContain('"enc"');
+  expect(JSON.stringify(t.j) + (await s.roh())).not.toContain(RT);
+  const log = (await s.call("protokoll", {}, T0 + 6 * 60e3)).j.eintraege.map((e) => e.was);
+  expect(log).toContain("Google getrennt: Berechtigung bei Google widerrufen, gespeicherter Zugang gelöscht");
+  // erneutes Trennen: nichts mehr da, kein weiterer Aufruf bei Google
+  s.g.calls.length = 0;
+  expect((await s.call("google/trennen", {}, T0 + 7 * 60e3)).j).toMatchObject({ getrennt: false, widerrufen: false });
+  expect(s.g.calls).toEqual([]);
+});
+
+test("Widerruf scheitert (Google-Fehler oder nicht erreichbar): Zugang trotzdem gelöscht, Gründer wird zum Selbst-Widerruf aufgefordert", async () => {
+  for (const art of ["fehler", "netz"]) {
+    const s = await setup();
+    await verbinden(s);
+    s.g.revoke = art;
+    const t = await s.call("google/trennen", {}, T0 + 5 * 60e3);
+    expect(t.j).toMatchObject({ ok: true, getrennt: true, widerrufen: false });
+    expect(t.j.hinweis).toContain("Bitte selbst widerrufen: myaccount.google.com");
+    expect((await s.call("status", {}, T0 + 6 * 60e3)).j.email.verbunden).toBe(false);
+    expect(await s.roh()).not.toContain('"enc"');
+    expect((await s.call("protokoll", {}, T0 + 6 * 60e3)).j.eintraege.map((e) => e.was)).toContain("Google getrennt: gespeicherter Zugang gelöscht, Widerruf bei Google NICHT bestätigt");
+  }
+});
+
+test("Der Agent widerruft nie selbstständig: Läufe, Fehler und Not-Aus rufen den Widerruf nicht auf", async () => {
+  const s = await setup();
+  await verbinden(s);
+  s.g.inbox = [{ id: "m1", t: T0 - 60e3, h: H("a@example.org", "Frage") }];
+  await runCron(s.deps, { now: T0 + 5 * 60e3 });
+  s.g.widerrufen = true; // Zugang ungültig → nur Hinweis
+  await runCron(s.deps, { now: T0 + 40 * 60e3 });
+  const cur = (await s.call("einstellungen", {}, T0 + 41 * 60e3)).j;
+  await s.call("einstellungen", { ver: cur.ver, neu: { ...cur.einstellungen, notaus: true } }, T0 + 41 * 60e3);
+  await runCron(s.deps, { now: T0 + 80 * 60e3 });
+  expect(s.g.calls.filter((c) => c.url.includes("/revoke"))).toEqual([]);
 });

@@ -14,7 +14,7 @@
   - Gespeichert wird nur ein Zugang mit genau „Kopfzeilen lesen“ (`gmail.metadata`) und Erneuerungsschlüssel, AES-GCM-verschlüsselt mit einem eigenen Worker-Secret. Mehr Rechte, Abbruch oder Fehler: Es wird nichts gespeichert.
   - Alle 30 Minuten werden neue E-Mails eingeordnet, nur aus den Kopfzeilen. Vorgänge enthalten keinen Nachrichtentext, keine Vorschau und keine Absenderadresse, nur Domain bzw. „privates Postfach“.
   - Bereits gesehene Nachrichten werden nicht erneut abgerufen; beim ersten Abruf nur die letzten 2 Tage.
-  - Widerrufener Zugang → Hinweis an den Gründer. „Google trennen“ (mit Bestätigung) löscht den gespeicherten Zugang.
+  - Widerrufener Zugang → Hinweis an den Gründer. „Google trennen“ (nur nach Bestätigung durch den Gründer) widerruft die Berechtigung bei Google (`oauth2.googleapis.com/revoke`) und löscht den gespeicherten Zugang. Scheitert der Widerruf, wird der Zugang trotzdem gelöscht und der Gründer zum Selbst-Widerruf aufgefordert. Der Agent widerruft nie selbstständig.
   - Senden, Gmail-Entwürfe, Löschen und Ändern bleiben unmöglich.
   - Tests: `tests/agent-email.spec.mjs` (Google-Attrappe) und ein Oberflächentest in `tests/agent-app.spec.mjs`.
 - **Kundenservice in der App:**

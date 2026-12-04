@@ -10,7 +10,8 @@
 //  3. Aufgabe „email“ (alle 30 Minuten, Stufe „Beobachten“): neue Nachrichten im Posteingang, nur Kopfzeilen; daraus
 //     Vorgänge ohne Nachrichtentext (Herkunft, bereinigter Betreff, Kategorie, Frist). Bereits gesehene Nachrichten
 //     werden nicht erneut abgerufen.
-//  4. App → POST /v1/agent/google/trennen: gespeicherten Zugang löschen (Widerruf bei Google zusätzlich durch den Gründer).
+//  4. App → POST /v1/agent/google/trennen (nur nach Bestätigung durch den Gründer): Berechtigung bei Google widerrufen
+//     und gespeicherten Zugang löschen; schlägt der Widerruf fehl, wird der Zugang trotzdem gelöscht und der Gründer informiert.
 // Nie: Senden, Entwürfe in Gmail, Löschen, Ändern, Nachrichtentexte, Anhänge (Richtlinie, dauerhaft).
 import { GMAIL, googleZustimmungUrl, pruefeGoogleZugang, googleZugang, gmailNeu, emailMeta, emailVorgaenge } from "./connectors.mjs";
 
@@ -100,13 +101,36 @@ export async function googleRueckruf(c, query, { fehlversuch } = {}) {
   return seite(200, "Google verbunden", "Der Hintergrund-Agent darf jetzt nur die Kopfzeilen (Absender, Betreff, Datum) neuer E-Mails lesen. Er sieht keine Nachrichtentexte und kann nichts senden, löschen oder ändern.");
 }
 
-/* ---------- 4. Trennen ---------- */
+/* ---------- 4. Trennen: Berechtigung bei Google widerrufen UND gespeicherten Zugang löschen ----------
+   Nur auf ausdrückliche, bestätigte Anweisung des Gründers in der App (Richtlinie: Zugriffsrechte ändert nur der Gründer
+   selbst) – nie selbstständig durch den Agenten. Der Widerruf entzieht ausschließlich die Rechte dieser App; er kann
+   keine Rechte erteilen. Der gespeicherte Zugang wird in jedem Fall gelöscht, auch wenn Google nicht erreichbar ist. */
+export const GOOGLE_REVOKE_URL = "https://oauth2.googleapis.com/revoke";
 export async function googleTrennen(c, wer) {
-  const war = !!(await c.store.getMeta("google:zugang"));
+  const z = await c.store.getMeta("google:zugang");
+  const war = !!(z && z.v);
+  let widerrufen = false,
+    grund = "";
+  if (war) {
+    try {
+      const rt = await entschluesseln(c.env, z.v.enc);
+      const r = await c.fetch(GOOGLE_REVOKE_URL, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ token: rt }).toString() });
+      // 200 = widerrufen; 400 invalid_token = bei Google bereits nicht mehr gültig (z. B. vom Gründer schon entfernt)
+      if (r.ok) widerrufen = true;
+      else if (r.status === 400 && /invalid_token/.test(await r.text().catch(() => ""))) (widerrufen = true), (grund = "war bei Google bereits ungültig");
+      else grund = "Google antwortete mit HTTP " + r.status;
+    } catch (e) {
+      grund = "Google nicht erreichbar oder Zugang nicht lesbar";
+    }
+  }
   await c.store.putMeta("google:zugang", null, c.now); // sofort abgelaufen = gelöscht
   await c.store.putMeta("email:stand", null, c.now);
-  if (war) await c.protokoll({ art: "einstellung", was: "Google getrennt (gespeicherter Zugang gelöscht)", wer });
-  return { status: 200, body: { ok: true, getrennt: war, hinweis: "Zusätzlich bei Google widerrufen: myaccount.google.com › Sicherheit › Drittanbieter-Apps › Vivalink Management AI › Zugriff entfernen" } };
+  if (war) await c.protokoll({ art: "einstellung", was: widerrufen ? "Google getrennt: Berechtigung bei Google widerrufen, gespeicherter Zugang gelöscht" : "Google getrennt: gespeicherter Zugang gelöscht, Widerruf bei Google NICHT bestätigt", grund: str(grund, 80), wer });
+  const manuell = "myaccount.google.com › Sicherheit › Drittanbieter-Apps › Vivalink Management AI › Zugriff entfernen";
+  return {
+    status: 200,
+    body: { ok: true, getrennt: war, widerrufen, hinweis: !war ? "" : widerrufen ? "Zur Kontrolle optional: " + manuell : "Bitte selbst widerrufen: " + manuell + (grund ? " (" + grund + ")" : "") },
+  };
 }
 
 export async function emailStatus(c) {

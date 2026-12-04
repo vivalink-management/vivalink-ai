@@ -72,7 +72,7 @@ Stand: 04.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
     - „Google verbinden“ nur mit `gmail.metadata`; einmaliger Zustand, Sperre nach Fehlversuchen.
     - Zugang AES-GCM-verschlüsselt (`GOOGLE_KEY`); mit mehr Rechten wird nichts gespeichert.
     - Abruf alle 30 Minuten, nur Kopfzeilen, gesehene Nachrichten nicht erneut.
-    - Trennen löscht den Zugang. Senden bleibt unmöglich.
+    - Trennen (nur auf Bestätigung des Gründers) widerruft die Berechtigung bei Google und löscht den Zugang. Bei gescheitertem Widerruf: trotzdem gelöscht, mit Aufforderung zum Selbst-Widerruf. Senden bleibt unmöglich.
   - **Kundenservice in der App:**
     - Fristen je Vorgang und Übersicht der offenen Fälle.
     - „Antwort vorbereiten“ mit Antwortgerüst; der Gründer sendet selbst.

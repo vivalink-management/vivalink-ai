@@ -278,7 +278,7 @@ test("E-Mail: „nicht eingerichtet“, dann Google verbinden (nur Zustimmungsse
   await expect(page.locator("#agMail")).toContainText("✅ verbunden");
   await page.click('[data-a="agGoogleAus"]');
   await page.click('#agConfirm [data-a="agGoogleAus"][data-v="ok"]');
-  await expect(page.locator("#sheet")).toContainText("Google getrennt – gespeicherter Zugang gelöscht");
+  await expect(page.locator("#sheet")).toContainText("Google getrennt – Berechtigung bei Google widerrufen und gespeicherter Zugang gelöscht");
   await expect(page.locator("#agMail")).toContainText("nicht verbunden");
   expect(page.errs).toEqual([]);
   expect(ext).toEqual([]);

@@ -88,6 +88,7 @@ const agentDeps = {
   /* Erreichbarkeitsprüfung: künstliche Adressen (*.example.invalid) antworten aus agentWeb, alles andere wie gewohnt */
   fetch: (url, init) => {
     const h = new URL(String(url)).hostname;
+    if (String(url) === "https://oauth2.googleapis.com/revoke" && agentDeps.env.GOOGLE_CLIENT_ID) return Promise.resolve(new Response("", { status: 200 }));
     if (h === "oauth2.googleapis.com" && agentDeps.env.GOOGLE_CLIENT_ID) {
       // Google-Attrappe (nur Testumgebung): Code „gut“ → genau „Kopfzeilen lesen“ mit Erneuerungsschlüssel
       const p = new URLSearchParams(init.body);

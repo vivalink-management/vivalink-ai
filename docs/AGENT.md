@@ -89,7 +89,7 @@ Probleme werden zu priorisierten Vorgängen mit Empfehlung, ohne Doppelungen. Is
 - Aufgabe „email“ (Stufe Beobachten), alle 30 Minuten:
   - liest nur Kopfzeilen und legt Vorgänge ohne Inhalte an;
   - ruft gesehene Nachrichten nicht erneut ab, höchstens 15 Einzelabrufe je Lauf.
-- `POST /v1/agent/google/trennen` löscht den Zugang. Den Widerruf bei Google erledigt zusätzlich der Gründer.
+- `POST /v1/agent/google/trennen` (nur nach Bestätigung durch den Gründer in der App) widerruft die Berechtigung bei Google und löscht den gespeicherten Zugang. Scheitert der Widerruf, wird trotzdem gelöscht und der Gründer zum Selbst-Widerruf aufgefordert. Selbstständig widerruft der Agent nie (Richtlinie: Zugriffsrechte ändert nur der Gründer).
 - Tests: `tests/agent-email.spec.mjs`.
 
 ## 7. Vorbereitung der Anbindungen

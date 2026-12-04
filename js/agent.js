@@ -146,7 +146,7 @@ function agentEmailHtml(e, conf) {
     return `<div class="card" id="agMail"><div class="mut">E-Mail: nicht verbunden. Der Agent würde nur Absender-Domain, Betreff und Datum neuer E-Mails lesen – keine Texte, kein Senden.</div><button data-a="agGoogle" style="width:100%">Google verbinden (nur Kopfzeilen lesen)</button></div>`;
   return `<div class="card" id="agMail"><div class="mut">E-Mail: ✅ verbunden seit ${agTime(e.seit)} · nur Kopfzeilen · letzter Abruf ${agTime(e.letzterAbruf)}${e.fehler ? " · ⚠️ " + esc(e.fehler) : ""}</div>${
     conf === "googleAus"
-      ? `<div class="card rec warn" id="agConfirm"><b>Google trennen?</b><p>Der gespeicherte Zugang wird gelöscht; neue E-Mails werden nicht mehr eingeordnet. Bei Google zusätzlich widerrufen: myaccount.google.com › Sicherheit › Drittanbieter-Apps.</p><div class="row"><button class="danger" data-a="agGoogleAus" data-v="ok">Ja, trennen</button><button data-a="agCancel">Abbrechen</button></div></div>`
+      ? `<div class="card rec warn" id="agConfirm"><b>Google trennen?</b><p>Die Berechtigung wird bei Google widerrufen und der gespeicherte Zugang gelöscht; neue E-Mails werden nicht mehr eingeordnet.</p><div class="row"><button class="danger" data-a="agGoogleAus" data-v="ok">Ja, trennen</button><button data-a="agCancel">Abbrechen</button></div></div>`
       : `<button data-a="agGoogleAus" style="width:100%">Google trennen</button>`
   }</div>`;
 }
@@ -235,7 +235,7 @@ async function agentAction(a, id, b) {
       if (b.dataset.v !== "ok") return (AGENT.confirm = "googleAus"), agentSheet();
       const r = await act("agent.google", "gruender", () => agentCall("google/trennen"));
       AGENT.confirm = null;
-      return agentSheet(r && r.getrennt ? "Google getrennt – gespeicherter Zugang gelöscht. " + (r.hinweis || "") : "Es war kein Zugang gespeichert.");
+      return agentSheet(!r || !r.getrennt ? "Es war kein Zugang gespeichert." : r.widerrufen ? "Google getrennt – Berechtigung bei Google widerrufen und gespeicherter Zugang gelöscht." : "Gespeicherter Zugang gelöscht, aber der Widerruf bei Google wurde nicht bestätigt. " + (r.hinweis || ""));
     }
     if (a === "agLog") {
       const r = await agentCall("protokoll", { max: 60 });
