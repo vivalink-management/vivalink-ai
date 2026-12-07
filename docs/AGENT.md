@@ -66,7 +66,6 @@ Der Agent zählt mit. Ab 80 % der eigenen Grenze legt er einen Hinweis an, darü
 - **Selbstprüfung bei jedem Lauf:** Kontingente, angehaltene Aufgaben, freigegebene Vorgänge, die länger als 1 Stunde nicht ausgeführt wurden.
 - **App:** Kommt seit 2 Stunden kein Lauf, erscheint der Befund „arbeitet nicht“, und die Störung wird automatisch an Claude gemeldet.
 - **Wächter in GitHub Actions** (alle 3 Stunden, unabhängig von den Geräten): Ist der Agent nicht erreichbar oder läuft nicht, schlägt der Lauf fehl, und GitHub schickt eine E-Mail.
-- **Not-Aus-Wechsel öffentlich nachweisbar (ab 1.2.1, noch nicht bereitgestellt):** Die öffentliche Statusabfrage `/v1/agent/health` enthält `notausWechsel`: die Not-Aus-Wechsel der letzten 7 Tage aus der App, höchstens 10, je nur `an` (ein/aus) und `vorMin` (Alter in Minuten). Keine Person, kein Inhalt. Grund: Die Protokolleinträge sind nur mit dem Tresor des Gründers lesbar; so lassen sich Gerätetests des Not-Aus auch ohne Tresor serverseitig bestätigen. Der Server-Not-Aus `AGENT_AUS` erscheint nur im Feld `notaus`, nicht als Wechsel.
 
 ## 6. Täglicher Gesundheitscheck (erster Anwendungsfall)
 Läuft täglich ab 4 Uhr UTC; die Uhrzeit ist einstellbar. Er prüft:
@@ -130,12 +129,7 @@ Ein Konnektor ist ein Modul `run(type, args)`. Seine Zugänge liegen nur als Wor
 
 ## 9. Bereitstellung (nur nach Freigabe)
 
-**Stand 07.12.2026:** Agent 1.2.0 ist bereitgestellt (Version `701b2ca7`). Rückkehrpunkt 1.1.0: `aa787c1d`. Ablauf und Ergebnisse stehen in `docs/ENTWICKLUNGSSTAND.md`.
-
-### Agent 1.2.1: vorbereitet, Bereitstellung nur nach gesonderter Freigabe
-- **Einzige Änderung:** Feld `notausWechsel` in der öffentlichen Statusabfrage (Abschnitt 5) und der dafür nötige Eintrag `notaus:wechsel` in der Agent-Datenbank (bestehende Tabelle, keine Migration).
-- **Vorab geprüft:** `tests/agent-update-121.spec.mjs` mit dem unveränderten Code von 1.2.0 (`tests/fixtures/agent-v120/`, Stand `486d872`) auf derselben Datenbank: Update, Rückkehr zu 1.2.0 und erneutes Update; Einstellungen, Eingang und Protokoll bleiben; Not-Aus wirkt in beiden Versionen; höchstens 10 Wechsel, nach 7 Tagen verschwunden; fremder Tresor kann nichts umschalten.
-- **Ablauf:** wie bei 1.2.0 unten, mit Rückkehrpunkt `701b2ca7` und `--agent 1.2.1` im Vergleich. Zusätzlich: Gründer schaltet den Not-Aus in der App ein und aus; Claude bestätigt beide Wechsel über die öffentliche Statusabfrage.
+**Stand 07.12.2026:** Agent 1.2.0 ist bereitgestellt (Version `701b2ca7`). Rückkehrpunkt 1.1.0: `aa787c1d`. Ablauf und Ergebnisse stehen in `docs/ENTWICKLUNGSSTAND.md`. Gerätetest des Not-Aus am 07.12.2026 bestanden; der Nachweis erfolgt über das geschützte Protokoll in der App.
 
 ### Agent 1.2.0 (bereitgestellt 07.12.2026, Ablauf als Vorlage)
 **Was sich mit der Bereitstellung allein ändert:**
