@@ -1,6 +1,6 @@
 # Änderungsprotokoll
 
-## 2.29.1 (07.12.2026, Freigabe des Gründers) – Datenschutzhinweis zur E-Mail-Anbindung (Google Limited Use)
+## 2.29.1 (veröffentlicht 07.12.2026, PR #47, Freigabe des Gründers) – Datenschutzhinweis zur E-Mail-Anbindung (Google Limited Use)
 
 - **Offenlegung nach der Google API Services User Data Policy** in der Agent-Ansicht, Karte „E-Mail“: englischer Pflichtsatz mit Verweis auf die Richtlinie, dazu eine deutsche Erläuterung (nur Kopfzeilen, keine Texte oder Anhänge, kein Senden, Löschen oder Verändern, keine Weitergabe an KI-Modelle, kein Training).
 - Der Hinweis steht in jedem Zustand der Karte und **vor** dem Knopf „Google verbinden“, also vor der Zustimmung und vor dem ersten Abruf. Nur ein Verweis (neuer Tab, `noopener`), keine Anfrage an Google aus der App.
