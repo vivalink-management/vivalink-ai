@@ -91,6 +91,35 @@ Probleme werden zu priorisierten Vorgängen mit Empfehlung, ohne Doppelungen. Is
   - Die Kunden-App-Adresse nennt der Gründer.
   - Das Setzen der Variable ist eine Aktivierung und braucht Freigabe.
 
+**Vorprüfung vor dem Einschalten (nur lesend):** GitHub-Ablauf „Überwachung-Vorprüfung“ (`scripts/ueberwachung-probe.mjs`, nur auf Anforderung). Er führt den unveränderten Prüfcode des Agenten dreimal gegen die geplanten Adressen aus und zeigt Status, Antwortzeit, Anbieter und die Meldungen, die der Agent anlegen würde – ohne Seiteninhalte. Bestanden heißt: alle erreichbar, keine Meldung. Erst danach trägt der Gründer die Adressen in `UEBERWACHUNG` ein (Bereitstellung nur mit Freigabe). Grenze: Der Agent ruft aus dem Cloudflare-Netz ab, die Vorprüfung aus dem GitHub-Netz; ein Anbieter kann beide unterschiedlich behandeln. Deshalb nach dem Einschalten den ersten Lauf in der App prüfen.
+
+**Geplante Ziele (vom Gründer genannt, 07.12.2026):** genau 4, das ist die Obergrenze `WEB_MAX`.
+
+| Name | Was | Hinweis |
+|---|---|---|
+| Webseite | heutige Webseite (Squarespace), `www.vivalink.me` | bleibt nach dem Domainwechsel dieselbe Adresse; der Agent meldet dann einmalig „Anbieterwechsel“ |
+| Neue Webseite | künftige Webseite (Cloudflare Worker, Vorschauadresse) | nach dem Wechsel entbehrlich; der Platz wird frei |
+| Vivalink Link | Seite für E-Mail-Bestätigung und Passwortzurücksetzung | **nicht** die Kunden-App; nur Abruf der Startseite, keine Formulare, keine Links aus E-Mails |
+| Vivalink Admin | Verwaltungsoberfläche | nur Abruf der öffentlichen Startseite/Anmeldeseite, **keine Anmeldung** |
+
+- Alle vier: nur GET, alle 3 Stunden, ohne Zugang, ohne Formulare, ohne Cookies; gespeichert werden nur Status, Antwortzeit, Anbieter und ein Fingerabdruck.
+- **Adressen nicht ins öffentliche Repository:** Beim Einschalten wird `UEBERWACHUNG` als **Worker-Secret** gesetzt (`wrangler secret put UEBERWACHUNG`), und die leere Variable wird aus `agent-wrangler.toml` entfernt (Cloudflare erlaubt denselben Namen nicht doppelt). Der vollständige Wert liegt im privaten Repository (`vivalink-verwaltung-intern/ueberwachung/ZIELE.md`).
+- Vorprüfung: öffentliche Adressen per Eingabe, interne über das Repository-Secret `UEBERWACHUNG_PROBE`; die Ausgabe enthält nur Namen.
+
+### 6c. Native Kunden-Apps (iOS/Swift, Android/Kotlin) – Möglichkeiten (Analyse 07.12.2026, nichts eingerichtet)
+Eine App auf den Geräten der Kunden lässt sich von außen nicht „aufrufen“ wie eine Webseite. Sicher und lesend überwachbar ist, **ob sie erreichbar und lauffähig ist**:
+
+| Möglichkeit | Was sie zeigt | Zugang / Kosten | Bewertung |
+|---|---|---|---|
+| A. **Server, von denen die Apps abhängen** (Supabase-Projekt, ggf. weitere Dienste) | Ausfall des Backends = Apps funktionieren nicht | ohne Zugang; die Verwaltungsanbindung (Edge Function) wird schon lesend geprüft | **empfohlen**; braucht eine kleine Agent-Erweiterung („erwarteter Status“, weil der Server ohne Zugang mit 401 antwortet) und eine Freigabe |
+| B. **E-Mails von Apple und Google einordnen** (App-Prüfung abgelehnt, Richtlinienhinweis, Zahlungs-/Vertragsthemen) | Störungen im Store-Betrieb | über den geplanten E-Mail-Baustein (nur Kopfzeilen), **keine neuen Rechte** | **empfohlen**, sobald Google verbunden ist |
+| C. **iOS: Apple „iTunes Search API“** (öffentlich, ohne Zugang) | ob die App im App Store auffindbar ist, aktuelle Version, Bewertungsdurchschnitt | ohne Zugang, kostenlos; braucht die App-Store-ID oder Bundle-ID | **geeignet**; kleine Agent-Erweiterung |
+| D. Android: Google Play Developer Reporting API | Absturz- und „reagiert nicht“-Raten | Dienstkonto mit Lesezugriff in der Play Console (kostenlos, aber **neuer Zugang**) | erst später und nur mit Ihrer Entscheidung |
+| E. App Store Connect API | Prüfstatus, Absturzberichte | API-Schlüssel mit Teamrolle (breiter als nötig) | **nicht empfohlen** |
+| ✗ Inhalte der Play-Store-Seite auslesen | – | keine offizielle Schnittstelle | **ausgeschlossen** (Richtlinie) |
+
+Keine dieser Möglichkeiten meldet sich an, sendet Formulare, bucht oder ändert Kundendaten.
+
 ### 6b. E-Mail (ab Agent 1.2.0, `server/agent-email.mjs`)
 - Wirksam erst mit den Worker-Secrets `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` und `GOOGLE_KEY` (mindestens 32 Zeichen) und `GOOGLE_REDIRECT` (https). Vorher: keine Zustimmung, kein Abruf.
 - `POST /v1/agent/google/start` (nur Gründer) liefert die Zustimmungsadresse mit genau `gmail.metadata`; der Zustand ist einmalig und 10 Minuten gültig.
@@ -129,9 +158,9 @@ Ein Konnektor ist ein Modul `run(type, args)`. Seine Zugänge liegen nur als Wor
 
 ## 9. Bereitstellung (nur nach Freigabe)
 
-**Stand 04.12.2026:** Agent 1.1.0 ist bereitgestellt (Version `aa787c1d`). Die Vorversion 1.0.0 (`eace3d15`) bleibt als Rückkehrpunkt erhalten. Ablauf und Ergebnisse stehen in `docs/ENTWICKLUNGSSTAND.md`.
+**Stand 07.12.2026:** Agent 1.2.0 ist bereitgestellt (Version `701b2ca7`). Rückkehrpunkt 1.1.0: `aa787c1d`. Ablauf und Ergebnisse stehen in `docs/ENTWICKLUNGSSTAND.md`. Gerätetest des Not-Aus am 07.12.2026 bestanden; der Nachweis erfolgt über das geschützte Protokoll in der App.
 
-### Agent 1.2.0: vollständig vorbereitet, Bereitstellung nur nach gesonderter Freigabe
+### Agent 1.2.0 (bereitgestellt 07.12.2026, Ablauf als Vorlage)
 **Was sich mit der Bereitstellung allein ändert:**
 - Neu sind die Stau-Ursachen in der Selbstprüfung und die Felder `ueberwachung` und `email` im Status.
 - Überwachung und E-Mail bleiben **aus**: `UEBERWACHUNG = ""`, ohne Google-Secrets, ohne Verbindung. Es gibt keine neuen Abrufe, Rechte oder Kosten. Die Autonomie-Obergrenze bleibt `AGENT_MAX_STUFE = "2"`.

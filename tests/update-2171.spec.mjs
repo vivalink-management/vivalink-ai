@@ -8,7 +8,7 @@
 import { test, expect } from "@playwright/test";
 import { APP } from "./version.mjs";
 import { spawn } from "node:child_process";
-import { ready, reloadReady, state } from "./helpers.mjs";
+import { ready, reloadReady, state, abgeschottet } from "./helpers.mjs";
 import { v2State } from "./fixtures.mjs";
 
 const V2171 = "tests/fixtures/legacy-v2171";
@@ -38,7 +38,7 @@ test.describe("mit Service Worker", () => {
     const port = 4460 + info.parallelIndex;
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.context().route((u) => !u.href.startsWith(`http://127.0.0.1:${port}/`), (r) => r.abort()); // keine echten Server
+    await abgeschottet(page.context(), port); // keine echten Server
     // Verwaltung eingerichtet wie in der veröffentlichten App (Adresse gesetzt); Abrufe gehen an den Test-Server und werden blockiert
     await page.context().addInitScript((u) => (window.VL_KPI_URL = u), `http://127.0.0.1:${port}/kpi2/ok`);
     let srv = await serve(port, V2171);

@@ -1,6 +1,6 @@
 # Änderungsprotokoll
 
-## 2.29.0 (in Vorbereitung, Veröffentlichung nur nach Freigabe des Gründers) – Überwachung von Webseiten ausgebaut, Domainwechsel vorbereitet
+## 2.29.0 (veröffentlicht 07.12.2026, PR #43; Agent 1.2.0 bereitgestellt 07.12.2026) – Überwachung von Webseiten ausgebaut, Domainwechsel vorbereitet
 
 - **Agent 1.2.0, Überwachung (weiterhin nur lesend, nur GET, nicht aktiviert):**
   - Art der Störung wird unterschieden: HTTPS/Zertifikat, DNS, Zeitüberschreitung, Serverfehler, fehlende Seite. Jede Art hat eine eigene Empfehlung.

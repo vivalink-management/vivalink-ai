@@ -133,3 +133,17 @@ export async function freePort() {
     });
   });
 }
+
+// Update-Tests: keine echten Server. Fremde Adressen werden blockiert. Anfragen an die Synchronisierungsadresse der App
+// beantwortet der Test selbst wie ein vorübergehend ausgefallener Server (503, mit CORS-Kopfzeilen) – sie verlassen den
+// Rechner nie. So läuft ein automatischer Synchronisierungsversuch der gekoppelten App wie im echten Betrieb bei einer
+// Störung ab, statt dass WebKit eine blockierte Anfrage als Seitenfehler („access control checks“) meldet.
+// (Eine erfundene Adresse geht nicht: die Inhaltsrichtlinie der App lässt nur ihre eigenen Server zu.)
+export const SYNC_ECHT = "https://vivalink-sync.hidden-art-0326.workers.dev";
+export async function abgeschottet(ctx, port) {
+  await ctx.route((u) => !u.href.startsWith(`http://127.0.0.1:${port}/`), (r) => r.abort());
+  const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "GET,PUT,POST,DELETE,OPTIONS" };
+  await ctx.route(SYNC_ECHT + "/**", (r) =>
+    r.request().method() === "OPTIONS" ? r.fulfill({ status: 204, headers: cors }) : r.fulfill({ status: 503, headers: { ...cors, "content-type": "application/json" }, body: '{"error":"vorübergehend nicht erreichbar"}' }),
+  );
+}

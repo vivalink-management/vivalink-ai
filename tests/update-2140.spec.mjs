@@ -5,7 +5,7 @@
 import { test, expect } from "@playwright/test";
 import { APP, SCHEMA } from "./version.mjs";
 import { spawn } from "node:child_process";
-import { ready, reloadReady, state, swReady } from "./helpers.mjs";
+import { ready, reloadReady, state, swReady, abgeschottet } from "./helpers.mjs";
 import { v2State } from "./fixtures.mjs";
 
 test.use({ serviceWorkers: "allow" });
@@ -50,7 +50,7 @@ test("2.13.1 → 2.14 → Rückbau → 2.14: Arten, Ersetzen mit Verlauf, Lösch
   const port = 4480 + info.parallelIndex;
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.context().route((u) => !u.href.startsWith(`http://127.0.0.1:${port}/`), (r) => r.abort()); // keine echten Server
+  await abgeschottet(page.context(), port); // keine echten Server
   await serve(port, V2131);
   await page.goto(`http://127.0.0.1:${port}/`);
   await ready(page);

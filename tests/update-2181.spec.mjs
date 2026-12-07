@@ -4,7 +4,7 @@
 import { test, expect } from "@playwright/test";
 import { APP } from "./version.mjs";
 import { spawn } from "node:child_process";
-import { ready, reloadReady, state, freePort } from "./helpers.mjs";
+import { ready, reloadReady, state, freePort, abgeschottet } from "./helpers.mjs";
 import { v2State } from "./fixtures.mjs";
 
 const V2181 = "tests/fixtures/legacy-v2181";
@@ -34,7 +34,7 @@ test.describe("mit Service Worker", () => {
     const port = await freePort();
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.context().route((u) => !u.href.startsWith(`http://127.0.0.1:${port}/`), (r) => r.abort());
+    await abgeschottet(page.context(), port); // keine echten Server
     let srv = await serve(port, V2181);
     const switchTo = async (root, v) => {
       await stop(srv);
