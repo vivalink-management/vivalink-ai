@@ -19,7 +19,8 @@
 //   Unternehmensdaten bleiben unlesbar.
 
 import { emailBereit, emailAbruf, emailStatus, googleStart, googleRueckruf, googleTrennen, EMAIL_INTERVALL_MS } from "./agent-email.mjs";
-export const AGENT_VERSION = "1.2.0";
+export const AGENT_VERSION = "1.2.1";
+export const NOTAUS_WECHSEL_MS = 7 * 864e5;
 
 /* Bereiche: Standardstufe und Obergrenze */
 export const AREAS = {
@@ -609,7 +610,9 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
     const s = normSettings(((await store.getMeta("settings")) || {}).v, deps.env);
     const open = (await store.listItems({ statuses: ["offen"], limit: 100 })).filter((i) => i.idem.startsWith("gesundheit:")).map((i) => i.idem.slice(11));
     const age = run ? Math.round((now - run.v.at) / 60e3) : null;
-    return json(200, { ok: run ? now - run.v.at < LIMITS.staleRunMs : false, service: "vivalink-agent", version: AGENT_VERSION, letzterLaufMin: age, notaus: s.notaus || (deps.env || {}).AGENT_AUS === "1", stoerungen: open });
+    // Not-Aus-Wechsel der letzten 7 Tage: nur Richtung und Alter in Minuten (keine Person, kein Inhalt, höchstens 10)
+    const nw = ((((await store.getMeta("notaus:wechsel")) || { v: {} }).v.liste) || []).filter((x) => now - x.at < NOTAUS_WECHSEL_MS).map((x) => ({ an: x.an === true, vorMin: Math.round((now - x.at) / 60e3) }));
+    return json(200, { ok: run ? now - run.v.at < LIMITS.staleRunMs : false, service: "vivalink-agent", version: AGENT_VERSION, letzterLaufMin: age, notaus: s.notaus || (deps.env || {}).AGENT_AUS === "1", notausWechsel: nw, stoerungen: open });
   }
   if (method !== "POST" || !/^\/v1\/agent\/(status|eingang|entscheiden|einstellungen|protokoll|ausfuehren|google\/start|google\/trennen)$/.test(path)) return json(404, { error: "not found" });
   if (await blocked(store, client, now)) return json(429, { error: "too many attempts" });
@@ -679,7 +682,12 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
       if (!(await c.store.casMeta("settings", n, ver))) return json(409, { error: "geändert", ver: (await settingsOf(c)).ver });
       const diff = [];
       for (const k of Object.keys(AREAS)) if (n.levels[k] !== s.levels[k]) diff.push(AREAS[k].name + ": " + s.levels[k] + " → " + n.levels[k]);
-      if (n.notaus !== s.notaus) diff.push("Not-Aus " + (n.notaus ? "EIN" : "aus"));
+      if (n.notaus !== s.notaus) {
+        diff.push("Not-Aus " + (n.notaus ? "EIN" : "aus"));
+        // nur Zeitpunkte (ohne Inhalt) für die öffentliche Statusabfrage: Not-Aus-Wechsel serverseitig nachweisbar (ab 1.2.1)
+        const w = (((await c.store.getMeta("notaus:wechsel")) || { v: {} }).v.liste || []).filter((x) => now - x.at < NOTAUS_WECHSEL_MS);
+        await c.store.putMeta("notaus:wechsel", { liste: [...w, { at: now, an: n.notaus }].slice(-10) });
+      }
       for (const t of new Set([...Object.keys(n.auto), ...Object.keys(s.auto)])) if (!!n.auto[t] !== !!s.auto[t]) diff.push("Regel " + t + (n.auto[t] ? " erlaubt" : " entzogen"));
       if (n.gesundheitStunde !== s.gesundheitStunde) diff.push("Gesundheitscheck " + n.gesundheitStunde + " Uhr UTC");
       await c.protokoll({ art: "einstellung", wer, was: diff.join("; ") || "unverändert" });

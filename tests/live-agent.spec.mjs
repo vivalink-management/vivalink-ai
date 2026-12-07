@@ -20,7 +20,10 @@ test("Live: Agent arbeitet im Hintergrund (Zeitplan), Gesundheitscheck, Zugriffs
     .not.toBeNull();
   console.log("ERGEBNIS health " + JSON.stringify(h));
   expect(h).toMatchObject({ service: "vivalink-agent", version: process.env.LIVE_AGENT_VERSION || AGENT_VERSION, ok: true, notaus: false }); // bereitgestellt = Programmstand
-  expect(Object.keys(h).sort()).toEqual(["letzterLaufMin", "notaus", "ok", "service", "stoerungen", "version"]); // keine Unternehmensdaten
+  // keine Unternehmensdaten; ab 1.2.1 zusätzlich die Not-Aus-Wechsel (nur ein/aus und Alter in Minuten)
+  const mitWechsel = !["1.0.0", "1.1.0", "1.2.0"].includes(h.version);
+  expect(Object.keys(h).sort()).toEqual(["letzterLaufMin", "notaus", ...(mitWechsel ? ["notausWechsel"] : []), "ok", "service", "stoerungen", "version"]);
+  if (mitWechsel) for (const w of h.notausWechsel) expect(Object.keys(w).sort()).toEqual(["an", "vorMin"]);
   // Herkunft: fremde Webseite und Aufrufe ohne Herkunft (außer Status) → 403
   const post = (path, body, { origin = APP, token } = {}) => fetch(AG + path, { method: "POST", headers: { "content-type": "application/json", ...(origin ? { origin } : {}), ...(token ? { authorization: "Bearer " + token } : {}) }, body: JSON.stringify(body) });
   expect((await post("/v1/agent/status", {}, { origin: "https://example.com" })).status).toBe(403);

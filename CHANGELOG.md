@@ -1,6 +1,11 @@
 # Änderungsprotokoll
 
-## 2.29.0 (in Vorbereitung, Veröffentlichung nur nach Freigabe des Gründers) – Überwachung von Webseiten ausgebaut, Domainwechsel vorbereitet
+## Agent 1.2.1 (in Vorbereitung, Bereitstellung nur nach Freigabe des Gründers) – Not-Aus-Wechsel serverseitig nachweisbar
+
+- Die öffentliche Statusabfrage des Agenten nennt die Not-Aus-Wechsel der letzten 7 Tage (höchstens 10; nur ein/aus und Alter in Minuten, keine Person, kein Inhalt). So lassen sich Not-Aus-Prüfungen auf dem Gerät ohne Tresor serverseitig bestätigen.
+- Keine Änderung an App, Datenformat, Rechten oder Kosten. Update und Rückkehr 1.2.0 ↔ 1.2.1 getestet.
+
+## 2.29.0 (veröffentlicht 07.12.2026, PR #43; Agent 1.2.0 bereitgestellt 07.12.2026) – Überwachung von Webseiten ausgebaut, Domainwechsel vorbereitet
 
 - **Agent 1.2.0, Überwachung (weiterhin nur lesend, nur GET, nicht aktiviert):**
   - Art der Störung wird unterschieden: HTTPS/Zertifikat, DNS, Zeitüberschreitung, Serverfehler, fehlende Seite. Jede Art hat eine eigene Empfehlung.

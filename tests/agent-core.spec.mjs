@@ -287,7 +287,8 @@ test("Selbstüberwachung und Kontingente: Herzschlag, öffentliche Statusabfrage
   await runCron(deps, { now: T0 });
   h = JSON.parse((await handleAgent({ method: "GET", path: "/v1/agent/health", now: T0 + 60e3 }, deps)).body);
   expect(h).toMatchObject({ ok: true, letzterLaufMin: 1, stoerungen: [] });
-  expect(Object.keys(h).sort()).toEqual(["letzterLaufMin", "notaus", "ok", "service", "stoerungen", "version"]);
+  expect(Object.keys(h).sort()).toEqual(["letzterLaufMin", "notaus", "notausWechsel", "ok", "service", "stoerungen", "version"]); // notausWechsel ab 1.2.1 (nur Richtung und Alter)
+  expect(h.notausWechsel).toEqual([]);
   h = JSON.parse((await handleAgent({ method: "GET", path: "/v1/agent/health", now: T0 + LIMITS.staleRunMs + 60e3 }, deps)).body);
   expect(h.ok).toBe(false); // ohne Lauf seit 2 Stunden → gestört
   // Kontingent nahe der eigenen Grenze → Hinweis; darüber nur noch Selbstprüfung

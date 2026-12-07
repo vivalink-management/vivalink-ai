@@ -53,7 +53,7 @@ async function umgebung() {
 test("Agent 1.1.0 → 1.2.0: Vorgänge, Freigaben, Einstellungen und Protokoll bleiben; freigegebene Aktion genau einmal; neue Aufgaben ohne Einrichtung still", async () => {
   const { deps, rufe, ausgefuehrt, store } = await umgebung();
   expect(alt.AGENT_VERSION).toBe("1.1.0");
-  expect(neu.AGENT_VERSION).toBe("1.2.0");
+  expect(neu.AGENT_VERSION).toBe("1.2.1"); // Programmstand (1.1.0 → 1.2.0 ist bereitgestellt; 1.2.0 → 1.2.1: agent-update-121.spec.mjs)
 
   /* ---- Betrieb mit 1.1.0 ---- */
   const dAlt = deps(netz({ syncDown: true }));
@@ -83,7 +83,7 @@ test("Agent 1.1.0 → 1.2.0: Vorgänge, Freigaben, Einstellungen und Protokoll b
   const st = (await n("status", {}, T0 + 60e3)).j;
   const health = async (core, d, now) => JSON.parse((await core.handleAgent({ method: "GET", path: "/v1/agent/health", client: "1.2.3.4", now }, d)).body);
   expect(await health(alt, dAlt, T0 + 30e3)).toMatchObject({ version: "1.1.0", ok: true });
-  expect(await health(neu, dNeu, T0 + 60e3)).toMatchObject({ version: "1.2.0", ok: true, notaus: false });
+  expect(await health(neu, dNeu, T0 + 60e3)).toMatchObject({ version: neu.AGENT_VERSION, ok: true, notaus: false });
   const nachher = { eingang: (await n("eingang", {}, T0 + 60e3)).j, einstellungen: (await n("einstellungen", {}, T0 + 60e3)).j, protokoll: (await n("protokoll", { seit: 0 }, T0 + 60e3)).j.eintraege };
   const kern = (it) => ({ id: it.id, titel: it.titel, status: it.status, hash: it.hash, prio: it.prio });
   expect(nachher.eingang.items.map(kern)).toEqual(vorher.eingang.items.map(kern));
