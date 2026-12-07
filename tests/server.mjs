@@ -142,7 +142,7 @@ http
     }
     if (path === "/__agent-google") {
       // nur Testumgebung: E-Mail-Baustein einrichten wie später per Worker-Secrets (künstliche Werte)
-      Object.assign(agentDeps.env, { GOOGLE_CLIENT_ID: "client-test", GOOGLE_CLIENT_SECRET: "secret-test", GOOGLE_KEY: "t".repeat(40), GOOGLE_REDIRECT: "https://agent.example.invalid/v1/agent/google/rueckruf" });
+      Object.assign(agentDeps.env, { GOOGLE_CLIENT_ID: "123456789012-abcdefghijklmnop0123456789abcdef.apps.googleusercontent.com", GOOGLE_CLIENT_SECRET: "secret-test", GOOGLE_KEY: "t".repeat(40), GOOGLE_REDIRECT: "https://agent.example.invalid/v1/agent/google/rueckruf" });
       return res.writeHead(200).end("ok");
     }
     if (path === "/__agent-cap") {

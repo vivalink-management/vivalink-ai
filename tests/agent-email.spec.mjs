@@ -15,7 +15,7 @@ const VID = "c".repeat(32),
   TOK = "d".repeat(64);
 const T0 = Date.UTC(2026, 11, 4, 1, 0, 0); // vor dem täglichen Gesundheitscheck
 const RT = "RT-GEHEIM-erneuerung-123";
-const ENV = { GOOGLE_CLIENT_ID: "client-test", GOOGLE_CLIENT_SECRET: "secret-test", GOOGLE_KEY: "k".repeat(40), GOOGLE_REDIRECT: "https://agent.example.invalid/v1/agent/google/rueckruf", EIGENE_DOMAINS: "vivalink.example" };
+const ENV = { GOOGLE_CLIENT_ID: "123456789012-abcdefghijklmnop0123456789abcdef.apps.googleusercontent.com", GOOGLE_CLIENT_SECRET: "GOCSPX-attrappe_nur_fuer_tests_0", GOOGLE_KEY: "k".repeat(40), GOOGLE_REDIRECT: "https://agent.example.invalid/v1/agent/google/rueckruf", EIGENE_DOMAINS: "vivalink.example" };
 
 /* Google-Attrappe */
 function google() {
@@ -294,5 +294,48 @@ test("Freigabe 07.12.2026: E-Mail-Daten nur an Google, Gmail nur lesend (GET, fo
       const d = await s.call("entscheiden", { id: r.item.id, entscheidung: "freigeben", hash: r.item.hash }, T0 + 32 * 60e3);
       expect(d.status, type).not.toBe(200);
     }
+  }
+});
+
+test("1.3.2: Leerzeichen, Zeilenumbrüche und Anführungszeichen um Client-ID/Secret werden entfernt – Google erhält saubere Werte; Diagnose nur Ja/Nein", async () => {
+  const s = await setup({ ...ENV, GOOGLE_CLIENT_ID: "  " + ENV.GOOGLE_CLIENT_ID + "\n", GOOGLE_CLIENT_SECRET: '"' + ENV.GOOGLE_CLIENT_SECRET + '"\r\n' });
+  const st = await s.call("google/start");
+  expect(st.status).toBe(200);
+  expect(new URL(st.j.url).searchParams.get("client_id")).toBe(ENV.GOOGLE_CLIENT_ID); // ohne %20/%0A
+  const r = await s.rueckruf({ state: stateAus(st.j.url), code: "gut" }, T0 + 60e3);
+  expect(r.status).toBe(200); // Code-Tausch mit bereinigtem Secret (Attrappe prüft exakt)
+  const tausch = s.g.calls.find((c) => c.url === GMAIL.tokenUrl);
+  expect(new URLSearchParams(tausch.body).get("client_id")).toBe(ENV.GOOGLE_CLIENT_ID);
+  const k = (await s.call("status", {}, T0 + 2 * 60e3)).j.email.konfig;
+  expect(k).toEqual({ clientIdVorhanden: true, clientIdFormat: true, clientIdBereinigt: true, clientIdSiehtAusWieSecret: false, clientSecretVorhanden: true, clientSecretFormat: true, clientSecretBereinigt: true, clientSecretSiehtAusWieId: false });
+  // Diagnose enthält keine Teile der Zugangsdaten
+  const roh = JSON.stringify(k);
+  for (const teil of ["123456789012", "abcdefghijklmnop", "GOCSPX", "attrappe"]) expect(roh).not.toContain(teil);
+  // der laufende Abruf nutzt ebenfalls die bereinigten Werte
+  await runCron(s.deps, { now: T0 + 3 * 60e3 });
+  const erneuern = s.g.calls.filter((c) => c.url === GMAIL.tokenUrl).pop();
+  expect(new URLSearchParams(erneuern.body).get("client_secret")).toBe(ENV.GOOGLE_CLIENT_SECRET);
+});
+
+test("1.3.2: Client-ID im falschen Format (verkürzt, vertauscht mit dem Secret) – kein Aufruf bei Google, verständlicher Hinweis ohne Werte", async () => {
+  for (const [falsch, text] of [
+    [ENV.GOOGLE_CLIENT_ID.slice(0, 30), "nicht das erwartete Format"], // abgeschnitten
+    ["vivalink-management-ai", "nicht das erwartete Format"], // Projekt-ID statt Client-ID
+    [ENV.GOOGLE_CLIENT_SECRET, "offenbar das Client-Secret"], // vertauscht
+  ]) {
+    const s = await setup({ ...ENV, GOOGLE_CLIENT_ID: falsch });
+    const st = await s.call("google/start");
+    expect(st.status, falsch).toBe(412);
+    expect(st.j.error).toContain(text);
+    expect(st.j.error).not.toContain(falsch);
+    expect(st.j.url).toBeUndefined();
+    expect(s.g.calls).toEqual([]);
+    const em = (await s.call("status")).j.email;
+    expect(em.bereit).toBe(true);
+    expect(em.konfig.clientIdFormat).toBe(false);
+    expect(JSON.stringify(em)).not.toContain(falsch);
+    const log = (await s.call("protokoll")).j.eintraege;
+    expect(log.map((e) => e.was)).toContain("Google-Zustimmung nicht gestartet: Client-ID hat nicht das erwartete Format");
+    expect(JSON.stringify(log)).not.toContain(falsch);
   }
 });

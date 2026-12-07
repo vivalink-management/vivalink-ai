@@ -19,7 +19,7 @@
 //   Unternehmensdaten bleiben unlesbar.
 
 import { emailBereit, emailAbruf, emailStatus, googleStart, googleRueckruf, googleTrennen, EMAIL_INTERVALL_MS } from "./agent-email.mjs";
-export const AGENT_VERSION = "1.3.1";
+export const AGENT_VERSION = "1.3.2";
 
 /* Bereiche: Standardstufe und Obergrenze */
 export const AREAS = {
