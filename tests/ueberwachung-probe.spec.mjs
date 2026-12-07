@@ -51,7 +51,7 @@ test("Vorprüfung: ein kurzer Aussetzer erzeugt keine Meldung (erst 2 Fehlschlä
 
 test("Vorprüfung: ungültige Adressen (http, Zugangsdaten, Schlüssel in der Adresse) werden nicht abgerufen", async () => {
   const f = netz(() => [200, ""]);
-  for (const u of ["Webseite=http://web.example.invalid/", "Webseite=https://nutzer:pw@web.example.invalid/", "Webseite=https://web.example.invalid/?token=abc", "ohne-gleichheitszeichen"]) {
+  for (const u of ["Webseite=http://web.example.invalid/", "Webseite=https://nutzer:pw@example.invalid/", "Webseite=https://web.example.invalid/?token=abc", "ohne-gleichheitszeichen"]) {
     const e = await lauf(u, f);
     expect(e.ok, u).toBe(false);
     expect(e.fehler, u).toMatch(/keine gültige Adresse/);
