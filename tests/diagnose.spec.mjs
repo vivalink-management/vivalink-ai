@@ -30,7 +30,14 @@ test("Fehler werden protokolliert, persönliche Daten unkenntlich gemacht, als B
     });
     Promise.reject(new Error("Test-Ablehnung"));
   });
-  await expect.poll(async () => ((await kv(page, "log")) || []).length).toBeGreaterThanOrEqual(2);
+  // auf genau die beiden erwarteten Einträge warten (nicht nur auf „irgendwelche zwei“: andere Einträge, z. B. vom
+  // Start, können früher im Protokoll stehen – sonst wurde zu früh geprüft)
+  await expect
+    .poll(async () => {
+      const l = (await kv(page, "log")) || [];
+      return l.some((x) => x.code === "js.error") && l.some((x) => x.code === "js.promise" && x.msg.includes("Test-Ablehnung"));
+    })
+    .toBe(true);
   const log = await kv(page, "log");
   const e = log.find((x) => x.code === "js.error");
   expect(e.msg).toContain("Testfehler");
