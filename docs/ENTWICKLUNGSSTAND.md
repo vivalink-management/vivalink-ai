@@ -18,8 +18,12 @@ Stand: 07.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
     - Keine Nachrichtentexte oder Vorschauen; externe Inhalte als Daten gekennzeichnet.
     - Stufe höchstens 2, 0 Aktionen, keine Fehlermeldungen.
     - Gmail unverändert: technisch durch `gmail.metadata` gesichert (Google erlaubt damit kein Ändern; breitere Rechte lehnt der Agent ab). Eine eigene Sichtprüfung ist daher nicht erforderlich.
+  - ✅ **Not-Aus-Test bestanden** (Gründer, iPhone, 07./08.12.2026):
+    - Letzter Abruf 23:30 Uhr, Not-Aus 23:36 Uhr.
+    - Bis 00:29 Uhr kein Abruf; das Protokoll zeigt während der Unterbrechung keine Abrufe.
+    - Not-Aus aus 00:30 Uhr, Abruf um 00:45 Uhr automatisch fortgesetzt.
+    - Beide Ereignisse sind im Protokoll dokumentiert.
   - Offen, mit dem Gründer Schritt für Schritt:
-    2. Not-Aus
     3. Trennen mit Widerruf
     4. Widerruf direkt bei Google
     5. danach altes Secret bei Google deaktivieren und löschen
