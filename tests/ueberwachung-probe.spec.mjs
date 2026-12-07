@@ -60,3 +60,29 @@ test("Vorprüfung: ungültige Adressen (http, Zugangsdaten, Schlüssel in der Ad
   }
   expect(f.calls).toEqual([]);
 });
+
+test("Vorprüfung (ab 1.3.0): Supabase-Adresse zusätzlich, App Store über Apples öffentliche Suche; nur GET, nur Namen", async () => {
+  const SB = "https://abcdefghijklmnopqrst.supabase.co/functions/v1/management-kpis/version";
+  const calls = [];
+  const f = async (url, init = {}) => {
+    calls.push({ url, method: init.method || "GET" });
+    if (url.startsWith("https://itunes.apple.com/lookup")) return new Response(JSON.stringify({ resultCount: 1, results: [{ version: "2.0.1", userRatingCount: 7, description: "GEHEIM" }] }));
+    const r = new Response("{}", { status: 200 });
+    Object.defineProperty(r, "url", { value: url });
+    return r;
+  };
+  let t = T0;
+  const e = await probeLauf({ ueberwachung: "", supabase: SB, appstore: "123456789", runden: 2, fetchFn: f, jetzt: () => (t += 20e3), warte: async () => {} });
+  expect(e.ok).toBe(true);
+  expect(e.ziele).toEqual(["Supabase (Server der Apps)"]);
+  expect(e.appstore).toEqual({ abfrage: "ok", gefunden: true, version: "2.0.1", bewertungen: 7 });
+  expect(calls.every((c) => c.method === "GET")).toBe(true);
+  expect(calls.filter((c) => c.url === SB)).toHaveLength(2);
+  expect(calls.filter((c) => c.url.startsWith("https://itunes.apple.com/"))).toHaveLength(2);
+  expect(JSON.stringify(e)).not.toMatch(/supabase\.co|GEHEIM/);
+  // nicht auffindbar → nicht bestanden, mit der Meldung des Agenten
+  const leer = async (url) => (url.startsWith("https://itunes.apple.com/") ? new Response('{"resultCount":0,"results":[]}') : new Response("{}"));
+  const e2 = await probeLauf({ ueberwachung: "", appstore: "123456789", runden: 2, fetchFn: leer, jetzt: () => (t += 864e5), warte: async () => {} });
+  expect(e2.ok).toBe(false);
+  expect(e2.meldungen).toContain("iOS-App im App Store nicht auffindbar");
+});

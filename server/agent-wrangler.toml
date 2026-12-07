@@ -33,7 +33,7 @@ APPSTORE_LAND = "de"
 # Worker-Secrets GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET und GOOGLE_KEY (eigener Schlüssel, mind. 32 Zeichen) gesetzt sind.
 GOOGLE_REDIRECT = "https://vivalink-agent.hidden-art-0326.workers.dev/v1/agent/google/rueckruf"
 # eigene Domains (kommagetrennt), damit eigene E-Mails nicht als Kundenanfrage gelten; trägt der Gründer ein
-EIGENE_DOMAINS = ""
+EIGENE_DOMAINS = "vivalink.me"  # Freigabe des Gründers 07.12.2026
 # AGENT_OWNER (Prüfsumme des Tresors des Gründers) wird als Worker-Secret gesetzt, nicht hier – ohne ihn lehnt der Agent
 # jede Bedienung ab.
 

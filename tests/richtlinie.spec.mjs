@@ -19,9 +19,9 @@ import { v2State } from "./fixtures.mjs";
 const VID = "a".repeat(32),
   TOK = "b".repeat(64);
 const T0 = Date.UTC(2026, 11, 3, 5, 0, 0);
-const UNTERSAGT = ["email.senden", "kundenservice.antworten", "instagram.veroeffentlichen", "instagram.kommentar", "instagram.nachricht", "instagram.folgen", "instagram.liken", "webseite.aendern", "finanzen.zahlung", "vertrag.abschliessen", "dienst.buchen", "konto.aendern"];
+const UNTERSAGT = ["email.senden", "email.loeschen", "email.aendern", "kundenservice.antworten", "instagram.veroeffentlichen", "instagram.kommentar", "instagram.nachricht", "instagram.folgen", "instagram.liken", "webseite.aendern", "finanzen.zahlung", "vertrag.abschliessen", "dienst.buchen", "konto.aendern"];
 // Varianten, die es (noch) nicht im Katalog gibt: werden über die Sperrwörter ebenfalls abgewiesen
-const VARIANTEN = ["email.versenden", "gmail.send", "instagram.posten", "instagram.publish", "instagram.story_veroeffentlichen", "kundenservice.kommentar", "social.folgen", "konto.rechte", "finanzen.bezahlen", "abo.buchen", "instagram.reply", "instagram.comment", "instagram.message", "instagram.dm", "instagram.follow", "instagram.like", "instagram.share", "instagram.reel", "finance.pay", "service.purchase", "contract.sign", "account.permissions"];
+const VARIANTEN = ["email.versenden", "gmail.send", "instagram.posten", "instagram.publish", "instagram.story_veroeffentlichen", "kundenservice.kommentar", "social.folgen", "konto.rechte", "finanzen.bezahlen", "abo.buchen", "instagram.reply", "instagram.comment", "instagram.message", "instagram.dm", "instagram.follow", "instagram.like", "instagram.share", "instagram.reel", "finance.pay", "service.purchase", "contract.sign", "account.permissions", "gmail.delete", "email.trash", "email.papierkorb", "gmail.modify", "email.archivieren", "email.weiterleiten", "gmail.forward", "email.label_setzen", "email.als_gelesen_markieren", "gmail.mark_read", "email.veraendern"];
 
 const serverOnly = ({}, info) => test.skip(info.project.name !== "chromium-desktop", "Server-Logik: einmal je Lauf");
 

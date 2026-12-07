@@ -54,12 +54,16 @@ Nur wenn alles bestanden ist, lege ich Ihnen das Ergebnis vor. Die Bereitstellun
 ## 2. Google Teil A (Gmail, nur Kopfzeilen)
 Genaue Anleitung: `docs/EMAIL-DATENSPARSAM.md`, Abschnitt „Teil A“. In Kürze:
 1. console.cloud.google.com → neues Projekt „vivalink-management-ai“ in Ihrer Workspace-Organisation. **Kein Rechnungskonto verknüpfen.**
+   - **Empfehlung (07.12.2026): eigenes Projekt, nicht das bestehende Projekt „Vivalink“.** Gründe: Das Projekt enthält dann nur diesen einen Zugang (geringste Rechte, keine Vermischung mit möglichen anderen Anmeldungen oder Diensten), lässt sich getrennt prüfen, widerrufen oder löschen, und der Nutzertyp „Intern“ ist sicher wählbar. Kosten: keine. Mehraufwand: etwa 5 Minuten.
+   - Im bestehenden Projekt „Vivalink“: Wurde die Gmail API dort nur für diesen Zweck aktiviert und kein Client erstellt, die Gmail API dort wieder deaktivieren und die vorbereitete OAuth-Konfiguration nicht weiter verwenden (Ihre Entscheidung; es entstehen keine Kosten, wenn Sie es lassen).
 2. Gmail API aktivieren.
 3. Google Auth Platform einrichten:
    - Nutzertyp **Intern**;
    - einziger Bereich `https://www.googleapis.com/auth/gmail.metadata`.
    - **Nicht** hinzufügen: `gmail.send`, `gmail.compose`, `gmail.modify`, `gmail.readonly`. Ein Zugang mit weiteren Rechten wird vom Agenten automatisch abgelehnt.
 4. Client vom Typ **Webanwendung** erstellen, mit der Weiterleitungs-URI `https://vivalink-agent.hidden-art-0326.workers.dev/v1/agent/google/rueckruf`.
+   - Keine „Autorisierten JavaScript-Quellen“ (die Anmeldung läuft auf dem Server).
+   - Die Option **„Diesen Client für einen KI-basierten Agenten verwenden“ nicht aktivieren.** Sie ist für Googles eigene MCP-Werkzeuge gedacht; der Agent nutzt die normale Gmail-Schnittstelle mit ausschließlich `gmail.metadata`. (Angabe aus Sekundärquellen; bitte den Hilfetext in der Konsole kurz gegenlesen.)
    - Die Adresse ist vorbereitet, aber noch nicht in Betrieb. Google prüft sie beim Anlegen nicht; das ist unkritisch.
 5. Client-ID und Secret **nicht kopieren**. Sie bleiben in der Google-Konsole, bis Sie den E-Mail-Baustein freigeben.
 

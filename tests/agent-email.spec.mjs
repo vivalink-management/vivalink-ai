@@ -272,3 +272,27 @@ test("Der Agent widerruft nie selbstständig: Läufe, Fehler und Not-Aus rufen d
   await runCron(s.deps, { now: T0 + 80 * 60e3 });
   expect(s.g.calls.filter((c) => c.url.includes("/revoke"))).toEqual([]);
 });
+
+test("Freigabe 07.12.2026: E-Mail-Daten nur an Google, Gmail nur lesend (GET, format=metadata), nichts an die KI; Löschen/Verändern dauerhaft gesperrt", async () => {
+  const s = await setup({ ...ENV, KI_URL: "https://ki.example.invalid", SYNC_URL: "https://sync.example.invalid" });
+  await verbinden(s);
+  s.g.inbox.push({ id: "m1", t: T0 + 5 * 60e3, h: H("Kundin <k@example.org>", "Frage zur Anmeldung?") });
+  await runCron(s.deps, { now: T0 + 31 * 60e3 });
+  const erlaubt = new Set(["oauth2.googleapis.com", "gmail.googleapis.com"]);
+  for (const c of s.g.calls) expect(erlaubt.has(new URL(c.url).hostname), c.url).toBe(true); // keine KI-, Sync- oder sonstigen Adressen
+  const gmail = s.g.calls.filter((c) => new URL(c.url).hostname === "gmail.googleapis.com");
+  expect(gmail.length).toBeGreaterThan(0);
+  expect(gmail.every((c) => c.method === "GET" && c.body === null)).toBe(true); // nie POST/PUT/DELETE an Gmail
+  expect(gmail.filter((c) => /\/messages\/[^/?]+\?/.test(c.url)).every((c) => new URL(c.url).searchParams.get("format") === "metadata")).toBe(true);
+  expect(gmail.some((c) => /\/(trash|untrash|modify|batchModify|batchDelete|send|drafts|import|insert)\b/.test(c.url))).toBe(false);
+  // Vorgänge zum Löschen oder Verändern von E-Mails lassen sich weder anlegen noch freigeben
+  const { createItem } = await import("../server/agent-core.mjs");
+  for (const type of ["email.loeschen", "email.aendern", "gmail.delete", "email.archivieren", "email.als_gelesen_markieren"]) {
+    const c = { store: s.deps.store, created: 0, steps: 0, now: T0, env: s.deps.env, protokoll: async () => {} };
+    const r = await createItem(c, { area: "email", titel: "Test " + type, action: { type } });
+    if (r && r.item) {
+      const d = await s.call("entscheiden", { id: r.item.id, entscheidung: "freigeben", hash: r.item.hash }, T0 + 32 * 60e3);
+      expect(d.status, type).not.toBe(200);
+    }
+  }
+});
