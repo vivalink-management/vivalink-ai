@@ -9,6 +9,16 @@ Stand: 07.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
   - **Nachgewiesen:** State gültig, Weiterleitungsadresse identisch, Fehler entsteht im Code-Austausch.
   - **Protokoll (Gründer, 07.12.2026):** alle acht Versuche zwischen 20:32 und 21:56 Uhr mit „HTTP 401“. Beim Token-Endpunkt bedeutet 401 nach RFC 6749 Abschnitt 5.2 `invalid_client`: Google weist die Client-Authentifizierung ab, das hinterlegte Client-Secret passt also nicht zur Client-ID. Code, State und Weiterleitung sind damit als Ursache ausgeschlossen.
   - **Nächster Schritt:** Der Gründer erzeugt ein neues Secret im bestehenden OAuth-Client und trägt es in Cloudflare als `GOOGLE_CLIENT_SECRET` ein. Die Client-ID bleibt unverändert. Agent 1.3.3 (PR #49) wird vorerst nicht bereitgestellt (Wunsch des Gründers).
+  - ✅ **22:11 Uhr: „Google verbunden“** nach dem Ersetzen des Client-Secrets durch den Gründer (Cloudflare-Version `9297bb02`, nur `GOOGLE_CLIENT_SECRET` geändert).
+  - Prüfung durch Claude, ohne Werte zu lesen: Code weiterhin 1.3.2; Secret-Namen (`AGENT_OWNER`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_KEY`) und alle Variablen unverändert (`AGENT_MAX_STUFE` 2, `AGENT_AUS` 0, Überwachung, Supabase und App Store leer); kein Not-Aus; App, Synchronisierung und KI unverändert; Endpunkte ohne Anmeldung 403, Rückruf ohne State 400.
+  - Ursache damit bestätigt: Das zuvor hinterlegte Client-Secret passte nicht zur Client-ID.
+  - **Agent 1.3.3** ist für die Funktion nicht nötig und wird nicht bereitgestellt. Er bleibt als optionale Diagnose in PR #49 und kann mit der nächsten Agent-Änderung gebündelt werden.
+  - Offen, mit dem Gründer Schritt für Schritt:
+    1. erster Abruf (nur Kopfzeilen)
+    2. Not-Aus
+    3. Trennen mit Widerruf
+    4. Widerruf direkt bei Google
+    5. danach altes Secret bei Google deaktivieren und löschen
 
 ## Verbindlich seit 03.12.2026: Sicherheits- und Autonomierichtlinie
 - **`docs/RICHTLINIE-AUTONOMIE.md` zuerst lesen.** Dauerhaft untersagt (auf keiner Stufe, durch keine Freigabe aufhebbar): E-Mails senden, Instagram veröffentlichen, Kommentare/Direktnachrichten beantworten, folgen, liken, Zahlungen, Verträge, kostenpflichtige Dienste, externe Konto- oder Rechteänderungen.
