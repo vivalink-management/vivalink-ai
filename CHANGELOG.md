@@ -1,6 +1,12 @@
 # Änderungsprotokoll
 
-## Agent 1.3.1 (Freigabe E-Mail-Anbindung 07.12.2026; Bereitstellung nach grünen Prüfungen) – E-Mails dauerhaft nur lesend
+## 2.29.1 (07.12.2026, Freigabe des Gründers) – Datenschutzhinweis zur E-Mail-Anbindung (Google Limited Use)
+
+- **Offenlegung nach der Google API Services User Data Policy** in der Agent-Ansicht, Karte „E-Mail“: englischer Pflichtsatz mit Verweis auf die Richtlinie, dazu eine deutsche Erläuterung (nur Kopfzeilen, keine Texte oder Anhänge, kein Senden, Löschen oder Verändern, keine Weitergabe an KI-Modelle, kein Training).
+- Der Hinweis steht in jedem Zustand der Karte und **vor** dem Knopf „Google verbinden“, also vor der Zustimmung und vor dem ersten Abruf. Nur ein Verweis (neuer Tab, `noopener`), keine Anfrage an Google aus der App.
+- Tests: Agent-Ansicht (Chromium/WebKit, iPhone und iPad) und Layoutprüfung des Zustands „nicht verbunden“. Keine Änderung am Datenformat.
+
+## Agent 1.3.1 (bereitgestellt 07.12.2026, PR #46, Version 33f92ebd; `GOOGLE_KEY` gesetzt → aktive Version 006030bc) – E-Mails dauerhaft nur lesend
 
 - **E-Mail löschen und verändern dauerhaft gesperrt:** neue verbotene Aktionen `email.loeschen` und `email.aendern` (Labels, Gelesen-Status, Archiv, Papierkorb, Weiterleitung) neben `email.senden`; die Musterprüfung erkennt verwandte Schreibweisen wie `gmail.modify`, `email.trash`, `gmail.forward`. Auf keiner Stufe freigebbar.
 - **Nachweis:** Test belegt, dass beim Gmail-Abruf nur Google angesprochen wird (`GET`, `format=metadata`), nichts an die KI-Gegenstelle oder den Sync-Dienst.

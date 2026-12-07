@@ -183,7 +183,10 @@ Ein Konnektor ist ein Modul `run(type, args)`. Seine Zugänge liegen nur als Wor
 
 **Stand 07.12.2026, 12:20 UTC:** Agent 1.3.0 ist bereitgestellt (Version `a6cf03b9`, aus `main` caccb05). Rückkehrpunkt 1.2.0: `701b2ca7` (davor 1.1.0: `aa787c1d`). Supabase-Prüfung und App-Store-Abfrage sind nicht eingerichtet (leere Variablen). Ablauf und Ergebnisse stehen in `docs/ENTWICKLUNGSSTAND.md`. Gerätetest des Not-Aus am 07.12.2026 bestanden; der Nachweis erfolgt über das geschützte Protokoll in der App.
 
-### Agent 1.3.1 (Freigabe der E-Mail-Anbindung 07.12.2026)
+### Agent 1.3.1 (bereitgestellt 07.12.2026, 17:25 UTC, Freigabe des Gründers)
+- Ergebnis: Token-Prüfung bestanden, Bereitstellungssperre OK. Hochgeladen aus `main` 09df3d2 (Version `33f92ebd`) mit unveränderten Bindungen, `EIGENE_DOMAINS = "vivalink.me"`. Vorher-/Nachher-Vergleich: App, Synchronisierung und KI unverändert, Agent 1.3.1 gesund, ohne Not-Aus.
+- Danach `GOOGLE_KEY` gesetzt (Zufallswert aus `openssl rand`, direkt an `wrangler secret put` übergeben, nie angezeigt oder gespeichert). Cloudflare erzeugt dafür eine neue Version: **aktiv `006030bc-1dbf-4f9e-bdc9-816504764694`** (gleicher Code 1.3.1). Ohne `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` bleibt die E-Mail-Anbindung aus.
+- Hinweis zur Rückkehr: Ältere Versionen tragen ihren eigenen Stand der Secrets. Eine Rückkehr auf 1.3.0 (`a6cf03b9`) hätte keinen `GOOGLE_KEY` und damit keine E-Mail-Anbindung; gespeicherte Google-Zugänge wären bis zur Rückkehr auf eine Version mit Schlüssel nicht lesbar (kein Datenverlust).
 - Nur zusätzliche Sperren: `email.loeschen` und `email.aendern` sind verboten (wie `email.senden`), die Musterprüfung erkennt verwandte Schreibweisen. `EIGENE_DOMAINS = "vivalink.me"`.
 - Ohne Google-Secrets bleibt der E-Mail-Teil still. `GOOGLE_KEY` setzt Claude als Worker-Secret (Zufallswert, nie angezeigt); `GOOGLE_CLIENT_ID` und `GOOGLE_CLIENT_SECRET` trägt der Gründer selbst im Cloudflare-Dashboard ein. `GOOGLE_REDIRECT` steht in `agent-wrangler.toml`.
 - Rückkehr: auf 1.3.0 `a6cf03b9-e2fe-4595-8b26-43644fddf83b` (gleiche Daten, siehe Update-Tests).
