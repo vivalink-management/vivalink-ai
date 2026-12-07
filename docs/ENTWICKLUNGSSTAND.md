@@ -7,8 +7,8 @@ Stand: 07.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
   - **20:32 Uhr (1.3.1) und 21:32 Uhr (1.3.2):** Die Client-ID wird von Google erkannt, `invalid_client` auf der Anmeldeseite ist behoben. Die Anmeldung mit dem Geschäftskonto gelingt, Google fordert nur `gmail.metadata` an, „Erlauben“ ist möglich.
   - **Danach scheitert der Austausch des Bestätigungscodes gegen den Zugang:** „Verbindung fehlgeschlagen“, es wurde nichts gespeichert.
   - **Nachgewiesen:** State gültig, Weiterleitungsadresse identisch, Fehler entsteht im Code-Austausch.
-  - **Vermutung:** Das Client-Secret passt nicht zur Client-ID (`invalid_client`).
-  - **Nächster Schritt:** Gründer liest den Grund im Agent-Protokoll der App. Diagnose-Version 1.3.3 vorbereitet, Bereitstellung nur mit Freigabe.
+  - **Protokoll (Gründer, 07.12.2026):** alle acht Versuche zwischen 20:32 und 21:56 Uhr mit „HTTP 401“. Beim Token-Endpunkt bedeutet 401 nach RFC 6749 Abschnitt 5.2 `invalid_client`: Google weist die Client-Authentifizierung ab, das hinterlegte Client-Secret passt also nicht zur Client-ID. Code, State und Weiterleitung sind damit als Ursache ausgeschlossen.
+  - **Nächster Schritt:** Der Gründer erzeugt ein neues Secret im bestehenden OAuth-Client und trägt es in Cloudflare als `GOOGLE_CLIENT_SECRET` ein. Die Client-ID bleibt unverändert. Agent 1.3.3 (PR #49) wird vorerst nicht bereitgestellt (Wunsch des Gründers).
 
 ## Verbindlich seit 03.12.2026: Sicherheits- und Autonomierichtlinie
 - **`docs/RICHTLINIE-AUTONOMIE.md` zuerst lesen.** Dauerhaft untersagt (auf keiner Stufe, durch keine Freigabe aufhebbar): E-Mails senden, Instagram veröffentlichen, Kommentare/Direktnachrichten beantworten, folgen, liken, Zahlungen, Verträge, kostenpflichtige Dienste, externe Konto- oder Rechteänderungen.
