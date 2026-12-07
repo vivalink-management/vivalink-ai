@@ -1,4 +1,4 @@
-// Update des Hintergrund-Agenten von der bereitgestellten Version 1.1.0 auf den Programmstand (1.2.0) und Rückkehr –
+// Update des Hintergrund-Agenten von der bereitgestellten Version 1.1.0 auf den Programmstand (seit 07.12.2026: 1.3.0; der Weg 1.2.0 → 1.3.0 steht in agent-update-130.spec.mjs) und Rückkehr –
 // mit derselben Datenbank, wie bei `wrangler versions deploy` (die Datenbank bleibt, nur der Code wechselt).
 // `tests/fixtures/agent-v110/agent-core.mjs` ist der unveränderte Code von Agent 1.1.0 (Stand vor 4437e41), wie er seit
 // 04.12.2026 bereitgestellt ist (Version aa787c1d). Nur künstliche Daten, keine echten Server.
@@ -53,7 +53,7 @@ async function umgebung() {
 test("Agent 1.1.0 → 1.2.0: Vorgänge, Freigaben, Einstellungen und Protokoll bleiben; freigegebene Aktion genau einmal; neue Aufgaben ohne Einrichtung still", async () => {
   const { deps, rufe, ausgefuehrt, store } = await umgebung();
   expect(alt.AGENT_VERSION).toBe("1.1.0");
-  expect(neu.AGENT_VERSION).toBe("1.2.0");
+  expect(neu.AGENT_VERSION).toBe("1.3.0");
 
   /* ---- Betrieb mit 1.1.0 ---- */
   const dAlt = deps(netz({ syncDown: true }));
@@ -83,7 +83,7 @@ test("Agent 1.1.0 → 1.2.0: Vorgänge, Freigaben, Einstellungen und Protokoll b
   const st = (await n("status", {}, T0 + 60e3)).j;
   const health = async (core, d, now) => JSON.parse((await core.handleAgent({ method: "GET", path: "/v1/agent/health", client: "1.2.3.4", now }, d)).body);
   expect(await health(alt, dAlt, T0 + 30e3)).toMatchObject({ version: "1.1.0", ok: true });
-  expect(await health(neu, dNeu, T0 + 60e3)).toMatchObject({ version: "1.2.0", ok: true, notaus: false });
+  expect(await health(neu, dNeu, T0 + 60e3)).toMatchObject({ version: neu.AGENT_VERSION, ok: true, notaus: false });
   const nachher = { eingang: (await n("eingang", {}, T0 + 60e3)).j, einstellungen: (await n("einstellungen", {}, T0 + 60e3)).j, protokoll: (await n("protokoll", { seit: 0 }, T0 + 60e3)).j.eintraege };
   const kern = (it) => ({ id: it.id, titel: it.titel, status: it.status, hash: it.hash, prio: it.prio });
   expect(nachher.eingang.items.map(kern)).toEqual(vorher.eingang.items.map(kern));

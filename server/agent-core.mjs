@@ -19,7 +19,7 @@
 //   Unternehmensdaten bleiben unlesbar.
 
 import { emailBereit, emailAbruf, emailStatus, googleStart, googleRueckruf, googleTrennen, EMAIL_INTERVALL_MS } from "./agent-email.mjs";
-export const AGENT_VERSION = "1.2.0";
+export const AGENT_VERSION = "1.3.0";
 
 /* Bereiche: Standardstufe und Obergrenze */
 export const AREAS = {
@@ -81,6 +81,8 @@ export const JOBS = {
   erreichbarkeit: { area: "technik", klasse: "lesen", titel: "Erreichbarkeit von Webseite und Kunden-App", everyMs: 3 * 3600e3 },
   // E-Mail: nur Kopfzeilen neuer Nachrichten (gmail.metadata), alle 30 Minuten – nur wenn Google verbunden ist
   email: { area: "email", klasse: "lesen", titel: "Neue E-Mails einordnen (nur Kopfzeilen)", everyMs: EMAIL_INTERVALL_MS },
+  // iOS-App im App Store: öffentliche Abfrage bei Apple (ohne Zugang), einmal täglich – nur wenn APPSTORE_IOS gesetzt ist
+  appstore: { area: "technik", klasse: "lesen", titel: "iOS-App im App Store (öffentliche Abfrage)", everyMs: 24 * 3600e3 },
 };
 const eigeneDomains = (env = {}) => String(env.EIGENE_DOMAINS || "").split(",").map((x) => x.trim().toLowerCase()).filter((x) => /^[a-z0-9.-]+\.[a-z]{2,}$/.test(x));
 
@@ -305,6 +307,7 @@ export const HEALTH_CODES = {
   agent_stau: { sev: 2, titel: "Freigegebene Vorgänge werden nicht ausgeführt", rat: "Protokoll prüfen" },
   web_down: { sev: 3, titel: "Nicht erreichbar", rat: "Im Browser öffnen und beim Anbieter (Hosting, App-Plattform) prüfen; der Agent ändert dort nichts" },
   web_langsam: { sev: 1, titel: "Ungewöhnlich langsam", rat: "Im Browser öffnen; bei Dauer Statusseite des Anbieters prüfen (Squarespace, Cloudflare). Der Agent ändert nichts" },
+  appstore_fehlt: { sev: 3, titel: "iOS-App im App Store nicht auffindbar", rat: "In App Store Connect den Status der App prüfen (z. B. aus dem Verkauf genommen, Vertrag/Steuerformulare, Land); der Agent ändert nichts" },
   web_umleitung: { sev: 2, titel: "Unerwartete Weiterleitung", rat: "Sofort im Browser prüfen, wohin die Adresse führt; DNS- und Weiterleitungs-Einstellungen beim Anbieter kontrollieren. Der Agent ändert nichts" },
 };
 /* Art einer Störung (nur aus Statuscode und Fehlermeldung; keine Inhalte). 525/526: Cloudflare meldet ein Zertifikatsproblem. */
@@ -366,8 +369,22 @@ export function webZiele(env = {}) {
   }
   return out;
 }
+/* Supabase (Server der nativen Apps und der Verwaltung, ab 1.3.0): öffentliche Versionsabfrage einer Edge Function – ohne
+   Schlüssel, ohne Datenbankzugriff, nur GET. Zählt nicht zu den 4 Web-Adressen. Grenze: belegt Erreichbarkeit des
+   Projekts und der Edge Functions, nicht jeden Teil der Datenbank. */
+export function supabaseZiel(env = {}) {
+  let u;
+  try {
+    u = new URL(String(env.SUPABASE_PRUEFADRESSE || ""));
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "https:" || !/^[a-z0-9]{10,40}\.supabase\.co$/.test(u.hostname) || u.username || u.password || u.search || !u.pathname.startsWith("/functions/v1/")) return null;
+  return { key: "supabase", name: "Supabase (Server der Apps)", url: u.href };
+}
+export const alleZiele = (env = {}) => [...webZiele(env), ...[supabaseZiel(env)].filter(Boolean)];
 async function webCheck(c) {
-  const ziele = webZiele(c.env);
+  const ziele = alleZiele(c.env);
   if (!ziele.length) return { ok: true, text: "keine Adressen eingetragen" };
   const sum = [];
   for (const z of ziele) {
@@ -408,7 +425,7 @@ async function webCheck(c) {
     await c.store.putMeta("web:" + z.key, n);
     const idem = "gesundheit:web_down:" + z.key;
     if (ok) await resolveIdem(c, idem, "wieder erreichbar (HTTP " + r.status + ", " + r.ms + " ms)");
-    else if (n.fails >= 2) await createItem(c, { area: "technik", titel: HEALTH_CODES.web_down.titel + ": " + z.name, detail: n.fehler + " bei " + n.fails + " Prüfungen in Folge. Art: " + WEB_ART[art].text + ". Empfehlung: " + WEB_ART[art].rat + ". Der Agent ändert dort nichts.", sev: HEALTH_CODES.web_down.sev, idem, action: { type: "hinweis" } });
+    else if (n.fails >= 2) await createItem(c, { area: "technik", titel: HEALTH_CODES.web_down.titel + ": " + z.name, detail: n.fehler + " bei " + n.fails + " Prüfungen in Folge. Art: " + WEB_ART[art].text + ". Empfehlung: " + WEB_ART[art].rat + (z.key === "supabase" ? ". Betrifft voraussichtlich die Kunden-Apps (iOS, Android) und die Verwaltung; Störungsseite status.supabase.com prüfen" : "") + ". Der Agent ändert dort nichts.", sev: HEALTH_CODES.web_down.sev, idem, action: { type: "hinweis" } });
     if (ok) {
       const il = "gesundheit:web_langsam:" + z.key;
       if (n.langsamFolge >= WEB_LANGSAM.folge) await createItem(c, { area: "technik", titel: HEALTH_CODES.web_langsam.titel + ": " + z.name, detail: r.ms + " ms statt üblich etwa " + n.msMittel + " ms, " + n.langsamFolge + " Prüfungen in Folge. Empfehlung: " + HEALTH_CODES.web_langsam.rat, sev: HEALTH_CODES.web_langsam.sev, idem: il, action: { type: "hinweis" } });
@@ -425,6 +442,53 @@ async function webCheck(c) {
   await c.store.putMeta("web:letzter", { at: c.now, ziele: sum });
   const bad = sum.filter((x) => !x.ok);
   return { ok: true, text: bad.length ? bad.map((x) => x.name).join(", ") + " nicht erreichbar" : "alle " + sum.length + " erreichbar" };
+}
+/* ---------- iOS-App im App Store (ab 1.3.0) ----------
+   Öffentliche Abfrage über Apples „iTunes Search API“ (lookup), ohne Zugang, einmal täglich, Land über APPSTORE_LAND
+   (Standard de). Gespeichert werden nur Version, Datum der Version, Bewertungsschnitt und -anzahl. Meldungen:
+   - nicht auffindbar erst nach 2 Abfragen in Folge mit Antwort „0 Treffer“ (Störung, sev 3);
+   - Apple antwortet nicht oder drosselt (z. B. 403/429): nur vermerkt, keine Störung (sonst Fehlalarme);
+   - neue Version: einmaliger Hinweis; Bewertungsschnitt fällt um mindestens 0,3: Hinweis. */
+export const APPSTORE_LOOKUP = "https://itunes.apple.com/lookup";
+export function appStoreKennung(env = {}) {
+  const k = String(env.APPSTORE_IOS || "").trim();
+  if (/^\d{6,12}$/.test(k)) return { id: k };
+  if (/^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+){1,6}$/.test(k) && k.length <= 120) return { bundleId: k };
+  return null;
+}
+async function appStoreCheck(c) {
+  const k = appStoreKennung(c.env);
+  const land = /^[a-z]{2}$/.test(String(c.env.APPSTORE_LAND || "")) ? c.env.APPSTORE_LAND : "de";
+  const url = APPSTORE_LOOKUP + "?" + new URLSearchParams({ ...(k.id ? { id: k.id } : { bundleId: k.bundleId }), country: land, entity: "software", limit: "1" }).toString();
+  const r = await probe(c, url);
+  const m = ((await c.store.getMeta("appstore:ios")) || { v: {} }).v;
+  let j = null;
+  try {
+    j = r.ok ? JSON.parse(r.text) : null;
+  } catch {}
+  if (!j || typeof j.resultCount !== "number") {
+    await c.store.putMeta("appstore:ios", { ...m, at: c.now, abfrage: "nicht möglich (" + str(r.error || "HTTP " + r.status, 40) + ")" });
+    return { ok: true, text: "Abfrage bei Apple nicht möglich – keine Bewertung" };
+  }
+  const a = j.resultCount > 0 && j.results && j.results[0] ? j.results[0] : null;
+  const n = {
+    at: c.now,
+    abfrage: "ok",
+    gefunden: !!a,
+    fehltFolge: a ? 0 : (m.fehltFolge || 0) + 1,
+    version: a ? str(a.version || "", 20) : m.version || null,
+    versionDatum: a ? str(a.currentVersionReleaseDate || "", 30) : m.versionDatum || null,
+    bewertung: a && typeof a.averageUserRating === "number" ? Math.round(a.averageUserRating * 100) / 100 : m.bewertung ?? null,
+    bewertungen: a && typeof a.userRatingCount === "number" ? a.userRatingCount : m.bewertungen ?? null,
+  };
+  await c.store.putMeta("appstore:ios", n);
+  const idem = "gesundheit:appstore_fehlt";
+  if (a) await resolveIdem(c, idem, "wieder im App Store auffindbar (Version " + n.version + ")");
+  else if (n.fehltFolge >= 2) await createItem(c, { area: "technik", titel: HEALTH_CODES.appstore_fehlt.titel, detail: "Apple meldet bei " + n.fehltFolge + " Abfragen in Folge keinen Treffer (Land " + land + "). Empfehlung: " + HEALTH_CODES.appstore_fehlt.rat, sev: HEALTH_CODES.appstore_fehlt.sev, idem, action: { type: "hinweis" } });
+  if (a && m.version && n.version && m.version !== n.version) await createItem(c, { area: "technik", titel: "Neue iOS-Version im App Store: " + n.version, detail: "Vorher " + str(m.version, 20) + ". Nur zur Kenntnis.", sev: 1, idem: "appstore:version:" + n.version, action: { type: "hinweis" } });
+  if (a && typeof m.bewertung === "number" && typeof n.bewertung === "number" && m.bewertung - n.bewertung >= 0.3)
+    await createItem(c, { area: "technik", titel: "Bewertung der iOS-App gesunken", detail: m.bewertung + " → " + n.bewertung + " (" + n.bewertungen + " Bewertungen). Empfehlung: neue Bewertungen in App Store Connect lesen; der Agent antwortet nicht.", sev: 2, idem: "appstore:bewertung:" + day(c.now), action: { type: "hinweis" } });
+  return { ok: true, text: a ? "im App Store, Version " + n.version : "kein Treffer (" + n.fehltFolge + "× in Folge)" };
 }
 async function healthCheck(c, settings, deps) {
   const env = c.env;
@@ -522,8 +586,11 @@ export async function runCron(deps, { now = Date.now(), manual = null } = {}) {
         if (name === "gesundheit") r = await healthCheck(c, s, deps);
         else if (name === "selbstpruefung") r = (await selfCheck(c, q, s), { ok: true, text: "ok" });
         else if (name === "erreichbarkeit") {
-          if (!webZiele(c.env).length) continue; // nicht eingerichtet: kein Abruf, kein Protokolleintrag
+          if (!alleZiele(c.env).length) continue; // nicht eingerichtet: kein Abruf, kein Protokolleintrag
           r = await webCheck(c);
+        } else if (name === "appstore") {
+          if (!appStoreKennung(c.env)) continue; // nicht eingerichtet: kein Abruf, kein Protokolleintrag
+          r = await appStoreCheck(c);
         } else if (name === "email") {
           if (!emailBereit(c.env)) continue;
           r = await emailAbruf(c, createItem, { eigeneDomains: eigeneDomains(c.env) });
@@ -652,7 +719,8 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
         laeufe: run ? run.v.n : 0,
         aufgaben: jobs,
         gesundheit: ((await c.store.getMeta("gesundheit:letzter")) || {}).v || null,
-        ueberwachung: webZiele(c.env).length ? ((await c.store.getMeta("web:letzter")) || {}).v || { at: null, ziele: webZiele(c.env).map((z) => ({ key: z.key, name: z.name, ok: null })) } : null,
+        ueberwachung: alleZiele(c.env).length ? ((await c.store.getMeta("web:letzter")) || {}).v || { at: null, ziele: alleZiele(c.env).map((z) => ({ key: z.key, name: z.name, ok: null })) } : null,
+        appstore: appStoreKennung(c.env) ? ((await c.store.getMeta("appstore:ios")) || {}).v || { at: null } : null,
         kontingent: { ...q, grenzen: { anfragen: LIMITS.requestsPerDay, schreiben: LIMITS.writesPerDay, kostenlos: 100000 } },
         offen: await c.store.countItems("offen"),
         email: await emailStatus(c),

@@ -1,5 +1,12 @@
 # Änderungsprotokoll
 
+## Agent 1.3.0 (Programmstand, nicht bereitgestellt) – Supabase, App Store, E-Mails von Apple und Google Play
+
+- **Supabase-Verfügbarkeit:** zusätzliches Ziel über `SUPABASE_PRUEFADRESSE` (nur `https://<projekt>.supabase.co/functions/v1/…`, ohne Schlüssel), im 3-Stunden-Takt der Erreichbarkeit.
+- **iOS-App im App Store:** tägliche öffentliche Abfrage bei Apple (iTunes Search API, ohne Zugang) über `APPSTORE_IOS`. Störung erst nach 2× „nicht auffindbar“; Drosselung durch Apple ist keine Störung; Hinweise bei neuer Version und deutlich gesunkener Bewertung.
+- **E-Mails von Apple und Google Play** (nur Kopfzeilen): „Handlung nötig“ (Frist 24 Stunden) oder „Statusmeldung“, mit Verweis auf die Konsole statt auf Links.
+- Ohne Einträge ändert sich am Verhalten nichts. Update- und Rückkehrtest gegen 1.2.0. Keine App-Änderung, kein neues Datenformat.
+
 ## 2.29.0 (veröffentlicht 07.12.2026, PR #43; Agent 1.2.0 bereitgestellt 07.12.2026) – Überwachung von Webseiten ausgebaut, Domainwechsel vorbereitet
 
 - **Agent 1.2.0, Überwachung (weiterhin nur lesend, nur GET, nicht aktiviert):**

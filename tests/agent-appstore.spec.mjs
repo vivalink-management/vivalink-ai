@@ -1,0 +1,205 @@
+// Agent 1.3.0: Supabase-Verfügbarkeit, iOS-App im App Store (öffentliche Abfrage bei Apple) und Einordnung von E-Mails
+// von Apple/Google Play. Sichert: ohne Eintrag kein Abruf; nur zulässige Adressen; App Store einmal täglich, Störung erst
+// nach 2 Abfragen in Folge ohne Treffer, Drosselung/Ausfall bei Apple ist keine Störung; Hinweise bei neuer Version und
+// gesunkener Bewertung ohne Doppelung; Store-E-Mails als Technik-Vorgang mit Verweis auf die Konsole (nie auf Links).
+// Nur künstliche Daten und Adressen, keine echten Server.
+import { test, expect } from "@playwright/test";
+import { handleAgent, runCron, alleZiele, supabaseZiel, appStoreKennung, APPSTORE_LOOKUP, AGENT_VERSION, sha256hex } from "../server/agent-core.mjs";
+import { emailMeta, emailVorgaenge, storeArt } from "../server/connectors.mjs";
+import { agentStore, readOnlyVault } from "../server/agent-store.mjs";
+import { d1Store } from "../server/d1-store.mjs";
+import { sqliteD1 } from "./sqlite-d1.mjs";
+// Absender „Name <lokal@domain>“ aus Teilen: öffentliche Systemabsender von Apple/Google bzw. künstliche Beispiele, keine
+// personenbezogenen Daten. So bleibt die Prüfung auf E-Mail-Adressen im Code (npm run check:sensitive) unverändert streng.
+const von = (name, lokal, domain) => name + " <" + lokal + "@" + domain + ">";
+
+const VID = "a".repeat(32),
+  TOK = "b".repeat(64);
+const T0 = Date.UTC(2026, 11, 8, 1, 0, 0); // vor der Gesundheitscheck-Stunde
+const H = 3600e3;
+const SB = "https://abcdefghijklmnopqrst.supabase.co/functions/v1/management-kpis/version";
+
+function treffer(version = "1.4.0", bewertung = 4.7, anzahl = 120) {
+  return JSON.stringify({ resultCount: 1, results: [{ version, currentVersionReleaseDate: "2026-11-30T10:00:00Z", averageUserRating: bewertung, userRatingCount: anzahl, trackName: "GEHEIMER-NAME", description: "GEHEIMER-TEXT" }] });
+}
+function netz() {
+  const calls = [];
+  let apple = [200, treffer()];
+  let supa = [200, '{"format":"vivalink-kpis-version","build":"x"}'];
+  const f = async (url, init = {}) => {
+    calls.push({ url, method: init.method || "GET", ua: init.headers && init.headers["user-agent"] });
+    if (url.startsWith(APPSTORE_LOOKUP)) {
+      if (apple === "aus") throw new Error("getaddrinfo ENOTFOUND");
+      return new Response(apple[1], { status: apple[0] });
+    }
+    if (url === SB) return new Response(supa[1], { status: supa[0] });
+    return new Response("", { status: 404 });
+  };
+  f.calls = calls;
+  f.apple = (x) => (apple = x);
+  f.supa = (x) => (supa = x);
+  return f;
+}
+async function setup(env0) {
+  const env = { AGENT_OWNER: await sha256hex("agent:" + VID), ...env0 };
+  const db = sqliteD1();
+  await d1Store(db).put("v:" + VID, { th: await sha256hex(TOK), version: 1, blob: "{}" });
+  const net = netz();
+  const deps = { store: agentStore(sqliteD1()), vaultStore: readOnlyVault(db), env, fetch: net, connectors: {} };
+  const call = (what, body = {}, now = T0) => handleAgent({ method: "POST", path: "/v1/agent/" + what, auth: "Bearer " + TOK, body: JSON.stringify({ vault: VID, ...body }), client: "1.2.3.4", now }, deps).then((r) => ({ status: r.status, j: JSON.parse(r.body) }));
+  return { deps, call, net };
+}
+const offen = async (call, now) => (await call("eingang", {}, now)).j.items;
+
+test("Version 1.3.0", () => {
+  expect(AGENT_VERSION).toBe("1.3.0");
+});
+
+test("Supabase-Adresse: nur HTTPS auf <projekt>.supabase.co/functions/v1/, ohne Zugangsdaten und Parameter", () => {
+  expect(supabaseZiel({})).toBe(null);
+  expect(supabaseZiel({ SUPABASE_PRUEFADRESSE: "" })).toBe(null);
+  for (const falsch of [
+    "http://abcdefghijklmnopqrst.supabase.co/functions/v1/x",
+    "https://abcdefghijklmnopqrst.supabase.co/rest/v1/kunden",
+    "https://abcdefghijklmnopqrst.supabase.co/functions/v1/x?apikey=geheim",
+    `https://nutzer:pw@${"abcdefghijklmnopqrst"}.supabase.co/functions/v1/x`,
+    "https://supabase.co.example.org/functions/v1/x",
+    "https://abcdefghijklmnopqrst.supabase.co.example.org/functions/v1/x",
+    "keine-adresse",
+  ])
+    expect(supabaseZiel({ SUPABASE_PRUEFADRESSE: falsch }), falsch).toBe(null);
+  expect(supabaseZiel({ SUPABASE_PRUEFADRESSE: SB })).toMatchObject({ key: "supabase", url: SB });
+  // zusätzlich zu den (höchstens 4) Web-Adressen
+  const z = alleZiele({ UEBERWACHUNG: "A=https://a.example.org,B=https://b.example.org,C=https://c.example.org,D=https://d.example.org", SUPABASE_PRUEFADRESSE: SB });
+  expect(z.map((x) => x.key).at(-1)).toBe("supabase");
+  expect(z.length).toBe(5);
+});
+
+test("Supabase: im Erreichbarkeits-Takt nur GET ohne Schlüssel; Störung erst nach 2 Fehlschlägen, behoben nach Erfolg", async () => {
+  const { deps, call, net } = await setup({ SUPABASE_PRUEFADRESSE: SB });
+  net.supa([503, "weg"]);
+  await runCron(deps, { now: T0 });
+  expect((await offen(call, T0)).length).toBe(0); // ein Fehlschlag allein meldet nichts
+  await runCron(deps, { now: T0 + 3 * H + 60e3 });
+  const st = (await offen(call, T0 + 3 * H + 60e3)).find((i) => /Supabase/.test(i.titel));
+  expect(st).toBeTruthy();
+  expect(st.sev).toBe(3);
+  expect(st.detail).toMatch(/status\.supabase\.com/);
+  const sb = net.calls.filter((c) => c.url === SB);
+  expect(sb.length).toBe(2);
+  expect(sb.every((c) => c.method === "GET" && /^vivalink-agent\//.test(c.ua))).toBe(true);
+  net.supa([200, "{}"]);
+  await runCron(deps, { now: T0 + 6 * H + 2 * 60e3 });
+  expect((await offen(call, T0 + 6 * H + 2 * 60e3)).some((i) => /Supabase/.test(i.titel))).toBe(false);
+});
+
+test("App-Store-Kennung: nur numerische ID oder Bundle-ID; ohne Eintrag kein Abruf bei Apple und kein Protokolleintrag", async () => {
+  expect(appStoreKennung({})).toBe(null);
+  expect(appStoreKennung({ APPSTORE_IOS: "123456789" })).toEqual({ id: "123456789" });
+  expect(appStoreKennung({ APPSTORE_IOS: "me.vivalink.app" })).toEqual({ bundleId: "me.vivalink.app" });
+  for (const falsch of ["https://apps.apple.com/app/id123", "123", "me.vivalink.app&country=us", "a b", "x"]) expect(appStoreKennung({ APPSTORE_IOS: falsch }), falsch).toBe(null);
+  const { deps, call, net } = await setup({});
+  await runCron(deps, { now: T0 });
+  await runCron(deps, { now: T0 + 25 * H });
+  expect(net.calls.some((c) => c.url.startsWith(APPSTORE_LOOKUP))).toBe(false);
+  const prot = (await call("protokoll", { seit: 0 }, T0 + 25 * H)).j.eintraege;
+  expect(prot.some((e) => /App Store/.test(e.was || ""))).toBe(false);
+  expect((await call("status", {}, T0 + 25 * H)).j.appstore).toBe(null);
+});
+
+test("App Store: einmal täglich, nur Version/Bewertung gespeichert; Störung erst nach 2× kein Treffer; Drosselung ist keine Störung", async () => {
+  const { deps, call, net } = await setup({ APPSTORE_IOS: "123456789" });
+  await runCron(deps, { now: T0 });
+  await runCron(deps, { now: T0 + 15 * 60e3 }); // noch kein Tag vergangen → kein zweiter Abruf
+  const apple = () => net.calls.filter((c) => c.url.startsWith(APPSTORE_LOOKUP));
+  expect(apple().length).toBe(1);
+  const u = new URL(apple()[0].url);
+  expect(u.searchParams.get("id")).toBe("123456789");
+  expect(u.searchParams.get("country")).toBe("de");
+  expect(apple()[0].method).toBe("GET");
+  const st = (await call("status", {}, T0 + H)).j.appstore;
+  expect(st).toMatchObject({ gefunden: true, version: "1.4.0", bewertung: 4.7, bewertungen: 120 });
+  expect(JSON.stringify(st)).not.toMatch(/GEHEIM/); // keine Beschreibungen o. Ä. gespeichert
+
+  // Apple drosselt (403) bzw. ist nicht erreichbar → nur vermerkt, keine Störung, Stand bleibt
+  net.apple([403, "Forbidden"]);
+  await runCron(deps, { now: T0 + 25 * H });
+  net.apple("aus");
+  await runCron(deps, { now: T0 + 49 * H });
+  expect((await offen(call, T0 + 49 * H)).length).toBe(0);
+  expect((await call("status", {}, T0 + 49 * H)).j.appstore).toMatchObject({ version: "1.4.0", abfrage: expect.stringMatching(/nicht möglich/) });
+
+  // kein Treffer: erst beim zweiten Mal in Folge eine Störung, ohne Doppelung
+  net.apple([200, '{"resultCount":0,"results":[]}']);
+  await runCron(deps, { now: T0 + 73 * H });
+  expect((await offen(call, T0 + 73 * H)).length).toBe(0);
+  await runCron(deps, { now: T0 + 97 * H });
+  await runCron(deps, { now: T0 + 121 * H });
+  const fehlt = (await offen(call, T0 + 121 * H)).filter((i) => /nicht auffindbar/.test(i.titel));
+  expect(fehlt.length).toBe(1);
+  expect(fehlt[0].sev).toBe(3);
+  // wieder auffindbar → erledigt
+  net.apple([200, treffer()]);
+  await runCron(deps, { now: T0 + 145 * H });
+  expect((await offen(call, T0 + 145 * H)).some((i) => /nicht auffindbar/.test(i.titel))).toBe(false);
+});
+
+test("App Store: Hinweis bei neuer Version (einmal) und bei deutlich gesunkener Bewertung", async () => {
+  const { deps, call, net } = await setup({ APPSTORE_IOS: "me.vivalink.app", APPSTORE_LAND: "at" });
+  await runCron(deps, { now: T0 });
+  expect(new URL(net.calls[0].url).searchParams.get("bundleId")).toBe("me.vivalink.app");
+  expect(new URL(net.calls[0].url).searchParams.get("country")).toBe("at");
+  net.apple([200, treffer("1.5.0", 4.6, 125)]); // kleine Schwankung der Bewertung → kein Hinweis
+  await runCron(deps, { now: T0 + 25 * H });
+  await runCron(deps, { now: T0 + 49 * H });
+  let items = await offen(call, T0 + 49 * H);
+  expect(items.filter((i) => /Neue iOS-Version im App Store: 1\.5\.0/.test(i.titel)).length).toBe(1);
+  expect(items.some((i) => /Bewertung/.test(i.titel))).toBe(false);
+  net.apple([200, treffer("1.5.0", 4.2, 140)]);
+  await runCron(deps, { now: T0 + 73 * H });
+  items = await offen(call, T0 + 73 * H);
+  const b = items.find((i) => /Bewertung der iOS-App gesunken/.test(i.titel));
+  expect(b).toBeTruthy();
+  expect(b.detail).toMatch(/4\.6 → 4\.2/);
+  expect(b.detail).toMatch(/antwortet nicht/);
+});
+
+test("Not-Aus verhindert die Abfragen bei Apple und Supabase", async () => {
+  const { deps, call, net } = await setup({ APPSTORE_IOS: "123456789", SUPABASE_PRUEFADRESSE: SB });
+  let e = (await call("einstellungen")).j;
+  await call("einstellungen", { ver: e.ver, neu: { ...e.einstellungen, notaus: true } });
+  await runCron(deps, { now: T0 });
+  expect(net.calls.length).toBe(0);
+});
+
+const mail = (from, subject, labelIds = ["INBOX", "UNREAD"]) => ({ id: "m" + Math.abs([...(from + subject)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7)), labelIds, internalDate: String(T0), payload: { headers: [{ name: "From", value: from }, { name: "Subject", value: subject }] } });
+
+test("E-Mails von Apple und Google Play: kritisch vs. Status; Werbung, Spam und fremde Absender unverändert", () => {
+  const k = (from, s, l) => emailMeta(mail(from, s, l)).kategorie;
+  expect(k(von("App Store Connect", "no_reply", "email.apple.com"), "Your submission was rejected")).toBe("appstore_kritisch");
+  expect(k(von("App Store Connect", "no_reply", "email.apple.com"), "The status of your app has changed to Ready for Distribution")).toBe("appstore");
+  expect(k(von("Apple Developer", "developer", "insideapple.apple.com"), "Program License Agreement updated – action required")).toBe("appstore_kritisch");
+  expect(k(von("Google Play Console", "no-reply-googleplay-developer", "google.com"), "Policy violation: action required for your app")).toBe("appstore_kritisch");
+  expect(k(von("Google Play Console", "no-reply-googleplay-developer", "google.com"), "Your update is live")).toBe("appstore");
+  // andere Google-Nachrichten bleiben, wie sie waren
+  expect(k(von("Google", "no-reply", "accounts.google.com"), "Security alert")).toBe("system");
+  // Werbung von Apple ist nur bei kritischem Betreff ein Vorgang; Spam/Papierkorb nie
+  expect(k(von("Apple", "news", "insideapple.apple.com"), "Neu: Entdecke die Apps des Jahres", ["INBOX", "CATEGORY_PROMOTIONS"])).toBe("werbung");
+  expect(k(von("App Store Connect", "no_reply", "email.apple.com"), "Your submission was rejected", ["SPAM"])).toBe("system");
+  // Fälschung mit ähnlicher Domain zählt nicht als Apple
+  expect(k(von("App Store", "no_reply", "apple.com.example.org"), "Your app was removed")).not.toMatch(/^appstore/);
+  expect(storeArt({ from: "x@example.org", domain: "example.org", betreff: "App Store rejected" })).toBe(null);
+});
+
+test("Store-E-Mails als Technik-Vorgang mit Frist, Verweis auf die Konsole, ohne Links und ohne Aktion", () => {
+  const metas = [mail(von("App Store Connect", "no_reply", "email.apple.com"), "Your submission was rejected"), mail(von("App Store Connect", "no_reply", "email.apple.com"), "Status changed: Ready for Distribution"), mail(von("Apple", "news", "insideapple.apple.com"), "Newsletter", ["CATEGORY_PROMOTIONS"])].map((m) => emailMeta(m));
+  const { items, zaehler } = emailVorgaenge(metas, { now: T0 });
+  expect(zaehler).toMatchObject({ appstore_kritisch: 1, appstore: 1, werbung: 1 });
+  expect(items.length).toBe(2);
+  const krit = items.find((i) => i.sev === 3);
+  expect(krit).toMatchObject({ area: "technik", action: null, extern: true, due: T0 + 24 * H });
+  expect(krit.titel).toMatch(/Handlung nötig/);
+  expect(krit.detail).toMatch(/App Store Connect bzw\. der Play Console/);
+  expect(krit.detail).not.toMatch(/https?:/);
+  expect(items.find((i) => i.sev === 1)).toMatchObject({ area: "technik", due: null });
+});
