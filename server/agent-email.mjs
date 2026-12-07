@@ -25,7 +25,32 @@ const str = (s, n) => String(s == null ? "" : s).slice(0, n);
 /* Eingerichtet heißt: Client-ID, Client-Secret und eigener Verschlüsselungsschlüssel liegen als Worker-Secrets vor und die
    Rückrufadresse ist https. Ohne das gibt es weder Zustimmung noch Abruf. */
 export function emailBereit(env = {}) {
-  return !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && String(env.GOOGLE_KEY || "").length >= 32 && /^https:\/\/[^/]+\/v1\/agent\/google\/rueckruf$/.test(String(env.GOOGLE_REDIRECT || "")));
+  const g = googleKonfig(env);
+  return !!(g.clientId && g.clientSecret && String(env.GOOGLE_KEY || "").length >= 32 && /^https:\/\/[^/]+\/v1\/agent\/google\/rueckruf$/.test(String(env.GOOGLE_REDIRECT || "")));
+}
+
+/* Zugangsdaten bereinigen (ab 1.3.2): Beim Einfügen ins Cloudflare-Formular geraten leicht Leerzeichen, Zeilenumbrüche,
+   unsichtbare Zeichen oder Anführungszeichen hinein. Google meldet dann nur „invalid_client – The OAuth client was not found“. */
+const RAND_RE = /^[\s\u200b-\u200d\ufeff"'`]+|[\s\u200b-\u200d\ufeff"'`]+$/g;
+const sauber = (v) => String(v == null ? "" : v).replace(RAND_RE, "");
+export const CLIENT_ID_RE = /^[0-9]{6,}-[a-z0-9]{8,}\.apps\.googleusercontent\.com$/;
+export function googleKonfig(env = {}) {
+  return { clientId: sauber(env.GOOGLE_CLIENT_ID), clientSecret: sauber(env.GOOGLE_CLIENT_SECRET) };
+}
+/* Diagnose ohne Werte: nur Ja/Nein-Angaben, nie Teile der Zugangsdaten */
+export function googleKonfigPruefung(env = {}) {
+  const roh = { id: String(env.GOOGLE_CLIENT_ID == null ? "" : env.GOOGLE_CLIENT_ID), secret: String(env.GOOGLE_CLIENT_SECRET == null ? "" : env.GOOGLE_CLIENT_SECRET) };
+  const g = googleKonfig(env);
+  return {
+    clientIdVorhanden: !!g.clientId,
+    clientIdFormat: CLIENT_ID_RE.test(g.clientId),
+    clientIdBereinigt: !!roh.id && roh.id !== g.clientId, // Leerzeichen/Zeilenumbruch/Anführungszeichen am Rand entfernt
+    clientIdSiehtAusWieSecret: /^GOCSPX-/.test(g.clientId),
+    clientSecretVorhanden: !!g.clientSecret,
+    clientSecretFormat: /^[A-Za-z0-9_-]{20,}$/.test(g.clientSecret),
+    clientSecretBereinigt: !!roh.secret && roh.secret !== g.clientSecret,
+    clientSecretSiehtAusWieId: /\.apps\.googleusercontent\.com$/.test(g.clientSecret),
+  };
 }
 
 /* ---------- Verschlüsselte Ablage des Erneuerungsschlüssels ---------- */
@@ -51,10 +76,24 @@ const zufall = () => b64(crypto.getRandomValues(new Uint8Array(24))).replace(/\+
 /* ---------- 1. Zustimmung starten (nur Gründer, über handleAgent geprüft) ---------- */
 export async function googleStart(c, wer) {
   if (!emailBereit(c.env)) return { status: 412, body: { error: "E-Mail-Anbindung ist noch nicht eingerichtet (Google Teil A und Worker-Secrets fehlen)" } };
+  const k = googleKonfigPruefung(c.env);
+  if (!k.clientIdFormat) {
+    // nicht erst zu Google schicken (dort nur „invalid_client“): verständlicher Hinweis, ohne Werte
+    await c.protokoll({ art: "schutz", was: "Google-Zustimmung nicht gestartet: Client-ID hat nicht das erwartete Format", wer });
+    return {
+      status: 412,
+      body: {
+        error:
+          k.clientIdSiehtAusWieSecret
+            ? "GOOGLE_CLIENT_ID enthält offenbar das Client-Secret. Bitte in Cloudflare die Client-ID (endet auf .apps.googleusercontent.com) eintragen."
+            : "GOOGLE_CLIENT_ID hat nicht das erwartete Format (Ziffern-Zeichen.apps.googleusercontent.com). Bitte in Cloudflare neu eintragen, am besten über die Kopier-Schaltfläche in Google Cloud.",
+      },
+    };
+  }
   const state = zufall();
   await c.store.putMeta("google:state:" + state, { at: c.now, wer }, c.now + STATE_MS);
   await c.protokoll({ art: "einstellung", was: "Google-Zustimmung gestartet (nur Kopfzeilen lesen)", wer });
-  return { status: 200, body: { url: googleZustimmungUrl({ clientId: c.env.GOOGLE_CLIENT_ID, redirectUri: c.env.GOOGLE_REDIRECT, state }) } };
+  return { status: 200, body: { url: googleZustimmungUrl({ clientId: googleKonfig(c.env).clientId, redirectUri: c.env.GOOGLE_REDIRECT, state }) } };
 }
 
 /* ---------- 2. Rückruf von Google (öffentlich erreichbar, geschützt durch den einmaligen Zustand) ---------- */
@@ -81,7 +120,8 @@ export async function googleRueckruf(c, query, { fehlversuch } = {}) {
   if (!code || code.length > 512) return fehlt();
   let tok;
   try {
-    const body = new URLSearchParams({ code, client_id: c.env.GOOGLE_CLIENT_ID, client_secret: c.env.GOOGLE_CLIENT_SECRET, redirect_uri: c.env.GOOGLE_REDIRECT, grant_type: "authorization_code" });
+    const g = googleKonfig(c.env);
+    const body = new URLSearchParams({ code, client_id: g.clientId, client_secret: g.clientSecret, redirect_uri: c.env.GOOGLE_REDIRECT, grant_type: "authorization_code" });
     const r = await c.fetch(GMAIL.tokenUrl, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: body.toString() });
     if (!r.ok) throw new Error("HTTP " + r.status);
     tok = await r.json();
@@ -137,7 +177,7 @@ export async function emailStatus(c) {
   if (!emailBereit(c.env)) return { bereit: false, verbunden: false };
   const z = await c.store.getMeta("google:zugang");
   const st = ((await c.store.getMeta("email:stand")) || {}).v || null;
-  return { bereit: true, verbunden: !!(z && z.v), seit: z && z.v ? z.v.at : null, letzterAbruf: st && st.at ? st.at : null, zaehler: st && st.zaehler ? st.zaehler : null, fehler: st && st.fehler ? st.fehler : null };
+  return { bereit: true, konfig: googleKonfigPruefung(c.env), verbunden: !!(z && z.v), seit: z && z.v ? z.v.at : null, letzterAbruf: st && st.at ? st.at : null, zaehler: st && st.zaehler ? st.zaehler : null, fehler: st && st.fehler ? st.fehler : null };
 }
 
 /* ---------- 3. Aufgabe: neue Kopfzeilen abrufen und Vorgänge anlegen ---------- */
@@ -147,7 +187,7 @@ export async function emailAbruf(c, createItem, { eigeneDomains = [] } = {}) {
   const st = ((await c.store.getMeta("email:stand")) || {}).v || { seit: c.now - ERSTER_RUECKBLICK_MS, gesehen: [] };
   let token;
   try {
-    token = await googleZugang(c.fetch, { clientId: c.env.GOOGLE_CLIENT_ID, clientSecret: c.env.GOOGLE_CLIENT_SECRET, refreshToken: await entschluesseln(c.env, z.v.enc) });
+    token = await googleZugang(c.fetch, { ...googleKonfig(c.env), refreshToken: await entschluesseln(c.env, z.v.enc) });
   } catch (e) {
     // widerrufener oder ungültiger Zugang (oder geänderte Rechte): Hinweis an den Gründer, nichts weiter
     await c.store.putMeta("email:stand", { ...st, fehler: str(e && e.message, 120), at: c.now });

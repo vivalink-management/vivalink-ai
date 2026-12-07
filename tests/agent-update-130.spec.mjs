@@ -48,7 +48,7 @@ const NEU_ENV = { SUPABASE_PRUEFADRESSE: SB, APPSTORE_IOS: "123456789" };
 test("Agent 1.2.0 → 1.3.0: Vorgänge, Einstellungen, Überwachungsstand und Protokoll bleiben; ohne neue Einträge keine neuen Abrufe", async () => {
   const { deps, rufe } = await umgebung();
   expect(alt.AGENT_VERSION).toBe("1.2.0");
-  expect(neu.AGENT_VERSION).toBe("1.3.1"); // 1.3.1: nur zusätzliche Sperren (E-Mail löschen/verändern), keine Datenänderung
+  expect(neu.AGENT_VERSION).toBe("1.3.2"); // 1.3.1: zusätzliche Sperren; 1.3.2: Google-Zugangsdaten bereinigt und geprüft – keine Datenänderung
 
   /* ---- Betrieb mit 1.2.0: Webseite zweimal gestört, Einstellung geändert ---- */
   const dAlt = deps(netz({ webDown: true }));

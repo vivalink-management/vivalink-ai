@@ -1,6 +1,14 @@
 # Änderungsprotokoll
 
-## 2.29.1 (07.12.2026, Freigabe des Gründers) – Datenschutzhinweis zur E-Mail-Anbindung (Google Limited Use)
+## Agent 1.3.2 (vorbereitet 07.12.2026; Bereitstellung nur mit Freigabe) – Google-Zugangsdaten bereinigen und prüfen
+
+- **Anlass:** Beim ersten Verbinden meldete Google „Error 401: invalid_client – The OAuth client was not found“. Der Code verwendet `GOOGLE_CLIENT_ID` korrekt, entfernte aber keine Leerzeichen, Zeilenumbrüche oder Anführungszeichen. Solche Zeichen gelangen beim Einfügen leicht mit hinein und machen die Client-ID für Google unbekannt.
+- **Neu:** Client-ID und Client-Secret werden vor jeder Verwendung am Rand bereinigt (Zustimmung, Code-Tausch, Erneuerung).
+- **Neu:** Die Client-ID wird vor dem Aufruf bei Google auf das Format `Ziffern-Zeichen.apps.googleusercontent.com` geprüft. Bei falschem Format gibt es keinen Aufruf bei Google, sondern einen verständlichen Hinweis in der App, auch bei vertauschtem Secret.
+- **Neu:** Im Status steht eine Diagnose mit Ja/Nein-Angaben (Format, bereinigt, vertauscht). Es werden **nie** Werte oder Teile davon ausgegeben.
+- Keine neuen Rechte, keine Datenänderung, keine App-Änderung.
+
+## 2.29.1 (veröffentlicht 07.12.2026, PR #47, Freigabe des Gründers) – Datenschutzhinweis zur E-Mail-Anbindung (Google Limited Use)
 
 - **Offenlegung nach der Google API Services User Data Policy** in der Agent-Ansicht, Karte „E-Mail“: englischer Pflichtsatz mit Verweis auf die Richtlinie, dazu eine deutsche Erläuterung (nur Kopfzeilen, keine Texte oder Anhänge, kein Senden, Löschen oder Verändern, keine Weitergabe an KI-Modelle, kein Training).
 - Der Hinweis steht in jedem Zustand der Karte und **vor** dem Knopf „Google verbinden“, also vor der Zustimmung und vor dem ersten Abruf. Nur ein Verweis (neuer Tab, `noopener`), keine Anfrage an Google aus der App.

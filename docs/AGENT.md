@@ -183,6 +183,10 @@ Ein Konnektor ist ein Modul `run(type, args)`. Seine Zugänge liegen nur als Wor
 
 **Stand 07.12.2026, 12:20 UTC:** Agent 1.3.0 ist bereitgestellt (Version `a6cf03b9`, aus `main` caccb05). Rückkehrpunkt 1.2.0: `701b2ca7` (davor 1.1.0: `aa787c1d`). Supabase-Prüfung und App-Store-Abfrage sind nicht eingerichtet (leere Variablen). Ablauf und Ergebnisse stehen in `docs/ENTWICKLUNGSSTAND.md`. Gerätetest des Not-Aus am 07.12.2026 bestanden; der Nachweis erfolgt über das geschützte Protokoll in der App.
 
+### Agent 1.3.2 (vorbereitet 07.12.2026, Bereitstellung nur mit Freigabe)
+- Anlass: `invalid_client` beim ersten Verbinden. Bereinigt Client-ID/Secret (Leerzeichen, Zeilenumbrüche, unsichtbare Zeichen, Anführungszeichen am Rand) und prüft das Format der Client-ID vor dem Aufruf bei Google; Diagnose `email.konfig` nur als Ja/Nein.
+- Rückkehr: auf die aktive Version vor der Bereitstellung (Code 1.3.1, gleiche Secrets).
+
 ### Agent 1.3.1 (bereitgestellt 07.12.2026, 17:25 UTC, Freigabe des Gründers)
 - Ergebnis: Token-Prüfung bestanden, Bereitstellungssperre OK. Hochgeladen aus `main` 09df3d2 (Version `33f92ebd`) mit unveränderten Bindungen, `EIGENE_DOMAINS = "vivalink.me"`. Vorher-/Nachher-Vergleich: App, Synchronisierung und KI unverändert, Agent 1.3.1 gesund, ohne Not-Aus.
 - Danach `GOOGLE_KEY` gesetzt (Zufallswert aus `openssl rand`, direkt an `wrangler secret put` übergeben, nie angezeigt oder gespeichert). Cloudflare erzeugt dafür eine neue Version: **aktiv `006030bc-1dbf-4f9e-bdc9-816504764694`** (gleicher Code 1.3.1). Ohne `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` bleibt die E-Mail-Anbindung aus.
