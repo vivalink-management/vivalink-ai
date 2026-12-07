@@ -183,6 +183,11 @@ Ein Konnektor ist ein Modul `run(type, args)`. Seine Zugänge liegen nur als Wor
 
 **Stand 07.12.2026, 12:20 UTC:** Agent 1.3.0 ist bereitgestellt (Version `a6cf03b9`, aus `main` caccb05). Rückkehrpunkt 1.2.0: `701b2ca7` (davor 1.1.0: `aa787c1d`). Supabase-Prüfung und App-Store-Abfrage sind nicht eingerichtet (leere Variablen). Ablauf und Ergebnisse stehen in `docs/ENTWICKLUNGSSTAND.md`. Gerätetest des Not-Aus am 07.12.2026 bestanden; der Nachweis erfolgt über das geschützte Protokoll in der App.
 
+### Agent 1.3.1 (Freigabe der E-Mail-Anbindung 07.12.2026)
+- Nur zusätzliche Sperren: `email.loeschen` und `email.aendern` sind verboten (wie `email.senden`), die Musterprüfung erkennt verwandte Schreibweisen. `EIGENE_DOMAINS = "vivalink.me"`.
+- Ohne Google-Secrets bleibt der E-Mail-Teil still. `GOOGLE_KEY` setzt Claude als Worker-Secret (Zufallswert, nie angezeigt); `GOOGLE_CLIENT_ID` und `GOOGLE_CLIENT_SECRET` trägt der Gründer selbst im Cloudflare-Dashboard ein. `GOOGLE_REDIRECT` steht in `agent-wrangler.toml`.
+- Rückkehr: auf 1.3.0 `a6cf03b9-e2fe-4595-8b26-43644fddf83b` (gleiche Daten, siehe Update-Tests).
+
 ### Agent 1.3.0 (bereitgestellt 07.12.2026, Freigabe des Gründers)
 - Neu: Supabase-Verfügbarkeit (6a), iOS-App im App Store und E-Mails von Apple/Google Play (6c). Alle drei sind ohne Einträge (`SUPABASE_PRUEFADRESSE`, `APPSTORE_IOS`, Google-Verbindung) still: kein Abruf, kein Protokolleintrag.
 - Update- und Rückkehrtest gegen den unveränderten Code von 1.2.0 (`tests/fixtures/agent-v120/`, Stand 486d872) auf derselben Datenbank: `tests/agent-update-130.spec.mjs`.

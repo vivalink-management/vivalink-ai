@@ -19,7 +19,7 @@
 //   Unternehmensdaten bleiben unlesbar.
 
 import { emailBereit, emailAbruf, emailStatus, googleStart, googleRueckruf, googleTrennen, EMAIL_INTERVALL_MS } from "./agent-email.mjs";
-export const AGENT_VERSION = "1.3.0";
+export const AGENT_VERSION = "1.3.1";
 
 /* Bereiche: Standardstufe und Obergrenze */
 export const AREAS = {
@@ -47,6 +47,10 @@ export const ACTIONS = {
   // Sicherheits- und Autonomierichtlinie des Gründers (03.12.2026, docs/RICHTLINIE-AUTONOMIE.md): dauerhaft untersagt –
   // keine Stufe, Regel, Freigabe oder Einstellung kann das aufheben (VERBOTEN wird zusätzlich an jeder Stelle geprüft)
   "email.senden": { area: "email", klasse: "verboten", titel: "E-Mail senden" },
+  // Freigabe der E-Mail-Anbindung 07.12.2026: nur Kopfzeilen lesen; Löschen und Verändern (Papierkorb, Labels,
+  // gelesen/ungelesen, Archiv, Weiterleitung) dauerhaft untersagt – auch bei höherer Autonomiestufe
+  "email.loeschen": { area: "email", klasse: "verboten", titel: "E-Mail löschen" },
+  "email.aendern": { area: "email", klasse: "verboten", titel: "E-Mail verändern (Labels, Status, Archiv, Weiterleitung)" },
   "kundenservice.antworten": { area: "kundenservice", klasse: "verboten", titel: "Kundenanfrage beantworten (senden)" },
   "instagram.veroeffentlichen": { area: "instagram", klasse: "verboten", titel: "Instagram-Beitrag, Reel oder Story veröffentlichen" },
   "instagram.kommentar": { area: "instagram", klasse: "verboten", titel: "Kommentar beantworten oder schreiben" },
@@ -69,8 +73,8 @@ const INTERN = {
 };
 /* Feste Sperrliste (unabhängig vom Katalog oben, eingefroren): auch ein versehentlich geänderter Katalogeintrag kann
    diese Aktionen nicht freischalten. Wörter, die auf Senden/Veröffentlichen/Antworten hindeuten, sind ebenfalls gesperrt. */
-export const VERBOTEN = Object.freeze(["email.senden", "kundenservice.antworten", "instagram.veroeffentlichen", "instagram.kommentar", "instagram.nachricht", "instagram.folgen", "instagram.liken", "webseite.aendern", "finanzen.zahlung", "vertrag.abschliessen", "dienst.buchen", "konto.aendern"]);
-const VERBOTEN_RE = /(senden|versenden|antworten|veroeffentlich|teilen|story|reel|post(en)?$|kommentar|nachricht|folgen|liken|zahlung|bezahl|vertrag|buchen|abonn|konto|zugriff|rechte|send|reply|publish|share|comment|message|^dm$|follow|like|pay|purchase|subscribe|contract|sign|account|permission)/i;
+export const VERBOTEN = Object.freeze(["email.senden", "email.loeschen", "email.aendern", "kundenservice.antworten", "instagram.veroeffentlichen", "instagram.kommentar", "instagram.nachricht", "instagram.folgen", "instagram.liken", "webseite.aendern", "finanzen.zahlung", "vertrag.abschliessen", "dienst.buchen", "konto.aendern"]);
+const VERBOTEN_RE = /(senden|versenden|antworten|veroeffentlich|teilen|story|reel|post(en)?$|kommentar|nachricht|folgen|liken|zahlung|bezahl|vertrag|buchen|abonn|konto|zugriff|rechte|send|reply|publish|share|comment|message|^dm$|follow|like|pay|purchase|subscribe|contract|sign|account|permission|loesch|lösch|delete|trash|papierkorb|modify|veraender|veränder|archiv|weiterleit|forward|label|markier|mark_?read)/i;
 export const istVerboten = (type) => VERBOTEN.includes(String(type)) || (ACTIONS[type] ? ACTIONS[type].klasse === "verboten" : false) || (!!ACTIONS[type] && ACTIONS[type].klasse === "ausfuehren" && ACTIONS[type].connector !== "intern") || VERBOTEN_RE.test(String(type).split(".").pop());
 
 /* Zeitgesteuerte Aufgaben */

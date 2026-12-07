@@ -94,4 +94,31 @@ Der Agent lehnt jeden Zugang ab, der mehr als `gmail.metadata` enthält. Er ruft
 - In der Datenbank des Agenten liegen keine Nachrichtentexte.
 - Externe Inhalte sind gekennzeichnet und lösen keine Aktion aus.
 
-**Hinweis zur Genauigkeit:** Die Bezeichnungen in der Google-Oberfläche ändern sich gelegentlich. Diese Schritte entsprechen dem Stand von Ende 2026 laut Claude; die offizielle Dokumentation ließ sich aus dieser Umgebung nicht abrufen. Vor der Einrichtung gleicht Claude sie mit Ihnen Schritt für Schritt ab.
+**Hinweis zur Genauigkeit:** Die Bezeichnungen in der Google-Oberfläche ändern sich gelegentlich. Teil A ist am 07.12.2026 vom Gründer abgeschlossen (separates Projekt „Vivalink Management AI“, Nutzertyp Intern, kein Rechnungskonto, nur `gmail.metadata`, KI-Agenten-Kästchen aus).
+
+## 5. Freigabe 07.12.2026 und Prüfung der offiziellen Google-Richtlinien
+
+**Freigabe des Gründers (07.12.2026), verbindliche Bedingungen:** nur `gmail.metadata`, nur lesend; keine Nachrichtentexte oder Anhänge; kein Senden, Löschen oder Verändern von E-Mails, auch nicht bei späterer Erhöhung der Autonomiestufe; keine zusätzlichen Berechtigungen oder Kosten; keine Weitergabe von E-Mail-Metadaten an externe KI-Modelle; Zugangsdaten nur verschlüsselt; keine pauschale Vertrauensfreigabe im Workspace (Teil C) ohne Prüfung und Zustimmung; Not-Aus, Trennung und Widerruf vollständig testen. Freigaben 4 und 5 bleiben gesperrt.
+
+**Umsetzung im Code (Agent 1.3.1):**
+- `email.senden`, `email.loeschen` und `email.aendern` (Labels, Gelesen-Status, Archiv, Papierkorb, Weiterleitung) sind als **verboten** eingestuft; verwandte Schreibweisen (z. B. `gmail.modify`, `email.trash`, `gmail.forward`) erkennt eine Musterprüfung. Verbotene Aktionen lassen sich auf keiner Stufe freigeben (Tests `tests/richtlinie.spec.mjs`).
+- Der Agent prüft beim Verbinden, dass Google **genau** `gmail.metadata` gewährt hat; sonst wird nichts gespeichert.
+- Gmail wird nur mit `GET` und `format=metadata` (feste Kopfzeilen) abgefragt; der Test `tests/agent-email.spec.mjs` belegt, dass dabei **keine** Anfrage an die KI-Gegenstelle oder den Sync-Dienst geht, auch wenn deren Adressen gesetzt sind.
+- In der App liegen E-Mail-Vorgänge nur im lokalen Zwischenspeicher des Agenten (nicht synchronisiert, nicht im KI-Chat). Ein Antwortentwurf nutzt nur feste Vorlagen; die KI erhält ausschließlich Text, den Sie selbst einfügen.
+- `EIGENE_DOMAINS = "vivalink.me"` (freigegeben): eigene Absender werden nicht als Kundenanfrage eingeordnet.
+
+**Prüfung der offiziellen Google-Seiten (07.12.2026, developers.google.com und support.google.com):**
+- **KI-Agenten-Kästchen:** Es ist eine Selbstauskunft für Clients, die KI-Agenten, automatisierte Werkzeugausführung oder MCP darstellen; es gewährt keine zusätzlichen Rechte. Der Agent ist eine feste, regelbasierte Schnittstelle ohne KI → **deaktiviert lassen.**
+- **`gmail.metadata`** gehört zu den eingeschränkten Bereichen. Für Apps mit Nutzertyp **Intern** ist keine Prüfung durch Google erforderlich.
+- **Richtlinie zur eingeschränkten Nutzung (Limited Use)** gilt trotzdem: Daten nur für die sichtbare Funktion für den Nutzer, keine Weitergabe außer in den erlaubten Fällen, kein Training von KI-Modellen, kein Lesen durch Menschen außer mit Zustimmung bzw. aus Sicherheits- und Rechtsgründen. Die Umsetzung oben erfüllt das technisch. Google verlangt zusätzlich eine **Offenlegung**; sie steht hier und wird mit der nächsten App-Version im Agent-Bereich angezeigt (eigene Freigabe):
+
+> Vivalink Management AI's use and transfer of information received from Google APIs will adhere to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
+>
+> Deutsch: Die Nutzung und Übertragung von Informationen, die Vivalink Management AI über Google-APIs erhält, entspricht der Google API Services User Data Policy einschließlich der Anforderungen zur eingeschränkten Nutzung.
+
+**Testplan nach der Einrichtung (Gründer und Claude gemeinsam, Schritt für Schritt):**
+1. Erster Abruf: nur Absender, Betreff, Datum, Labels; keine Texte.
+2. Not-Aus ein → kein Abruf bei Google; Not-Aus aus → Abruf wieder möglich.
+3. „Trennen“ in der App → Widerruf bei Google; Kontrolle unter myaccount.google.com, dass die App dort nicht mehr erscheint.
+4. Widerruf von außen (myaccount) → der Agent meldet die Verbindung als ungültig und ruft nichts mehr ab.
+5. Erneut verbinden für den Betrieb.

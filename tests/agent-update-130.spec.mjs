@@ -48,7 +48,7 @@ const NEU_ENV = { SUPABASE_PRUEFADRESSE: SB, APPSTORE_IOS: "123456789" };
 test("Agent 1.2.0 → 1.3.0: Vorgänge, Einstellungen, Überwachungsstand und Protokoll bleiben; ohne neue Einträge keine neuen Abrufe", async () => {
   const { deps, rufe } = await umgebung();
   expect(alt.AGENT_VERSION).toBe("1.2.0");
-  expect(neu.AGENT_VERSION).toBe("1.3.0");
+  expect(neu.AGENT_VERSION).toBe("1.3.1"); // 1.3.1: nur zusätzliche Sperren (E-Mail löschen/verändern), keine Datenänderung
 
   /* ---- Betrieb mit 1.2.0: Webseite zweimal gestört, Einstellung geändert ---- */
   const dAlt = deps(netz({ webDown: true }));
@@ -66,7 +66,7 @@ test("Agent 1.2.0 → 1.3.0: Vorgänge, Einstellungen, Überwachungsstand und Pr
   const dNeu = deps(net);
   const n = rufe(neu, dNeu);
   const health = JSON.parse((await neu.handleAgent({ method: "GET", path: "/v1/agent/health", client: "1.2.3.4", now: T0 + 5 * H }, dNeu)).body);
-  expect(health).toMatchObject({ version: "1.3.0", ok: true, notaus: false });
+  expect(health).toMatchObject({ version: neu.AGENT_VERSION, ok: true, notaus: false });
   const nachher = { eingang: (await n("eingang", {}, T0 + 5 * H)).j, einstellungen: (await n("einstellungen", {}, T0 + 5 * H)).j, protokoll: (await n("protokoll", { seit: 0 }, T0 + 5 * H)).j.eintraege, status: (await n("status", {}, T0 + 5 * H)).j };
   const kern = (it) => ({ id: it.id, titel: it.titel, status: it.status, hash: it.hash, prio: it.prio });
   expect(nachher.eingang.items.map(kern)).toEqual(vorher.eingang.items.map(kern));
