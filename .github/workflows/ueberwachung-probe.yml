@@ -1,0 +1,36 @@
+# Vorprüfung der Überwachung von Webseite und Kunden-App – NUR LESEND, nur auf Anforderung (kein Zeitplan).
+# Führt den unveränderten Prüfcode des Hintergrund-Agenten (Aufgabe „erreichbarkeit“) dreimal im Abstand von 20 s gegen
+# die angegebenen Adressen aus, mit einer Datenbank nur im Arbeitsspeicher. Je Adresse und Runde ein GET, wie im Agenten.
+# Ausgabe ohne Seiteninhalte: Status, Antwortzeit, Art einer Störung, Anbieter, Weiterleitung und welche Meldungen der
+# Agent angelegt hätte. Ändert nichts am Agenten, an Workern, DNS oder Webseiten. Ablauf: docs/AGENT.md, Abschnitt 6a.
+name: Überwachung-Vorprüfung
+
+on:
+  workflow_dispatch:
+    inputs:
+      adressen:
+        description: "Adressen wie in UEBERWACHUNG: Name=https://…, durch Komma getrennt (höchstens 4)"
+        required: true
+        default: "Webseite=https://www.vivalink.me/"
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Vorprüfung (nur lesend)
+        env:
+          UEBERWACHUNG: ${{ inputs.adressen }}
+        run: |
+          node --no-warnings scripts/ueberwachung-probe.mjs --runden 3 --abstand 20 > ergebnis.json || status=$?
+          echo '### Überwachung-Vorprüfung (ohne Seiteninhalte)' >> "$GITHUB_STEP_SUMMARY"
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"; cat ergebnis.json >> "$GITHUB_STEP_SUMMARY"; echo '```' >> "$GITHUB_STEP_SUMMARY"
+          cat ergebnis.json
+          exit ${status:-0}

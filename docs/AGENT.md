@@ -91,6 +91,8 @@ Probleme werden zu priorisierten Vorgängen mit Empfehlung, ohne Doppelungen. Is
   - Die Kunden-App-Adresse nennt der Gründer.
   - Das Setzen der Variable ist eine Aktivierung und braucht Freigabe.
 
+**Vorprüfung vor dem Einschalten (nur lesend):** GitHub-Ablauf „Überwachung-Vorprüfung“ (`scripts/ueberwachung-probe.mjs`, nur auf Anforderung). Er führt den unveränderten Prüfcode des Agenten dreimal gegen die geplanten Adressen aus und zeigt Status, Antwortzeit, Anbieter und die Meldungen, die der Agent anlegen würde – ohne Seiteninhalte. Bestanden heißt: alle erreichbar, keine Meldung. Erst danach trägt der Gründer die Adressen in `UEBERWACHUNG` ein (Bereitstellung nur mit Freigabe). Grenze: Der Agent ruft aus dem Cloudflare-Netz ab, die Vorprüfung aus dem GitHub-Netz; ein Anbieter kann beide unterschiedlich behandeln. Deshalb nach dem Einschalten den ersten Lauf in der App prüfen.
+
 ### 6b. E-Mail (ab Agent 1.2.0, `server/agent-email.mjs`)
 - Wirksam erst mit den Worker-Secrets `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` und `GOOGLE_KEY` (mindestens 32 Zeichen) und `GOOGLE_REDIRECT` (https). Vorher: keine Zustimmung, kein Abruf.
 - `POST /v1/agent/google/start` (nur Gründer) liefert die Zustimmungsadresse mit genau `gmail.metadata`; der Zustand ist einmalig und 10 Minuten gültig.
