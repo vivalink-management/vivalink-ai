@@ -1,5 +1,13 @@
 # Änderungsprotokoll
 
+## Agent 1.3.3 (vorbereitet 07.12.2026; Bereitstellung nur mit Freigabe) – Diagnose des Code-Austauschs mit Google
+
+- **Anlass:** Seit 1.3.2 erkennt Google die Client-ID, und die Zustimmung (nur `gmail.metadata`) gelingt. Danach meldet der Agent jedoch „Verbindung fehlgeschlagen – Google hat den Zugang nicht bestätigt“ (20:32 Uhr mit 1.3.1, 21:32 Uhr mit 1.3.2). Bisher wurde nur der HTTP-Status ins Protokoll geschrieben.
+- **Neu:** Seite und Protokoll zeigen einen sicheren Fehlercode, z. B. `HTTP 401 invalid_client` oder `HTTP 400 invalid_grant`, dazu einen Hinweis zur wahrscheinlichen Ursache. Übernommen wird nur Googles Feld `error`, und nur aus einer festen Liste. Unbekannte Werte erscheinen als `sonstiger`, unlesbare Antworten als `unlesbar`, Netzfehler als `netz`.
+- Bei `invalid_client` steht zusätzlich nur, ob das Secret-Format unauffällig ist (Ja/Nein).
+- **Nie ausgegeben:** Code, Client-ID, Secret, Tokens, `error_description` oder anderer Antworttext von Google.
+- Keine neuen Rechte, keine Datenänderung, keine App-Änderung.
+
 ## Agent 1.3.2 (bereitgestellt 07.12.2026, PR #48, Version `630b2dbe`) – Google-Zugangsdaten bereinigen und prüfen
 
 - **Anlass:** Beim ersten Verbinden meldete Google „Error 401: invalid_client – The OAuth client was not found“. Der Code verwendet `GOOGLE_CLIENT_ID` korrekt, entfernte aber keine Leerzeichen, Zeilenumbrüche oder Anführungszeichen. Solche Zeichen gelangen beim Einfügen leicht mit hinein und machen die Client-ID für Google unbekannt.

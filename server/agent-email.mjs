@@ -96,6 +96,32 @@ export async function googleStart(c, wer) {
   return { status: 200, body: { url: googleZustimmungUrl({ clientId: googleKonfig(c.env).clientId, redirectUri: c.env.GOOGLE_REDIRECT, state }) } };
 }
 
+/* Datensparsame Diagnose des Code-Austauschs (ab 1.3.3): Aus Googles Fehlerantwort wird ausschließlich das standardisierte
+   Feld „error“ übernommen, und nur, wenn es in dieser festen Liste steht (RFC 6749 Abschnitt 5.2 und Google-Dokumentation).
+   Nie protokolliert: Code, Zugangsdaten, Tokens, „error_description“ oder sonstiger Antworttext. */
+export const TAUSCH_FEHLER = ["invalid_client", "invalid_grant", "redirect_uri_mismatch", "invalid_request", "unauthorized_client", "unsupported_grant_type", "invalid_scope", "access_denied", "admin_policy_enforced", "org_internal"];
+const TAUSCH_HINWEIS = {
+  invalid_client: "Google erkennt die Kombination aus Client-ID und Client-Secret nicht (Secret falsch oder gehört zu einem anderen Client).",
+  invalid_grant: "Der Bestätigungscode war abgelaufen oder schon verwendet. Bitte in der App erneut „Google verbinden“ wählen.",
+  redirect_uri_mismatch: "Die Weiterleitungsadresse stimmt nicht mit der in Google Cloud eingetragenen überein.",
+  unauthorized_client: "Dieser Client darf diesen Ablauf nicht verwenden (Client-Typ in Google Cloud prüfen).",
+};
+export async function googleFehlercode(r) {
+  try {
+    const j = await r.json();
+    const e = String((j && j.error) || "");
+    return TAUSCH_FEHLER.includes(e) ? e : e ? "sonstiger" : "ohne_code";
+  } catch {
+    return "unlesbar";
+  }
+}
+export function tauschDiagnose(d, k = {}) {
+  const teile = [d.stufe === "netz" ? "netz" : "HTTP " + (Number(d.http) || 0)];
+  if (d.code) teile.push(d.code);
+  if (d.code === "invalid_client") teile.push("Secret-Format " + (k.clientSecretFormat ? "ok" : "auffällig") + (k.clientSecretSiehtAusWieId ? ", Secret sieht aus wie Client-ID" : "") + (k.clientSecretBereinigt ? ", Secret bereinigt" : ""));
+  return teile.join(" ");
+}
+
 /* ---------- 2. Rückruf von Google (öffentlich erreichbar, geschützt durch den einmaligen Zustand) ---------- */
 const seite = (status, titel, text) => ({
   status,
@@ -119,15 +145,22 @@ export async function googleRueckruf(c, query, { fehlversuch } = {}) {
   const code = String(query.get("code") || "");
   if (!code || code.length > 512) return fehlt();
   let tok;
+  let d = { stufe: "netz", http: 0, code: "" };
   try {
     const g = googleKonfig(c.env);
     const body = new URLSearchParams({ code, client_id: g.clientId, client_secret: g.clientSecret, redirect_uri: c.env.GOOGLE_REDIRECT, grant_type: "authorization_code" });
     const r = await c.fetch(GMAIL.tokenUrl, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: body.toString() });
-    if (!r.ok) throw new Error("HTTP " + r.status);
+    d = { stufe: "antwort", http: r.status, code: "" };
+    if (!r.ok) {
+      d.code = await googleFehlercode(r);
+      throw new Error("abgelehnt");
+    }
     tok = await r.json();
   } catch (e) {
-    await c.protokoll({ art: "einstellung", was: "Google-Zustimmung fehlgeschlagen", grund: str(e && e.message, 80) });
-    return seite(502, "Verbindung fehlgeschlagen", "Google hat den Zugang nicht bestätigt. Es wurde nichts gespeichert. Bitte später erneut versuchen.");
+    const grund = tauschDiagnose(d, googleKonfigPruefung(c.env));
+    await c.protokoll({ art: "einstellung", was: "Google-Zustimmung fehlgeschlagen", grund });
+    const h = TAUSCH_HINWEIS[d.code] || (d.stufe === "netz" ? "Google war nicht erreichbar." : "Google hat unerwartet geantwortet.");
+    return seite(502, "Verbindung fehlgeschlagen", "Google hat den Zugang nicht bestätigt. Es wurde nichts gespeichert. " + h + " Fehlercode: " + grund + ".");
   }
   const p = pruefeGoogleZugang(tok);
   if (!p.ok || !tok.refresh_token) {
