@@ -28,6 +28,8 @@ test("Vorprüfung: erreichbare Webseite → bestanden, Anbieter erkannt, keine M
   expect(e.ok).toBe(true);
   expect(e.meldungen).toEqual([]);
   expect(e.runden).toHaveLength(3);
+  expect(e.ziele).toEqual(["Webseite"]); // nur Namen, keine Adressen (öffentliche Protokolle)
+  expect(JSON.stringify(e)).not.toContain("example.invalid");
   expect(e.runden.at(-1)[0]).toMatchObject({ name: "Webseite", ok: true, status: 200, anbieter: "Squarespace", umgeleitet: false });
   expect(f.calls.every((c) => c.method === "GET" && /^vivalink-agent\//.test(c.ua))).toBe(true);
   expect(f.calls).toHaveLength(3);

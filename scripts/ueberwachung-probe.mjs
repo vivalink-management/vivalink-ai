@@ -23,13 +23,14 @@ export async function probeLauf({ ueberwachung, runden = 3, abstandMs = 20e3, fe
   for (let i = 0; i < runden; i++) {
     if (i) await warte(abstandMs);
     const r = await runCron(deps, { now: jetzt(), manual: "erreichbarkeit" });
-    if (!r.ok) return { ok: false, fehler: "Agent-Lauf nicht ausgeführt: " + (r.why || "unbekannt"), ziele, runden: out, meldungen: [] };
+    if (!r.ok) return { ok: false, fehler: "Agent-Lauf nicht ausgeführt: " + (r.why || "unbekannt"), ziele: ziele.map((z) => z.name), runden: out, meldungen: [] };
     const letzter = ((await store.getMeta("web:letzter")) || { v: { ziele: [] } }).v.ziele;
     out.push(letzter.map((z) => ({ name: z.name, ok: z.ok, status: z.status, ms: z.ms, art: z.art, anbieter: z.anbieter, langsam: z.langsam, umgeleitet: z.umgeleitet })));
   }
   const meldungen = (await store.listItems({ statuses: ["offen"], limit: 100 })).map((i) => i.titel);
   const ok = out.at(-1).every((z) => z.ok) && meldungen.length === 0;
-  return { ok, ziele: ziele.map((z) => ({ name: z.name, url: z.url })), runden: out, meldungen };
+  // nur Namen, keine Adressen: die Ausgabe landet in öffentlichen Protokollen (GitHub), Adressen können intern sein
+  return { ok, ziele: ziele.map((z) => z.name), runden: out, meldungen };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

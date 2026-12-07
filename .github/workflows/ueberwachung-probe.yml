@@ -9,8 +9,8 @@ on:
   workflow_dispatch:
     inputs:
       adressen:
-        description: "Adressen wie in UEBERWACHUNG: Name=https://…, durch Komma getrennt (höchstens 4)"
-        required: true
+        description: "Nur öffentliche Adressen (Eingaben sind sichtbar): Name=https://…, durch Komma getrennt, höchstens 4. Leer = Repository-Secret UEBERWACHUNG_PROBE (für interne Adressen)"
+        required: false
         default: "Webseite=https://www.vivalink.me/"
 
 permissions:
@@ -27,8 +27,11 @@ jobs:
           node-version: 22
       - name: Vorprüfung (nur lesend)
         env:
-          UEBERWACHUNG: ${{ inputs.adressen }}
+          EINGABE: ${{ inputs.adressen }}
+          GEHEIM: ${{ secrets.UEBERWACHUNG_PROBE }}
         run: |
+          # Ausgabe enthält nur Namen, keine Adressen (öffentliches Repository)
+          export UEBERWACHUNG="${EINGABE:-$GEHEIM}"
           node --no-warnings scripts/ueberwachung-probe.mjs --runden 3 --abstand 20 > ergebnis.json || status=$?
           echo '### Überwachung-Vorprüfung (ohne Seiteninhalte)' >> "$GITHUB_STEP_SUMMARY"
           echo '```json' >> "$GITHUB_STEP_SUMMARY"; cat ergebnis.json >> "$GITHUB_STEP_SUMMARY"; echo '```' >> "$GITHUB_STEP_SUMMARY"
