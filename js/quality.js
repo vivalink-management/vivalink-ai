@@ -20,6 +20,21 @@ const QUALITY_RULES = [
   "Keine Wiederholung: Was früher schon empfohlen wurde, nicht erneut als neu anbieten – darauf aufbauen (umgesetzt? Ergebnis?) oder Neues vorschlagen.",
 ];
 
+/* Zusagen und Verpflichtungen in Kundenantworten (Erstattung, Gutschein, Rabatt, kostenlos, Garantie, Vertrag, Kündigung,
+   Storno). Gemeinsame Liste für die Entwurfsprüfung (E-Mail) und den KI-Chat. */
+const ZUSAGE_RE = /\b(erstatt\w*|rückerstatt\w*|gutschein\w*|rabatt\w*|kostenlos\w*|gratis|garantier\w*|versprech\w*|zusage\w*|vertrag\w*|kündig\w*|storn\w*)/gi;
+const KUNDE_ANREDE_RE = /(^|\n)\s*(\*\*)?(sehr geehrte[rs]?|hallo|liebe[rs]?|guten tag)\b[^\n]{0,60}\n/i;
+const KUNDE_GRUSS_RE = /(viele|beste|freundliche|liebe|herzliche) grüße|mit freundlichen grüßen/i;
+/* Ab 2.28.1: Enthält eine Chat-Antwort einen Antworttext an Kunden (Anrede und Grußformel), werden Zusagen gemeldet, die
+   der Gründer in seiner Nachricht nicht selbst genannt hat. Über Zusagen entscheidet nur der Gründer. */
+function kundenZusagen(answer, question) {
+  const a = String(answer || "");
+  if (!(KUNDE_ANREDE_RE.test(a) && KUNDE_GRUSS_RE.test(a))) return [];
+  const q = String(question || "").toLowerCase();
+  return [...new Set((a.match(ZUSAGE_RE) || []).map((x) => x.toLowerCase()).filter((x) => !q.includes(x.slice(0, 6))))];
+}
+const zusageHinweis = (z) => "⚠️ Vor dem Senden prüfen: Der Antworttext enthält eine mögliche Zusage („" + z.slice(0, 4).join("“, „") + "“), die du nicht vorgegeben hast. Darüber entscheidest nur du.";
+
 /* Verlauf einer Kennzahl über die ganze Zeit (inkl. „Früherer Stand“), höchstens 7 Punkte: erster Wert, je Monat der
    letzte, aktueller Wert. Ungeprüfte Verwaltungswerte (Testdaten) nie. */
 function kpiHistory(m, max = 7) {

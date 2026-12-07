@@ -105,7 +105,10 @@ export async function diagnose(deps = {}) {
   if (ci && ci.conclusion && ci.conclusion !== "success") {
     const h = ci.at ? new Date(ci.at).getUTCHours() : null;
     const zeit = h != null && h < 4 ? " Der Lauf startete um " + h + " Uhr UTC – uhrzeitabhängige Tests zuerst prüfen (z. B. Tagesgrenzen, Gesundheitscheck ab 4 Uhr UTC)." : "";
-    add("live:ci_failed", 2, "Tests auf main fehlgeschlagen", (ci.failed && ci.failed.length ? "Fehlgeschlagen: " + ci.failed.slice(0, 5).join("; ") + ". " : "") + "Ergebnis: " + ci.conclusion + "." + zeit, { url: ci.url });
+    const neuer = ci.neuer ? " Ein neuerer Lauf ist " + (ci.neuer.status === "completed" ? "abgeschlossen (" + ci.neuer.conclusion + ")." : "noch nicht fertig.") : "";
+    if (ci.conclusion === "cancelled" && ci.grund === "zeitgrenze") add("live:ci_timeout", 2, "Tests auf main: Zeitgrenze überschritten", "Der Lauf wurde nach Erreichen der Zeitgrenze abgebrochen; Testergebnisse fehlen deshalb." + neuer, { url: ci.url });
+    else if (ci.conclusion === "cancelled" && ci.grund === "abgeloest") add("hinweis:ci_abgeloest", 1, "Testlauf auf main durch einen neueren Lauf ersetzt", "Planmäßig abgebrochen, kein Fehler." + neuer, { url: ci.url });
+    else add("live:ci_failed", 2, "Tests auf main fehlgeschlagen", (ci.failed && ci.failed.length ? "Fehlgeschlagen: " + ci.failed.slice(0, 5).join("; ") + ". " : "") + "Ergebnis: " + ci.conclusion + "." + zeit + neuer, { url: ci.url });
   }
   const sev = B.reduce((m, b) => Math.max(m, b.sev), 0);
   return { at: new Date(now).toISOString(), version: liveVersion, ok: sev < 2, sev, befunde: B };
@@ -123,21 +126,34 @@ export function markdown(r) {
   return L.join("\n");
 }
 
-/* Letzter abgeschlossener Testlauf auf main (GitHub-API, nur Lesen; in Actions mit dem Lese-Token des Laufs) */
-async function ciLatest() {
-  const repo = process.env.GITHUB_REPOSITORY,
-    tok = process.env.GITHUB_TOKEN;
+/* Letzter abgeschlossener Testlauf auf main (GitHub-API, nur Lesen; in Actions mit dem Lese-Token des Laufs).
+   Bei „cancelled“ wird unterschieden: Zeitgrenze überschritten (Anmerkung von GitHub am Prüflauf) oder durch einen neueren
+   Lauf planmäßig ersetzt (Gruppe mit cancel-in-progress) – nur Ersteres ist eine Störung. */
+export async function ciLatest({ fetchFn = fetch, repo = process.env.GITHUB_REPOSITORY, tok = process.env.GITHUB_TOKEN } = {}) {
   if (!repo) return null;
   const h = { accept: "application/vnd.github+json", ...(tok ? { authorization: "Bearer " + tok } : {}) };
-  const r = await (await fetch(`https://api.github.com/repos/${repo}/actions/workflows/tests.yml/runs?branch=main&status=completed&per_page=1`, { headers: h })).json();
-  const run = r.workflow_runs && r.workflow_runs[0];
+  const get = async (url) => (await fetchFn(url, { headers: h })).json();
+  const r = await get(`https://api.github.com/repos/${repo}/actions/workflows/tests.yml/runs?branch=main&per_page=10`);
+  const runs = (r && r.workflow_runs) || [];
+  const run = runs.find((x) => x.status === "completed");
   if (!run) return null;
-  let failed = [];
+  const n = runs.find((x) => x !== run && Date.parse(x.created_at) > Date.parse(run.created_at));
+  let failed = [],
+    grund = null;
   if (run.conclusion !== "success") {
-    const jobs = await (await fetch(run.jobs_url, { headers: h })).json();
-    failed = (jobs.jobs || []).flatMap((j) => (j.steps || []).filter((s) => s.conclusion === "failure").map((s) => j.name + " › " + s.name));
+    const jobs = (await get(run.jobs_url)).jobs || [];
+    failed = jobs.flatMap((j) => (j.steps || []).filter((s) => s.conclusion === "failure").map((s) => j.name + " › " + s.name));
+    if (run.conclusion === "cancelled") {
+      let zeit = false;
+      for (const j of jobs) {
+        if (!j.check_run_url) continue;
+        const an = await get(j.check_run_url + "/annotations").catch(() => []);
+        if ((Array.isArray(an) ? an : []).some((a) => /maximum execution time/i.test(String(a.message || "")))) zeit = true;
+      }
+      grund = zeit ? "zeitgrenze" : n ? "abgeloest" : "abgebrochen";
+    }
   }
-  return { conclusion: run.conclusion, at: run.run_started_at || run.created_at, url: run.html_url, failed };
+  return { conclusion: run.conclusion, at: run.run_started_at || run.created_at, url: run.html_url, failed, grund, neuer: n ? { status: n.status, conclusion: n.conclusion } : null };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

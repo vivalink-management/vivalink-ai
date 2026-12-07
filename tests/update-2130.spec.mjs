@@ -5,7 +5,7 @@
 import { test, expect } from "@playwright/test";
 import { APP, SCHEMA } from "./version.mjs";
 import { spawn } from "node:child_process";
-import { ready, reloadReady, state } from "./helpers.mjs";
+import { ready, reloadReady, state, swReady } from "./helpers.mjs";
 import { v2State } from "./fixtures.mjs";
 
 test.use({ serviceWorkers: "allow" });
@@ -32,7 +32,7 @@ async function stop() {
 test.afterEach(stop);
 const version = (page) => page.evaluate(() => APP_VERSION);
 async function waitController(page) {
-  await page.evaluate(() => navigator.serviceWorker.ready);
+  await swReady(page);
   if (!(await page.evaluate(() => !!navigator.serviceWorker.controller))) {
     await reloadReady(page);
   }

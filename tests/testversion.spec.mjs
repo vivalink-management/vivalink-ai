@@ -3,7 +3,7 @@
 import { test, expect } from "@playwright/test";
 import { APP, SCHEMA, CACHE } from "./version.mjs";
 import { spawn, execFileSync } from "node:child_process";
-import { ready, state } from "./helpers.mjs";
+import { ready, state, swReady } from "./helpers.mjs";
 
 test.describe.configure({ mode: "serial" });
 let prod, testv, P, T;
@@ -103,7 +103,7 @@ test.describe("Offline-Speicher sind getrennt", () => {
       }, [stale, ...foreign]);
       await page.goto(base);
       await ready(page);
-      await page.evaluate(() => navigator.serviceWorker.ready);
+      await swReady(page);
       await expect.poll(() => page.evaluate(async () => await caches.keys())).toContain(mine);
       // eigener veralteter Speicher wird aufgeräumt (bei der echten App: der alte Speicher von Version 1)
       await expect.poll(() => page.evaluate(async () => await caches.keys())).not.toContain(stale);

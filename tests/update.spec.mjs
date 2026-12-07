@@ -3,7 +3,7 @@
 import { test, expect } from "@playwright/test";
 import { APP, SCHEMA, CACHE, METRICS } from "./version.mjs";
 import { spawn } from "node:child_process";
-import { ready, reloadReady, state, kv, stubClipboard, waitClip } from "./helpers.mjs";
+import { ready, reloadReady, state, kv, stubClipboard, waitClip, swReady } from "./helpers.mjs";
 import { v2State } from "./fixtures.mjs";
 
 test.use({ serviceWorkers: "allow" });
@@ -28,7 +28,7 @@ const version = (page) => page.evaluate(() => (typeof APP_VERSION === "undefined
 /* Wartet, bis der Service Worker die Seite kontrolliert. Wurde die Seite genau während der Aktivierung
    neu geladen, übernimmt der Browser sie erst beim nächsten Öffnen – wie auf dem Gerät. Dann einmal neu öffnen. */
 async function waitController(page) {
-  await page.evaluate(() => navigator.serviceWorker.ready);
+  await swReady(page);
   if (!(await page.evaluate(() => !!navigator.serviceWorker.controller))) {
     await reloadReady(page);
   }

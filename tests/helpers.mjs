@@ -57,6 +57,23 @@ export async function reloadReady(page) {
   }
   await ready(page);
 }
+/* Warten, bis ein Service Worker aktiv ist – höchstens 30 s statt unbegrenzt. Kommt keiner (WebKit, CI 04.12.2026: Test
+   hing bis zur Testgrenze), schlägt der Test mit dem Zustand der Registrierung und den Protokolleinträgen der App zum
+   Service Worker fehl; es wird nichts wiederholt oder übersprungen. */
+export async function swReady(page, ms = 30_000) {
+  const ok = await page.evaluate((ms) => Promise.race([navigator.serviceWorker.ready.then(() => true), new Promise((r) => setTimeout(() => r(false), ms))]), ms);
+  if (ok) return;
+  const d = await page
+    .evaluate(async () => {
+      const sw = navigator.serviceWorker;
+      const reg = await Promise.race([sw.getRegistration(), new Promise((r) => setTimeout(() => r("zeitüberschreitung"), 2000))]);
+      const st = (w) => (w ? w.state : "-");
+      const log = typeof LOG !== "undefined" && Array.isArray(LOG) ? LOG.filter((e) => /sw/i.test(e.code || "")).slice(-5) : "kein Protokoll";
+      return { version: typeof APP_VERSION === "undefined" ? "?" : APP_VERSION, controller: sw.controller ? sw.controller.state : "-", reg: reg && typeof reg === "object" ? { aktiv: st(reg.active), wartend: st(reg.waiting), installierend: st(reg.installing) } : String(reg), log };
+    })
+    .catch((x) => "Seite nicht auswertbar: " + (x && x.message));
+  throw new Error("Service Worker nach " + ms / 1000 + " s nicht bereit. Diagnose: " + JSON.stringify(d));
+}
 export async function open(page) {
   await page.goto("/");
   await ready(page);
