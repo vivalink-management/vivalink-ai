@@ -75,7 +75,20 @@ export const KATEGORIEN = {
   werbung: { titel: "Werbung oder Newsletter", area: "email", sev: 0, fristH: 0 },
   system: { titel: "Automatische Nachricht", area: "email", sev: 0, fristH: 0 },
   sonstiges: { titel: "Sonstige E-Mail", area: "email", sev: 0, fristH: 0 },
+  // App Store (Apple) und Google Play: Meldungen zum Betrieb der Kunden-Apps (ab Agent 1.3.0). Nur Hinweise, keine Aktion.
+  appstore_kritisch: { titel: "App Store/Google Play: Handlung nötig", area: "technik", sev: 3, fristH: 24 },
+  appstore: { titel: "App Store/Google Play: Statusmeldung", area: "technik", sev: 1, fristH: 0 },
 };
+/* Absender von Apple (App Store Connect, Developer) und Google Play (Play Console). Nur Domain bzw. Absenderteil aus der
+   Kopfzeile – sie kann gefälscht sein; Gmail weist Fälschungen von apple.com/google.com wegen DMARC in der Regel ab. Der
+   Hinweis verweist deshalb immer auf die Konsole selbst, nie auf Links aus der E-Mail. */
+const istApple = (d) => d === "apple.com" || d.endsWith(".apple.com");
+const istGooglePlay = (d, from, betreff) => (d === "google.com" || d.endsWith(".google.com")) && (/play/i.test(String(from).split("@")[0]) || /(google play|play console|android)/i.test(betreff));
+const STORE_KRITISCH = /(reject|abgelehnt|ablehnung|guideline|richtlinie|policy|verstoß|violation|suspend|gesperrt|sperrung|removed|entfernt|terminat|action required|handlung erforderlich|aktion erforderlich|maßnahme erforderlich|warning|warnung|expir|abgelaufen|läuft ab|agreement|vereinbarung)/i;
+export function storeArt({ from = "", domain = "", betreff = "" }) {
+  if (!istApple(domain) && !istGooglePlay(domain, from, betreff)) return null;
+  return STORE_KRITISCH.test(betreff) ? "appstore_kritisch" : "appstore";
+}
 const KAT_RE = [
   ["mahnung", /\b(mahnung|zahlungserinnerung|überfällig|letzte erinnerung|payment reminder|overdue)\b/i],
   ["storno", /(storn|erstatt|rückerstatt|absage|absagen|kündig|abmeld|refund|cancel)/i],
@@ -132,6 +145,10 @@ export function emailMeta(msg, { eigeneDomains = [] } = {}) {
   let kategorie = auto ? "system" : einordnen({ betreff: rohBetreff, domain, labels: msg.labelIds, listUnsubscribe: !!h["list-unsubscribe"], eigeneDomains });
   // Absender ohne Antwortmöglichkeit (no-reply): Rechnungen und Mahnungen bleiben, alles andere ist automatisch
   if (/(no-?reply|do-?not-?reply|mailer-daemon|postmaster)@/i.test(h.from || "") && !["rechnung", "mahnung", "werbung"].includes(kategorie)) kategorie = "system";
+  // App Store/Google Play (meist no-reply): kritische Meldungen immer, Statusmeldungen nur ohne Werbung; nie aus Spam/Papierkorb
+  const L = new Set(msg.labelIds || []);
+  const st = L.has("SPAM") || L.has("TRASH") ? null : storeArt({ from: h.from, domain, betreff: rohBetreff });
+  if (st === "appstore_kritisch" || (st === "appstore" && kategorie !== "werbung")) kategorie = st;
   const zeit = Number(msg.internalDate) || Date.parse(h.date) || 0;
   return { gid: str(msg.id, 64).replace(/[^A-Za-z0-9]/g, ""), domain, betreff: bereinige(rohBetreff, 80), kategorie, zeit, ungelesen: (msg.labelIds || []).includes("UNREAD") };
 }
@@ -163,7 +180,9 @@ export function emailVorgaenge(metas, { now = Date.now() } = {}) {
     items.push({
       area: k.area,
       titel: k.titel + ": „" + (m.betreff || "ohne Betreff") + "“",
-      detail: "E-Mail von " + herkunft(m.domain) + (m.ungelesen ? " (ungelesen)" : "") + ". Inhalt nur in Gmail bzw. auf dem Gerät öffnen – der Agent liest keine Nachrichtentexte.",
+      detail:
+        "E-Mail von " + herkunft(m.domain) + (m.ungelesen ? " (ungelesen)" : "") + ". Inhalt nur in Gmail bzw. auf dem Gerät öffnen – der Agent liest keine Nachrichtentexte." +
+        (m.kategorie.startsWith("appstore") ? " Absender laut Kopfzeile: Bitte direkt in App Store Connect bzw. der Play Console prüfen, nicht über Links aus der E-Mail." : ""),
       sev: k.sev,
       idem: "email:" + m.gid,
       action: null,

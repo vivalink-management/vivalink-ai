@@ -106,12 +106,18 @@ Probleme werden zu priorisierten Vorgängen mit Empfehlung, ohne Doppelungen. Is
 - **Adressen nicht ins öffentliche Repository:** Beim Einschalten wird `UEBERWACHUNG` als **Worker-Secret** gesetzt (`wrangler secret put UEBERWACHUNG`), und die leere Variable wird aus `agent-wrangler.toml` entfernt (Cloudflare erlaubt denselben Namen nicht doppelt). Der vollständige Wert liegt im privaten Repository (`vivalink-verwaltung-intern/ueberwachung/ZIELE.md`).
 - Vorprüfung: öffentliche Adressen per Eingabe, interne über das Repository-Secret `UEBERWACHUNG_PROBE`; die Ausgabe enthält nur Namen.
 
+**Supabase-Verfügbarkeit (ab Agent 1.3.0, nicht aktiviert):**
+- Zusätzliches Ziel „Supabase (Server der Apps)“ über die Worker-Variable `SUPABASE_PRUEFADRESSE`, außerhalb der 4 Web-Adressen.
+- Erlaubt ist nur `https://<projekt>.supabase.co/functions/v1/…`, ohne Zugangsdaten, ohne Parameter. Vorgesehen ist die öffentliche Versionsadresse der Verwaltungsanbindung (`…/management-kpis/version`), die ohne Schlüssel mit 200 antwortet und keine Kundendaten enthält.
+- Gleicher Takt und gleiche Regeln wie oben (alle 3 Stunden, nur GET, Störung nach 2 Fehlschlägen). Die Störung verweist zusätzlich auf status.supabase.com und nennt die betroffenen Apps und den Verwaltungsbereich.
+- Prüft nur, ob das Supabase-Projekt antwortet; keine Datenbankabfrage, kein Schlüssel. Tests: `tests/agent-appstore.spec.mjs`.
+
 ### 6c. Native Kunden-Apps (iOS/Swift, Android/Kotlin) – Möglichkeiten (Analyse 07.12.2026, nichts eingerichtet)
 Eine App auf den Geräten der Kunden lässt sich von außen nicht „aufrufen“ wie eine Webseite. Sicher und lesend überwachbar ist, **ob sie erreichbar und lauffähig ist**:
 
 | Möglichkeit | Was sie zeigt | Zugang / Kosten | Bewertung |
 |---|---|---|---|
-| A. **Server, von denen die Apps abhängen** (Supabase-Projekt, ggf. weitere Dienste) | Ausfall des Backends = Apps funktionieren nicht | ohne Zugang; die Verwaltungsanbindung (Edge Function) wird schon lesend geprüft | **empfohlen**; braucht eine kleine Agent-Erweiterung („erwarteter Status“, weil der Server ohne Zugang mit 401 antwortet) und eine Freigabe |
+| A. **Server, von denen die Apps abhängen** (Supabase-Projekt, ggf. weitere Dienste) | Ausfall des Backends = Apps funktionieren nicht | ohne Zugang; die öffentliche Versionsadresse der Edge Function antwortet ohne Schlüssel mit 200 | **empfohlen**; umgesetzt in 1.3.0 (siehe 6a) |
 | B. **E-Mails von Apple und Google einordnen** (App-Prüfung abgelehnt, Richtlinienhinweis, Zahlungs-/Vertragsthemen) | Störungen im Store-Betrieb | über den geplanten E-Mail-Baustein (nur Kopfzeilen), **keine neuen Rechte** | **empfohlen**, sobald Google verbunden ist |
 | C. **iOS: Apple „iTunes Search API“** (öffentlich, ohne Zugang) | ob die App im App Store auffindbar ist, aktuelle Version, Bewertungsdurchschnitt | ohne Zugang, kostenlos; braucht die App-Store-ID oder Bundle-ID | **geeignet**; kleine Agent-Erweiterung |
 | D. Android: Google Play Developer Reporting API | Absturz- und „reagiert nicht“-Raten | Dienstkonto mit Lesezugriff in der Play Console (kostenlos, aber **neuer Zugang**) | erst später und nur mit Ihrer Entscheidung |
@@ -119,6 +125,23 @@ Eine App auf den Geräten der Kunden lässt sich von außen nicht „aufrufen“
 | ✗ Inhalte der Play-Store-Seite auslesen | – | keine offizielle Schnittstelle | **ausgeschlossen** (Richtlinie) |
 
 Keine dieser Möglichkeiten meldet sich an, sendet Formulare, bucht oder ändert Kundendaten.
+
+**Umgesetzt in Agent 1.3.0 (Freigabe der Funktionen 07.12.2026; Bereitstellung und Einträge nur mit gesonderter Freigabe):** A, B und C. D und E nicht (der Gründer verzichtet vorerst auf Zugänge zu Google Play und App Store Connect).
+
+**C – iOS-App im App Store (`APPSTORE_IOS`, `APPSTORE_LAND`):**
+- Aufgabe „appstore“ (Technik, Beobachten), einmal täglich ein GET an `https://itunes.apple.com/lookup?id=…` bzw. `?bundleId=…` mit `country` (Standard `de`). Öffentliche Schnittstelle von Apple, ohne Schlüssel, kostenlos.
+- `APPSTORE_IOS`: numerische App-ID (6–12 Ziffern) oder Bundle-ID; alles andere wird ignoriert. Leer = kein Abruf, kein Protokolleintrag.
+- Gespeichert: nur Version, Datum der Version, Bewertungsschnitt und -anzahl (`appstore:ios`), angezeigt im Status.
+- Meldungen:
+  - „iOS-App im App Store nicht auffindbar“ (Stufe 3) erst nach 2 Abfragen in Folge mit Antwort „0 Treffer“; erledigt, sobald sie wieder gefunden wird.
+  - Antwortet Apple nicht oder drosselt (z. B. 403/429; Apple begrenzt auf etwa 20 Abfragen je Minute), wird das nur vermerkt – keine Störung.
+  - Neue Version: einmaliger Hinweis (Stufe 1). Bewertungsschnitt fällt um mindestens 0,3: Hinweis (Stufe 2). Der Agent antwortet nie auf Bewertungen.
+- Android: keine gleichwertige offizielle öffentliche Schnittstelle; Store-Seiten werden nicht ausgelesen. Android wird über A (Server) und B (E-Mails von Google Play) abgedeckt.
+
+**B – E-Mails von Apple und Google Play (im E-Mail-Baustein, nur Kopfzeilen, keine neuen Rechte):**
+- Absenderdomain `apple.com` (auch Unterdomains) bzw. `google.com` mit Play-Bezug (Absender oder Betreff).
+- „App Store/Google Play: Handlung nötig“ (Technik, Stufe 3, Frist 24 Stunden) bei Betreffen wie abgelehnt, Richtlinie, Verstoß, gesperrt, entfernt, Handlung erforderlich, Vertrag, läuft ab. Sonst „Statusmeldung“ (Stufe 1). Werbung von Apple bleibt Werbung; Spam und Papierkorb werden nie zu Vorgängen.
+- Der Hinweis verweist immer direkt auf App Store Connect bzw. die Play Console, nie auf Links aus der E-Mail (Kopfzeilen können gefälscht sein).
 
 ### 6b. E-Mail (ab Agent 1.2.0, `server/agent-email.mjs`)
 - Wirksam erst mit den Worker-Secrets `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` und `GOOGLE_KEY` (mindestens 32 Zeichen) und `GOOGLE_REDIRECT` (https). Vorher: keine Zustimmung, kein Abruf.
@@ -159,6 +182,12 @@ Ein Konnektor ist ein Modul `run(type, args)`. Seine Zugänge liegen nur als Wor
 ## 9. Bereitstellung (nur nach Freigabe)
 
 **Stand 07.12.2026:** Agent 1.2.0 ist bereitgestellt (Version `701b2ca7`). Rückkehrpunkt 1.1.0: `aa787c1d`. Ablauf und Ergebnisse stehen in `docs/ENTWICKLUNGSSTAND.md`. Gerätetest des Not-Aus am 07.12.2026 bestanden; der Nachweis erfolgt über das geschützte Protokoll in der App.
+
+### Agent 1.3.0 (Programmstand, nicht bereitgestellt)
+- Neu: Supabase-Verfügbarkeit (6a), iOS-App im App Store und E-Mails von Apple/Google Play (6c). Alle drei sind ohne Einträge (`SUPABASE_PRUEFADRESSE`, `APPSTORE_IOS`, Google-Verbindung) still: kein Abruf, kein Protokolleintrag.
+- Update- und Rückkehrtest gegen den unveränderten Code von 1.2.0 (`tests/fixtures/agent-v120/`, Stand 486d872) auf derselben Datenbank: `tests/agent-update-130.spec.mjs`.
+- **Zusammenführen und Bereitstellen gehören zusammen:** Die Live-Prüfung vergleicht die bereitgestellte Version mit dem Programmstand in `main`. Ablauf wie bei 1.2.0: Freigabe → `wrangler deploy` → Vorher-/Nachher-Prüfung → Zusammenführen. Rückkehrpunkt ist dann 1.2.0 (`701b2ca7`).
+- Die Einträge `SUPABASE_PRUEFADRESSE` und `APPSTORE_IOS` sind getrennte Aktivierungen mit eigener Freigabe.
 
 ### Agent 1.2.0 (bereitgestellt 07.12.2026, Ablauf als Vorlage)
 **Was sich mit der Bereitstellung allein ändert:**
