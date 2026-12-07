@@ -1,0 +1,43 @@
+# Domainwechsel-Vorbereitung: DNS-Stand von vivalink.me – NUR LESEND, nur auf Anforderung (kein Zeitplan).
+# Fragt öffentliche DNS-Einträge über DNS-over-HTTPS ab (kostenlos, ohne Zugang) und gibt nur Anzahl, Prüfsumme und
+# Ja/Nein-Merkmale aus (keine Einträge im Klartext). Mit „vorher“ (Ausgabe eines früheren Laufs) wird verglichen:
+# Der Lauf schlägt fehl, wenn sich ein für die E-Mail von Google Workspace nötiger Eintrag geändert hat.
+# Ändert nichts an Domain, DNS oder Webseite. Ablauf: docs/DOMAINWECHSEL.md.
+name: DNS-Stand
+
+on:
+  workflow_dispatch:
+    inputs:
+      vorher:
+        description: "Optional: JSON-Ausgabe eines früheren Laufs (für den Vorher-/Nachher-Vergleich)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  dns:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: DNS-Stand erfassen (nur lesend)
+        env:
+          VORHER: ${{ inputs.vorher }}
+        run: |
+          node scripts/dns-stand.mjs vivalink.me > jetzt.json
+          echo '### DNS-Stand vivalink.me (nur Prüfsummen und Merkmale)' >> "$GITHUB_STEP_SUMMARY"
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"; cat jetzt.json >> "$GITHUB_STEP_SUMMARY"; echo '```' >> "$GITHUB_STEP_SUMMARY"
+          cat jetzt.json
+          if [ -n "$VORHER" ]; then
+            printf '%s' "$VORHER" > vorher.json
+            node scripts/dns-stand.mjs vivalink.me --vergleich vorher.json | tee vergleich.txt || status=$?
+            { echo '### Vergleich'; echo '```'; cat vergleich.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit ${status:-0}
+          fi

@@ -81,6 +81,15 @@ Probleme werden zu priorisierten Vorgängen mit Empfehlung, ohne Doppelungen. Is
 - Störung „Nicht erreichbar: <Name>“ erst nach 2 Fehlschlägen in Folge; erledigt erst nach einer wieder erfolgreichen Prüfung (Statuscode und Antwortzeit im Grund).
 - Gespeichert werden nur Status, Antwortzeit, Fehlerzahl und ein Fingerabdruck des Inhalts (zur Anzeige „zuletzt geändert“), nie der Inhalt selbst.
 - Not-Aus und Stufe „Aus“ (Technik) verhindern die Abrufe. Tests: `tests/agent-ueberwachung.spec.mjs`.
+- **Ausbau (vor der Bereitstellung):**
+  - **Art der Störung:** `https` (auch Cloudflare-Status 525/526), `dns`, `zeit`, `server` (5xx), `seite` (4xx), `netz`. Jede Art hat eine eigene Empfehlung.
+  - **Anbieter:** aus der öffentlichen Kopfzeile `server` (Squarespace, Cloudflare, GitHub Pages). Ein Wechsel ergibt einmalig den Hinweis „Anbieterwechsel erkannt“ (Stufe 1, keine Störung, nicht in `/health`).
+  - **Langsam:** über 3 Sekunden **und** mehr als das Dreifache des eigenen gleitenden Mittels (ab 3 Messungen), 2× in Folge. Meldung Stufe 1; erledigt, sobald es wieder normal ist.
+  - **Fremde Weiterleitung:** Die Adresse endet auf einer anderen Domain (`www.` zählt nicht als fremd). Meldung Stufe 2, gespeichert nur der Hostname.
+- **Für den Domainwechsel** (`docs/DOMAINWECHSEL.md`):
+  - Beispiel: `UEBERWACHUNG = "Webseite=https://www.vivalink.me/,Neue Webseite=https://vivalink-webseite.hidden-art-0326.workers.dev/,Kunden-App=https://…"`.
+  - Die Kunden-App-Adresse nennt der Gründer.
+  - Das Setzen der Variable ist eine Aktivierung und braucht Freigabe.
 
 ### 6b. E-Mail (ab Agent 1.2.0, `server/agent-email.mjs`)
 - Wirksam erst mit den Worker-Secrets `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` und `GOOGLE_KEY` (mindestens 32 Zeichen) und `GOOGLE_REDIRECT` (https). Vorher: keine Zustimmung, kein Abruf.

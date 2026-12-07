@@ -1,6 +1,18 @@
 # Änderungsprotokoll
 
-## 2.28.1 (in Vorbereitung, Veröffentlichung nur nach Freigabe des Gründers) – Zusagen in Kundenantworten, Selbstdiagnose
+## 2.29.0 (in Vorbereitung, Veröffentlichung nur nach Freigabe des Gründers) – Überwachung von Webseiten ausgebaut, Domainwechsel vorbereitet
+
+- **Agent 1.2.0, Überwachung (weiterhin nur lesend, nur GET, nicht aktiviert):**
+  - Art der Störung wird unterschieden: HTTPS/Zertifikat, DNS, Zeitüberschreitung, Serverfehler, fehlende Seite. Jede Art hat eine eigene Empfehlung.
+  - Anbieter wird an der öffentlichen Kopfzeile erkannt (Squarespace, Cloudflare). Ein Wechsel ergibt genau einen Hinweis, keine Störung.
+  - Ungewöhnliche Antwortzeit: erst ab 3 Sekunden und dem Dreifachen des eigenen Mittels, 2× in Folge.
+  - Weiterleitung auf eine fremde Domain wird gemeldet (nur Hostname, kein Pfad).
+  - Heutige und künftige Webseite werden getrennt geführt.
+- **App:** Die Agent-Ansicht zeigt Anbieter, Art der Störung und „langsam“. Ältere Agenten (1.1.0) liefern diese Angaben nicht; die Anzeige bleibt dann wie bisher.
+- **Domainwechsel vorbereitet:** Plan `docs/DOMAINWECHSEL.md` (E-Mail von Google Workspace bleibt erhalten, Rückweg). Lesende Vorher-/Nachher-Prüfung der DNS-Einträge `scripts/dns-stand.mjs` und GitHub-Ablauf „DNS-Stand“ (nur auf Anforderung, nur Prüfsummen). Nichts an Domain, DNS oder Webseite geändert.
+- Keine Änderung am Datenformat.
+
+## 2.28.1 (veröffentlicht 07.12.2026, PR #42) – Zusagen in Kundenantworten, Selbstdiagnose
 
 - **KI-Chat: Kundenantworten ohne ungedeckte Zusagen.**
   - Enthält eine Antwort einen Text an Kunden (Anrede und Grußformel) mit einer Zusage, die du nicht selbst genannt hast (Erstattung, Gutschein, Rabatt, kostenlos, Garantie, Vertrag, Kündigung, Storno), wird sie einmal gezielt überarbeitet: ohne Zusage, mit Platzhalter [Entscheidung: …].

@@ -4,7 +4,7 @@
 // verhindern Abrufe; ohne Adressen kein Abruf und kein Protokolleintrag; keine Seiteninhalte gespeichert oder gemeldet.
 // Nur künstliche Adressen (example.org), keine echten Server.
 import { test, expect } from "@playwright/test";
-import { handleAgent, runCron, webZiele, WEB_MAX, sha256hex } from "../server/agent-core.mjs";
+import { handleAgent, runCron, webZiele, WEB_MAX, sha256hex, webFehlerArt, WEB_ART } from "../server/agent-core.mjs";
 import { agentStore, readOnlyVault } from "../server/agent-store.mjs";
 import { d1Store } from "../server/d1-store.mjs";
 import { sqliteD1 } from "./sqlite-d1.mjs";
@@ -136,4 +136,133 @@ test("Not-Aus und Stufe „Aus“ für Technik: keine Abrufe; der Agent ändert 
   await runCron(deps, { now: T0 + 6 * H });
   expect(net.calls.length).toBe(2);
   expect(net.calls.every((c) => c.method === "GET")).toBe(true);
+});
+
+// Agent 1.2.0, Ausbau: Art der Störung (HTTPS/DNS/…), Anbieter (Squarespace ↔ Cloudflare beim Domainwechsel),
+// ungewöhnliche Antwortzeit und Weiterleitung auf fremde Domains. Weiterhin nur GET, keine Inhalte gespeichert.
+function netz2(zustand) {
+  const calls = [];
+  const f = async (url, init = {}) => {
+    calls.push({ url, method: init.method || "GET" });
+    const z = zustand[url] || {};
+    if (z.verzoegerung) VERSATZ.ms += z.verzoegerung; // simulierte Antwortzeit ohne echtes Warten
+    if (z.fehler) throw new Error(z.fehler);
+    const r = new Response(z.text || "<html>ok</html>", { status: z.status || 200, headers: z.server ? { server: z.server } : {} });
+    if (z.ziel) Object.defineProperty(r, "url", { value: z.ziel });
+    return r;
+  };
+  f.calls = calls;
+  return f;
+}
+const VERSATZ = { ms: 0 };
+async function setup2(zustand, ziele = "Webseite=" + WEB) {
+  const s = await setup({}, { UEBERWACHUNG: ziele });
+  s.deps.fetch = netz2(zustand);
+  return s;
+}
+test.describe("Ausbau der Überwachung", () => {
+  const echt = Date.now;
+  test.beforeEach(() => {
+    VERSATZ.ms = 0;
+    Date.now = () => echt() + VERSATZ.ms;
+  });
+  test.afterEach(() => {
+    Date.now = echt;
+  });
+
+  test("Art der Störung: HTTPS/Zertifikat, DNS, Zeitüberschreitung und Serverfehler werden unterschieden", () => {
+    expect(webFehlerArt({ status: 526 })).toBe("https");
+    expect(webFehlerArt({ status: 525 })).toBe("https");
+    expect(webFehlerArt({ status: 0, error: "nicht erreichbar (SSL handshake failed)" })).toBe("https");
+    expect(webFehlerArt({ status: 0, error: "nicht erreichbar (certificate has expired)" })).toBe("https");
+    expect(webFehlerArt({ status: 0, error: "nicht erreichbar (getaddrinfo ENOTFOUND www.example.org)" })).toBe("dns");
+    expect(webFehlerArt({ status: 0, error: "Zeitüberschreitung" })).toBe("zeit");
+    expect(webFehlerArt({ status: 503 })).toBe("server");
+    expect(webFehlerArt({ status: 404 })).toBe("seite");
+    expect(webFehlerArt({ status: 0, error: "nicht erreichbar (ECONNRESET)" })).toBe("netz");
+    expect(Object.keys(WEB_ART).sort()).toEqual(["dns", "https", "netz", "seite", "server", "zeit"]);
+  });
+
+  test("Zertifikatsfehler: Meldung nennt die Art und eine passende Empfehlung; App zeigt die Art", async () => {
+    const { deps, call } = await setup2({ [WEB]: { fehler: "certificate has expired" } });
+    await runCron(deps, { now: T0 });
+    await runCron(deps, { now: T0 + 3 * H });
+    const it = (await call("eingang", {}, T0 + 3 * H)).j.items;
+    expect(it.length).toBe(1);
+    expect(it[0].detail).toContain("Art: HTTPS-/Zertifikatsproblem");
+    expect(it[0].detail).toContain("Zertifikat beim Anbieter prüfen");
+    expect(it[0].detail).toMatch(/Der Agent ändert dort nichts\.$/);
+    expect(it[0].detail.match(/Empfehlung/g).length).toBe(1); // keine doppelte Empfehlung
+    const st = (await call("status", {}, T0 + 3 * H)).j;
+    expect(st.ueberwachung.ziele[0]).toMatchObject({ ok: false, art: "https", fails: 2 });
+  });
+
+  test("Anbieter wird erkannt; Wechsel Squarespace → Cloudflare ergibt genau einen Hinweis, keine Störung", async () => {
+    const z = { [WEB]: { server: "Squarespace" } };
+    const { deps, call } = await setup2(z);
+    await runCron(deps, { now: T0 });
+    let st = (await call("status", {}, T0)).j;
+    expect(st.ueberwachung.ziele[0].anbieter).toBe("Squarespace");
+    expect((await call("eingang", {}, T0)).j.items).toEqual([]);
+    z[WEB] = { server: "cloudflare" };
+    await runCron(deps, { now: T0 + 3 * H });
+    await runCron(deps, { now: T0 + 6 * H });
+    const it = (await call("eingang", {}, T0 + 6 * H)).j.items;
+    expect(it.map((i) => [i.titel, i.sev])).toEqual([["Anbieterwechsel erkannt: Webseite", 1]]);
+    expect(it[0].detail).toContain("Squarespace → Cloudflare");
+    expect(it[0].detail).toContain("docs/DOMAINWECHSEL.md");
+    const h = JSON.parse((await handleAgent({ method: "GET", path: "/v1/agent/health", now: T0 + 6 * H }, deps)).body);
+    expect(h.stoerungen).toEqual([]);
+    st = (await call("status", {}, T0 + 6 * H)).j;
+    expect(st.ueberwachung.ziele[0].anbieter).toBe("Cloudflare");
+  });
+
+  test("Ungewöhnlich langsam erst nach 2 Messungen in Folge deutlich über dem eigenen Mittel; erledigt bei Normalisierung", async () => {
+    const z = { [WEB]: { verzoegerung: 400 } };
+    const { deps, call } = await setup2(z);
+    for (let i = 0; i < 3; i++) await runCron(deps, { now: T0 + i * 3 * H });
+    // ein einzelner Ausreißer: noch keine Meldung
+    z[WEB] = { verzoegerung: 5000 };
+    await runCron(deps, { now: T0 + 9 * H });
+    expect((await call("eingang", {}, T0 + 9 * H)).j.items).toEqual([]);
+    expect((await call("status", {}, T0 + 9 * H)).j.ueberwachung.ziele[0].langsam).toBe(true);
+    await runCron(deps, { now: T0 + 12 * H });
+    let e = (await call("eingang", {}, T0 + 12 * H)).j.items;
+    expect(e.map((i) => [i.titel, i.sev])).toEqual([["Ungewöhnlich langsam: Webseite", 1]]);
+    expect(e[0].detail).toMatch(/^\d+ ms statt üblich etwa \d+ ms, 2 Prüfungen in Folge/);
+    // wieder normale Antwortzeit → Meldung erledigt, mit Messwert als Nachweis
+    z[WEB] = { verzoegerung: 400 };
+    await runCron(deps, { now: T0 + 15 * H });
+    e = await call("eingang", {}, T0 + 15 * H);
+    expect(e.j.items).toEqual([]);
+    expect(e.j.recent.find((i) => i.titel === "Ungewöhnlich langsam: Webseite").grund).toMatch(/^wieder normal schnell/);
+  });
+
+  test("Weiterleitung auf eine fremde Domain wird gemeldet; www und eigene Unterseiten nicht", async () => {
+    const z = { [WEB]: { ziel: "https://example.org/start" } };
+    const { deps, call } = await setup2(z);
+    await runCron(deps, { now: T0 });
+    expect((await call("eingang", {}, T0)).j.items).toEqual([]);
+    z[WEB] = { ziel: "https://fremd.example.net/angebot?x=1" };
+    await runCron(deps, { now: T0 + 3 * H });
+    const e = (await call("eingang", {}, T0 + 3 * H)).j.items;
+    expect(e.map((i) => [i.titel, i.sev])).toEqual([["Unerwartete Weiterleitung: Webseite", 2]]);
+    expect(e[0].detail).toContain("„fremd.example.net“");
+    expect(e[0].detail).not.toContain("angebot");
+    z[WEB] = { ziel: "https://www.example.org/" };
+    await runCron(deps, { now: T0 + 6 * H });
+    expect((await call("eingang", {}, T0 + 6 * H)).j.items).toEqual([]);
+  });
+
+  test("Zwei Webseiten (heutige und künftige) werden getrennt geführt, weiterhin nur GET", async () => {
+    const NEU = "https://neu.example.net/";
+    const { deps, call } = await setup2({ [WEB]: { server: "Squarespace" }, [NEU]: { server: "cloudflare" } }, "Webseite=" + WEB + ",Neue Webseite=" + NEU);
+    await runCron(deps, { now: T0 });
+    const st = (await call("status", {}, T0)).j;
+    expect(st.ueberwachung.ziele.map((x) => [x.name, x.anbieter, x.ok])).toEqual([
+      ["Webseite", "Squarespace", true],
+      ["Neue Webseite", "Cloudflare", true],
+    ]);
+    expect(deps.fetch.calls.every((c) => c.method === "GET")).toBe(true);
+  });
 });

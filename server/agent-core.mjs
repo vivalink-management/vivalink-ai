@@ -287,7 +287,8 @@ async function probe(c, url, init = {}) {
   try {
     const r = await c.fetch(url, { ...init, signal: ac.signal, headers: { "user-agent": "vivalink-agent/" + AGENT_VERSION, ...(init.headers || {}) } });
     const text = await r.text();
-    return { ok: r.ok, status: r.status, text: text.slice(0, 200000), ms: Date.now() - t0 };
+    const hd = r.headers && typeof r.headers.get === "function" ? r.headers : null;
+    return { ok: r.ok, status: r.status, text: text.slice(0, 200000), ms: Date.now() - t0, server: hd ? str(hd.get("server") || "", 40) : "", url: r.url || "" };
   } catch (e) {
     return { ok: false, status: 0, error: ac.signal.aborted ? "Zeitüberschreitung" : "nicht erreichbar (" + str(e && e.message, 60) + ")", ms: Date.now() - t0 };
   } finally {
@@ -303,7 +304,39 @@ export const HEALTH_CODES = {
   agent_job: { sev: 2, titel: "Aufgabe des Agenten angehalten", rat: "Fehlerursache im Protokoll prüfen" },
   agent_stau: { sev: 2, titel: "Freigegebene Vorgänge werden nicht ausgeführt", rat: "Protokoll prüfen" },
   web_down: { sev: 3, titel: "Nicht erreichbar", rat: "Im Browser öffnen und beim Anbieter (Hosting, App-Plattform) prüfen; der Agent ändert dort nichts" },
+  web_langsam: { sev: 1, titel: "Ungewöhnlich langsam", rat: "Im Browser öffnen; bei Dauer Statusseite des Anbieters prüfen (Squarespace, Cloudflare). Der Agent ändert nichts" },
+  web_umleitung: { sev: 2, titel: "Unerwartete Weiterleitung", rat: "Sofort im Browser prüfen, wohin die Adresse führt; DNS- und Weiterleitungs-Einstellungen beim Anbieter kontrollieren. Der Agent ändert nichts" },
 };
+/* Art einer Störung (nur aus Statuscode und Fehlermeldung; keine Inhalte). 525/526: Cloudflare meldet ein Zertifikatsproblem. */
+export const WEB_ART = Object.freeze({
+  https: { text: "HTTPS-/Zertifikatsproblem", rat: "Zertifikat beim Anbieter prüfen (Squarespace und Cloudflare stellen es automatisch aus); direkt nach einem Domainwechsel kann die Ausstellung bis zu 24 Std. dauern" },
+  dns: { text: "Adresse nicht auflösbar (DNS)", rat: "DNS-Einträge der Domain prüfen; nach einem Domainwechsel Ausbreitung abwarten" },
+  zeit: { text: "Zeitüberschreitung (über 8 Sek.)", rat: "Statusseite des Anbieters prüfen" },
+  server: { text: "Serverfehler beim Anbieter", rat: "Statusseite des Anbieters prüfen; meist vorübergehend" },
+  seite: { text: "Seite nicht gefunden oder gesperrt", rat: "Adresse und Veröffentlichungsstatus der Seite prüfen" },
+  netz: { text: "Verbindung fehlgeschlagen", rat: "Im Browser öffnen und beim Anbieter (Hosting, App-Plattform) prüfen" },
+});
+export function webFehlerArt(r) {
+  if (r.status === 525 || r.status === 526 || r.status === 495 || r.status === 496) return "https";
+  if (r.status >= 500) return "server";
+  if (r.status >= 400) return "seite";
+  const e = String(r.error || "");
+  if (/cert|ssl|tls|handshake|x509/i.test(e)) return "https";
+  if (/Zeitüberschreitung|timeout/i.test(e)) return "zeit";
+  if (/ENOTFOUND|EAI_AGAIN|getaddrinfo|dns|resolve/i.test(e)) return "dns";
+  return "netz";
+}
+/* Anbieter aus der öffentlichen Kopfzeile „server“ – nur zur Unterscheidung (z. B. Squarespace → Cloudflare beim Domainwechsel) */
+export function webAnbieter(server) {
+  const s = String(server || "");
+  if (/squarespace/i.test(s)) return "Squarespace";
+  if (/cloudflare/i.test(s)) return "Cloudflare";
+  if (/github/i.test(s)) return "GitHub Pages";
+  return s ? s.replace(/[^\w .\/-]/g, "").slice(0, 30) || null : null;
+}
+const hostBasis = (h) => String(h || "").toLowerCase().replace(/^www\./, "");
+/* Langsam: deutlich über dem eigenen gleitenden Mittel (mind. 3 Messungen), mindestens 3 Sek.; Meldung erst bei 2× in Folge */
+export const WEB_LANGSAM = Object.freeze({ faktor: 3, minMs: 3000, minMessungen: 3, folge: 2 });
 
 /* ---------- Überwachung von Webseite und Kunden-App (nur öffentliche Erreichbarkeit, ohne Zugang) ----------
    Adressen kommen ausschließlich aus der Worker-Variable UEBERWACHUNG („Name=https://…“, durch Komma getrennt, höchstens
@@ -342,24 +375,52 @@ async function webCheck(c) {
     const m = ((await c.store.getMeta("web:" + z.key)) || { v: {} }).v;
     const ok = r.ok && r.status >= 200 && r.status < 400;
     const fp = ok ? (await sha256hex(r.text || "")).slice(0, 16) : m.fp || null;
+    const art = ok ? null : webFehlerArt(r);
+    // Weiterleitung auf eine fremde Domain (www. zählt nicht als fremd); nur der Hostname wird gespeichert
+    let ziel = null;
+    try {
+      ziel = ok && r.url ? new URL(r.url).hostname : null;
+    } catch {}
+    const umgeleitet = ziel && hostBasis(ziel) !== hostBasis(new URL(z.url).hostname) ? ziel : null;
+    const anbieter = ok ? webAnbieter(r.server) || m.anbieter || null : m.anbieter || null;
+    const mess = m.msN || 0;
+    const langsam = ok && mess >= WEB_LANGSAM.minMessungen && r.ms > Math.max(WEB_LANGSAM.faktor * (m.msMittel || 0), WEB_LANGSAM.minMs);
     const n = {
       name: z.name,
       ok,
       status: r.status || 0,
       fehler: ok ? null : str(r.error || "HTTP " + r.status, 80),
+      art,
       ms: r.ms,
       at: c.now,
       fails: ok ? 0 : (m.fails || 0) + 1,
       seitOk: ok ? m.seitOk || c.now : m.seitOk || null,
       fp,
       geaendert: ok && m.fp && m.fp !== fp ? c.now : m.geaendert || null,
+      anbieter,
+      umgeleitet,
+      // gleitendes Mittel nur aus normalen Antworten, damit Ausreißer die Messlatte nicht verschieben
+      msMittel: ok && !langsam ? Math.round(mess ? 0.7 * (m.msMittel || r.ms) + 0.3 * r.ms : r.ms) : m.msMittel || null,
+      msN: ok && !langsam ? mess + 1 : mess,
+      langsamFolge: langsam ? (m.langsamFolge || 0) + 1 : 0,
     };
     if (!ok) n.seitOk = null;
     await c.store.putMeta("web:" + z.key, n);
     const idem = "gesundheit:web_down:" + z.key;
     if (ok) await resolveIdem(c, idem, "wieder erreichbar (HTTP " + r.status + ", " + r.ms + " ms)");
-    else if (n.fails >= 2) await createItem(c, { area: "technik", titel: HEALTH_CODES.web_down.titel + ": " + z.name, detail: n.fehler + " bei " + n.fails + " Prüfungen in Folge. Empfehlung: " + HEALTH_CODES.web_down.rat, sev: HEALTH_CODES.web_down.sev, idem, action: { type: "hinweis" } });
-    sum.push({ key: z.key, name: z.name, ok, status: n.status, ms: n.ms, fails: n.fails, geaendert: n.geaendert });
+    else if (n.fails >= 2) await createItem(c, { area: "technik", titel: HEALTH_CODES.web_down.titel + ": " + z.name, detail: n.fehler + " bei " + n.fails + " Prüfungen in Folge. Art: " + WEB_ART[art].text + ". Empfehlung: " + WEB_ART[art].rat + ". Der Agent ändert dort nichts.", sev: HEALTH_CODES.web_down.sev, idem, action: { type: "hinweis" } });
+    if (ok) {
+      const il = "gesundheit:web_langsam:" + z.key;
+      if (n.langsamFolge >= WEB_LANGSAM.folge) await createItem(c, { area: "technik", titel: HEALTH_CODES.web_langsam.titel + ": " + z.name, detail: r.ms + " ms statt üblich etwa " + n.msMittel + " ms, " + n.langsamFolge + " Prüfungen in Folge. Empfehlung: " + HEALTH_CODES.web_langsam.rat, sev: HEALTH_CODES.web_langsam.sev, idem: il, action: { type: "hinweis" } });
+      else if (!langsam) await resolveIdem(c, il, "wieder normal schnell (" + r.ms + " ms)");
+      const iu = "gesundheit:web_umleitung:" + z.key;
+      if (umgeleitet) await createItem(c, { area: "technik", titel: HEALTH_CODES.web_umleitung.titel + ": " + z.name, detail: "Die Adresse führt jetzt zu „" + str(umgeleitet, 60) + "“. Empfehlung: " + HEALTH_CODES.web_umleitung.rat, sev: HEALTH_CODES.web_umleitung.sev, idem: iu, action: { type: "hinweis" } });
+      else await resolveIdem(c, iu, "führt wieder zur eingetragenen Domain");
+      // Anbieterwechsel (z. B. Squarespace → Cloudflare beim geplanten Domainwechsel): einmaliger Hinweis, keine Störung
+      if (m.anbieter && anbieter && m.anbieter !== anbieter)
+        await createItem(c, { area: "technik", titel: "Anbieterwechsel erkannt: " + z.name, detail: m.anbieter + " → " + anbieter + ". Falls geplant: Prüfliste „Nach dem Wechsel“ in docs/DOMAINWECHSEL.md abarbeiten (E-Mail, HTTPS, Weiterleitungen). Falls nicht geplant: sofort DNS-Einstellungen prüfen.", sev: 1, idem: "web_anbieter:" + z.key + ":" + anbieter, action: { type: "hinweis" } });
+    }
+    sum.push({ key: z.key, name: z.name, ok, status: n.status, ms: n.ms, fails: n.fails, geaendert: n.geaendert, art, anbieter, langsam, umgeleitet: !!umgeleitet });
   }
   await c.store.putMeta("web:letzter", { at: c.now, ziele: sum });
   const bad = sum.filter((x) => !x.ok);

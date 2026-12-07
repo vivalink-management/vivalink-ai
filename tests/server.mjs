@@ -98,7 +98,10 @@ const agentDeps = {
     if (h === "gmail.googleapis.com" && agentDeps.env.GOOGLE_CLIENT_ID) return Promise.resolve(Response.json({ messages: [] }));
     if (!h.endsWith(".example.invalid")) return fetch(url, init);
     const z = agentWeb[h];
-    return z === undefined || z === "aus" ? Promise.reject(new Error("nicht erreichbar (Testattrappe)")) : Promise.resolve(new Response("<html>" + h + "</html>", { status: z }));
+    if (z === undefined || z === "aus") return Promise.reject(new Error("nicht erreichbar (Testattrappe)"));
+    // Zustand: Statuscode oder { status, server } (öffentliche Kopfzeile „server“ zur Anbieter-Erkennung)
+    const o = typeof z === "object" ? z : { status: z };
+    return Promise.resolve(new Response("<html>" + h + "</html>", { status: o.status || 200, headers: o.server ? { server: o.server } : {} }));
   },
 };
 const agentWeb = {};

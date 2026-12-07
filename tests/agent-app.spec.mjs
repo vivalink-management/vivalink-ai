@@ -188,15 +188,15 @@ test("Erreichbarkeit von Webseite und Kunden-App: „nicht eingerichtet“, dana
   await page.click('button[data-a="close"]');
   // wie per Worker-Variable: zwei künstliche Adressen, eine erreichbar, eine nicht (zweimal in Folge)
   const ziele = "Webseite=https://web.example.invalid/,Kunden-App=https://app.example.invalid/";
-  await fetch(base + "/__agent-web?ziele=" + encodeURIComponent(ziele) + "&zustand=" + encodeURIComponent('{"web.example.invalid":200,"app.example.invalid":"aus"}'));
+  await fetch(base + "/__agent-web?ziele=" + encodeURIComponent(ziele) + "&zustand=" + encodeURIComponent('{"web.example.invalid":{"status":200,"server":"Squarespace"},"app.example.invalid":"aus"}'));
   const t = cronNow();
   await fetch(base + "/__agent-cron?now=" + t);
   await fetch(base + "/__agent-cron?now=" + (t + 3 * 3600e3));
   await openAgent(page);
   const w = page.locator("#agWeb");
   await expect(w).toContainText("Erreichbarkeit (alle 3 Std.)");
-  await expect(w).toContainText(/Webseite ✅ \d+ ms/);
-  await expect(w).toContainText("Kunden-App ⚠️ nicht erreichbar (2× in Folge)");
+  await expect(w).toContainText("Kunden-App ⚠️ nicht erreichbar (2× in Folge) – Verbindung");
+  await expect(w).toContainText(/Webseite \(Squarespace\) ✅ \d+ ms/);
   await expect(w).not.toContainText("example.invalid"); // Adressen stehen nicht in der Ansicht
   await expect(page.locator("[data-ag]").filter({ hasText: "Nicht erreichbar: Kunden-App" })).toHaveCount(1);
   expect(page.errs).toEqual([]);

@@ -154,7 +154,16 @@ function agentEmailHtml(e, conf) {
 function agentWebHtml(u) {
   if (u === undefined) return "";
   if (!u) return `<div class="mut" id="agWeb">Webseite und Kunden-App: Überwachung nicht eingerichtet</div>`;
-  const z = (u.ziele || []).map((x) => esc(x.name) + " " + (x.ok === null || x.ok === undefined ? "– noch nicht geprüft" : x.ok ? "✅" + (x.ms != null ? " " + x.ms + " ms" : "") : "⚠️ nicht erreichbar" + (x.fails > 1 ? " (" + x.fails + "× in Folge)" : "")) + (x.geaendert ? " · zuletzt geändert " + agTime(x.geaendert) : ""));
+  // Art der Störung (Agent 1.2.0+, ältere Agenten liefern sie nicht – dann wie bisher)
+  const ART = { https: "HTTPS/Zertifikat", dns: "DNS", zeit: "Zeitüberschreitung", server: "Serverfehler", seite: "Seite fehlt", netz: "Verbindung" };
+  const z = (u.ziele || []).map(
+    (x) =>
+      esc(x.name) +
+      (x.anbieter ? " (" + esc(x.anbieter) + ")" : "") +
+      " " +
+      (x.ok === null || x.ok === undefined ? "– noch nicht geprüft" : x.ok ? (x.langsam ? "🐢" : "✅") + (x.ms != null ? " " + x.ms + " ms" : "") + (x.umgeleitet ? " · ⚠️ fremde Weiterleitung" : "") : "⚠️ nicht erreichbar" + (x.fails > 1 ? " (" + x.fails + "× in Folge)" : "") + (ART[x.art] ? " – " + ART[x.art] : "")) +
+      (x.geaendert ? " · zuletzt geändert " + agTime(x.geaendert) : "")
+  );
   return `<div class="mut" id="agWeb">Erreichbarkeit (alle 3 Std.): ${z.join(" · ") || "–"}${u.at ? " (" + agTime(u.at) + ")" : ""}</div>`;
 }
 async function agentAction(a, id, b) {
