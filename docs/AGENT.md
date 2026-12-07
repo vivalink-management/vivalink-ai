@@ -181,13 +181,15 @@ Ein Konnektor ist ein Modul `run(type, args)`. Seine Zugänge liegen nur als Wor
 
 ## 9. Bereitstellung (nur nach Freigabe)
 
-**Stand 07.12.2026:** Agent 1.2.0 ist bereitgestellt (Version `701b2ca7`). Rückkehrpunkt 1.1.0: `aa787c1d`. Ablauf und Ergebnisse stehen in `docs/ENTWICKLUNGSSTAND.md`. Gerätetest des Not-Aus am 07.12.2026 bestanden; der Nachweis erfolgt über das geschützte Protokoll in der App.
+**Stand 07.12.2026, 12:20 UTC:** Agent 1.3.0 ist bereitgestellt (Version `a6cf03b9`, aus `main` caccb05). Rückkehrpunkt 1.2.0: `701b2ca7` (davor 1.1.0: `aa787c1d`). Supabase-Prüfung und App-Store-Abfrage sind nicht eingerichtet (leere Variablen). Ablauf und Ergebnisse stehen in `docs/ENTWICKLUNGSSTAND.md`. Gerätetest des Not-Aus am 07.12.2026 bestanden; der Nachweis erfolgt über das geschützte Protokoll in der App.
 
-### Agent 1.3.0 (Programmstand, nicht bereitgestellt)
+### Agent 1.3.0 (bereitgestellt 07.12.2026, Freigabe des Gründers)
 - Neu: Supabase-Verfügbarkeit (6a), iOS-App im App Store und E-Mails von Apple/Google Play (6c). Alle drei sind ohne Einträge (`SUPABASE_PRUEFADRESSE`, `APPSTORE_IOS`, Google-Verbindung) still: kein Abruf, kein Protokolleintrag.
 - Update- und Rückkehrtest gegen den unveränderten Code von 1.2.0 (`tests/fixtures/agent-v120/`, Stand 486d872) auf derselben Datenbank: `tests/agent-update-130.spec.mjs`.
 - **Zusammenführen und Bereitstellen gehören zusammen:** Die Live-Prüfung vergleicht die bereitgestellte Version mit dem Programmstand in `main`. Ablauf wie bei 1.2.0: Freigabe → `wrangler deploy` → Vorher-/Nachher-Prüfung → Zusammenführen. Rückkehrpunkt ist dann 1.2.0 (`701b2ca7`).
 - Die Einträge `SUPABASE_PRUEFADRESSE` und `APPSTORE_IOS` sind getrennte Aktivierungen mit eigener Freigabe.
+- Ergebnis: Token-Prüfung bestanden (nur `vivalink-agent` erreichbar). Hochgeladen mit unveränderten Bindungen und Variablen, `SUPABASE_PRUEFADRESSE` und `APPSTORE_IOS` leer. Vorher-/Nachher-Prüfung: App, Synchronisierung und KI unverändert, Agent 1.3.0 gesund, ohne Not-Aus. Live-Prüfungen danach siehe `docs/ENTWICKLUNGSSTAND.md`.
+- Rückkehr: `npx -y wrangler@4.168.0 versions deploy 701b2ca7-d1a8-41a5-a501-84092b2b5fff@100% -c agent-wrangler.toml -y`.
 
 ### Agent 1.2.0 (bereitgestellt 07.12.2026, Ablauf als Vorlage)
 **Was sich mit der Bereitstellung allein ändert:**

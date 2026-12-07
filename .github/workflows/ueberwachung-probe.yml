@@ -12,6 +12,14 @@ on:
         description: "Nur öffentliche Adressen (Eingaben sind sichtbar): Name=https://…, durch Komma getrennt, höchstens 4. Leer = Repository-Secret UEBERWACHUNG_PROBE (für interne Adressen)"
         required: false
         default: "Webseite=https://www.vivalink.me/"
+      supabase:
+        description: "Optional: öffentliche Versionsadresse der Edge Function (https://<projekt>.supabase.co/functions/v1/…), ohne Schlüssel"
+        required: false
+        default: ""
+      appstore:
+        description: "Optional: App-Store-ID (Ziffern) oder Bundle-ID der iOS-App (öffentliche Abfrage bei Apple)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -29,6 +37,8 @@ jobs:
         env:
           EINGABE: ${{ inputs.adressen }}
           GEHEIM: ${{ secrets.UEBERWACHUNG_PROBE }}
+          SUPABASE_PRUEFADRESSE: ${{ inputs.supabase }}
+          APPSTORE_IOS: ${{ inputs.appstore }}
         run: |
           # Ausgabe enthält nur Namen, keine Adressen (öffentliches Repository)
           export UEBERWACHUNG="${EINGABE:-$GEHEIM}"

@@ -20,6 +20,11 @@ export const EMAIL = Object.freeze([
   ["", "TXT"], // SPF und Google-Bestätigung
   ["google._domainkey", "TXT"], // DKIM von Google Workspace (Standard-Selektor „google“)
   ["_dmarc", "TXT"],
+  // Brevo (Newsletter/Versand über Brevo): zwei DKIM-CNAME-Einträge (Standard-Selektoren brevo1/brevo2) und die
+  // Bestätigung „brevo-code:…“ (im TXT von @). Die CNAME-Einträge dürfen bei Cloudflare NICHT über den Proxy laufen
+  // (graue Wolke); sonst antwortet DNS mit A statt CNAME, die Prüfsumme ändert sich und die Prüfung schlägt an.
+  ["brevo1._domainkey", "CNAME"],
+  ["brevo2._domainkey", "CNAME"],
 ]);
 // Was sich beim Wechsel ändern darf bzw. soll
 export const WEB = Object.freeze([
@@ -28,7 +33,7 @@ export const WEB = Object.freeze([
   ["www", "CNAME"],
   ["www", "A"],
 ]);
-const TYP = { A: 1, NS: 2, CNAME: 5, MX: 15, TXT: 16 };
+const TYP = { A: 1, NS: 2, CNAME: 5, MX: 15, TXT: 16, DS: 43 };
 const DOMAIN_RE = /^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
 const hash = (werte) => createHash("sha256").update(werte.join("\n")).digest("hex").slice(0, 16);
@@ -46,7 +51,7 @@ export async function erfasse({ fetchFn = fetch, domain }) {
   if (!DOMAIN_RE.test(String(domain || ""))) throw new Error("ungültige Domain");
   const out = { domain, eintraege: {}, merkmale: {} };
   const roh = {};
-  for (const [sub, typ] of [...EMAIL, ...WEB]) {
+  for (const [sub, typ] of [...EMAIL, ...WEB, ["", "DS"]]) {
     const name = sub ? sub + "." + domain : domain;
     const key = (sub || "@") + " " + typ;
     const r = await frage({ fetchFn, name, typ });
@@ -64,6 +69,10 @@ export async function erfasse({ fetchFn = fetch, domain }) {
     dmarc: roh["_dmarc TXT"].some((v) => /^v=DMARC1/i.test(v)),
     nsCloudflare: roh["@ NS"].length > 0 && roh["@ NS"].every((v) => v.endsWith(".ns.cloudflare.com")),
     nsAnzahl: roh["@ NS"].length,
+    brevoBestaetigung: txt.some((v) => /^brevo-code:/i.test(v)),
+    brevoDkim: ["brevo1._domainkey CNAME", "brevo2._domainkey CNAME"].filter((k) => roh[k].some((v) => /(^|\.)brevo\.com$/.test(v))).length,
+    // DNSSEC: DS-Eintrag in der übergeordneten Zone. Beim Nameserver-Wechsel muss er fehlen (sonst SERVFAIL).
+    dnssec: roh["@ DS"].length > 0,
   };
   return out;
 }
@@ -81,7 +90,10 @@ export function vergleiche(vorher, nachher) {
   befunde.push({ name: "DKIM vorhanden", bestanden: m.dkim === (vorher.merkmale || {}).dkim, wichtig: true, detail: m.dkim ? "" : "kein DKIM-Eintrag (vorher: " + (vorher.merkmale || {}).dkim + ")" });
   befunde.push({ name: "DMARC vorhanden", bestanden: m.dmarc === (vorher.merkmale || {}).dmarc, wichtig: true });
   befunde.push({ name: "Google-Bestätigung erhalten", bestanden: m.googleBestaetigung === (vorher.merkmale || {}).googleBestaetigung, wichtig: true });
+  befunde.push({ name: "Brevo-DKIM (2 Einträge) erhalten", bestanden: m.brevoDkim === (vorher.merkmale || {}).brevoDkim, wichtig: true, detail: m.brevoDkim === (vorher.merkmale || {}).brevoDkim ? "" : "vorher " + (vorher.merkmale || {}).brevoDkim + ", jetzt " + m.brevoDkim + " (Proxy bei Cloudflare aus?)" });
+  befunde.push({ name: "Brevo-Bestätigung erhalten", bestanden: m.brevoBestaetigung === (vorher.merkmale || {}).brevoBestaetigung, wichtig: true });
   // nur Hinweise: was sich beim Wechsel ändern soll
+  befunde.push({ name: "DNSSEC aus (kein DS-Eintrag) – Voraussetzung für den Nameserver-Wechsel", bestanden: m.dnssec === false, hinweis: true });
   befunde.push({ name: "Nameserver bei Cloudflare", bestanden: m.nsCloudflare === true, hinweis: true });
   befunde.push({ name: "www geändert (zeigt auf den neuen Anbieter)", bestanden: !gleich(vorher.eintraege["www CNAME"], nachher.eintraege["www CNAME"]) || !gleich(vorher.eintraege["www A"], nachher.eintraege["www A"]), hinweis: true });
   return { emailUnveraendert: befunde.filter((b) => b.wichtig).every((b) => b.bestanden), befunde };

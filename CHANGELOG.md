@@ -1,6 +1,6 @@
 # Änderungsprotokoll
 
-## Agent 1.3.0 (Programmstand, nicht bereitgestellt) – Supabase, App Store, E-Mails von Apple und Google Play
+## Agent 1.3.0 (bereitgestellt 07.12.2026, PR #45, Version a6cf03b9; Supabase und App Store nicht eingerichtet) – Supabase, App Store, E-Mails von Apple und Google Play
 
 - **Supabase-Verfügbarkeit:** zusätzliches Ziel über `SUPABASE_PRUEFADRESSE` (nur `https://<projekt>.supabase.co/functions/v1/…`, ohne Schlüssel), im 3-Stunden-Takt der Erreichbarkeit.
 - **iOS-App im App Store:** tägliche öffentliche Abfrage bei Apple (iTunes Search API, ohne Zugang) über `APPSTORE_IOS`. Störung erst nach 2× „nicht auffindbar“; Drosselung durch Apple ist keine Störung; Hinweise bei neuer Version und deutlich gesunkener Bewertung.
