@@ -139,12 +139,19 @@ ${AGENT.recent.length ? `<h2>Zuletzt erledigt</h2>` + AGENT.recent.slice(0, 10).
 <button data-a="close">Schließen</button>`);
 }
 /* E-Mail (ab Agent 1.2.0): Google verbinden bzw. trennen – nur das Recht „Kopfzeilen lesen“; ältere Agenten liefern kein Feld */
+/* Offenlegung nach der Google API Services User Data Policy (Limited Use), ab 2.29.1; steht in jedem Zustand der E-Mail-Karte,
+   also immer sichtbar, bevor „Google verbinden“ möglich ist und bevor der erste Abruf stattfindet. Nur ein Verweis, kein Abruf. */
+const AG_GOOGLE_RICHTLINIE = "https://developers.google.com/terms/api-services-user-data-policy";
+function agentLimitedUseHtml() {
+  return `<p class="mut" id="agLimitedUse" lang="en">Vivalink Management AI's use and transfer of information received from Google APIs will adhere to the <a class="lnk" href="${AG_GOOGLE_RICHTLINIE}" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+<p class="mut" id="agLimitedUseDe">Datenschutz: Die Nutzung und Übertragung von Informationen, die Vivalink Management AI über Google-APIs erhält, entspricht dieser Google-Richtlinie einschließlich der Anforderungen zur eingeschränkten Nutzung. Gelesen werden nur Kopfzeilen (Absender, Betreff, Datum, Labels) – keine Texte, keine Anhänge. Kein Senden, Löschen oder Verändern. Keine Weitergabe an KI-Modelle, kein Training.</p>`;
+}
 function agentEmailHtml(e, conf) {
   if (!e) return "";
-  if (!e.bereit) return `<div class="card mut" id="agMail">E-Mail: Google noch nicht eingerichtet (dein Schritt „Google Teil A“, siehe Anleitung)</div>`;
+  if (!e.bereit) return `<div class="card mut" id="agMail">E-Mail: Google noch nicht eingerichtet (Zugangsdaten im Agenten fehlen, siehe Anleitung)${agentLimitedUseHtml()}</div>`;
   if (!e.verbunden)
-    return `<div class="card" id="agMail"><div class="mut">E-Mail: nicht verbunden. Der Agent würde nur Absender-Domain, Betreff und Datum neuer E-Mails lesen – keine Texte, kein Senden.</div><button data-a="agGoogle" style="width:100%">Google verbinden (nur Kopfzeilen lesen)</button></div>`;
-  return `<div class="card" id="agMail"><div class="mut">E-Mail: ✅ verbunden seit ${agTime(e.seit)} · nur Kopfzeilen · letzter Abruf ${agTime(e.letzterAbruf)}${e.fehler ? " · ⚠️ " + esc(e.fehler) : ""}</div>${
+    return `<div class="card" id="agMail"><div class="mut">E-Mail: nicht verbunden. Der Agent würde nur Absender-Domain, Betreff und Datum neuer E-Mails lesen – keine Texte, kein Senden.</div>${agentLimitedUseHtml()}<button data-a="agGoogle" style="width:100%">Google verbinden (nur Kopfzeilen lesen)</button></div>`;
+  return `<div class="card" id="agMail"><div class="mut">E-Mail: ✅ verbunden seit ${agTime(e.seit)} · nur Kopfzeilen · letzter Abruf ${agTime(e.letzterAbruf)}${e.fehler ? " · ⚠️ " + esc(e.fehler) : ""}</div>${agentLimitedUseHtml()}${
     conf === "googleAus"
       ? `<div class="card rec warn" id="agConfirm"><b>Google trennen?</b><p>Die Berechtigung wird bei Google widerrufen und der gespeicherte Zugang gelöscht; neue E-Mails werden nicht mehr eingeordnet.</p><div class="row"><button class="danger" data-a="agGoogleAus" data-v="ok">Ja, trennen</button><button data-a="agCancel">Abbrechen</button></div></div>`
       : `<button data-a="agGoogleAus" style="width:100%">Google trennen</button>`

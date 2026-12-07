@@ -422,7 +422,15 @@ for (const small of [false, 375, 320]) {
       await nav(page, "more");
       await page.click('button[data-a="agent"]');
       await expect(page.locator("#agState")).toBeVisible();
+      await expect(page.locator("#agLimitedUse")).toBeVisible(); // Offenlegung (ab 2.29.1), Zustand „nicht eingerichtet“
       await check("Hintergrund-Agent");
+      // Zustand „nicht verbunden“: Offenlegung und Knopf „Google verbinden“ (ab 2.29.1)
+      await page.evaluate(() => fetch("/__agent-google"));
+      await page.click('#sheet button[data-a="close"]');
+      await page.click('button[data-a="agent"]');
+      await expect(page.locator('[data-a="agGoogle"]')).toBeVisible();
+      await page.locator("#agLimitedUse").scrollIntoViewIfNeeded();
+      await check("Hintergrund-Agent/E-Mail mit Datenschutzhinweis");
       await page.selectOption("#agLv-technik", "3"); // Außenbereiche seit der Richtlinie höchstens Stufe 2
       await page.click('button[data-a="agLevels"]');
       await expect(page.locator("#agConfirm")).toBeVisible();

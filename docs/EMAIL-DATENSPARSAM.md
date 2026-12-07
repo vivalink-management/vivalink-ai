@@ -107,10 +107,21 @@ Der Agent lehnt jeden Zugang ab, der mehr als `gmail.metadata` enthält. Er ruft
 - In der App liegen E-Mail-Vorgänge nur im lokalen Zwischenspeicher des Agenten (nicht synchronisiert, nicht im KI-Chat). Ein Antwortentwurf nutzt nur feste Vorlagen; die KI erhält ausschließlich Text, den Sie selbst einfügen.
 - `EIGENE_DOMAINS = "vivalink.me"` (freigegeben): eigene Absender werden nicht als Kundenanfrage eingeordnet.
 
-**Prüfung der offiziellen Google-Seiten (07.12.2026, developers.google.com und support.google.com):**
-- **KI-Agenten-Kästchen:** Es ist eine Selbstauskunft für Clients, die KI-Agenten, automatisierte Werkzeugausführung oder MCP darstellen; es gewährt keine zusätzlichen Rechte. Der Agent ist eine feste, regelbasierte Schnittstelle ohne KI → **deaktiviert lassen.**
-- **`gmail.metadata`** gehört zu den eingeschränkten Bereichen. Für Apps mit Nutzertyp **Intern** ist keine Prüfung durch Google erforderlich.
-- **Richtlinie zur eingeschränkten Nutzung (Limited Use)** gilt trotzdem: Daten nur für die sichtbare Funktion für den Nutzer, keine Weitergabe außer in den erlaubten Fällen, kein Training von KI-Modellen, kein Lesen durch Menschen außer mit Zustimmung bzw. aus Sicherheits- und Rechtsgründen. Die Umsetzung oben erfüllt das technisch. Google verlangt zusätzlich eine **Offenlegung**; sie steht hier und wird mit der nächsten App-Version im Agent-Bereich angezeigt (eigene Freigabe):
+**Prüfung der offiziellen Google-Richtlinien – Prüfdatum 07.12.2026** (Seiten direkt bei Google abgerufen, jeweils HTTP 200; Zitate wörtlich, „Stand“ = Änderungsdatum laut Seite):
+
+| # | Quelle | Stand | Wesentliche Aussage (Zitat) | Folge für uns |
+|---|---|---|---|---|
+| 1 | Google API Services User Data Policy – https://developers.google.com/terms/api-services-user-data-policy | 15.02.2024 | „Limited Use: … Limit your use of data to providing or improving user-facing features that are prominent in the requesting application's user interface“; Weitergabe nur mit Zustimmung, aus Sicherheits- oder Rechtsgründen; „Don't allow humans to read the data, unless …“ | Kopfzeilen nur für die sichtbare Vorgangsliste in der App; keine Weitergabe; Claude liest keine E-Mail-Daten |
+| 2 | Google Workspace API user data and developer policy – https://developers.google.com/workspace/workspace-api-user-data-developer-policy | 03.09.2026 | Untersagt: „using user data to create, train, or improve a machine learning or artificial intelligence model …“. Offenlegung: „… must be disclosed in your application or on a website …“, Beispiel: „The use of information received from Google Workspace scopes will adhere to the Google User Data Policy, including the Limited Use requirements.“ | Keine KI-Verarbeitung, kein Training (Code + Test). Offenlegung in der App ab 2.29.1, **vor** dem ersten Abruf veröffentlicht |
+| 3 | Choose Gmail API scopes – https://developers.google.com/workspace/gmail/api/auth/scopes | 10.09.2026 | `gmail.metadata`: „View your email message metadata such as labels and headers, but not the email body.“ – steht unter „Restricted scopes“ | Nur dieses Recht; Texte und Anhänge technisch unerreichbar |
+| 4 | Restricted scope verification – https://developers.google.com/identity/protocols/oauth2/production-readiness/restricted-scope-verification | 18.11.2026 | „Exceptions to verification requirements include … internal use within an organization …“ | Nutzertyp „Intern“: keine Prüfung, keine Sicherheitsbewertung, keine Kosten |
+| 5 | Manage OAuth Clients – https://support.google.com/cloud/answer/15549257 | – | Kästchen „Use this client for an AI-powered agent“: „This self-declaration identifies the client as representing AI agents …“; „Agentic client ID: Use exclusively for AI agents, automated tool execution, and Model Context Protocol (MCP) integrations.“; „Tagging an OAuth client does not grant additional scopes or privileges“ | Unser Agent ist regelbasiert ohne KI → Kästchen **aus** (so eingerichtet) |
+| 6 | Manage OAuth App Branding – https://support.google.com/cloud/answer/10311615 | – | „Verification is not required if your app is configured with a user type of Personal or Internal“ | bestätigt Nr. 4 |
+| 7 | Using OAuth 2.0 for Web Server Applications – https://developers.google.com/identity/protocols/oauth2/web-server | – | Widerruf über `https://oauth2.googleapis.com/revoke` | „Trennen“ im Agenten nutzt genau diese Adresse |
+
+Der Gmail-Bereich der Workspace-Richtlinie (Nr. 2) nennt erlaubte Anwendungsarten, u. a. Anwendungen, die E-Mail-Informationen für „reporting or monitoring services for the benefit of users“ nutzen. Die Einordnung eingehender Anfragen für das eigene Postfach des Gründers fällt darunter; Werbung, Verkauf oder Profilbildung finden nicht statt.
+
+**Offenlegung (in der App ab Version 2.29.1, Agent-Ansicht › E-Mail, vor dem Knopf „Google verbinden“):**
 
 > Vivalink Management AI's use and transfer of information received from Google APIs will adhere to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
 >

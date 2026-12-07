@@ -252,11 +252,26 @@ test("E-Mail: „nicht eingerichtet“, dann Google verbinden (nur Zustimmungsse
   await openAgent(page);
   await expect(page.locator("#agMail")).toContainText("Google noch nicht eingerichtet");
   await expect(page.locator('[data-a="agGoogle"]')).toHaveCount(0);
+  // Offenlegung zur eingeschränkten Nutzung (Google API Services User Data Policy) steht schon vor jeder Verbindung
+  const pruefeOffenlegung = async () => {
+    await expect(page.locator("#agMail #agLimitedUse")).toBeVisible();
+    await expect(page.locator("#agLimitedUse")).toContainText("will adhere to the Google API Services User Data Policy, including the Limited Use requirements");
+    const a = page.locator("#agLimitedUse a");
+    await expect(a).toHaveAttribute("href", "https://developers.google.com/terms/api-services-user-data-policy");
+    await expect(a).toHaveAttribute("target", "_blank");
+    await expect(a).toHaveAttribute("rel", /noopener/);
+    await expect(page.locator("#agLimitedUseDe")).toContainText("Keine Weitergabe an KI-Modelle");
+  };
+  await pruefeOffenlegung();
   await page.click('button[data-a="close"]');
   await fetch(base + "/__agent-google");
   await page.evaluate(() => ((window.__geoeffnet = []), (window.open = (u) => (window.__geoeffnet.push(u), { opener: 1 }))));
   await openAgent(page);
   await expect(page.locator("#agMail")).toContainText("keine Texte, kein Senden");
+  await pruefeOffenlegung();
+  // Hinweis steht vor dem Knopf „Google verbinden“, also gelesen, bevor die Zustimmung beginnt
+  const vorKnopf = await page.evaluate(() => !!(document.querySelector("#agLimitedUse").compareDocumentPosition(document.querySelector('[data-a="agGoogle"]')) & Node.DOCUMENT_POSITION_FOLLOWING));
+  expect(vorKnopf).toBe(true);
   await page.click('[data-a="agGoogle"]');
   await expect(page.locator("#sheet")).toContainText("Google-Anmeldung geöffnet");
   const urls = await page.evaluate(() => window.__geoeffnet);
@@ -271,6 +286,7 @@ test("E-Mail: „nicht eingerichtet“, dann Google verbinden (nur Zustimmungsse
   await page.click('button[data-a="close"]');
   await openAgent(page);
   await expect(page.locator("#agMail")).toContainText("✅ verbunden seit");
+  await pruefeOffenlegung();
   // Trennen nur mit Bestätigung
   await page.click('[data-a="agGoogleAus"]');
   await expect(page.locator("#agConfirm")).toContainText("Google trennen?");
