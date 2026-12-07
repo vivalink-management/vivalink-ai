@@ -13,8 +13,12 @@ Stand: 07.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
   - Prüfung durch Claude, ohne Werte zu lesen: Code weiterhin 1.3.2; Secret-Namen (`AGENT_OWNER`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_KEY`) und alle Variablen unverändert (`AGENT_MAX_STUFE` 2, `AGENT_AUS` 0, Überwachung, Supabase und App Store leer); kein Not-Aus; App, Synchronisierung und KI unverändert; Endpunkte ohne Anmeldung 403, Rückruf ohne State 400.
   - Ursache damit bestätigt: Das zuvor hinterlegte Client-Secret passte nicht zur Client-ID.
   - **Agent 1.3.3** ist für die Funktion nicht nötig und wird nicht bereitgestellt. Er bleibt als optionale Diagnose in PR #49 und kann mit der nächsten Agent-Änderung gebündelt werden.
+  - ✅ **Erster automatischer Abruf 22:15 Uhr** (vom Gründer um 22:41 Uhr auf dem iPhone geprüft):
+    - 5 E-Mails eingeordnet, 2 Vorgänge (Rechnung/Beleg) korrekt kategorisiert.
+    - Keine Nachrichtentexte oder Vorschauen; externe Inhalte als Daten gekennzeichnet.
+    - Stufe höchstens 2, 0 Aktionen, keine Fehlermeldungen.
+    - Gmail unverändert: technisch durch `gmail.metadata` gesichert (Google erlaubt damit kein Ändern; breitere Rechte lehnt der Agent ab). Eine eigene Sichtprüfung ist daher nicht erforderlich.
   - Offen, mit dem Gründer Schritt für Schritt:
-    1. erster Abruf (nur Kopfzeilen)
     2. Not-Aus
     3. Trennen mit Widerruf
     4. Widerruf direkt bei Google
