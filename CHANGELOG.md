@@ -1,6 +1,6 @@
 # Änderungsprotokoll
 
-## Agent 1.3.2 (vorbereitet 07.12.2026; Bereitstellung nur mit Freigabe) – Google-Zugangsdaten bereinigen und prüfen
+## Agent 1.3.2 (bereitgestellt 07.12.2026, PR #48, Version `630b2dbe`) – Google-Zugangsdaten bereinigen und prüfen
 
 - **Anlass:** Beim ersten Verbinden meldete Google „Error 401: invalid_client – The OAuth client was not found“. Der Code verwendet `GOOGLE_CLIENT_ID` korrekt, entfernte aber keine Leerzeichen, Zeilenumbrüche oder Anführungszeichen. Solche Zeichen gelangen beim Einfügen leicht mit hinein und machen die Client-ID für Google unbekannt.
 - **Neu:** Client-ID und Client-Secret werden vor jeder Verwendung am Rand bereinigt (Zustimmung, Code-Tausch, Erneuerung).
