@@ -147,7 +147,9 @@ function webAuswertung(d = AGD.d, t = today()) {
   const tage = w.tage || [];
   const map = Object.fromEntries(tage.map((x) => [x.datum, x]));
   const bis = w.bis || (tage.length ? tage[tage.length - 1].datum : null);
-  const out = { eingerichtet: true, bis, abgerufen: w.abgerufen || null, fehler: w.fehler || null, gesperrt: !!w.gesperrt, leer: !tage.length, veraltet: !bis || bis < addDays(t, -WEB_VERALTET_TAGE), tage, anomalien: [] };
+  // Kein einziger Tag mit Messwert (z. B. Messskript fehlt oder Seitenkennung falsch): nicht als „0 Besuche“ werten
+  const ohneMessung = tage.length > 0 && tage.every((x) => x.leer);
+  const out = { eingerichtet: true, bis, abgerufen: w.abgerufen || null, fehler: w.fehler || null, gesperrt: !!w.gesperrt, leer: !tage.length || ohneMessung, ohneMessung, ohneMessungTage: ohneMessung ? tage.length : 0, veraltet: !bis || bis < addDays(t, -WEB_VERALTET_TAGE), tage, anomalien: [] };
   if (!bis) return out;
   const sum = (a, b) => {
     const o = { besuche: 0, aufrufe: 0, tage: 0, soll: 0 };
@@ -204,7 +206,7 @@ function webWochen(tage) {
 function webKpiUebernehmen(d = AGD.d, T = S) {
   const w = d && d.web;
   const m = T.metrics && T.metrics.find((x) => x.key === "web");
-  if (!w || !m || !w.tage || !w.tage.length) return 0;
+  if (!w || !m || !w.tage || !w.tage.length || w.tage.every((x) => x.leer)) return 0; // ohne Messwerte keine „0 Besuche“ übernehmen
   let n = 0;
   for (const x of webWochen(w.tage)) if (addVal(m.id, { date: x.date, value: x.value, status: "confirmed", src: WEB_SRC }, T)) n++;
   return n;
@@ -223,7 +225,7 @@ function datenBerichtZeilen(T = S, end = today()) {
   if (w && !w.leer) {
     L.push("- Webseite: " + num(w.woche.besuche) + " Besuche in 7 Tagen bis " + fmt(w.bis) + agdPctTxt(w.vorwoche.tage ? agdPct(w.woche.besuche, w.vorwoche.besuche) : null) + " gegenüber Vorwoche" + (w.woche.unvollstaendig ? " (unvollständig)" : "") + (w.veraltet ? " – Stand veraltet" : ""));
     for (const a of w.anomalien) L.push("- Auffällig: " + webAnomalieText(a) + " (Ursache unbekannt)");
-  } else if (w) L.push("- Webseite: noch keine Besucherdaten" + (w.fehler ? " (Abruf gestört)" : ""));
+  } else if (w) L.push("- Webseite: noch keine Besucherdaten" + (w.fehler ? " (Abruf gestört)" : w.ohneMessung ? " (Cloudflare meldet keine Messwerte – Einrichtung prüfen)" : ""));
   const m = ym(end);
   const i = stripeMonatInfo(m);
   if (i && i.eur && !i.test) L.push("- Stripe " + ymName(m) + " bisher: Umsätze " + eur(i.eur.eingaenge) + ", netto " + eur(i.eur.netto) + (i.veraltet ? " – Stand veraltet" : ""));
@@ -233,7 +235,7 @@ function datenBerichtZeilen(T = S, end = today()) {
 function datenMonatZeilen(m) {
   const L = stripeAnalyse(m).map((x) => x.text);
   const w = AGD.d && AGD.d.web;
-  if (w && w.tage && w.tage.length) {
+  if (w && w.tage && w.tage.length && !w.tage.every((x) => x.leer)) {
     const im = w.tage.filter((x) => x.datum.slice(0, 7) === m),
       vm = w.tage.filter((x) => x.datum.slice(0, 7) === ymAdd(m, -1));
     if (im.length) {
@@ -251,6 +253,7 @@ function datenFindings(add, now = Date.now()) {
   if (i && i.vorhanden && i.veraltet && !i.gesperrt) add("dat-stripe-alt", "fin", 1, "fakt", "Stripe-Daten veraltet", "Hintergrund-Agent prüfen (Mehr › Hintergrund-Agent); bis dahin gelten die letzten Werte.", ["Letzter Abruf " + new Date(i.at).toLocaleString("de-DE")], "more");
   const w = webAuswertung(d);
   if (w && !w.leer && w.veraltet && !w.gesperrt) add("dat-web-alt", "system", 1, "fakt", "Besucherzahlen der Webseite veraltet", "Hintergrund-Agent prüfen; die Kennzahl „Website-Besucher“ wird bis dahin nicht fortgeschrieben.", ["Letzter vollständiger Tag " + fmt(w.bis)], "more");
+  if (w && w.ohneMessung && w.ohneMessungTage >= 3 && !w.fehler) add("dat-web-ohne", "system", 1, "fakt", "Besucherstatistik ohne Messwerte", "Cloudflare meldet seit " + w.ohneMessungTage + " Tagen keinen einzigen Seitenaufruf. Messskript der Webseite und Seitenkennung (siteTag) prüfen; die App wertet das nicht als 0 Besuche.", ["Quelle: Besucherstatistik der Webseite (Cloudflare Web Analytics)"], "more");
   if (w && w.anomalien.length) add("dat-web-anom", "system", 1, "fakt", webAnomalieText(w.anomalien[w.anomalien.length - 1]), "Prüfen, ob es einen bekannten Anlass gab (z. B. Beitrag, Meetup); die App kennt die Ursache nicht.", ["Quelle: Besucherstatistik der Webseite (Cloudflare Web Analytics)"], null);
 }
 
@@ -262,12 +265,12 @@ function datenSheet() {
   const webHtml = !w
     ? '<p class="mut">Nicht eingerichtet. Nach der Einrichtung im Hintergrund-Agenten (Cloudflare Web Analytics, nur Leserecht) erscheinen hier Besucherzahlen je Tag, Woche und Monat.</p>'
     : w.leer
-      ? `<p class="mut">${w.gesperrt ? "Abruf gesperrt: " + esc(w.fehler || "Zugangsdaten prüfen") : w.fehler ? "Abruf gestört: " + esc(w.fehler) : "Noch keine Daten – der erste Abruf erfolgt mit dem nächsten Lauf des Agenten."}</p>`
+      ? `<p class="mut">${w.gesperrt ? "Abruf gesperrt: " + esc(w.fehler || "Zugangsdaten prüfen") : w.fehler ? "Abruf gestört: " + esc(w.fehler) : w.ohneMessung ? "Cloudflare meldet für " + w.ohneMessungTage + " Tage keinen einzigen Seitenaufruf – das ist keine Aussage „0 Besuche“. Messskript der Webseite und Seitenkennung (siteTag) prüfen." : "Noch keine Daten – der erste Abruf erfolgt mit dem nächsten Lauf des Agenten."}</p>`
       : `${w.veraltet ? '<p class="rec warn">Stand veraltet – letzter vollständiger Tag ' + esc(fmt(w.bis)) + ".</p>" : ""}<div class="row sp" style="flex-wrap:nowrap"><span>Gestern (${esc(fmt(w.bis))})</span><b>${w.tag ? num(w.tag.besuche) : "–"}</b></div>
 <div class="row sp" style="flex-wrap:nowrap"><span>Letzte 7 Tage</span><b>${z(w.woche)}</b></div><div class="mut">Vorwoche ${z(w.vorwoche)}${agdPctTxt(w.vorwoche.tage ? agdPct(w.woche.besuche, w.vorwoche.besuche) : null)}</div>
 <div class="row sp" style="flex-wrap:nowrap"><span>Letzte 30 Tage</span><b>${z(w.monat)}</b></div><div class="mut">30 Tage davor ${z(w.vormonat)}${agdPctTxt(w.vormonat.tage ? agdPct(w.monat.besuche, w.vormonat.besuche) : null)}</div>
 ${w.anomalien.length ? w.anomalien.map((a) => `<p class="rec warn webanom">${esc(webAnomalieText(a))}. Ursache unbekannt.</p>`).join("") : '<p class="mut">Keine Auffälligkeiten.</p>'}
-<p class="mut">Besuche (Cloudflare Web Analytics, ohne Cookies, ohne Einzelbesuche). Abgeschlossene Wochen fließen in die Kennzahl „Website-Besucher“.</p>`;
+<p class="mut">Besuche (Cloudflare Web Analytics, ohne Cookies, ohne Einzelbesuche; Besuche sind keine eindeutigen Personen, Werte können von Cloudflare aus Stichproben hochgerechnet sein; Tage nach UTC). Abgeschlossene Wochen fließen in die Kennzahl „Website-Besucher“.</p>`;
   const stripeHtml = !i ? '<p class="mut">Nicht eingerichtet. Nach Hinterlegung eines eingeschränkten Stripe-Schlüssels (nur Leserecht) im Hintergrund-Agenten erscheinen hier Monatssummen.</p>' : stripeMabHtml(ym(today())).replace("<h2>Stripe (nur lesend)</h2>", "");
   sheet(`<h1>Stripe und Besucherzahlen</h1><p class="mut">Vom Hintergrund-Agenten nur lesend abgerufen; ausschließlich Summen. ${AGD.at ? "Zuletzt geladen " + esc(new Date(AGD.at).toLocaleString("de-DE")) + "." : ""}${AGD.error ? " Laden zuletzt fehlgeschlagen: " + esc(AGD.error) + "." : ""}</p>
 <h2>Webseite</h2><div class="card" id="datWeb">${webHtml}</div><h2>Stripe – ${esc(ymName(ym(today())))}</h2>${stripeHtml.startsWith('<div class="card"') ? stripeHtml : `<div class="card" id="datStripe">${stripeHtml}</div>`}

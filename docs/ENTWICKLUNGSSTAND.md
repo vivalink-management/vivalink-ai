@@ -53,6 +53,14 @@ Stand: 08.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
       und der Agent **nicht neu bereitgestellt**.
     - Restrisiko: Steht die OAuth-App bei Google im Modus „Testing“ (Zielgruppe „Extern“), laufen Zugänge nach 7 Tagen ab; dann erscheint
       „Zugang widerrufen – erneute Verbindung erforderlich“. Bei „Intern“ (nur Workspace-Konten) gilt das nicht. Nur lesend zu prüfen in der Google Cloud Console › Google Auth Platform › Zielgruppe.
+    - **Zwischenstand 08.12.2026, 23:20 Uhr (Claude, nur lesend über den öffentlichen Gesundheitsendpunkt):** Agent 1.3.3 gesund,
+      letzter Lauf vor 6 Min., kein Not-Aus, **keine offene Störung** (also auch kein `email_zugang`). Einzelne Abrufe nach 17:15 Uhr
+      sind nur im geschützten Protokoll der App sichtbar → für Claude **unbekannt**. Ob die OAuth-App auf „Testing“ steht: **unbekannt**.
+    - **Frühestes sinnvolles Ende:** bei Zielgruppe „Intern“ bzw. veröffentlichter App am **09.12.2026 ab ca. 15:15 Uhr** (24 Std. mit
+      vielen automatischen Zugangserneuerungen); steht die App auf „Testing“, erst nach dem **15.12.2026, 15:07 Uhr** (7-Tage-Grenze) plus
+      ein erfolgreicher Abruf.
+    - **Bedingungen für die Bestätigung:** Gründer sieht im Protokoll durchgehend erfolgreiche Abrufe seit 15:07 Uhr (keine Lücke
+      > 1 Std. außer Not-Aus), keine Störung `email_zugang`, Gesundheitsendpunkt ok, Zielgruppe der OAuth-App geklärt.
 - 🛠️ **Webseite: Agent 1.4.0 / App 2.30.0 entwickelt und getestet, nicht bereitgestellt** (Einzelheiten `docs/WEBSEITE.md`):
   - Adresse als Einstellung des Gründers in der App (Hintergrund-Agent › Webseite), nur https; geprüft wird **nur** die neue Cloudflare-Seite.
     Die Squarespace-Seite `www.vivalink.me` wird bis zum Domainwechsel nicht abgerufen.
@@ -84,6 +92,16 @@ Maßstab ist der Funktionsumfang aus `docs/PLAN-AUTONOMIE-2026-12.md` Abschnitt 
 4. ✅ **Entwickelt (2.32.0, PR #50, nicht veröffentlicht):** gemeinsames Lagebild aller Bereiche; Agent-Fristen und Zahlungen in „Heute zu tun“; Lagebild und Fristen im Wochenbericht; Assistent-Werkzeug „fristen“. Inhalte des Agent-Eingangs nur auf dem Gerät, sonst nur als Anzahl. Stufe E (entwickelt); aktiviert erst mit Veröffentlichung.
 5. ✅ **Entwickelt (Agent 1.5.0, Zweig `claude/management-ai-2340`, nicht bereitgestellt):** Selbstreparatur – `email_zugang` wird nach einem erfolgreichen Abruf automatisch erledigt (nur in `agent-core.mjs`; E-Mail-Code byte-gleich, automatisch geprüft). Bereitstellung erst nach dem Stabilitätstest und mit Freigabe. Fehlerarten (vorübergehend, dauerhaft, Berechtigung, Sicherheit, Einrichtung), wachsende Wartezeit, Sperre bis zur Änderung der Zugangsdaten.
 6. ✅ **Entwickelt (App 2.34.0 / Agent 1.5.0):** Stripe nur lesend und Webseiten-Besucherzahlen im Agenten eingebunden und in der App sichtbar (Monatsabschluss, Finanzanalyse, Kennzahl „Website-Besucher“, Wochenbericht, Monatsrückblick, Auffälligkeiten, veraltete Daten). Echte Anbindung braucht Zugangsdaten mit Leserecht (`docs/STRIPE.md`, `docs/WEBSTATISTIK.md`).
+
+**Abschlussprüfung 2.34.0 / Agent 1.5.0 (08.12.2026 spät, Zweig `claude/management-ai-2340`):**
+- Abgleich mit den offiziellen Stripe- und Cloudflare-Dokumentationen (`docs/STRIPE.md`, `docs/WEBSTATISTIK.md`, je mit Schritt-für-Schritt-Anleitung):
+  zwei echte Mängel behoben – Stripe-Monate jetzt nach deutscher Zeit statt UTC; Cloudflare ohne jeden Messwert wird nicht mehr als
+  „0 Besuche“ gewertet. Dazu richtige Umrechnung für Währungen ohne/mit drei Nachkommastellen; Hinweise zu Stichproben, Besuchen ≠ Personen, UTC-Tagen.
+- Gemischte Stände, Migration 6→8 und Rückbau: getestet (`update-2310`, `daten-234`, `agent-daten-150`); Übersicht in `docs/RELEASE-2.34.md`.
+- Geplante Claude-Aufgaben: Anweisungen verbessert (Fehlererkennung über öffentliche Gesundheitsendpunkte, Fehleranalyse, Schleifenschutz,
+  Erfolgskontrolle, Datengrundlage der Wochenanalyse); Zeitpläne und Rechte unverändert (`docs/CLAUDE-AUFGABEN-VORSCHLAG.md`).
+- Veröffentlichungsplan: `docs/RELEASE-2.34.md` – empfohlen gestaffelt an einem Tag (erst Agent, dann App), nach dem Stabilitätstest und nur mit Freigabe.
+  PR #51 enthält PR #50 und den Zweig 2330 vollständig; nur PR #51 wird zusammengeführt.
 
 **Fertigstellungsgrad (Stand 08.12.2026 nachts, nach 2.34.0 / Agent 1.5.0; einheitlicher Maßstab; je Funktion ganz = 1, teilweise = ½):**
 

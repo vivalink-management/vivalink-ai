@@ -13,6 +13,19 @@ export const STRIPE_API = "https://api.stripe.com/v1";
 export const STRIPE_MAX_SEITEN = 10; // je 100 Buchungen
 const ERLAUBT = new Set(["/balance", "/balance_transactions"]);
 
+/* Monatsgrenzen in deutscher Zeit (Europe/Berlin), wie Buchhaltung und Stripe-Dashboard eines deutschen Kontos:
+   Am 1. eines Monats gilt April–Oktober Sommerzeit (UTC+2), sonst Winterzeit (UTC+1) – die Umstellungen liegen immer
+   am letzten Sonntag im März bzw. Oktober, also nie auf einem Monatsersten. Ergebnis: Unix-Sekunden. */
+export function monatsGrenze(y, m) {
+  const d = new Date(Date.UTC(y, m - 1, 1));
+  const mon = d.getUTCMonth() + 1;
+  return (d.getTime() - (mon >= 4 && mon <= 10 ? 2 : 1) * 3600e3) / 1000;
+}
+/* Nachkommastellen je Währung (Stripe-Beträge in kleinster Einheit): ohne Nachkommastellen z. B. JPY, mit drei z. B. KWD */
+const OHNE_KOMMA = new Set(["bif", "clp", "djf", "gnf", "jpy", "kmf", "krw", "mga", "pyg", "rwf", "ugx", "vnd", "vuv", "xaf", "xof", "xpf"]);
+const DREI_STELLEN = new Set(["bhd", "jod", "kwd", "omr", "tnd"]);
+export const teiler = (c) => (OHNE_KOMMA.has(c) ? 1 : DREI_STELLEN.has(c) ? 1000 : 100);
+
 export function pruefeStripeSchluessel(key) {
   const k = String(key || "");
   if (!k) return { ok: false, why: "kein Schlüssel hinterlegt" };
@@ -38,14 +51,14 @@ async function holen(http, key, pfad, params = {}) {
   return r.json();
 }
 
-/* Monat „JJJJ-MM“ (UTC) → Summen je Währung. Beträge von Stripe in kleinster Einheit (Cent) → Euro mit 2 Stellen. */
+/* Monat „JJJJ-MM“ (deutsche Zeit, ab 2.34) → Summen je Währung. Beträge von Stripe in kleinster Einheit → Währungsbetrag. */
 export async function stripeMonat(http, key, monat, { guthaben = true } = {}) {
   const p = pruefeStripeSchluessel(key);
   if (!p.ok) return { ok: false, fehler: p.why };
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(monat))) return { ok: false, fehler: "ungültiger Monat" };
   const [y, m] = monat.split("-").map(Number);
-  const von = Date.UTC(y, m - 1, 1) / 1000,
-    bis = Date.UTC(y, m, 1) / 1000;
+  const von = monatsGrenze(y, m),
+    bis = monatsGrenze(y, m + 1);
   const sum = {};
   const w = (c) => (sum[c] = sum[c] || { eingaenge: 0, gebuehren: 0, erstattungen: 0, auszahlungen: 0, sonstiges: 0, anzahl: 0 });
   let after = null,
@@ -86,15 +99,15 @@ export async function stripeMonat(http, key, monat, { guthaben = true } = {}) {
         const c = String(x.currency || "eur").toLowerCase().slice(0, 3);
         ziel[c] = (ziel[c] || 0) + (Number(x.amount) || 0);
       }
-    const eur = (c) => Math.round(c) / 100;
+    const betrag = (c, cur) => Math.round(c) / teiler(cur);
     return {
       ok: true,
       test: p.test,
       monat,
       vollstaendig,
       seiten,
-      summen: Object.fromEntries(Object.entries(sum).map(([c, s]) => [c, { eingaenge: eur(s.eingaenge), gebuehren: eur(s.gebuehren), erstattungen: eur(s.erstattungen), auszahlungen: eur(s.auszahlungen), sonstiges: eur(s.sonstiges), netto: eur(s.eingaenge - s.gebuehren - s.erstattungen), anzahl: s.anzahl /* Umsätze (brutto) − Gebühren − Erstattungen; Auszahlungen sind nur Umbuchungen aufs Bankkonto */ }])),
-      guthaben: !guthaben ? null : { verfuegbar: Object.fromEntries(Object.entries(verf).map(([c, v]) => [c, eur(v)])), ausstehend: Object.fromEntries(Object.entries(aus).map(([c, v]) => [c, eur(v)])) },
+      summen: Object.fromEntries(Object.entries(sum).map(([c, s]) => [c, { eingaenge: betrag(s.eingaenge, c), gebuehren: betrag(s.gebuehren, c), erstattungen: betrag(s.erstattungen, c), auszahlungen: betrag(s.auszahlungen, c), sonstiges: betrag(s.sonstiges, c), netto: betrag(s.eingaenge - s.gebuehren - s.erstattungen, c), anzahl: s.anzahl /* Umsätze (brutto) − Gebühren − Erstattungen; Auszahlungen sind nur Umbuchungen aufs Bankkonto */ }])),
+      guthaben: !guthaben ? null : { verfuegbar: Object.fromEntries(Object.entries(verf).map(([c, v]) => [c, betrag(v, c)])), ausstehend: Object.fromEntries(Object.entries(aus).map(([c, v]) => [c, betrag(v, c)])) },
     };
   } catch (e) {
     return { ok: false, fehler: e.message, code: e.code || "" };

@@ -14,7 +14,13 @@
   - Besucher: gestern, 7 und 30 Tage mit Vergleich; Kennzahl „Website-Besucher“ automatisch aus vollständigen Wochen; Auffälligkeiten ohne erfundene Ursache; Befunde bei veralteten Daten; Wochenbericht („Webseite und Stripe“) und Monatsrückblick.
   - Laden höchstens alle 30 Min. und nur ab Agent 1.5.0; offline gilt der letzte Stand.
 - **Doku:** Fertigstellungsgrad korrigiert (alter Stand 22,5/25 = 90 %, jetzt Kernfunktionen 24/24), Erreichbarkeit „aktiviert“ nur mit Beleg, Kennzahlen aus der Verwaltung A/B ✅, optionale Funktionen getrennt; `docs/STRIPE.md`, `docs/WEBSTATISTIK.md`, `docs/PRUEFUNG-2026-12-08.md` (Sicherheit, Kosten), `docs/CLAUDE-AUFGABEN-VORSCHLAG.md` (nur Vorschläge, Zeitpläne unverändert).
-- Tests: `tests/agent-daten-150.spec.mjs` (12, inkl. Update/Rückkehr 1.4.0 ⇄ 1.5.0), `tests/daten-234.spec.mjs` (8, inkl. Rückkehr auf 2.29.2), Layout „Stripe und Besucherzahlen“, Ursachen-Katalog-Vollständigkeit inkl. `agent-daten`.
+- **Nach Abgleich mit der Stripe- und Cloudflare-Dokumentation (08.12.2026):**
+  - Stripe-Monate werden nach deutscher Zeit abgegrenzt (MEZ/MESZ) statt nach UTC: Zahlungen kurz nach Mitternacht am 1. gehören zum neuen Monat.
+  - Beträge in Währungen ohne bzw. mit drei Nachkommastellen werden richtig umgerechnet.
+  - Liefert Cloudflare überhaupt keinen Messwert (z. B. falsche Seitenkennung), wertet die App das nicht als „0 Besuche“: keine Kennzahl, Hinweis „ohne Messwerte – Einrichtung prüfen“.
+  - Hinweise ergänzt: Besuche sind keine eindeutigen Personen, Werte können Stichproben-Hochrechnungen sein, Tage nach UTC.
+  - Schritt-für-Schritt-Anleitungen in `docs/STRIPE.md` und `docs/WEBSTATISTIK.md`.
+- Tests: `tests/agent-daten-150.spec.mjs` (12, inkl. Update/Rückkehr 1.4.0 ⇄ 1.5.0), `tests/daten-234.spec.mjs` (9, inkl. Rückkehr auf 2.29.2 und „ohne Messwerte“), Monatsgrenzen/Währungen in `tests/anbindungen-233.spec.mjs`, Layout „Stripe und Besucherzahlen“, Ursachen-Katalog-Vollständigkeit inkl. `agent-daten`.
 
 ## 2.33.0 (vorbereitet, nicht veröffentlicht; Zweig `claude/management-ai-2330`, baut auf 2.32.0 auf) – Monatsabschluss, Belege, Wochenplan
 

@@ -21,7 +21,7 @@ const baue = (page, o = {}) =>
     for (let i = 60; i >= 1; i--) {
       const d = addDays(t, -i);
       if (o.luecke && i === 3) continue;
-      tage.push({ datum: d, besuche: o.spitze && i === 1 ? 400 : 20 + (i % 3), aufrufe: 50, leer: false });
+      tage.push(o.ohneMessung ? { datum: d, besuche: 0, aufrufe: 0, leer: true } : { datum: d, besuche: o.spitze && i === 1 ? 400 : 20 + (i % 3), aufrufe: 50, leer: false });
     }
     const d = {
       version: 1,
@@ -35,6 +35,30 @@ const baue = (page, o = {}) =>
   }, o);
 
 test.describe("Stripe und Besucherzahlen (2.34)", () => {
+  test("Besucherzahlen ohne einen einzigen Messwert (z. B. falsche Seitenkennung) werden nicht als 0 Besuche gewertet", async ({ page }) => {
+    await open(page);
+    await baue(page, { ohneMessung: true, stripe: false });
+    const r = await page.evaluate(() => {
+      const m = S.metrics.find((x) => x.key === "web");
+      const vorher = m ? (m.values || []).length : 0;
+      const n = webKpiUebernehmen();
+      const f = [];
+      datenFindings((id, ...a) => f.push({ id, titel: a[3], text: a[4] }));
+      return { n, gleich: (m ? (m.values || []).length : 0) === vorher, w: webAuswertung(), f, bericht: datenBerichtZeilen(), monat: datenMonatZeilen(ymAdd(ym(today()), -1)) };
+    });
+    expect(r.n).toBe(0);
+    expect(r.gleich).toBe(true);
+    expect(r.w).toMatchObject({ leer: true, ohneMessung: true, ohneMessungTage: 60 });
+    expect(r.f.map((x) => x.id)).toContain("dat-web-ohne");
+    expect(r.f.find((x) => x.id === "dat-web-ohne").text).toMatch(/nicht als 0 Besuche/);
+    expect(r.bericht.join("\n")).toMatch(/keine Messwerte – Einrichtung prüfen/);
+    expect(r.bericht.join("\n")).not.toMatch(/0 Besuche in 7 Tagen/);
+    expect(r.monat.join("\n")).not.toMatch(/Webseite im/);
+    await page.evaluate(() => datenSheet());
+    await expect(page.locator("#datWeb")).toContainText("keine Aussage „0 Besuche“");
+    await guard(page);
+  });
+
   test("Stripe: Monatsabschluss zeigt getrennte Größen und Vergleich, übernimmt nichts automatisch; Analyse mit Gebührenquote und Vormonat", async ({ page }) => {
     await open(page);
     const m = await baue(page);

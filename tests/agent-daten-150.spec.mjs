@@ -28,7 +28,7 @@ function netz() {
   n.fetch = async (url, init = {}) => {
     const u = new URL(String(url));
     if (u.hostname === "api.stripe.com") {
-      n.stripe.push({ pfad: u.pathname, monat: u.searchParams.get("created[gte]") ? new Date(Number(u.searchParams.get("created[gte]")) * 1000).toISOString().slice(0, 7) : null, method: init.method, auth: (init.headers || {}).authorization });
+      n.stripe.push({ pfad: u.pathname, monat: u.searchParams.get("created[gte]") ? new Date(Number(u.searchParams.get("created[gte]")) * 1000 + 3 * 3600e3).toISOString().slice(0, 7) /* Monatsbeginn in deutscher Zeit (ab 2.34) */ : null, method: init.method, auth: (init.headers || {}).authorization });
       if (n.stripeStatus === "netz") throw new TypeError("fetch failed");
       if (n.stripeStatus !== 200) return new Response("{}", { status: n.stripeStatus });
       if (u.pathname === "/v1/balance") return Response.json({ available: [{ amount: 20000, currency: "eur" }], pending: [{ amount: 1500, currency: "eur" }] });

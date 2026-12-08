@@ -3,7 +3,7 @@
 // Prüft: geringstmögliche Schlüssel (rk_ statt sk_), nur GET auf zwei Stripe-Endpunkte, nur Summen ohne Kundendaten,
 // Seitenbegrenzung, Fehlerbehandlung; Analytics nur als Abfrage, Tagessummen, Zeitraumgrenze, Umrechnung in Kennzahl.
 import { test, expect } from "@playwright/test";
-import { stripeMonat, pruefeStripeSchluessel, STRIPE_API, STRIPE_MAX_SEITEN } from "../server/stripe-lesen.mjs";
+import { stripeMonat, pruefeStripeSchluessel, monatsGrenze, teiler, STRIPE_API, STRIPE_MAX_SEITEN } from "../server/stripe-lesen.mjs";
 import { webStatistik, pruefeWebStatistikKonfig, alsKennzahlWoche, CF_GRAPHQL } from "../server/web-statistik.mjs";
 
 const RK = "rk_test_" + "A1b2C3d4E5f6G7h8";
@@ -52,8 +52,33 @@ test("Stripe: Monatssummen aus Buchungen (Eingänge, Gebühren, Erstattungen, Au
   expect(new Set(a.calls.map((c) => new URL(c.url).pathname))).toEqual(new Set(["/v1/balance_transactions", "/v1/balance"]));
   expect(a.calls.every((c) => c.url.startsWith(STRIPE_API))).toBe(true);
   const q = new URL(a.calls[0].url).searchParams;
-  expect([q.get("created[gte]"), q.get("created[lt]")]).toEqual([String(Date.UTC(2026, 10, 1) / 1000), String(Date.UTC(2026, 11, 1) / 1000)]);
+  // ab 2.34: Monatsgrenzen in deutscher Zeit – 01.11. 00:00 MEZ = 31.10. 23:00 UTC; 01.12. 00:00 MEZ = 30.11. 23:00 UTC
+  expect([q.get("created[gte]"), q.get("created[lt]")]).toEqual([String(Date.UTC(2026, 9, 31, 23) / 1000), String(Date.UTC(2026, 10, 30, 23) / 1000)]);
   expect(new URL(a.calls[1].url).searchParams.get("starting_after")).toBe("tx_1");
+});
+
+test("Stripe: Monatsgrenzen in deutscher Zeit (Sommer-/Winterzeit, Jahreswechsel) und Nachkommastellen je Währung", async () => {
+  const utc = (y, mo, d, h) => Date.UTC(y, mo - 1, d, h) / 1000;
+  expect(monatsGrenze(2026, 1)).toBe(utc(2025, 12, 31, 23)); // Winterzeit
+  expect(monatsGrenze(2026, 3)).toBe(utc(2026, 2, 28, 23)); // vor der Umstellung (29.03.2026)
+  expect(monatsGrenze(2026, 4)).toBe(utc(2026, 3, 31, 22)); // Sommerzeit
+  expect(monatsGrenze(2026, 10)).toBe(utc(2026, 9, 30, 22)); // noch Sommerzeit (Umstellung 25.10.2026)
+  expect(monatsGrenze(2026, 11)).toBe(utc(2026, 10, 31, 23)); // Winterzeit
+  expect(monatsGrenze(2026, 13)).toBe(utc(2026, 12, 31, 23)); // 01.01.2027 (Jahreswechsel)
+  // Zahlung am 01.12. um 00:30 deutscher Zeit gehört zum Dezember, nicht zum November
+  const z = Date.UTC(2026, 10, 30, 23, 30) / 1000;
+  expect(z >= monatsGrenze(2026, 12) && z < monatsGrenze(2026, 13)).toBe(true);
+  expect(z < monatsGrenze(2026, 12)).toBe(false);
+  // Gegenprobe mit der Zeitzonen-Datenbank des Laufzeitsystems
+  for (let m = 1; m <= 12; m++) {
+    const t = new Date(monatsGrenze(2027, m) * 1000);
+    expect(t.toLocaleString("sv-SE", { timeZone: "Europe/Berlin" })).toBe(`2027-${String(m).padStart(2, "0")}-01 00:00:00`);
+  }
+  expect([teiler("eur"), teiler("usd"), teiler("jpy"), teiler("kwd")]).toEqual([100, 100, 1, 1000]);
+  const a = attrappe([{ has_more: false, data: [tx("tx_j", "charge", 1200, 0, { currency: "jpy" }), tx("tx_e", "charge", 1200, 0)] }]);
+  const r = await stripeMonat(a.http, RK, "2026-11");
+  expect(r.summen.jpy.eingaenge).toBe(1200);
+  expect(r.summen.eur.eingaenge).toBe(12);
 });
 
 test("Stripe: höchstens 10 Seiten (dann als unvollständig gekennzeichnet); Fehler 401/403/429 und Netz verständlich, Schlüssel nie in der Ausgabe", async () => {
