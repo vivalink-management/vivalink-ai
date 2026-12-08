@@ -183,7 +183,11 @@ Ein Konnektor ist ein Modul `run(type, args)`. Seine Zugänge liegen nur als Wor
 
 **Stand 07.12.2026, 12:20 UTC:** Agent 1.3.0 ist bereitgestellt (Version `a6cf03b9`, aus `main` caccb05). Rückkehrpunkt 1.2.0: `701b2ca7` (davor 1.1.0: `aa787c1d`). Supabase-Prüfung und App-Store-Abfrage sind nicht eingerichtet (leere Variablen). Ablauf und Ergebnisse stehen in `docs/ENTWICKLUNGSSTAND.md`. Gerätetest des Not-Aus am 07.12.2026 bestanden; der Nachweis erfolgt über das geschützte Protokoll in der App.
 
-### Agent 1.3.3 (vorbereitet 07.12.2026, Bereitstellung nur mit Freigabe)
+### Agent 1.3.3 (vorbereitet 07./08.12.2026, Bereitstellung nur mit Freigabe)
+- Entzug bei Google: Meldet Google beim Erneuern des Zugangs `invalid_grant`, gilt der Zugang als widerrufen oder abgelaufen. Der Agent löscht dann den ungültigen Schlüssel und speichert `google:zugang = { widerrufen }`. Danach ruft er Google nicht mehr auf, bis der Gründer neu verbindet; es gibt keine automatische Wiederverbindung. Andere Fehler zählen als vorübergehend.
+- `email:stand.at` ist nur noch der letzte **erfolgreiche** Abruf; Fehlversuche stehen in `fehlerAt`/`fehler`. Ältere Stände ohne `fehlerAt` werden als Fehlversuch gelesen.
+- Status `email`: `verbunden`, `widerrufen`, `letzterAbruf`, `letzterFehlversuch`, `fehler`.
+- Rückkehr auf 1.3.2: Ein als widerrufen markierter Zugang führt dort zu keinem Aufruf bei Google und lässt sich trennen (getestet).
 - Diagnose des Code-Austauschs: Bei einer Ablehnung durch Google stehen in der Ergebnisseite und im Protokoll nur der HTTP-Status und Googles standardisierter Fehlercode aus einer festen Liste (`invalid_client`, `invalid_grant`, `redirect_uri_mismatch`, `invalid_request`, `unauthorized_client`, `unsupported_grant_type`, `invalid_scope`, `access_denied`, `admin_policy_enforced`, `org_internal`). Alles andere erscheint als `sonstiger`, `unlesbar`, `ohne_code` oder `netz`. Nie protokolliert werden Code, Zugangsdaten, Tokens, `error_description` oder anderer Antworttext.
 - Rückkehr: auf 1.3.2 `630b2dbe` (gleiche Daten).
 

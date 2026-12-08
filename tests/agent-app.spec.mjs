@@ -345,3 +345,59 @@ test("Verträglich mit dem aktiven Agenten 1.1.0 (ohne Felder für Überwachung 
   expect(page.errs).toEqual([]);
   expect(ext).toEqual([]);
 });
+
+test("E-Mail ab 2.29.2/Agent 1.3.3: Fehlversuch getrennt vom letzten erfolgreichen Abruf; Entzug bei Google → „Zugang widerrufen – erneute Verbindung erforderlich“, keine weiteren Abrufe, erneut verbinden direkt möglich", async ({ page }) => {
+  test.setTimeout(60_000);
+  const base = await serve();
+  const ext = await open(page, base);
+  await page.evaluate(async (s) => ((S = s), migrate(), await save(), syncCreate()), v2State());
+  await own(page, base);
+  await fetch(base + "/__agent-google");
+  await page.evaluate(() => ((window.__geoeffnet = []), (window.open = (u) => (window.__geoeffnet.push(u), { opener: 1 }))));
+  const verbinden = async () => {
+    await openAgent(page);
+    await page.click('[data-a="agGoogle"]');
+    await expect(page.locator("#sheet")).toContainText("Google-Anmeldung geöffnet");
+    const u = new URL((await page.evaluate(() => window.__geoeffnet)).pop());
+    const r = await fetch(base + "/agent/v1/agent/google/rueckruf?state=" + u.searchParams.get("state") + "&code=gut");
+    expect(r.status).toBe(200);
+    await page.click('button[data-a="close"]');
+  };
+  await verbinden();
+  const t = cronNow();
+  const lauf = (min) => fetch(base + "/__agent-cron?now=" + (t + min * 60e3)).then((r) => r.json());
+  const mail = (r) => r.jobs.find((j) => j.name === "email");
+  expect(mail(await lauf(0)).ok).toBe(true); // erfolgreicher Abruf
+  // vorübergehende Störung bei Google: Fehlversuch sichtbar, letzter erfolgreicher Abruf bleibt, weiterhin verbunden
+  await fetch(base + "/__agent-google-widerruf?art=stoerung");
+  expect(mail(await lauf(31)).ok).toBe(false);
+  await openAgent(page);
+  await expect(page.locator("#agMail")).toContainText("letzter erfolgreicher Abruf");
+  await expect(page.locator("#agMail")).not.toContainText("noch keiner");
+  await expect(page.locator("#agMailFehler")).toContainText("Letzter Abrufversuch");
+  await expect(page.locator("#agMailFehler")).toContainText("fehlgeschlagen: HTTP 503");
+  await expect(page.locator("#agMailWiderrufen")).toHaveCount(0);
+  await page.click('button[data-a="close"]');
+  // Entzug bei Google (invalid_grant): eindeutiger Zustand, Knopf zum erneuten Verbinden, keine weiteren Abrufe
+  await fetch(base + "/__agent-google-widerruf?art=entzogen");
+  expect(mail(await lauf(62)).ok).toBe(false);
+  const weiter = await lauf(93);
+  expect(mail(weiter)).toBeUndefined(); // kein weiterer Abrufversuch bei Google
+  await openAgent(page);
+  await expect(page.locator("#agMailWiderrufen")).toHaveText("E-Mail: Zugang widerrufen – erneute Verbindung erforderlich");
+  await expect(page.locator("#agMail")).toContainText("verbindet sich nicht selbst neu");
+  await expect(page.locator("#agMail")).not.toContainText("✅");
+  await expect(page.locator("#agMail #agLimitedUse")).toBeVisible();
+  await expect(page.locator('#agMail [data-a="agGoogle"]')).toContainText("Google erneut verbinden");
+  await page.click('button[data-a="close"]');
+  // Gründer verbindet erneut (keine automatische Wiederverbindung): danach wieder verbunden, Abruf läuft
+  await fetch(base + "/__agent-google-widerruf?art=");
+  await verbinden();
+  await openAgent(page);
+  await expect(page.locator("#agMail")).toContainText("✅ verbunden seit");
+  await expect(page.locator("#agMailWiderrufen")).toHaveCount(0);
+  await page.click('button[data-a="close"]');
+  expect(mail(await lauf(124)).ok).toBe(true);
+  expect(page.errs).toEqual([]);
+  expect(ext).toEqual([]);
+});

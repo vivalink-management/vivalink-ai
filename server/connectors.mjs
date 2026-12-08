@@ -131,7 +131,20 @@ export function pruefeGoogleZugang(tok) {
 /* Kurzlebigen Zugang mit dem Erneuerungsschlüssel holen (Secrets nur aus dem Worker) */
 export async function googleZugang(http, { clientId, clientSecret, refreshToken }) {
   const body = new URLSearchParams({ client_id: clientId, client_secret: clientSecret, refresh_token: refreshToken, grant_type: "refresh_token" });
-  const tok = await getJson(http, GMAIL.tokenUrl, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: body.toString() });
+  const r = await http(GMAIL.tokenUrl, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: body.toString() });
+  if (!r.ok) {
+    // ab 1.3.3: nur Googles standardisiertes Feld „error“, und nur „invalid_grant“/„invalid_client“ – nie Antworttext
+    let code = "";
+    try {
+      const j = await r.json();
+      if (j && (j.error === "invalid_grant" || j.error === "invalid_client")) code = j.error;
+    } catch {}
+    const e = new Error("HTTP " + r.status + (code ? " " + code : ""));
+    e.status = r.status;
+    e.code = code;
+    throw e;
+  }
+  const tok = await r.json();
   const p = pruefeGoogleZugang(tok);
   if (!p.ok) throw new Error(p.why);
   return tok.access_token;

@@ -92,6 +92,8 @@ const agentDeps = {
     if (h === "oauth2.googleapis.com" && agentDeps.env.GOOGLE_CLIENT_ID) {
       // Google-Attrappe (nur Testumgebung): Code „gut“ → genau „Kopfzeilen lesen“ mit Erneuerungsschlüssel
       const p = new URLSearchParams(init.body);
+      if (p.get("grant_type") === "refresh_token" && agentGoogle.widerruf === "entzogen") return Promise.resolve(new Response('{"error":"invalid_grant","error_description":"Token has been expired or revoked."}', { status: 400 }));
+      if (p.get("grant_type") === "refresh_token" && agentGoogle.widerruf === "stoerung") return Promise.resolve(new Response("{}", { status: 503 }));
       const ok = p.get("code") === "gut" || p.get("refresh_token") === "rt-test";
       return Promise.resolve(ok ? Response.json({ access_token: "at-test", refresh_token: "rt-test", scope: "https://www.googleapis.com/auth/gmail.metadata" }) : new Response("{}", { status: 400 }));
     }
@@ -105,6 +107,7 @@ const agentDeps = {
   },
 };
 const agentWeb = {};
+const agentGoogle = { widerruf: "" };
 http
   .createServer(async (req, res) => {
     const path = decodeURIComponent(new URL(req.url, "http://x").pathname);
@@ -138,6 +141,11 @@ http
       agentDeps.env.UEBERWACHUNG = q.get("ziele") || "";
       for (const k of Object.keys(agentWeb)) delete agentWeb[k];
       Object.assign(agentWeb, JSON.parse(q.get("zustand") || "{}"));
+      return res.writeHead(200).end("ok");
+    }
+    if (path === "/__agent-google-widerruf") {
+      // nur Testumgebung: Zugang bei Google entzogen („entzogen“), vorübergehende Störung („stoerung“) oder wieder normal („“)
+      agentGoogle.widerruf = new URL(req.url, "http://x").searchParams.get("art") || "";
       return res.writeHead(200).end("ok");
     }
     if (path === "/__agent-google") {

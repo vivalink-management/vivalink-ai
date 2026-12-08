@@ -28,8 +28,14 @@ Stand: 07.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
     - Protokoll bestätigt den Widerruf bei Google und die Löschung des gespeicherten Zugangs.
     - Um 09:04 Uhr ist „Vivalink Management AI“ bei Google nicht mehr unter den verknüpften Apps aufgeführt.
     - Agent weiterhin aktiv, Gesundheitscheck in Ordnung.
+  - ⚠️ **Widerruf direkt bei Google: teilweise bestanden** (Gründer, 08.12.2026):
+    - 09:09 Uhr erneut verbunden, 09:30 Uhr erfolgreicher Abruf, 09:52 Uhr bei Google widerrufen.
+    - 10:00 Uhr HTTP 400 erkannt und genau ein Warnhinweis angelegt; 10:45 Uhr erneuter Versuch ohne doppelten Hinweis.
+    - **Mangel:** Die App zeigte weiter „✅ verbunden“ und nur „Google trennen“; Fehlversuch und erfolgreicher Abruf waren nicht unterscheidbar.
+    - Behebung vorbereitet in **App 2.29.2 / Agent 1.3.3** (PR #49): Zustand „Zugang widerrufen – erneute Verbindung erforderlich“, direkter Knopf zum erneuten Verbinden, getrennte Anzeige von Erfolg und Fehlversuch, keine weiteren Abrufversuche nach `invalid_grant`.
+    - Bis zur Freigabe kann 4d mit der heutigen Version abgeschlossen werden: „Google trennen“ (Google meldet den Zugang dabei als bereits ungültig), danach „Google verbinden“.
   - Offen, mit dem Gründer Schritt für Schritt:
-    4. Widerruf direkt bei Google
+    4d. Trennen und neu verbinden, danach 2.29.2/1.3.3 nach Freigabe bereitstellen und den Widerruf erneut prüfen
     5. danach altes Secret bei Google deaktivieren und löschen
 
 ## Verbindlich seit 03.12.2026: Sicherheits- und Autonomierichtlinie
