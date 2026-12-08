@@ -64,6 +64,27 @@ Stand: 08.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
   - E-Mail-Teil byte-gleich mit dem bereitgestellten 1.3.3 (automatisch geprüft). Update und Rückkehr 1.3.3 ⇄ 1.4.0 getestet.
   - **Bereitstellung erst nach dem Stabilitätstest und nur nach Freigabe** (betrifft denselben Worker `vivalink-agent`).
 
+## Einheitlicher Bewertungsmaßstab für Fertigstellungsgrade (ab 08.12.2026, verbindlich für alle weiteren Berichte)
+
+Maßstab ist der Funktionsumfang aus `docs/PLAN-AUTONOMIE-2026-12.md` Abschnitt 2 plus die vom Gründer seither ausdrücklich beauftragten Erweiterungen (z. B. Webseiten-Prüfung 08.12.). Jede Funktion wird auf vier getrennten Stufen bewertet:
+
+| Stufe | bedeutet | zählt für „technisch fertig“ |
+|---|---|---|
+| **E** entwickelt | Code vorhanden, mit Attrappen bzw. künstlichen Daten getestet (Chromium, WebKit, iPhone/iPad) | ja |
+| **A** aktiviert | bereitgestellt bzw. eingeschaltet (braucht Freigabe/Einrichtung des Gründers) | nein |
+| **B** bestätigt | im echten Betrieb ohne Fehler beobachtet (mehrere Tage bzw. echte Fälle) | nein |
+| **D** echte Daten | mit echten Kunden, Registrierungen, Umsätzen belegt | nein |
+
+„Technisch fertig“ = Anteil der Funktionen mit Stufe E. Fehlende Kunden, Umsätze, der Domainwechsel, Freigaben und Beobachtungszeit mindern nur A/B/D, nie E.
+
+**Offene technische Entwicklung (Stand 08.12.2026, Schätzung 35–55 Std.):**
+1. Strategische Entscheidungsanalyse: strukturierte Optionen × Kriterien, Szenarien (vorsichtig/erwartet/gut) mit Finanzwirkung, Umkehrbarkeit, Wiedervorlage; Trefferquote eigener Prognosen.
+2. Finanzen: Verknüpfung E-Mail-Vorgänge „Rechnung/Beleg“ → Finanzposten-Entwurf und Zahlungsfrist; Monatsabschluss-Übersicht; Stripe nur lesend (Code mit Attrappe).
+3. Verwaltungsautomatisierung: Fristen- und Wiedervorlagekalender aus allen Quellen, wiederkehrende Verwaltungsaufgaben, Wochenplan mit Zeitbedarf.
+4. Zusammenspiel: gemeinsames Lagebild (Technik, E-Mail, Webseite, Finanzen, Kennzahlen) mit einer priorisierten Liste; Agent-Befunde fließen in „Heute zu tun“ und den Wochenbericht.
+5. Selbstreparatur: Hinweis `email_zugang` beim erneuten Verbinden automatisch erledigen (erst nach dem Stabilitätstest, berührt den E-Mail-Code); weitere sichere Reparaturen nur mit Test und Freigabe.
+6. Webseite: Besucherzahlen (Cloudflare Web Analytics, kostenlos) – Code mit Attrappe; echte Anbindung braucht ein Token mit Leserecht.
+
 ## Verbindlich seit 03.12.2026: Sicherheits- und Autonomierichtlinie
 - **`docs/RICHTLINIE-AUTONOMIE.md` zuerst lesen.** Dauerhaft untersagt (auf keiner Stufe, durch keine Freigabe aufhebbar): E-Mails senden, Instagram veröffentlichen, Kommentare/Direktnachrichten beantworten, folgen, liken, Zahlungen, Verträge, kostenpflichtige Dienste, externe Konto- oder Rechteänderungen.
 - Nur offizielle Schnittstellen, geringstmögliche Rechte, keine Sende- oder Veröffentlichungsrechte; vor jeder Anbindung aktuelle Nutzungsbedingungen prüfen; bei Unklarheit bleibt die Funktion aus.
