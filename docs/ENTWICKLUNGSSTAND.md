@@ -23,8 +23,12 @@ Stand: 07.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
     - Bis 00:29 Uhr kein Abruf; das Protokoll zeigt während der Unterbrechung keine Abrufe.
     - Not-Aus aus 00:30 Uhr, Abruf um 00:45 Uhr automatisch fortgesetzt.
     - Beide Ereignisse sind im Protokoll dokumentiert.
+  - ✅ **Trennen mit Widerruf bestanden** (Gründer, 08.12.2026, 09:00 Uhr):
+    - Erfolgsmeldung erschienen, E-Mail-Status „nicht verbunden“.
+    - Protokoll bestätigt den Widerruf bei Google und die Löschung des gespeicherten Zugangs.
+    - Um 09:04 Uhr ist „Vivalink Management AI“ bei Google nicht mehr unter den verknüpften Apps aufgeführt.
+    - Agent weiterhin aktiv, Gesundheitscheck in Ordnung.
   - Offen, mit dem Gründer Schritt für Schritt:
-    3. Trennen mit Widerruf
     4. Widerruf direkt bei Google
     5. danach altes Secret bei Google deaktivieren und löschen
 
