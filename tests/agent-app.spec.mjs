@@ -430,6 +430,8 @@ test("Webseite ab 2.30.0/Agent 1.4.0: Adresse eintragen (ungültig abgewiesen), 
   // Domainwechsel: nur die Adresse ändern
   await page.fill("#agWebUrl", "https://www.vivalink.example.invalid/");
   await page.click('[data-a="agWebseite"]');
+  // erst nach abgeschlossenem Speichern weiter (die Bestätigung zeichnet das Fenster neu; vorher geladenes Protokoll ginge verloren)
+  await expect(page.locator("#sheet")).toContainText("Webseite gespeichert");
   await expect(page.locator("#agWebUrl")).toHaveValue("https://www.vivalink.example.invalid/");
   // Protokoll vermerkt die Änderung
   await page.click('button[data-a="agLog"]');
