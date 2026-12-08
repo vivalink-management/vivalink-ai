@@ -96,6 +96,32 @@ export async function googleStart(c, wer) {
   return { status: 200, body: { url: googleZustimmungUrl({ clientId: googleKonfig(c.env).clientId, redirectUri: c.env.GOOGLE_REDIRECT, state }) } };
 }
 
+/* Datensparsame Diagnose des Code-Austauschs (ab 1.3.3): Aus Googles Fehlerantwort wird ausschließlich das standardisierte
+   Feld „error“ übernommen, und nur, wenn es in dieser festen Liste steht (RFC 6749 Abschnitt 5.2 und Google-Dokumentation).
+   Nie protokolliert: Code, Zugangsdaten, Tokens, „error_description“ oder sonstiger Antworttext. */
+export const TAUSCH_FEHLER = ["invalid_client", "invalid_grant", "redirect_uri_mismatch", "invalid_request", "unauthorized_client", "unsupported_grant_type", "invalid_scope", "access_denied", "admin_policy_enforced", "org_internal"];
+const TAUSCH_HINWEIS = {
+  invalid_client: "Google erkennt die Kombination aus Client-ID und Client-Secret nicht (Secret falsch oder gehört zu einem anderen Client).",
+  invalid_grant: "Der Bestätigungscode war abgelaufen oder schon verwendet. Bitte in der App erneut „Google verbinden“ wählen.",
+  redirect_uri_mismatch: "Die Weiterleitungsadresse stimmt nicht mit der in Google Cloud eingetragenen überein.",
+  unauthorized_client: "Dieser Client darf diesen Ablauf nicht verwenden (Client-Typ in Google Cloud prüfen).",
+};
+export async function googleFehlercode(r) {
+  try {
+    const j = await r.json();
+    const e = String((j && j.error) || "");
+    return TAUSCH_FEHLER.includes(e) ? e : e ? "sonstiger" : "ohne_code";
+  } catch {
+    return "unlesbar";
+  }
+}
+export function tauschDiagnose(d, k = {}) {
+  const teile = [d.stufe === "netz" ? "netz" : "HTTP " + (Number(d.http) || 0)];
+  if (d.code) teile.push(d.code);
+  if (d.code === "invalid_client") teile.push("Secret-Format " + (k.clientSecretFormat ? "ok" : "auffällig") + (k.clientSecretSiehtAusWieId ? ", Secret sieht aus wie Client-ID" : "") + (k.clientSecretBereinigt ? ", Secret bereinigt" : ""));
+  return teile.join(" ");
+}
+
 /* ---------- 2. Rückruf von Google (öffentlich erreichbar, geschützt durch den einmaligen Zustand) ---------- */
 const seite = (status, titel, text) => ({
   status,
@@ -119,15 +145,22 @@ export async function googleRueckruf(c, query, { fehlversuch } = {}) {
   const code = String(query.get("code") || "");
   if (!code || code.length > 512) return fehlt();
   let tok;
+  let d = { stufe: "netz", http: 0, code: "" };
   try {
     const g = googleKonfig(c.env);
     const body = new URLSearchParams({ code, client_id: g.clientId, client_secret: g.clientSecret, redirect_uri: c.env.GOOGLE_REDIRECT, grant_type: "authorization_code" });
     const r = await c.fetch(GMAIL.tokenUrl, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: body.toString() });
-    if (!r.ok) throw new Error("HTTP " + r.status);
+    d = { stufe: "antwort", http: r.status, code: "" };
+    if (!r.ok) {
+      d.code = await googleFehlercode(r);
+      throw new Error("abgelehnt");
+    }
     tok = await r.json();
   } catch (e) {
-    await c.protokoll({ art: "einstellung", was: "Google-Zustimmung fehlgeschlagen", grund: str(e && e.message, 80) });
-    return seite(502, "Verbindung fehlgeschlagen", "Google hat den Zugang nicht bestätigt. Es wurde nichts gespeichert. Bitte später erneut versuchen.");
+    const grund = tauschDiagnose(d, googleKonfigPruefung(c.env));
+    await c.protokoll({ art: "einstellung", was: "Google-Zustimmung fehlgeschlagen", grund });
+    const h = TAUSCH_HINWEIS[d.code] || (d.stufe === "netz" ? "Google war nicht erreichbar." : "Google hat unerwartet geantwortet.");
+    return seite(502, "Verbindung fehlgeschlagen", "Google hat den Zugang nicht bestätigt. Es wurde nichts gespeichert. " + h + " Fehlercode: " + grund + ".");
   }
   const p = pruefeGoogleZugang(tok);
   if (!p.ok || !tok.refresh_token) {
@@ -151,7 +184,8 @@ export async function googleTrennen(c, wer) {
   const war = !!(z && z.v);
   let widerrufen = false,
     grund = "";
-  if (war) {
+  if (war && (z.v.widerrufen || !z.v.enc)) (widerrufen = true), (grund = "war bei Google bereits ungültig");
+  else if (war) {
     try {
       const rt = await entschluesseln(c.env, z.v.enc);
       const r = await c.fetch(GOOGLE_REVOKE_URL, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ token: rt }).toString() });
@@ -177,21 +211,43 @@ export async function emailStatus(c) {
   if (!emailBereit(c.env)) return { bereit: false, verbunden: false };
   const z = await c.store.getMeta("google:zugang");
   const st = ((await c.store.getMeta("email:stand")) || {}).v || null;
-  return { bereit: true, konfig: googleKonfigPruefung(c.env), verbunden: !!(z && z.v), seit: z && z.v ? z.v.at : null, letzterAbruf: st && st.at ? st.at : null, zaehler: st && st.zaehler ? st.zaehler : null, fehler: st && st.fehler ? st.fehler : null };
+  const zv = z && z.v ? z.v : null;
+  const widerrufen = zv && zv.widerrufen ? zv.widerrufen : null;
+  // ab 1.3.3: letzterAbruf = letzter ERFOLGREICHER Abruf; Fehlversuche getrennt (ältere Stände: „at“ war bei Fehlern der Fehlversuch)
+  const alt = st && st.fehler && !("fehlerAt" in st);
+  return {
+    bereit: true,
+    konfig: googleKonfigPruefung(c.env),
+    verbunden: !!(zv && zv.enc && !widerrufen),
+    widerrufen,
+    seit: zv ? zv.at || null : null,
+    letzterAbruf: st && st.at && !alt ? st.at : null,
+    letzterFehlversuch: st ? st.fehlerAt || (alt ? st.at : null) || null : null,
+    zaehler: st && st.zaehler ? st.zaehler : null,
+    fehler: st && st.fehler ? st.fehler : null,
+  };
 }
 
 /* ---------- 3. Aufgabe: neue Kopfzeilen abrufen und Vorgänge anlegen ---------- */
 export async function emailAbruf(c, createItem, { eigeneDomains = [] } = {}) {
   const z = await c.store.getMeta("google:zugang");
   if (!z || !z.v) return null; // nicht verbunden: kein Abruf, kein Protokolleintrag
+  if (z.v.widerrufen || !z.v.enc) return null; // ab 1.3.3: Entzug bestätigt – keine weiteren Versuche bis zur erneuten Verbindung
   const st = ((await c.store.getMeta("email:stand")) || {}).v || { seit: c.now - ERSTER_RUECKBLICK_MS, gesehen: [] };
   let token;
   try {
     token = await googleZugang(c.fetch, { ...googleKonfig(c.env), refreshToken: await entschluesseln(c.env, z.v.enc) });
   } catch (e) {
-    // widerrufener oder ungültiger Zugang (oder geänderte Rechte): Hinweis an den Gründer, nichts weiter
-    await c.store.putMeta("email:stand", { ...st, fehler: str(e && e.message, 120), at: c.now });
-    await createItem(c, { area: "email", titel: "Google-Zugang funktioniert nicht mehr", detail: "Der Agent kann die Kopfzeilen nicht mehr lesen (" + str(e && e.message, 80) + "). In der App unter „Hintergrund-Agent › Google verbinden“ neu verbinden oder, falls gewollt, getrennt lassen.", sev: 2, idem: "gesundheit:email_zugang", action: { type: "hinweis" } });
+    // ab 1.3.3: Fehlversuch getrennt vom letzten erfolgreichen Abruf speichern („at“ bleibt der letzte Erfolg)
+    const fehler = str(e && e.message, 120);
+    await c.store.putMeta("email:stand", { ...st, at: st.fehler && !st.fehlerAt ? null : st.at || null, fehler, fehlerAt: c.now });
+    if (e && e.code === "invalid_grant") {
+      // Eindeutig: Google erkennt den Zugang nicht mehr an (widerrufen oder abgelaufen). Der ungültige Schlüssel wird
+      // gelöscht; es gibt keine weiteren Abrufversuche und keine automatische Wiederverbindung – nur der Gründer verbindet neu.
+      await c.store.putMeta("google:zugang", { widerrufen: c.now, at: z.v.at || null, scope: z.v.scope || GMAIL.scope });
+      await c.protokoll({ art: "schutz", was: "Google-Zugang widerrufen oder abgelaufen (Google: invalid_grant) – ungültiger Schlüssel gelöscht, keine weiteren Abrufe bis zur erneuten Verbindung durch den Gründer" });
+    }
+    await createItem(c, { area: "email", titel: "Google-Zugang funktioniert nicht mehr", detail: (e && e.code === "invalid_grant" ? "Google hat den Zugang widerrufen oder er ist abgelaufen (" + fehler + "). Der Agent ruft keine E-Mails mehr ab. " : "Der Agent kann die Kopfzeilen derzeit nicht lesen (" + fehler + "). ") + "In der App unter „Hintergrund-Agent › Google verbinden“ neu verbinden oder, falls gewollt, getrennt lassen.", sev: 2, idem: "gesundheit:email_zugang", action: { type: "hinweis" } });
     throw e;
   }
   const gesehen = new Set(st.gesehen || []);
@@ -201,6 +257,6 @@ export async function emailAbruf(c, createItem, { eigeneDomains = [] } = {}) {
   let neu = 0;
   for (const it of items) if ((await createItem(c, it)).ok) neu++;
   const seit = Math.max(st.seit || 0, ...metas.map((m) => m.zeit || 0));
-  await c.store.putMeta("email:stand", { seit, gesehen: [...gesehen].slice(-GESEHEN_MAX), at: c.now, zaehler, fehler: null });
+  await c.store.putMeta("email:stand", { seit, gesehen: [...gesehen].slice(-GESEHEN_MAX), at: c.now, zaehler, fehler: null, fehlerAt: null });
   return { ok: true, text: msgs.length + " neue E-Mail(s), " + neu + " Vorgang/Vorgänge" };
 }

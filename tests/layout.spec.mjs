@@ -431,6 +431,25 @@ for (const small of [false, 375, 320]) {
       await expect(page.locator('[data-a="agGoogle"]')).toBeVisible();
       await page.locator("#agLimitedUse").scrollIntoViewIfNeeded();
       await check("Hintergrund-Agent/E-Mail mit Datenschutzhinweis");
+      // Zustände „Abrufversuch fehlgeschlagen“ und „Zugang widerrufen – erneute Verbindung erforderlich“ (ab 2.29.2 / Agent 1.3.3).
+      // Nur die Antwort an diese Seite wird ergänzt (page.route) – der gemeinsame Testserver bleibt für parallele Tests unverändert.
+      const lange = "HTTP 503 " + "Dienst vorübergehend nicht verfügbar ".repeat(3);
+      for (const [name, email, sel] of [
+        ["Fehlversuch", { bereit: true, verbunden: true, widerrufen: null, seit: Date.now() - 864e5, letzterAbruf: Date.now() - 3600e3, letzterFehlversuch: Date.now() - 60e3, fehler: lange }, "#agMailFehler"],
+        ["widerrufen", { bereit: true, verbunden: false, widerrufen: Date.now() - 60e3, seit: Date.now() - 864e5, letzterAbruf: Date.now() - 3600e3, letzterFehlversuch: Date.now() - 60e3, fehler: "HTTP 400 invalid_grant" }, "#agMailWiderrufen"],
+      ]) {
+        await page.route("**/agent/v1/agent/status", async (route) => {
+          const r = await route.fetch();
+          const j = await r.json();
+          await route.fulfill({ response: r, json: { ...j, email } });
+        });
+        await page.click('#sheet button[data-a="close"]');
+        await page.click('button[data-a="agent"]');
+        await expect(page.locator(sel)).toBeVisible();
+        await page.locator("#agMail").scrollIntoViewIfNeeded();
+        await check("Hintergrund-Agent/E-Mail " + name);
+        await page.unroute("**/agent/v1/agent/status");
+      }
       await page.selectOption("#agLv-technik", "3"); // Außenbereiche seit der Richtlinie höchstens Stufe 2
       await page.click('button[data-a="agLevels"]');
       await expect(page.locator("#agConfirm")).toBeVisible();

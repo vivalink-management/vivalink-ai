@@ -149,9 +149,18 @@ function agentLimitedUseHtml() {
 function agentEmailHtml(e, conf) {
   if (!e) return "";
   if (!e.bereit) return `<div class="card mut" id="agMail">E-Mail: Google noch nicht eingerichtet (Zugangsdaten im Agenten fehlen, siehe Anleitung)${agentLimitedUseHtml()}</div>`;
+  /* ab Agent 1.3.3: Google hat den Zugang widerrufen oder er ist abgelaufen – der Agent ruft nichts mehr ab; nur der Gründer verbindet neu */
+  if (e.widerrufen)
+    return `<div class="card rec bad" id="agMail"><b id="agMailWiderrufen">E-Mail: Zugang widerrufen – erneute Verbindung erforderlich</b><div class="mut">Google hat den Zugang am ${agTime(e.widerrufen)} nicht mehr anerkannt (widerrufen oder abgelaufen). Seitdem ruft der Agent keine E-Mails mehr ab und verbindet sich nicht selbst neu.${e.letzterAbruf ? " Letzter erfolgreicher Abruf: " + agTime(e.letzterAbruf) + "." : ""}</div>${agentLimitedUseHtml()}<button class="p" data-a="agGoogle" style="width:100%">Google erneut verbinden (nur Kopfzeilen lesen)</button>${
+      conf === "googleAus"
+        ? `<div class="card rec warn" id="agConfirm"><b>Verbindung entfernen?</b><p>Der ungültige Zugang ist bereits gelöscht; danach steht die E-Mail-Anbindung auf „nicht verbunden“.</p><div class="row"><button class="danger" data-a="agGoogleAus" data-v="ok">Ja, entfernen</button><button data-a="agCancel">Abbrechen</button></div></div>`
+        : `<button data-a="agGoogleAus" style="width:100%">Verbindung entfernen</button>`
+    }</div>`;
   if (!e.verbunden)
     return `<div class="card" id="agMail"><div class="mut">E-Mail: nicht verbunden. Der Agent würde nur Absender-Domain, Betreff und Datum neuer E-Mails lesen – keine Texte, kein Senden.</div>${agentLimitedUseHtml()}<button data-a="agGoogle" style="width:100%">Google verbinden (nur Kopfzeilen lesen)</button></div>`;
-  return `<div class="card" id="agMail"><div class="mut">E-Mail: ✅ verbunden seit ${agTime(e.seit)} · nur Kopfzeilen · letzter Abruf ${agTime(e.letzterAbruf)}${e.fehler ? " · ⚠️ " + esc(e.fehler) : ""}</div>${agentLimitedUseHtml()}${
+  // erfolgreiche Abrufe und Fehlversuche getrennt (ältere Agenten ohne „letzterFehlversuch“: bisherige Anzeige)
+  const fehl = e.fehler ? `<div class="mut" id="agMailFehler">⚠️ Letzter Abrufversuch ${"letzterFehlversuch" in e ? agTime(e.letzterFehlversuch) + " " : ""}fehlgeschlagen: ${esc(e.fehler)}</div>` : "";
+  return `<div class="card${e.fehler ? " rec warn" : ""}" id="agMail"><div class="mut">E-Mail: ${e.fehler ? "⚠️" : "✅"} verbunden seit ${agTime(e.seit)} · nur Kopfzeilen · letzter erfolgreicher Abruf ${e.letzterAbruf ? agTime(e.letzterAbruf) : e.fehler ? "unbekannt" : "noch keiner"}</div>${fehl}${agentLimitedUseHtml()}${
     conf === "googleAus"
       ? `<div class="card rec warn" id="agConfirm"><b>Google trennen?</b><p>Die Berechtigung wird bei Google widerrufen und der gespeicherte Zugang gelöscht; neue E-Mails werden nicht mehr eingeordnet.</p><div class="row"><button class="danger" data-a="agGoogleAus" data-v="ok">Ja, trennen</button><button data-a="agCancel">Abbrechen</button></div></div>`
       : `<button data-a="agGoogleAus" style="width:100%">Google trennen</button>`

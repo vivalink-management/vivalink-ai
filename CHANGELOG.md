@@ -1,6 +1,28 @@
 # Änderungsprotokoll
 
-## Agent 1.3.2 (vorbereitet 07.12.2026; Bereitstellung nur mit Freigabe) – Google-Zugangsdaten bereinigen und prüfen
+## 2.29.2 und Agent 1.3.3 (vorbereitet 08.12.2026; Veröffentlichung und Bereitstellung nur mit Freigabe) – entzogener Google-Zugang eindeutig erkennen
+
+- **Anlass:** Beim Test am 08.12.2026 (Schritt 4) hat der Gründer die Berechtigung direkt bei Google entzogen. Der Agent erkannte das richtig (HTTP 400) und legte genau einen Hinweis an. Die App zeigte aber weiter „✅ verbunden“ und nur „Google trennen“; ein Fehlversuch war nicht von einem erfolgreichen Abruf zu unterscheiden.
+- **Agent 1.3.3:**
+  - Meldet Google beim Erneuern `invalid_grant` (Zugang widerrufen oder abgelaufen), gilt das als **eindeutiger Entzug**. Der ungültige Schlüssel wird gelöscht und der Zustand „widerrufen“ gespeichert; das Protokoll erhält einen Eintrag.
+  - Danach gibt es **keine weiteren Abrufversuche** bei Google, bis der Gründer selbst neu verbindet. Es gibt keine automatische Wiederverbindung.
+  - Andere Fehler (z. B. HTTP 503, Netz) gelten als vorübergehend; der Agent versucht es beim nächsten fälligen Lauf erneut.
+  - Der Status unterscheidet „letzter erfolgreicher Abruf“ und „letzter Fehlversuch“.
+  - „Trennen“ bei widerrufenem Zugang ruft Google nicht mehr auf.
+- **App 2.29.2:**
+  - E-Mail-Karte mit Zustand **„Zugang widerrufen – erneute Verbindung erforderlich“** und Knopf „Google erneut verbinden“.
+  - Fehlversuche sind getrennt vom letzten erfolgreichen Abruf mit Uhrzeit und Fehlercode sichtbar.
+- Keine neuen Rechte, keine Kosten. Update und Rückkehr 1.3.2 ⇄ 1.3.3 sind getestet (`tests/agent-update-133.spec.mjs`).
+
+### Bereits in Agent 1.3.3 enthalten: Diagnose des Code-Austauschs mit Google
+
+- **Anlass:** Seit 1.3.2 erkennt Google die Client-ID, und die Zustimmung (nur `gmail.metadata`) gelingt. Danach meldet der Agent jedoch „Verbindung fehlgeschlagen – Google hat den Zugang nicht bestätigt“ (20:32 Uhr mit 1.3.1, 21:32 Uhr mit 1.3.2). Bisher wurde nur der HTTP-Status ins Protokoll geschrieben.
+- **Neu:** Seite und Protokoll zeigen einen sicheren Fehlercode, z. B. `HTTP 401 invalid_client` oder `HTTP 400 invalid_grant`, dazu einen Hinweis zur wahrscheinlichen Ursache. Übernommen wird nur Googles Feld `error`, und nur aus einer festen Liste. Unbekannte Werte erscheinen als `sonstiger`, unlesbare Antworten als `unlesbar`, Netzfehler als `netz`.
+- Bei `invalid_client` steht zusätzlich nur, ob das Secret-Format unauffällig ist (Ja/Nein).
+- **Nie ausgegeben:** Code, Client-ID, Secret, Tokens, `error_description` oder anderer Antworttext von Google.
+- Keine neuen Rechte, keine Datenänderung, keine App-Änderung.
+
+## Agent 1.3.2 (bereitgestellt 07.12.2026, PR #48, Version `630b2dbe`) – Google-Zugangsdaten bereinigen und prüfen
 
 - **Anlass:** Beim ersten Verbinden meldete Google „Error 401: invalid_client – The OAuth client was not found“. Der Code verwendet `GOOGLE_CLIENT_ID` korrekt, entfernte aber keine Leerzeichen, Zeilenumbrüche oder Anführungszeichen. Solche Zeichen gelangen beim Einfügen leicht mit hinein und machen die Client-ID für Google unbekannt.
 - **Neu:** Client-ID und Client-Secret werden vor jeder Verwendung am Rand bereinigt (Zustimmung, Code-Tausch, Erneuerung).

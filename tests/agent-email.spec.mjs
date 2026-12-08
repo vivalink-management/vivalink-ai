@@ -25,7 +25,8 @@ function google() {
     g.calls.push({ url: String(url), method: init.method || "GET", body: init.body || null });
     if (String(url) === GMAIL.tokenUrl) {
       const p = new URLSearchParams(init.body);
-      if (p.get("client_secret") !== ENV.GOOGLE_CLIENT_SECRET) return new Response("{}", { status: 401 });
+      if (g.tausch && p.get("grant_type") === "authorization_code") return g.tausch(p);
+      if (p.get("client_secret") !== ENV.GOOGLE_CLIENT_SECRET) return new Response('{"error":"invalid_client","error_description":"Unauthorized"}', { status: 401 });
       if (p.get("grant_type") === "authorization_code") {
         const code = p.get("code");
         if (code === "gut") return Response.json({ access_token: "at-1", refresh_token: RT, scope: GMAIL.scope, expires_in: 3599 });
@@ -338,4 +339,63 @@ test("1.3.2: Client-ID im falschen Format (verkürzt, vertauscht mit dem Secret)
     expect(log.map((e) => e.was)).toContain("Google-Zustimmung nicht gestartet: Client-ID hat nicht das erwartete Format");
     expect(JSON.stringify(log)).not.toContain(falsch);
   }
+});
+
+/* 1.3.3: datensparsame Diagnose des Code-Austauschs (Fehlerbild 07.12.2026: Zustimmung erteilt, danach „Verbindung fehlgeschlagen“) */
+async function tauschFall(s, code = "gut") {
+  const st = await s.call("google/start");
+  expect(st.status).toBe(200);
+  const r = await s.rueckruf({ state: stateAus(st.j.url), code }, T0 + 60e3);
+  const log = (await s.call("protokoll", {}, T0 + 2 * 60e3)).j.eintraege.filter((e) => e.was === "Google-Zustimmung fehlgeschlagen");
+  return { st, r, log, alles: JSON.stringify(log) + r.body + (await s.roh()) };
+}
+const GEHEIM = ["GOCSPX", "attrappe", "123456789012", "abcdefghijklmnop", "4/0Geheimcode", "max.muster@", "Unauthorized"];
+
+test("1.3.3: falsches Client-Secret → Fehlercode invalid_client (HTTP 401) in Seite und Protokoll, ohne Werte, nichts gespeichert", async () => {
+  const s = await setup({ ...ENV, GOOGLE_CLIENT_SECRET: "GOCSPX-anderes_secret_falsch_0" });
+  const f = await tauschFall(s, "4/0Geheimcode");
+  expect(f.r.status).toBe(502);
+  expect(f.r.body).toContain("Fehlercode: HTTP 401 invalid_client");
+  expect(f.r.body).toContain("Client-Secret");
+  expect(f.log).toHaveLength(1);
+  expect(f.log[0].grund).toBe("HTTP 401 invalid_client Secret-Format ok");
+  for (const t of GEHEIM) expect(f.alles, t).not.toContain(t);
+  expect((await s.call("status", {}, T0 + 3 * 60e3)).j.email.verbunden).toBe(false);
+});
+
+test("1.3.3: abgelaufener Code (invalid_grant), Weiterleitung falsch, unbekannter Fehler mit Text, unlesbare Antwort, Netzfehler – nur feste Codes", async () => {
+  const faelle = [
+    [() => new Response('{"error":"invalid_grant","error_description":"Bad Request"}', { status: 400 }), "HTTP 400 invalid_grant", "abgelaufen"],
+    [() => new Response('{"error":"redirect_uri_mismatch"}', { status: 400 }), "HTTP 400 redirect_uri_mismatch", "Weiterleitungsadresse"],
+    [() => new Response('{"error":"max.muster@ beliebiger Text","error_description":"max.muster@"}', { status: 400 }), "HTTP 400 sonstiger", "unerwartet"],
+    [() => new Response("<html>max.muster@</html>", { status: 500 }), "HTTP 500 unlesbar", "unerwartet"],
+    [() => new Response("{}", { status: 403 }), "HTTP 403 ohne_code", "unerwartet"],
+    [() => { throw new Error("connect ECONNRESET max.muster@"); }, "netz", "nicht erreichbar"],
+    [() => new Response("kein json max.muster@", { status: 200 }), "HTTP 200", "unerwartet"],
+  ];
+  for (const [antwort, grund, hinweis] of faelle) {
+    const s = await setup();
+    s.g.tausch = antwort;
+    const f = await tauschFall(s, "4/0Geheimcode");
+    expect(f.r.status, grund).toBe(502);
+    expect(f.log[0].grund, grund).toBe(grund);
+    expect(f.r.body, grund).toContain("Fehlercode: " + grund + ".");
+    expect(f.r.body, grund).toContain(hinweis);
+    for (const t of GEHEIM) expect(f.alles, grund + " / " + t).not.toContain(t);
+  }
+});
+
+test("1.3.3: Weiterleitungsadresse beim Code-Austausch ist exakt dieselbe wie bei der Zustimmung; kein PKCE, Secret nur im Austausch", async () => {
+  const s = await setup();
+  const st = await s.call("google/start");
+  const auth = new URL(st.j.url);
+  expect(auth.searchParams.get("client_secret")).toBeNull();
+  const r = await s.rueckruf({ state: stateAus(st.j.url), code: "gut" }, T0 + 60e3);
+  expect(r.status).toBe(200);
+  const p = new URLSearchParams(s.g.calls.find((c) => c.url === GMAIL.tokenUrl).body);
+  expect(p.get("redirect_uri")).toBe(auth.searchParams.get("redirect_uri"));
+  expect(p.get("client_id")).toBe(auth.searchParams.get("client_id"));
+  expect(p.get("grant_type")).toBe("authorization_code");
+  expect(p.get("client_secret")).toBe(ENV.GOOGLE_CLIENT_SECRET);
+  expect([...p.keys()].sort()).toEqual(["client_id", "client_secret", "code", "grant_type", "redirect_uri"]);
 });
