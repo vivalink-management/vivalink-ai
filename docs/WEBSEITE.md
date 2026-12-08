@@ -55,7 +55,15 @@ Titel, Beschreibung und Alternativtexte vorhanden. Es fehlen: Sicherheits-Kopfze
 - Passt zur heutigen Seite: nur eigene Dateien (`styles.css`, `script.js`), keine eingebetteten Skripte/Stile, keine fremden Adressen.
 - Kommen später fremde Inhalte dazu (Karten, Schriften, Formulardienst, Statistik), muss die `Content-Security-Policy` erweitert werden,
   sonst werden sie blockiert. Deshalb nach dem Einspielen jede Seite einmal im Browser öffnen.
-- `_headers` gilt für statische Dateien von Cloudflare Workers und Pages. Liefert der Worker Seiten per Code aus, die Kopfzeilen dort setzen.
+- Fertige Datei zum Kopieren: `docs/webseite/_headers` (identisch mit dem Vorschlag des Agenten). Sie gehört in den Ordner, den `[assets] directory` in der `wrangler`-Konfiguration der Webseite nennt (meist `public/`), und wird mit der nächsten Veröffentlichung der Webseite wirksam.
+
+**Wirksamkeit geprüft (08.12.2026, lesend und lokal, ohne Änderung an der Webseite):**
+- Die Webseite läuft nach ihren öffentlichen Antworten als **Cloudflare Worker mit statischen Dateien (Workers Static Assets)**: `cache-control: public, max-age=0, must-revalidate`, `etag`, `/index` → 307 auf `/`, `/ueber-mich` ohne `.html` → 200, `/_headers` → 404. Das ist das typische Verhalten dieser Auslieferung.
+- Nachstellung mit `wrangler dev` (4.168.0) in zwei Varianten:
+  - nur statische Dateien: alle sechs Kopfzeilen kommen bei Startseite, Unterseiten, CSS, Weiterleitung und 404 an; die Datei `_headers` selbst wird nicht ausgeliefert (404);
+  - statische Dateien mit eigenem Skript: Dateien erhalten die Kopfzeilen, **Antworten, die das Skript selbst erzeugt, nicht**.
+- **Ergebnis:** Für die heutige Seite ist `_headers` wirksam. Nur falls die Webseite ein eigenes Worker-Skript hat, das Seiten selbst erzeugt (z. B. ein späteres Kontaktformular), müssen die Kopfzeilen dort zusätzlich gesetzt werden.
+- Eine endgültige Bestätigung liefert die Webseiten-Prüfung des Agenten am Tag nach der Veröffentlichung: Der Sicherheitshinweis wird dann automatisch als erledigt markiert (bis auf „http ohne Umleitung“, das auf `*.workers.dev` erwartet ist).
 
 ### 3.2 http → https
 
