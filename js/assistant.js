@@ -233,11 +233,13 @@ const TOOLS = {
   finanzen: {
     cat: "finanzen",
     d: "Finanzlage als Summen: Kontostand (geschätzt), laufende Kosten, Ergebnis, Kostendeckung, Prognose und Reichweite (keine Buchungstexte)",
-    run() {
+    run(args, ctx) {
       if (typeof finSummary !== "function") return [{ k: "hinweis", t: "Finanzen sind in dieser Version nicht verfügbar." }];
       const s = finSummary();
       if (!s) return [{ k: "hinweis", t: "Keine Finanzdaten eingetragen (Mehr › Finanzen). Keine Beträge schätzen oder erfinden." }];
-      const ana = typeof finAnalyse === "function" ? finAnalyse().map((x) => ({ k: x.art === "einschaetzung" || /Einschätzung/.test(x.text) ? "annahme" : "fakt", t: x.text })) : [];
+      // ab 2.33: Analyse ergänzen; für das KI-Modell nur Zeilen ohne Eurobeträge (abgeleitete Summen würden sonst als
+      // „belegte“ Beträge gelten und die Kostenregel für erfundene Beträge gleicher Höhe aushebeln)
+      const ana = typeof finAnalyse === "function" ? finAnalyse().filter((x) => !(ctx && ctx.ki) || !/€/.test(x.text)).map((x) => ({ k: x.art === "einschaetzung" || /Einschätzung/.test(x.text) ? "annahme" : "fakt", t: x.text })) : [];
       return s.split("\n").map((t) => ({ k: /Prognose|geschätzt/.test(t) ? "annahme" : /nicht eingetragen/.test(t) ? "hinweis" : "fakt", t })).concat(ana);
     },
   },
