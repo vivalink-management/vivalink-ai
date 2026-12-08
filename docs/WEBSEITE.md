@@ -11,7 +11,7 @@ zum Domainwechsel **nicht** abgerufen und nicht überwacht.
 
 | Prüfung | Wie oft | Abrufe | Ergebnis |
 |---|---|---|---|
-| Erreichbarkeit, HTTPS, Antwortzeit, Anbieter, unerwartete Weiterleitung | stündlich (wie bisher) | 1 GET | Störung bzw. Hinweis, erledigt sich bei Behebung |
+| Erreichbarkeit, HTTPS, Antwortzeit, Anbieter, unerwartete Weiterleitung | alle 3 Stunden (wie bisher) | 1 GET | Störung bzw. Hinweis, erledigt sich bei Behebung |
 | Sicherheits-Kopfzeilen, http→https, gemischte Inhalte | täglich | in den 4 Grundabrufen | ein Hinweis mit fertigem Lösungsvorschlag |
 | Inhalt/Technik: Titel, Beschreibung, Sprache, Viewport, kanonische Adresse, Vorschau-Daten (og:), Bilder ohne Alternativtext, robots.txt, sitemap.xml, Seitengröße | täglich | in den 4 Grundabrufen | ein Hinweis mit Vorschlägen |
 | Defekte interne Links (höchstens 6 Pfade derselben Adresse) | täglich | ≤ 6 GET | Störung mit betroffenen Pfaden |
