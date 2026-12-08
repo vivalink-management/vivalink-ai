@@ -29,6 +29,7 @@ async function agentRefresh() {
     AGENT = { ...AGENT, status: st, items: e.items || [], recent: e.recent || [], at: Date.now(), error: null };
     await kvPut("agent-cache", { status: st, items: AGENT.items, at: AGENT.at }).catch(() => {});
     if (typeof belegeAuto === "function") await belegeAuto().catch(() => 0); // ab 2.33: Rechnungen/Mahnungen → Finanz-Entwurf
+    if (typeof agentDatenLaden === "function") await agentDatenLaden().catch(() => null); // ab 2.34: Stripe und Besucherzahlen (höchstens alle 30 Min.)
   } catch (err) {
     AGENT.error = err.message;
     AGENT.errorCode = err.code || err.status || "";

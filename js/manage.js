@@ -336,6 +336,7 @@ function weeklyReport(T = S, end = today()) {
     "",
     ...(typeof lageText === "function" ? (() => { const g = lageText(T, end, 14); return ["LAGEBILD (alle Bereiche)", ...g.lage, "", "FRISTEN UND WIEDERVORLAGEN (14 TAGE)", ...g.fristen, ""]; })() : []),
     ...(typeof wochenplan === "function" ? ["WOCHENPLAN (ZEITBEDARF)", ...wochenplanText(wochenplan(T, 0, end)).map((l) => (l.startsWith("- ") ? l : "- " + l)), ""] : []),
+    ...(typeof datenBerichtZeilen === "function" && datenBerichtZeilen(T, end).length ? ["WEBSEITE UND STRIPE (automatisch, nur lesend)", ...datenBerichtZeilen(T, end), ""] : []),
     ...(typeof finAnalyse === "function" && typeof finLive === "function" && finLive(T).length ? ["FINANZANALYSE (Einschätzung, aus deinen Einträgen)", ...finAnalyse(T, end).map((x) => "- " + x.text), ""] : []),
     "OFFEN",
     `- überfällige Aufgaben: ${overdue.length}`,

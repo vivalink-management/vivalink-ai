@@ -162,6 +162,14 @@ Ein Konnektor ist ein Modul `run(type, args)`. Seine Zugänge liegen nur als Wor
 - Statt domainweiter Delegation, die technisch nicht auf ein Postfach begrenzbar ist, wird eine **interne OAuth-App** verwendet. Sie ist an genau das Geschäftspostfach gebunden.
 - Im Hintergrund werden nur Metadaten verarbeitet, Inhalte nur auf dem Gerät.
 
+### 7a. Ab 1.5.0: Stripe und Besucherzahlen (nur lesend)
+- Aufgaben `stripe` (Bereich Finanzen, alle 6 Std.) und `webstatistik` (Bereich Webseite, täglich), Klasse „lesen“. Ohne Geheimnis
+  `STRIPE_LESESCHLUESSEL` bzw. `CF_WEB_TOKEN`/`CF_WEB_KONTO`/`CF_WEB_SEITE` übersprungen (kein Abruf, kein Protokoll).
+- Fehlerarten: vorübergehend → `naechster` (Wartezeit 15 Min. … 6 Std.); Berechtigung/Sicherheit/Einrichtung → `gesperrt`
+  bis zur Änderung des Fingerabdrucks der Zugangsdaten; „Erneut ausführen“ hebt Wartezeit und Sperre einmalig auf.
+- `POST /v1/agent/daten`: Monatssummen, Guthaben, Tageswerte – nur Summen. Einzelheiten `docs/STRIPE.md`, `docs/WEBSTATISTIK.md`.
+- `email_zugang` wird nach erfolgreichem E-Mail-Abruf automatisch erledigt (Code nur in `agent-core.mjs`).
+
 ## 8. Tests
 - **`tests/agent-core.spec.mjs`** (9 Tests):
   - Zugang und Fehlversuche;

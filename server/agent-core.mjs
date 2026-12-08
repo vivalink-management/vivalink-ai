@@ -20,7 +20,8 @@
 
 import { pruefeWebAdresse, webPruefung } from "./agent-web.mjs";
 import { emailBereit, emailAbruf, emailStatus, googleStart, googleRueckruf, googleTrennen, EMAIL_INTERVALL_MS } from "./agent-email.mjs";
-export const AGENT_VERSION = "1.4.0";
+import { stripeJob, webStatJob, datenAntwort, fingerabdruck, FEHLER_ARTEN } from "./agent-daten.mjs";
+export const AGENT_VERSION = "1.5.0";
 
 /* Bereiche: Standardstufe und Obergrenze */
 export const AREAS = {
@@ -90,7 +91,15 @@ export const JOBS = {
   webpruefung: { area: "webseite", klasse: "lesen", titel: "Webseiten-Prüfung (Sicherheit, Links, Inhalt)", everyMs: 24 * 3600e3 },
   // iOS-App im App Store: öffentliche Abfrage bei Apple (ohne Zugang), einmal täglich – nur wenn APPSTORE_IOS gesetzt ist
   appstore: { area: "technik", klasse: "lesen", titel: "iOS-App im App Store (öffentliche Abfrage)", everyMs: 24 * 3600e3 },
+  // ab 1.5.0: Stripe nur lesend (Monatssummen, Guthaben), alle 6 Stunden – nur wenn ein rk_-Schlüssel hinterlegt ist
+  stripe: { area: "finanzen", klasse: "lesen", titel: "Stripe-Monatssummen abrufen (nur lesend)", everyMs: 6 * 3600e3 },
+  // ab 1.5.0: Besucherzahlen der Webseite (Cloudflare Web Analytics), einmal täglich – nur wenn eingerichtet
+  webstatistik: { area: "webseite", klasse: "lesen", titel: "Besucherzahlen der Webseite abrufen", everyMs: 24 * 3600e3 },
 };
+/* ab 1.5.0: Fehlerarten. Vorübergehend → Wiederholung mit wachsender Wartezeit (15 Min. … 6 Std.); Berechtigung,
+   Sicherheit, Einrichtung → sofort Störung melden und Aufgabe sperren, bis sich die Zugangsdaten ändern. */
+export const SPERR_ARTEN = Object.freeze(["berechtigung", "sicherheit", "konfiguration"]);
+export const wartezeit = (fails) => Math.min(6 * 3600e3, 15 * 60e3 * 2 ** Math.max(0, fails - 1));
 const eigeneDomains = (env = {}) => String(env.EIGENE_DOMAINS || "").split(",").map((x) => x.trim().toLowerCase()).filter((x) => /^[a-z0-9.-]+\.[a-z]{2,}$/.test(x));
 
 /* Grenzen (kostenloser Tarif: 100.000 Anfragen/Tag, D1 100.000 geschriebene Zeilen/Tag, 50 Unteranfragen je Aufruf) */
@@ -314,6 +323,20 @@ async function probe(c, url, init0 = {}) {
     clearTimeout(tm);
   }
 }
+/* ab 1.5.0: Abruf für Datenquellen (Stripe, Cloudflare) – mitgezählt, mit Zeitlimit; Fehler werden in den Modulen eingeordnet */
+function zaehlHttp(c) {
+  return async (url, init = {}) => {
+    if (c.sub >= LIMITS.subPerRun) throw new Error("Grenze Unteranfragen");
+    c.sub++;
+    const ac = new AbortController();
+    const tm = setTimeout(() => ac.abort(), 10000);
+    try {
+      return await c.fetch(url, { ...init, signal: ac.signal, headers: { "user-agent": "vivalink-agent/" + AGENT_VERSION, ...(init.headers || {}) } });
+    } finally {
+      clearTimeout(tm);
+    }
+  };
+}
 export const HEALTH_CODES = {
   app_offline: { sev: 3, titel: "Management AI nicht erreichbar", rat: "Veröffentlichung (GitHub Pages) prüfen" },
   app_version: { sev: 2, titel: "Veröffentlichte App uneinheitlich", rat: "Version in core.js, sw.js und index.html vergleichen; ggf. erneut veröffentlichen" },
@@ -325,6 +348,10 @@ export const HEALTH_CODES = {
   web_down: { sev: 3, titel: "Nicht erreichbar", rat: "Im Browser öffnen und beim Anbieter (Hosting, App-Plattform) prüfen; der Agent ändert dort nichts" },
   web_langsam: { sev: 1, titel: "Ungewöhnlich langsam", rat: "Im Browser öffnen; bei Dauer Statusseite des Anbieters prüfen (Squarespace, Cloudflare). Der Agent ändert nichts" },
   appstore_fehlt: { sev: 3, titel: "iOS-App im App Store nicht auffindbar", rat: "In App Store Connect den Status der App prüfen (z. B. aus dem Verkauf genommen, Vertrag/Steuerformulare, Land); der Agent ändert nichts" },
+  stripe_zugang: { sev: 2, titel: "Stripe-Abruf gesperrt: Schlüssel ungültig, ohne Leserecht oder zu weit reichend", rat: "In Stripe einen eingeschränkten Schlüssel (rk_) nur mit Leserecht für Guthaben/Buchungen anlegen und als Geheimnis STRIPE_LESESCHLUESSEL beim Agenten hinterlegen; der Agent fragt erst nach einer Änderung wieder ab" },
+  stripe_abruf: { sev: 1, titel: "Stripe-Abruf wiederholt gestört", rat: "Meist vorübergehend (Netz, Nutzungsgrenze); Statusseite von Stripe prüfen. Der Agent wiederholt mit Wartezeit" },
+  webstatistik_zugang: { sev: 1, titel: "Besucherstatistik gesperrt: Token, Konto- oder Seitenkennung fehlerhaft", rat: "Cloudflare-Token nur mit „Account Analytics: Read“ sowie CF_WEB_KONTO und CF_WEB_SEITE prüfen; der Agent fragt erst nach einer Änderung wieder ab" },
+  webstatistik_abruf: { sev: 1, titel: "Besucherstatistik wiederholt nicht abrufbar", rat: "Meist vorübergehend; Cloudflare-Statusseite prüfen. Der Agent wiederholt mit Wartezeit" },
   web_umleitung: { sev: 2, titel: "Unerwartete Weiterleitung", rat: "Sofort im Browser prüfen, wohin die Adresse führt; DNS- und Weiterleitungs-Einstellungen beim Anbieter kontrollieren. Der Agent ändert nichts" },
 };
 /* Art einer Störung (nur aus Statuscode und Fehlermeldung; keine Inhalte). 525/526: Cloudflare meldet ein Zertifikatsproblem. */
@@ -606,7 +633,11 @@ export async function runCron(deps, { now = Date.now(), manual = null } = {}) {
       if (lvl < NEED[job.klasse]) continue;
       const js = ((await c.store.getMeta("job:" + name)) || { v: {} }).v;
       if (js.pausiert && !manual) continue;
-      const due = manual || job.everyRun || (job.daily && js.lastDay !== day(now) && new Date(now).getUTCHours() >= s.gesundheitStunde) || (job.everyMs && (!js.last || now - js.last >= job.everyMs));
+      // ab 1.5.0: gesperrt bis die Zugangsdaten sich ändern; vorübergehende Störungen erst nach Ablauf der Wartezeit
+      const fp = await fingerabdruck(name, c.env);
+      if (js.gesperrt && !manual && js.gesperrt.fp === fp) continue;
+      if (js.naechster && !manual && now < js.naechster) continue;
+      const due = manual || job.everyRun || (job.daily && js.lastDay !== day(now) && new Date(now).getUTCHours() >= s.gesundheitStunde) || (job.everyMs && (!js.last || now - js.last >= job.everyMs)) || (js.naechster && now >= js.naechster); // ab 1.5.0: Wiederholung nach Wartezeit
       if (!due) continue;
       try {
         let r;
@@ -626,18 +657,40 @@ export async function runCron(deps, { now = Date.now(), manual = null } = {}) {
           if (!emailBereit(c.env)) continue;
           r = await emailAbruf(c, createItem, { eigeneDomains: eigeneDomains(c.env) });
           if (!r) continue; // nicht verbunden: kein Abruf, kein Protokolleintrag
+        } else if (name === "stripe") {
+          r = await stripeJob(c, { http: zaehlHttp(c), budget: () => LIMITS.subPerRun - c.sub });
+          if (!r) continue; // nicht eingerichtet: kein Abruf, kein Protokolleintrag
+        } else if (name === "webstatistik") {
+          r = await webStatJob(c, { http: zaehlHttp(c) });
+          if (!r) continue;
         }
-        await c.store.putMeta("job:" + name, { ...js, last: now, lastDay: job.daily ? day(now) : js.lastDay, fails: 0, pausiert: false, ergebnis: str(r && r.text, 200) });
+        await c.store.putMeta("job:" + name, { ...js, last: now, lastDay: job.daily ? day(now) : js.lastDay, fails: 0, pausiert: false, ergebnis: str(r && r.text, 200), gesperrt: null, naechster: null, fehlerArt: null, fehler: null });
         if (name !== "selbstpruefung") await c.protokoll({ art: "aufgabe", was: job.titel, bereich: job.area, klasse: job.klasse, ergebnis: str(r && r.text, 200), manuell: !!manual });
         out.jobs.push({ name, ok: true, text: r && r.text });
         if (!job.everyRun) await resolveIdem(c, "gesundheit:agent_job:" + name, "Aufgabe läuft wieder");
+        // ab 1.5.0: alte Zugangsstörungen nach erfolgreichem Abruf automatisch schließen (Code in agent-email unverändert)
+        if (name === "email" && r && r.ok) await resolveIdem(c, "gesundheit:email_zugang", "E-Mail-Abruf wieder erfolgreich");
+        if (name === "stripe") for (const k of ["stripe_zugang", "stripe_abruf"]) await resolveIdem(c, "gesundheit:" + k, "Stripe-Abruf wieder erfolgreich");
+        if (name === "webstatistik") for (const k of ["webstatistik_zugang", "webstatistik_abruf"]) await resolveIdem(c, "gesundheit:" + k, "Besucherstatistik wieder abrufbar");
       } catch (e) {
         const fails = (js.fails || 0) + 1;
+        const art = e && FEHLER_ARTEN[e.art] ? e.art : null;
+        const hc = e && HEALTH_CODES[e.code] ? e.code : null;
+        if (art && SPERR_ARTEN.includes(art)) {
+          // keine Wiederholung mit denselben Zugangsdaten (schützt fremde Konten vor Fehlversuchen); keine Pause nötig
+          await c.store.putMeta("job:" + name, { ...js, last: now, fails, pausiert: false, gesperrt: { art, fp, seit: now }, naechster: null, fehlerArt: art, fehler: str(e.message, 200) });
+          await c.protokoll({ art: "aufgabe", was: job.titel, bereich: job.area, ergebnis: "gesperrt", grund: str(e.message, 200), fehlerArt: art });
+          if (hc) await createItem(c, { area: "technik", titel: HEALTH_CODES[hc].titel, detail: FEHLER_ARTEN[art] + ". " + str(e.message, 200) + ". " + HEALTH_CODES[hc].rat + ".", sev: art === "sicherheit" ? 3 : HEALTH_CODES[hc].sev, idem: "gesundheit:" + hc, action: { type: "hinweis" } });
+          out.jobs.push({ name, ok: false, art });
+          continue;
+        }
         const pausiert = fails >= LIMITS.jobFailsPause;
-        await c.store.putMeta("job:" + name, { ...js, last: now, fails, pausiert, fehler: str(e && e.message, 200) });
-        await c.protokoll({ art: "aufgabe", was: job.titel, bereich: job.area, ergebnis: "fehler", grund: str(e && e.message, 200), pausiert });
+        const naechster = art === "voruebergehend" && !pausiert ? now + wartezeit(fails) : null;
+        await c.store.putMeta("job:" + name, { ...js, last: now, fails, pausiert, naechster, fehlerArt: art, fehler: str(e && e.message, 200) });
+        await c.protokoll({ art: "aufgabe", was: job.titel, bereich: job.area, ergebnis: "fehler", grund: str(e && e.message, 200), pausiert, ...(art ? { fehlerArt: art } : {}) });
+        if (art === "voruebergehend" && hc && fails >= 3) await createItem(c, { area: "technik", titel: HEALTH_CODES[hc].titel, detail: fails + " Fehlschläge in Folge. " + FEHLER_ARTEN[art] + ". " + HEALTH_CODES[hc].rat + ".", sev: HEALTH_CODES[hc].sev, idem: "gesundheit:" + hc, action: { type: "hinweis" } });
         if (pausiert) await createItem(c, { area: "technik", titel: HEALTH_CODES.agent_job.titel + ": " + job.titel, detail: fails + " Fehlschläge in Folge, zuletzt: " + str(e && e.message, 200) + ". Mit „Erneut ausführen“ wieder starten.", sev: 2, idem: "gesundheit:agent_job:" + name, action: { type: "hinweis" } });
-        out.jobs.push({ name, ok: false });
+        out.jobs.push({ name, ok: false, ...(art ? { art } : {}) });
       }
     }
     // Ausführung: freigegebene bzw. per Regel erlaubte Vorgänge (begrenzt je Lauf und Tag)
@@ -709,7 +762,7 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
     const age = run ? Math.round((now - run.v.at) / 60e3) : null;
     return json(200, { ok: run ? now - run.v.at < LIMITS.staleRunMs : false, service: "vivalink-agent", version: AGENT_VERSION, letzterLaufMin: age, notaus: s.notaus || (deps.env || {}).AGENT_AUS === "1", stoerungen: open });
   }
-  if (method !== "POST" || !/^\/v1\/agent\/(status|eingang|entscheiden|einstellungen|protokoll|ausfuehren|google\/start|google\/trennen)$/.test(path)) return json(404, { error: "not found" });
+  if (method !== "POST" || !/^\/v1\/agent\/(status|eingang|entscheiden|einstellungen|protokoll|ausfuehren|daten|google\/start|google\/trennen)$/.test(path)) return json(404, { error: "not found" });
   if (await blocked(store, client, now)) return json(429, { error: "too many attempts" });
   if (typeof body !== "string" || body.length > 20000) return json(413, { error: "too large" });
   let b;
@@ -735,7 +788,10 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
     if (what === "status") {
       const run = await c.store.getMeta("run");
       const jobs = {};
-      for (const n of Object.keys(JOBS)) jobs[n] = { titel: JOBS[n].titel, ...(((await c.store.getMeta("job:" + n)) || {}).v || {}) };
+      for (const n of Object.keys(JOBS)) {
+        const v = ((await c.store.getMeta("job:" + n)) || {}).v || {};
+        jobs[n] = { titel: JOBS[n].titel, ...v, gesperrt: v.gesperrt ? { art: v.gesperrt.art, seit: v.gesperrt.seit } : null }; // ohne Fingerabdruck
+      }
       const q = await quota(c);
       return json(200, {
         version: AGENT_VERSION,
@@ -757,6 +813,12 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
         offen: await c.store.countItems("offen"),
         email: await emailStatus(c),
       });
+    }
+    if (what === "daten") {
+      // ab 1.5.0: nur Summen (Stripe-Monate, Guthaben, Besucher je Tag) – keine Einzelbuchungen, keine Zugangsdaten
+      const jobs = {};
+      for (const n of ["stripe", "webstatistik"]) jobs[n] = ((await c.store.getMeta("job:" + n)) || {}).v || {};
+      return json(200, await datenAntwort(c, jobs));
     }
     if (what === "google/start") {
       const r = await googleStart(c, wer);

@@ -1,5 +1,21 @@
 # Änderungsprotokoll
 
+## 2.34.0 / Agent 1.5.0 (vorbereitet, nicht veröffentlicht, nicht bereitgestellt; Zweig `claude/management-ai-2340`, baut auf 2.33.0 auf) – Stripe und Besucherzahlen, Fehlerarten, Selbstreparatur
+
+- **Agent 1.5.0** (`server/agent-daten.mjs`): neue Aufgaben „Stripe-Monatssummen abrufen“ (alle 6 Std.) und „Besucherzahlen der Webseite abrufen“ (täglich) – nur lesend, nur mit hinterlegten Zugangsdaten, sonst kein Abruf und kein Protokolleintrag. Zwischenspeicher: abgeschlossene Monate/Tage werden nicht erneut abgefragt; höchstens 2 Stripe-Monate bzw. 1 Analytics-Abfrage je Lauf.
+- **Fehlerarten im Agenten:** vorübergehend (Wartezeit 15 Min. → 6 Std., Hinweis ab 3 Fehlschlägen), Berechtigung, Sicherheit und Einrichtung (sofort Störung, Aufgabe gesperrt bis sich die Zugangsdaten ändern – keine wiederholten Fehlversuche gegen fremde Konten). Ein Fehler hält nur die betroffene Aufgabe an. Neue Störungscodes mit Ursachen-Katalog: `stripe_zugang`, `stripe_abruf`, `webstatistik_zugang`, `webstatistik_abruf`.
+- **Selbstreparatur:** offene Störung `email_zugang` wird nach dem nächsten erfolgreichen E-Mail-Abruf automatisch erledigt (nur `agent-core.mjs`; E-Mail-Code byte-gleich mit 1.3.3/1.4.0, automatisch geprüft). Bereitstellung erst nach dem Stabilitätstest.
+- **Neue Schnittstelle** `POST /v1/agent/daten` (nur Gerät des Gründers): ausschließlich Summen; Status zeigt Sperren ohne Fingerabdruck.
+- **Stripe-Modul:** Guthaben getrennt in **verfügbar** und **ausstehend**; eigene Gebührenbuchungen als Gebühren; Kontostand nur für den laufenden Monat.
+- **App 2.34.0** (`js/daten.js`, Mehr › „Stripe und Besucherzahlen“):
+  - Monatsabschluss mit Stripe-Abschnitt (Umsätze brutto, Gebühren, Erstattungen, Netto, Auszahlungen als Umbuchung, Guthaben verfügbar/ausstehend, Vormonatsvergleich, Stand, veraltet/unvollständig/Testmodus) und Checklistenpunkt „Stripe-Umsätze abgleichen“.
+  - **Schutz vor Doppelerfassung:** nie automatisch in Finanzen; Übernahme auf Wunsch einmalig je Monat mit festen Kennungen, nur abgeschlossene, vollständige Monate, nie Testmodus; Hinweis auf bereits erfasste Einnahmen. Finanzquelle „aus Stripe“.
+  - Finanzanalyse: Gebührenquote, Netto zum Vormonat, Erstattungsquote (für das KI-Modell ohne Eurobeträge).
+  - Besucher: gestern, 7 und 30 Tage mit Vergleich; Kennzahl „Website-Besucher“ automatisch aus vollständigen Wochen; Auffälligkeiten ohne erfundene Ursache; Befunde bei veralteten Daten; Wochenbericht („Webseite und Stripe“) und Monatsrückblick.
+  - Laden höchstens alle 30 Min. und nur ab Agent 1.5.0; offline gilt der letzte Stand.
+- **Doku:** Fertigstellungsgrad korrigiert (alter Stand 22,5/25 = 90 %, jetzt Kernfunktionen 24/24), Erreichbarkeit „aktiviert“ nur mit Beleg, Kennzahlen aus der Verwaltung A/B ✅, optionale Funktionen getrennt; `docs/STRIPE.md`, `docs/WEBSTATISTIK.md`, `docs/PRUEFUNG-2026-12-08.md` (Sicherheit, Kosten), `docs/CLAUDE-AUFGABEN-VORSCHLAG.md` (nur Vorschläge, Zeitpläne unverändert).
+- Tests: `tests/agent-daten-150.spec.mjs` (12, inkl. Update/Rückkehr 1.4.0 ⇄ 1.5.0), `tests/daten-234.spec.mjs` (8, inkl. Rückkehr auf 2.29.2), Layout „Stripe und Besucherzahlen“, Ursachen-Katalog-Vollständigkeit inkl. `agent-daten`.
+
 ## 2.33.0 (vorbereitet, nicht veröffentlicht; Zweig `claude/management-ai-2330`, baut auf 2.32.0 auf) – Monatsabschluss, Belege, Wochenplan
 
 - **Monatsabschluss** (Finanzen › Monatsabschluss): Einnahmen, Ausgaben (laufend/einmalig), Ergebnis im Vergleich zu Vormonat und Ø 3 Monaten, Kategorien, berechneter Kontostand zum Monatsende, Checkliste (Kontostand abgeglichen, Entwürfe, „Sonstige“, offene geplante Posten), „Abschluss festhalten“ (Stufe 2, protokolliert), als Text kopieren. Hinweis ab dem 1. des Folgemonats; Eintrag unter „Lage und Fristen“.

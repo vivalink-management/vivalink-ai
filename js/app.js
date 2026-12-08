@@ -515,6 +515,7 @@ document.addEventListener("click", async (e) => {
   else if (a === "dec" || a.startsWith("dec")) decAction(a, id, b);
   else if (a === "lage" || a === "lageGo") lageAction(a, id);
   else if (/^(mab|bel)/.test(a)) monatAction(a, id);
+  else if (/^dat/.test(a)) datenAction(a, id);
   else if (a === "wp" || a === "wpWoche" || a === "wpKapSave") wpAction(a, id);
   else if (a === "mail" || a.startsWith("mail")) mailAction(a);
   else if (a === "msr") {

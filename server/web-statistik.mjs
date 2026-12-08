@@ -1,5 +1,5 @@
-/* Webseiten-Besucherzahlen über Cloudflare Web Analytics (vorbereitet ab 2.33; NICHT im Agenten eingebunden, nicht
-   bereitgestellt). Cloudflare Web Analytics ist kostenlos und ohne Cookies; abgefragt wird die offizielle
+/* Webseiten-Besucherzahlen über Cloudflare Web Analytics (vorbereitet ab 2.33; ab Agent 1.5.0 über server/agent-daten.mjs
+   eingebunden – aktiv erst mit hinterlegtem Token; nicht bereitgestellt). Cloudflare Web Analytics ist kostenlos und ohne Cookies; abgefragt wird die offizielle
    GraphQL-Analytics-Schnittstelle mit einem API-Token, das NUR „Account Analytics: Read“ hat.
    Grundsätze:
    - Nur lesende Abfrage (GraphQL „query“, keine „mutation“) an genau eine Adresse.

@@ -1,4 +1,4 @@
-/* Stripe – ausschließlich lesende Anbindung (vorbereitet ab 2.33; NICHT im Agenten eingebunden, nicht bereitgestellt).
+/* Stripe – ausschließlich lesende Anbindung (vorbereitet ab 2.33; ab Agent 1.5.0 über server/agent-daten.mjs eingebunden – aktiv erst mit hinterlegtem rk_-Schlüssel; nicht bereitgestellt).
    Zweck: Monatssummen der Zahlungseingänge, Gebühren, Erstattungen und Auszahlungen für den Monatsabschluss.
    Grundsätze (Sicherheitsvorgaben des Gründers):
    - Nur ein eingeschränkter Schlüssel („Restricted key“, rk_…) mit Leserecht; vollständige Geheimschlüssel (sk_…) und
@@ -39,7 +39,7 @@ async function holen(http, key, pfad, params = {}) {
 }
 
 /* Monat „JJJJ-MM“ (UTC) → Summen je Währung. Beträge von Stripe in kleinster Einheit (Cent) → Euro mit 2 Stellen. */
-export async function stripeMonat(http, key, monat) {
+export async function stripeMonat(http, key, monat, { guthaben = true } = {}) {
   const p = pruefeStripeSchluessel(key);
   if (!p.ok) return { ok: false, fehler: p.why };
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(monat))) return { ok: false, fehler: "ungültiger Monat" };
@@ -70,18 +70,22 @@ export async function stripeMonat(http, key, monat) {
         if (t.type === "charge" || t.type === "payment") s.eingaenge += amount;
         else if (t.type === "refund" || t.type === "payment_refund") s.erstattungen += -amount;
         else if (t.type === "payout") s.auszahlungen += -amount;
+        else if (t.type === "stripe_fee" || t.type === "application_fee") s.gebuehren += -amount;
         else s.sonstiges += amount;
       }
       if (!j.has_more || !j.data || !j.data.length) break;
       after = String(j.data[j.data.length - 1].id || "");
       if (!after) break;
     }
-    const b = await holen(http, key, "/balance");
-    const stand = {};
-    for (const x of [...(b.available || []), ...(b.pending || [])]) {
-      const c = String(x.currency || "eur").toLowerCase().slice(0, 3);
-      stand[c] = (stand[c] || 0) + (Number(x.amount) || 0);
-    }
+    const b = guthaben ? await holen(http, key, "/balance") : {}; // ab 2.34: für abgeschlossene Monate kein Kontostand-Abruf
+    // ab 2.34: verfügbares und ausstehendes Guthaben getrennt (fachlich verschieden: ausstehend = noch nicht auszahlbar)
+    const verf = {},
+      aus = {};
+    for (const [arr, ziel] of [[b.available || [], verf], [b.pending || [], aus]])
+      for (const x of arr) {
+        const c = String(x.currency || "eur").toLowerCase().slice(0, 3);
+        ziel[c] = (ziel[c] || 0) + (Number(x.amount) || 0);
+      }
     const eur = (c) => Math.round(c) / 100;
     return {
       ok: true,
@@ -89,8 +93,8 @@ export async function stripeMonat(http, key, monat) {
       monat,
       vollstaendig,
       seiten,
-      summen: Object.fromEntries(Object.entries(sum).map(([c, s]) => [c, { eingaenge: eur(s.eingaenge), gebuehren: eur(s.gebuehren), erstattungen: eur(s.erstattungen), auszahlungen: eur(s.auszahlungen), sonstiges: eur(s.sonstiges), netto: eur(s.eingaenge - s.gebuehren - s.erstattungen), anzahl: s.anzahl }])),
-      guthaben: Object.fromEntries(Object.entries(stand).map(([c, v]) => [c, eur(v)])),
+      summen: Object.fromEntries(Object.entries(sum).map(([c, s]) => [c, { eingaenge: eur(s.eingaenge), gebuehren: eur(s.gebuehren), erstattungen: eur(s.erstattungen), auszahlungen: eur(s.auszahlungen), sonstiges: eur(s.sonstiges), netto: eur(s.eingaenge - s.gebuehren - s.erstattungen), anzahl: s.anzahl /* Umsätze (brutto) − Gebühren − Erstattungen; Auszahlungen sind nur Umbuchungen aufs Bankkonto */ }])),
+      guthaben: !guthaben ? null : { verfuegbar: Object.fromEntries(Object.entries(verf).map(([c, v]) => [c, eur(v)])), ausstehend: Object.fromEntries(Object.entries(aus).map(([c, v]) => [c, eur(v)])) },
     };
   } catch (e) {
     return { ok: false, fehler: e.message, code: e.code || "" };

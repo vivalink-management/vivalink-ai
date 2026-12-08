@@ -604,6 +604,35 @@ for (const small of [false, 375, 320]) {
       expect(g.external).toEqual([]);
     });
 
+    test("Stripe und Besucherzahlen (ab 2.34): große Beträge, Auffälligkeiten, Monatsabschluss mit Stripe", async ({ page }) => {
+      const g = await guard(page);
+      await seed(page, { state: rich() });
+      await page.evaluate(() => {
+        const t = today(),
+          now = Date.now();
+        const s = (ein) => ({ eur: { eingaenge: ein, gebuehren: 12345.67, erstattungen: 9876.54, auszahlungen: 123456.78, sonstiges: 0, netto: ein - 22222.21, anzahl: 999 }, usd: { eingaenge: 1, gebuehren: 0, erstattungen: 0, auszahlungen: 0, sonstiges: 0, netto: 1, anzahl: 1 } });
+        const tage = [];
+        for (let i = 60; i >= 1; i--) tage.push({ datum: addDays(t, -i), besuche: i === 1 ? 987654 : 1200 + (i % 5), aufrufe: 5000, leer: false });
+        AGD = { at: now, error: null, d: { stripe: { test: true, monate: [{ monat: ym(t), at: now - 40 * 3600e3, final: false, vollstaendig: false, test: true, summen: s(987654.32) }, { monat: ymAdd(ym(t), -1), at: now, final: true, vollstaendig: true, test: true, summen: s(876543.21) }], guthaben: { at: now, verfuegbar: { eur: 1234567.89 }, ausstehend: { eur: 7654321.09 } } }, web: { bis: addDays(t, -1), tage } } };
+      });
+      const found = {};
+      const check = async (name) => {
+        await page.waitForTimeout(150);
+        const i = await issues(page, "#sheet");
+        if (i.length) found[name] = i;
+      };
+      await nav(page, "more");
+      await page.click('button[data-a="dat"]');
+      await expect(page.locator("#datWeb .webanom").first()).toBeVisible();
+      await check("Stripe und Besucherzahlen");
+      await page.click('#sheet button[data-a="mab"]');
+      await expect(page.locator("#mabStripe")).toBeVisible();
+      await check("Monatsabschluss mit Stripe");
+      expect(found).toEqual({});
+      expect(g.errors).toEqual([]);
+      expect(g.external).toEqual([]);
+    });
+
     test("Finanzen (ab 2.21): Übersicht, Prognose, lange Texte, Formular, CSV-Vorschau", async ({ page }) => {
       const g = await guard(page);
       const s = rich();

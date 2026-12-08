@@ -154,6 +154,8 @@ function monthClose(T = S, m, t = today()) {
     { k: "sonst", ok: sonst.length <= 2, t: sonst.length ? sonst.length + " Posten unter „Sonstige“ – genauer zuordnen, falls möglich" : "Alle Posten einer Kategorie zugeordnet" },
     { k: "geplant", ok: !geplant.length, t: geplant.length ? geplant.length + " geplante(r) Posten im Monat – eingetreten? Dann als gebucht erfassen, sonst Datum anpassen" : "Keine offenen geplanten Posten im Monat" },
   ];
+  const sc = typeof stripeCheck === "function" ? stripeCheck(m, T) : null; // ab 2.34: Abgleich mit Stripe (nur mit echten Daten)
+  if (sc) check.push(sc);
   const laufend = m >= ym(t);
   return { m, von, bis, laufend, cur, prev, avg: { ein: avg("ein"), aus: avg("aus"), erg: avg("erg") }, kat, geplant, standEnde, check, offen: check.filter((c) => !c.ok).length, erledigt: !!(T.suggest && T.suggest[mabKey(m)]), leer: !cur.ein && !cur.aus && !geplant.length };
 }
@@ -179,6 +181,7 @@ function finAnalyse(T = S, t = today()) {
     const d = Math.round(((m.cur.aus - m.avg.aus) / (m.avg.aus || 1)) * 100);
     if (Math.abs(d) >= 20 && Math.abs(m.cur.aus - m.avg.aus) >= 50) add("abw", "fakt", "Ausgaben im " + ymName(m.m) + " " + (d > 0 ? "+" : "") + d + " % gegenüber dem Durchschnitt der Vormonate (" + eur(m.avg.aus) + ").");
   }
+  if (typeof stripeAnalyse === "function") for (const x of stripeAnalyse(m.m)) add(x.k, x.art, x.text); // ab 2.34
   if (c.reichweite != null) add("reich", "einschaetzung", "Reichweite der Liquidität ca. " + c.reichweite.toFixed(1).replace(".", ",") + " Monate bei gleichbleibendem Verlauf (Einschätzung).");
   return A;
 }
@@ -211,6 +214,7 @@ function monthCloseText(r) {
     "",
     "CHECKLISTE",
     ...r.check.map((c) => (c.ok ? "✓ " : "○ ") + c.t),
+    ...(typeof stripeAnalyse === "function" && stripeAnalyse(r.m).length ? ["", "STRIPE (nur lesend, Summen)", ...stripeAnalyse(r.m).map((x) => "- " + x.text)] : []),
   ].join("\n");
 }
 
@@ -228,6 +232,7 @@ function mabSheet(m) {
 <div class="card" id="mabZahlen">${zeile("Einnahmen", z(r.cur.ein), z(r.prev.ein), z(r.avg.ein))}${zeile("Ausgaben", z(r.cur.aus), z(r.prev.aus), z(r.avg.aus))}${zeile("Ergebnis", z(r.cur.erg), z(r.prev.erg), z(r.avg.erg), r.cur.erg < 0)}
 <p class="mut">Davon laufende Kosten ${z(r.cur.fix)}, einmalige ${z(r.cur.var)} · Kontostand Monatsende (berechnet): ${z(r.standEnde)}</p></div>
 <h2>Nach Kategorien</h2><div class="card" id="mabKat">${r.kat.length ? r.kat.map((x) => `<div class="row sp mabkat" style="flex-wrap:nowrap"><span>${x.art === "einnahme" ? "+" : "−"} ${esc(x.kat)}</span><b class="${x.art === "ausgabe" ? "neg" : ""}">${eur(x.betrag)}</b></div>`).join("") : '<p class="mut">Keine gebuchten Posten in diesem Monat.</p>'}</div>
+${typeof stripeMabHtml === "function" ? stripeMabHtml(r.m) : ""}
 <h2>Checkliste</h2><div class="card" id="mabCheck">${r.check.map((c) => `<div class="mabcheck">${c.ok ? "✅" : "○"} ${esc(c.t)}</div>`).join("")}</div>
 ${A.length ? `<h2>Analyse</h2><div class="card" id="finAnalyse">${A.map((x) => `<p class="mabana">${esc(x.text)}</p>`).join("")}</div>` : ""}
 <div class="row">${r.laufend ? "" : r.erledigt ? '<span class="mut" id="mabDone">✅ Festgehalten</span>' : '<button class="p" data-a="mabDone">Abschluss festhalten</button>'}<button data-a="mabCopy">Als Text kopieren</button><button data-a="belege">Belege (${belegOffen().length})</button><button data-a="fin">Zurück</button></div>`);

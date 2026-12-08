@@ -1,4 +1,4 @@
-// Vorbereitete, ausschließlich lesende Anbindungen (ab 2.33; nicht im Agenten eingebunden): Stripe und Cloudflare Web
+// Ausschließlich lesende Anbindungen (ab 2.33; ab Agent 1.5.0 über server/agent-daten.mjs eingebunden, siehe agent-daten-150.spec.mjs): Stripe und Cloudflare Web
 // Analytics. Nur mit Attrappen – es werden keine echten Server erreicht, keine Zugangsdaten verwendet.
 // Prüft: geringstmögliche Schlüssel (rk_ statt sk_), nur GET auf zwei Stripe-Endpunkte, nur Summen ohne Kundendaten,
 // Seitenbegrenzung, Fehlerbehandlung; Analytics nur als Abfrage, Tagessummen, Zeitraumgrenze, Umrechnung in Kennzahl.
@@ -44,7 +44,7 @@ test("Stripe: Monatssummen aus Buchungen (Eingänge, Gebühren, Erstattungen, Au
     vollstaendig: true,
     seiten: 2,
     summen: { eur: { eingaenge: 75, gebuehren: 2.75, erstattungen: 25, auszahlungen: 40, sonstiges: -0.5, netto: 47.25, anzahl: 5 } },
-    guthaben: { eur: 128.45 },
+    guthaben: { verfuegbar: { eur: 123.45 }, ausstehend: { eur: 5 } },
   });
   // keine Beschreibungen oder Kunden in der Ausgabe
   expect(JSON.stringify(r)).not.toMatch(/Muster|cus_|ch_1/);
@@ -108,8 +108,11 @@ test("Web-Statistik: nur Abfrage (keine Änderung), Tagessummen, Zeitraumgrenze,
   expect((await webStatistik(async () => antwort({ errors: [{ message: "unknown field" }] }), KONF, "2026-11-30", "2026-12-06")).fehler).toBe("Abfrage abgelehnt: unknown field");
 });
 
-test("Beide Anbindungen sind nicht im Agenten eingebunden (keine Bereitstellung, keine Änderung an E-Mail-Teil oder Agent)", async () => {
+test("Beide Anbindungen nur über server/agent-daten.mjs eingebunden (ab Agent 1.5.0), nie im E-Mail-Teil", async () => {
   const fs = await import("node:fs/promises");
+  const daten = await fs.readFile(new URL("../server/agent-daten.mjs", import.meta.url), "utf8");
+  expect(daten).toMatch(/from "\.\/stripe-lesen\.mjs"/);
+  expect(daten).toMatch(/from "\.\/web-statistik\.mjs"/);
   for (const f of ["server/agent-core.mjs", "server/agent-email.mjs", "server/connectors.mjs", "server/agent.mjs"]) {
     const t = await fs.readFile(new URL("../" + f, import.meta.url), "utf8").catch(() => "");
     expect(t, f).not.toMatch(/stripe-lesen|web-statistik/);

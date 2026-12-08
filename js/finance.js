@@ -46,7 +46,7 @@ function cleanFin(r) {
     rhythmus: r.art !== "stand" && FIN_STEP[r.rhythmus] ? r.rhythmus : "",
     bis: optDate(r.bis),
     plan: r.art !== "stand" && r.plan === true,
-    quelle: r.quelle === "csv" ? "csv" : "manuell",
+    quelle: r.quelle === "csv" || r.quelle === "stripe" ? r.quelle : "manuell", // ab 2.34: „stripe“ (Übernahme der Monatssummen); ältere Versionen zeigen „manuell“
     deleted: !!r.deleted,
     updatedAt: optNum(r.updatedAt) || 0,
     revs: revList(r.revs),
@@ -350,7 +350,7 @@ ${c.stand == null ? '<p class="mut">Trage einen Kontostand ein – dann berechne
       ? shown
           .map(
             (r) =>
-              `<div class="card finitem" data-fin="${esc(r.id)}"><div><b>${r.art === "stand" ? "Kontostand" : esc(r.kat)}</b> <span class="${r.art === "ausgabe" ? "neg" : ""}">${r.art === "ausgabe" ? "−" : ""}${eur(r.betrag)}</span><div class="mut">${fmt(r.datum)}${r.rhythmus ? " · " + FIN_RHY[r.rhythmus] + (r.bis ? " bis " + fmt(r.bis) : "") : ""}${r.plan ? " · geplant" : ""}${r.quelle === "csv" ? " · aus CSV" : ""}${r.text ? " · " + esc(r.text) : ""}</div></div><button data-a="finEdit" data-id="${esc(r.id)}">Ändern</button></div>`,
+              `<div class="card finitem" data-fin="${esc(r.id)}"><div><b>${r.art === "stand" ? "Kontostand" : esc(r.kat)}</b> <span class="${r.art === "ausgabe" ? "neg" : ""}">${r.art === "ausgabe" ? "−" : ""}${eur(r.betrag)}</span><div class="mut">${fmt(r.datum)}${r.rhythmus ? " · " + FIN_RHY[r.rhythmus] + (r.bis ? " bis " + fmt(r.bis) : "") : ""}${r.plan ? " · geplant" : ""}${r.quelle === "csv" ? " · aus CSV" : r.quelle === "stripe" ? " · aus Stripe" : ""}${r.text ? " · " + esc(r.text) : ""}</div></div><button data-a="finEdit" data-id="${esc(r.id)}">Ändern</button></div>`,
           )
           .join("")
       : '<p class="mut" id="finEmpty">Noch keine Einträge. Beginne mit dem Kontostand und den laufenden Kosten (z. B. Software, Versicherung).</p>'
