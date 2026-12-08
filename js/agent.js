@@ -126,7 +126,7 @@ async function agentSheet(msg = "") {
   const conf = AGENT.confirm;
   sheet(`<h1>Hintergrund-Agent</h1>${msg ? `<div class="card rec">${esc(msg)}</div>` : ""}${AGENT.error ? `<div class="card rec warn">Letzter Abruf fehlgeschlagen: ${esc(AGENT.error)} – angezeigt wird der zuletzt bekannte Stand.</div>` : ""}
 <div class="card ${aus ? "rec bad" : ""}" id="agState"><div>Status: <b>${st.abgeschaltet ? "auf dem Server abgeschaltet" : s.notaus ? "angehalten (Not-Aus)" : "aktiv"}</b></div><div class="mut">Letzter Lauf: ${agTime(st.letzterLauf)} · läuft alle 15 Minuten, auch wenn deine Geräte aus sind</div><div class="mut">Gesundheitscheck: ${g ? (g.ok ? "✅ alles in Ordnung" : "⚠️ " + g.checks.filter((c) => !c.ok).length + " Problem(e)") + " (" + agTime(g.at) + ")" : "noch nicht gelaufen"}</div>${agentWebHtml(st.ueberwachung)}</div>
-${agentEmailHtml(st.email, conf)}
+${agentEmailHtml(st.email, conf)}${agentWebseiteHtml(st.webseite)}
 ${conf === "notausAus" ? `<div class="card rec warn" id="agConfirm"><b>Agent wieder einschalten?</b><p>Aufgaben laufen wieder; Aktionen nur im Rahmen deiner Stufen.</p><div class="row"><button class="p" data-a="agNotaus" data-v="aus">Ja, einschalten</button><button data-a="agCancel">Abbrechen</button></div></div>` : `<button class="${s.notaus ? "p" : "danger"}" id="agNotausBtn" data-a="agNotaus" data-v="${s.notaus ? "frage" : "ein"}" style="width:100%">${s.notaus ? "Agent wieder einschalten" : "⏹ Not-Aus: alles sofort anhalten"}</button>`}
 ${agentKsHtml(open)}
 <h2>Eingang${open.length ? " (" + open.length + ")" : ""}</h2>${open.length ? open.map(agentItemHtml).join("") : `<p class="mut" id="agEmpty">Nichts zu entscheiden.</p>`}
@@ -165,6 +165,17 @@ function agentEmailHtml(e, conf) {
       ? `<div class="card rec warn" id="agConfirm"><b>Google trennen?</b><p>Die Berechtigung wird bei Google widerrufen und der gespeicherte Zugang gelöscht; neue E-Mails werden nicht mehr eingeordnet.</p><div class="row"><button class="danger" data-a="agGoogleAus" data-v="ok">Ja, trennen</button><button data-a="agCancel">Abbrechen</button></div></div>`
       : `<button data-a="agGoogleAus" style="width:100%">Google trennen</button>`
   }</div>`;
+}
+/* Webseite (ab Agent 1.4.0): Adresse trägt nur der Gründer ein; tägliche, schonende Prüfung; beim Domainwechsel nur die
+   Adresse ändern (Verlauf bleibt). Ältere Agenten liefern das Feld nicht – dann keine Karte. Der Agent ändert die Webseite nie. */
+const AG_WEB_BEFUND = { kein_hsts: "HTTPS nicht erzwungen", kein_nosniff: "nosniff fehlt", kein_rahmenschutz: "Einbettungsschutz fehlt", keine_referrer_policy: "Referrer-Policy fehlt", keine_csp: "Content-Security-Policy fehlt", http_ohne_weiterleitung: "http ohne Umleitung auf https", gemischte_inhalte: "unverschlüsselte Inhalte" };
+function agentWebseiteHtml(w) {
+  if (!w) return "";
+  const p = w.pruefung;
+  const zeile = p
+    ? `<div class="mut" id="agWebPruef">Letzte Prüfung ${agTime(p.at)}: ${p.sicherheit.length ? "🔒 " + p.sicherheit.length + " Sicherheitshinweis(e)" : "🔒 Sicherheit ok"} · ${p.defekt && p.defekt.length ? "⚠️ " + p.defekt.length + " defekte(r) Link(s)" : "🔗 " + (p.links || 0) + " Links ok"} · ${(p.inhalt || []).length + (p.technik || []).length} Verbesserungsvorschläge${p.hauptadresse ? ` · <b>Seite nennt ${esc(p.hauptadresse.host)} als Hauptadresse</b>` : ""}${p.sicherheit.length ? `<br>${p.sicherheit.map((c) => esc(AG_WEB_BEFUND[c] || c)).join(" · ")}` : ""}</div>`
+    : `<div class="mut">${w.url ? "Noch nicht geprüft – die erste Prüfung folgt beim nächsten Lauf." : "Noch keine Webseite eingetragen."}</div>`;
+  return `<div class="card" id="agWebseite"><b>Webseite</b>${zeile}<label class="mut" for="agWebUrl">Adresse (nur https; beim Domainwechsel hier ändern – Verlauf bleibt erhalten)</label><input id="agWebUrl" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://…" value="${esc(w.url || "")}"><button data-a="agWebseite" style="width:100%">Adresse speichern</button><div class="mut">Täglich schonend geprüft: Erreichbarkeit, Ladezeit, Sicherheits-Kopfzeilen, Links, Inhalt. Der Agent ändert weder Webseite noch Domain oder DNS.</div></div>`;
 }
 /* Erreichbarkeit von Webseite und Kunden-App (ab Agent 1.2.0; ältere Agenten liefern das Feld nicht) */
 function agentWebHtml(u) {
@@ -211,6 +222,12 @@ async function agentAction(a, id, b) {
       AGENT.confirm = null;
       toast(on ? "Not-Aus: Agent angehalten" : "Agent wieder eingeschaltet");
       return agentSheet();
+    }
+    if (a === "agWebseite") {
+      const url = String(($("#agWebUrl") || {}).value || "").trim();
+      const cur = await agentCall("einstellungen");
+      await act("agent.webseite", "gruender", () => agentCall("einstellungen", { ver: cur.ver, neu: { ...cur.einstellungen, webseite: url || null } }));
+      return agentSheet(url ? "Webseite gespeichert – Prüfung beim nächsten Lauf" : "Webseite entfernt – keine Prüfung mehr");
     }
     if (a === "agLevels") {
       const cur = await agentCall("einstellungen");

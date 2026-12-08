@@ -13,6 +13,7 @@ const POLICY = {
   "agent.notaus": { lvl: 2, n: "Not-Aus des Hintergrund-Agenten schalten" },
   "agent.google": { lvl: 2, n: "Google-Postfach mit dem Hintergrund-Agenten verbinden oder trennen (nur Kopfzeilen lesen)" },
   "agent.levels": { lvl: 2, n: "Autonomiestufen des Hintergrund-Agenten ändern" },
+  "agent.webseite": { lvl: 2, n: "Adresse der eigenen Webseite für die Prüfung durch den Hintergrund-Agenten eintragen oder ändern" },
   "sync.rotate": { lvl: 2, n: "Synchronisierungs-Schlüssel erneuern und alten Tresor sperren" },
   "grant.manage": { lvl: 2, n: "Berechtigungen erteilen oder widerrufen" },
   "task.setup": { lvl: 2, n: "Aufgaben-Kanal für geplante KI-Aufgaben einrichten" },

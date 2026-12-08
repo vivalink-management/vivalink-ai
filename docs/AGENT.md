@@ -179,7 +179,18 @@ Ein Konnektor ist ein Modul `run(type, args)`. Seine Zugänge liegen nur als Wor
 - **`tests/layout.spec.mjs`:** neue Ansicht auf Desktop, iPhone (auch 375 und 320 px) und iPad, ohne Überlauf, abgeschnittene Texte oder zu kleine Tippflächen.
 - In GitHub Actions laufen alle Tests zusätzlich in WebKit (Safari-Technik), und der echte Agent-Worker wird mitgestartet.
 
+### 6d. Webseiten-Prüfung (ab Agent 1.4.0, `server/agent-web.mjs`, noch nicht bereitgestellt)
+- Adresse als Einstellung `webseite` (vom Gründer in der App, Freigabe-Stufe 2 „agent.webseite“); nur https, öffentliche Domain, ohne Zugangsdaten, Parameter oder Anker. Ersetzt einen Eintrag „Webseite“ aus `UEBERWACHUNG`; der Schlüssel bleibt `webseite` (Verlauf bleibt beim Domainwechsel).
+- Aufgabe `webpruefung` (Bereich webseite, Klasse lesen, alle 24 h): Startseite (mit Kopfzeilen), http-Variante (ohne Folgen der Weiterleitung), robots.txt, sitemap.xml, bis zu 6 interne Pfade. Nur GET, höchstens 10 Abrufe.
+- Gespeichert in `webpruefung:webseite`: Zeitpunkt, Befund-Codes, Zahlen, Pfade. Keine Inhalte.
+- Vorgänge: `web_pruefung:sicherheit:webseite` (Hinweis mit `_headers`-Vorschlag), `web_pruefung:inhalt:webseite` (Hinweis), `gesundheit:web_links:webseite` (Störung), `web_domain:webseite:<host>` (Vorschlag „neue Hauptadresse übernehmen“). Alle erledigen sich, sobald der Befund verschwindet. Keine Domain-, DNS- oder Webseitenänderung.
+- Tests: `tests/agent-web.spec.mjs`, `tests/agent-update-140.spec.mjs`, App/Layout in `tests/agent-app.spec.mjs` und `tests/layout.spec.mjs`. Anleitung: `docs/WEBSEITE.md`.
+
 ## 9. Bereitstellung (nur nach Freigabe)
+
+### Agent 1.4.0 (vorbereitet, nicht bereitgestellt)
+- Erst nach dem Langzeit-Stabilitätstest der Google-Verbindung und nach Freigabe. Ablauf wie 1.3.3 (`versions upload`, Vorher/Nachher, `versions deploy`), keine neuen Bindungen, Variablen oder Secrets.
+- E-Mail-Teil unverändert; Rückkehr auf 1.3.3 `c72bf2e9` (1.3.3 ignoriert die Einstellung `webseite`; wird darunter eine Einstellung gespeichert, muss die Adresse später neu eingetragen werden).
 
 **Stand 07.12.2026, 12:20 UTC:** Agent 1.3.0 ist bereitgestellt (Version `a6cf03b9`, aus `main` caccb05). Rückkehrpunkt 1.2.0: `701b2ca7` (davor 1.1.0: `aa787c1d`). Supabase-Prüfung und App-Store-Abfrage sind nicht eingerichtet (leere Variablen). Ablauf und Ergebnisse stehen in `docs/ENTWICKLUNGSSTAND.md`. Gerätetest des Not-Aus am 07.12.2026 bestanden; der Nachweis erfolgt über das geschützte Protokoll in der App.
 

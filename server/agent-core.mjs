@@ -18,8 +18,9 @@
 // - Zugang nur für gekoppelte Geräte (Tresor-Zugang der Synchronisierung, nur lesend geprüft); die verschlüsselten
 //   Unternehmensdaten bleiben unlesbar.
 
+import { pruefeWebAdresse, webPruefung } from "./agent-web.mjs";
 import { emailBereit, emailAbruf, emailStatus, googleStart, googleRueckruf, googleTrennen, EMAIL_INTERVALL_MS } from "./agent-email.mjs";
-export const AGENT_VERSION = "1.3.3";
+export const AGENT_VERSION = "1.4.0";
 
 /* Bereiche: Standardstufe und Obergrenze */
 export const AREAS = {
@@ -85,6 +86,8 @@ export const JOBS = {
   erreichbarkeit: { area: "technik", klasse: "lesen", titel: "Erreichbarkeit von Webseite und Kunden-App", everyMs: 3 * 3600e3 },
   // E-Mail: nur Kopfzeilen neuer Nachrichten (gmail.metadata), alle 30 Minuten – nur wenn Google verbunden ist
   email: { area: "email", klasse: "lesen", titel: "Neue E-Mails einordnen (nur Kopfzeilen)", everyMs: EMAIL_INTERVALL_MS },
+  // Webseite (ab 1.4.0): tägliche, schonende Prüfung von Sicherheit, Links, Inhalt und Domainwechsel – nur wenn eingetragen
+  webpruefung: { area: "webseite", klasse: "lesen", titel: "Webseiten-Prüfung (Sicherheit, Links, Inhalt)", everyMs: 24 * 3600e3 },
   // iOS-App im App Store: öffentliche Abfrage bei Apple (ohne Zugang), einmal täglich – nur wenn APPSTORE_IOS gesetzt ist
   appstore: { area: "technik", klasse: "lesen", titel: "iOS-App im App Store (öffentliche Abfrage)", everyMs: 24 * 3600e3 },
 };
@@ -127,7 +130,7 @@ export function externText(s, n = 2000) {
 
 /* ---------- Einstellungen ---------- */
 export function defaultSettings() {
-  return { levels: Object.fromEntries(Object.entries(AREAS).map(([k, a]) => [k, a.def])), notaus: false, auto: {}, gesundheitStunde: 4 };
+  return { levels: Object.fromEntries(Object.entries(AREAS).map(([k, a]) => [k, a.def])), notaus: false, auto: {}, gesundheitStunde: 4, webseite: null };
 }
 /* Obergrenze aller Stufen auf dem Server (Worker-Variable AGENT_MAX_STUFE, z. B. "2" = nur Beobachten und Vorbereiten) –
    gilt zusätzlich zu den Grenzen je Bereich und lässt sich in der App nicht überschreiten */
@@ -147,7 +150,9 @@ export function normSettings(s, env = {}) {
   const auto = {};
   for (const [t, v] of Object.entries(o.auto || {})) if (ACTIONS[t] && ACTIONS[t].klasse === "ausfuehren" && !istVerboten(t) && v === true) auto[t] = true;
   const h = Number(o.gesundheitStunde);
-  return { levels, notaus: o.notaus === true, auto, gesundheitStunde: Number.isInteger(h) && h >= 0 && h < 24 ? h : d.gesundheitStunde };
+  // ab 1.4.0: Adresse der eigenen Webseite (nur der Gründer ändert sie in der App; ungültig → keine Adresse)
+  const w = pruefeWebAdresse(o.webseite);
+  return { levels, notaus: o.notaus === true, auto, gesundheitStunde: Number.isInteger(h) && h >= 0 && h < 24 ? h : d.gesundheitStunde, webseite: w.ok ? w.url : null };
 }
 
 /* ---------- Berechtigung (einzige Stelle, die über Aktionen entscheidet) ---------- */
@@ -284,7 +289,8 @@ async function execute(c, it, settings, deps) {
 }
 
 /* ---------- Täglicher technischer Gesundheitscheck (erster Anwendungsfall) ---------- */
-async function probe(c, url, init = {}) {
+async function probe(c, url, init0 = {}) {
+  const { kopf, ...init } = init0;
   if (c.sub >= LIMITS.subPerRun) return { ok: false, status: 0, error: "Grenze Unteranfragen" };
   c.sub++;
   const t0 = Date.now();
@@ -294,7 +300,14 @@ async function probe(c, url, init = {}) {
     const r = await c.fetch(url, { ...init, signal: ac.signal, headers: { "user-agent": "vivalink-agent/" + AGENT_VERSION, ...(init.headers || {}) } });
     const text = await r.text();
     const hd = r.headers && typeof r.headers.get === "function" ? r.headers : null;
-    return { ok: r.ok, status: r.status, text: text.slice(0, 200000), ms: Date.now() - t0, server: hd ? str(hd.get("server") || "", 40) : "", url: r.url || "" };
+    const out = { ok: r.ok, status: r.status, text: text.slice(0, 200000), ms: Date.now() - t0, server: hd ? str(hd.get("server") || "", 40) : "", url: r.url || "" };
+    // ab 1.4.0 (Webseiten-Prüfung): nur sicherheitsrelevante Kopfzeilen, gekürzt; keine Cookies
+    if (kopf && hd) {
+      out.headers = {};
+      for (const n of ["strict-transport-security", "x-content-type-options", "x-frame-options", "content-security-policy", "referrer-policy", "permissions-policy"]) if (hd.get(n)) out.headers[n] = str(hd.get(n), 400);
+      out.location = str(hd.get("location") || "", 200);
+    }
+    return out;
   } catch (e) {
     return { ok: false, status: 0, error: ac.signal.aborted ? "Zeitüberschreitung" : "nicht erreichbar (" + str(e && e.message, 60) + ")", ms: Date.now() - t0 };
   } finally {
@@ -386,9 +399,19 @@ export function supabaseZiel(env = {}) {
   if (u.protocol !== "https:" || !/^[a-z0-9]{10,40}\.supabase\.co$/.test(u.hostname) || u.username || u.password || u.search || !u.pathname.startsWith("/functions/v1/")) return null;
   return { key: "supabase", name: "Supabase (Server der Apps)", url: u.href };
 }
-export const alleZiele = (env = {}) => [...webZiele(env), ...[supabaseZiel(env)].filter(Boolean)];
-async function webCheck(c) {
-  const ziele = alleZiele(c.env);
+/* ab 1.4.0: die Webseite aus den Einstellungen des Gründers hat den festen Schlüssel „webseite“ – beim Domainwechsel ändert
+   sich nur die Adresse, Verlauf und Messwerte (Antwortzeit, Anbieter) bleiben erhalten. Die Variable UEBERWACHUNG bleibt für
+   weitere Adressen (z. B. Kunden-App); ein dortiger Eintrag „Webseite“ wird von der Einstellung ersetzt. */
+export function webseiteZiel(s = {}) {
+  const w = pruefeWebAdresse(s && s.webseite);
+  return w.ok && w.url ? { key: "webseite", name: "Webseite", url: w.url } : null;
+}
+export const alleZiele = (env = {}, s = {}) => {
+  const w = webseiteZiel(s);
+  return [...(w ? [w] : []), ...webZiele(env).filter((z) => !w || z.key !== "webseite"), ...[supabaseZiel(env)].filter(Boolean)];
+};
+async function webCheck(c, s) {
+  const ziele = alleZiele(c.env, s);
   if (!ziele.length) return { ok: true, text: "keine Adressen eingetragen" };
   const sum = [];
   for (const z of ziele) {
@@ -590,8 +613,12 @@ export async function runCron(deps, { now = Date.now(), manual = null } = {}) {
         if (name === "gesundheit") r = await healthCheck(c, s, deps);
         else if (name === "selbstpruefung") r = (await selfCheck(c, q, s), { ok: true, text: "ok" });
         else if (name === "erreichbarkeit") {
-          if (!alleZiele(c.env).length) continue; // nicht eingerichtet: kein Abruf, kein Protokolleintrag
-          r = await webCheck(c);
+          if (!alleZiele(c.env, s).length) continue; // nicht eingerichtet: kein Abruf, kein Protokolleintrag
+          r = await webCheck(c, s);
+        } else if (name === "webpruefung") {
+          const w = webseiteZiel(s);
+          if (!w) continue; // keine Webseite eingetragen: kein Abruf, kein Protokolleintrag
+          r = await webPruefung(c, w, { probe, createItem, resolveIdem, eigeneDomains: eigeneDomains(c.env) });
         } else if (name === "appstore") {
           if (!appStoreKennung(c.env)) continue; // nicht eingerichtet: kein Abruf, kein Protokolleintrag
           r = await appStoreCheck(c);
@@ -723,7 +750,8 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
         laeufe: run ? run.v.n : 0,
         aufgaben: jobs,
         gesundheit: ((await c.store.getMeta("gesundheit:letzter")) || {}).v || null,
-        ueberwachung: alleZiele(c.env).length ? ((await c.store.getMeta("web:letzter")) || {}).v || { at: null, ziele: alleZiele(c.env).map((z) => ({ key: z.key, name: z.name, ok: null })) } : null,
+        ueberwachung: alleZiele(c.env, s).length ? ((await c.store.getMeta("web:letzter")) || {}).v || { at: null, ziele: alleZiele(c.env, s).map((z) => ({ key: z.key, name: z.name, ok: null })) } : null,
+        webseite: { url: s.webseite || null, pruefung: s.webseite ? ((await c.store.getMeta("webpruefung:webseite")) || {}).v || null : null },
         appstore: appStoreKennung(c.env) ? ((await c.store.getMeta("appstore:ios")) || {}).v || { at: null } : null,
         kontingent: { ...q, grenzen: { anfragen: LIMITS.requestsPerDay, schreiben: LIMITS.writesPerDay, kostenlos: 100000 } },
         offen: await c.store.countItems("offen"),
@@ -747,6 +775,7 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
     if (what === "einstellungen") {
       if (!b.neu) return json(200, { einstellungen: s, ver });
       if (!Number.isInteger(b.ver) || b.ver !== ver) return json(409, { error: "geändert", ver });
+      if (b.neu && b.neu.webseite != null && b.neu.webseite !== "" && !pruefeWebAdresse(b.neu.webseite).ok) return json(400, { error: "Webseite: " + pruefeWebAdresse(b.neu.webseite).why });
       const n = normSettings(b.neu, c.env);
       if (!(await c.store.casMeta("settings", n, ver))) return json(409, { error: "geändert", ver: (await settingsOf(c)).ver });
       const diff = [];
@@ -754,6 +783,7 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
       if (n.notaus !== s.notaus) diff.push("Not-Aus " + (n.notaus ? "EIN" : "aus"));
       for (const t of new Set([...Object.keys(n.auto), ...Object.keys(s.auto)])) if (!!n.auto[t] !== !!s.auto[t]) diff.push("Regel " + t + (n.auto[t] ? " erlaubt" : " entzogen"));
       if (n.gesundheitStunde !== s.gesundheitStunde) diff.push("Gesundheitscheck " + n.gesundheitStunde + " Uhr UTC");
+      if ((n.webseite || null) !== (s.webseite || null)) diff.push("Webseite: " + (s.webseite || "keine") + " → " + (n.webseite || "keine"));
       await c.protokoll({ art: "einstellung", wer, was: diff.join("; ") || "unverändert" });
       return json(200, { einstellungen: n, ver: ver + 1 });
     }

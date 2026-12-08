@@ -1,5 +1,12 @@
 # Änderungsprotokoll
 
+## 2.30.0 und Agent 1.4.0 (vorbereitet, nicht veröffentlicht) – Prüfung der eigenen Webseite
+
+- **Agent 1.4.0:** tägliche, schonende Prüfung der vom Gründer eingetragenen Webseite: Sicherheits-Kopfzeilen, http→https, gemischte Inhalte, Inhalt und Technik (Titel, Beschreibung, Sprache, Viewport, kanonische Adresse, Vorschau-Daten, Alternativtexte, robots.txt, sitemap.xml, Seitengröße) und bis zu 6 interne Links. Nur GET, höchstens 10 Abrufe am Tag, keine Inhalte gespeichert. Befunde als Hinweise mit vorbereiteter Lösung, defekte Links als Störung, neue Hauptadresse nur als Vorschlag. Keine Domain-, DNS- oder Webseitenänderung.
+- **App 2.30.0:** Karte „Webseite“ im Hintergrund-Agenten: Adresse eintragen oder ändern (Domainwechsel ohne Neueinrichtung), letzte Prüfung mit Befunden.
+- Selbstdiagnose: Ursachen-Katalog für `email_zugang`, Webseiten-Störungen, Agent-Betrieb, App Store und `app_version` ergänzt.
+- E-Mail-Teil des Agenten unverändert (byte-gleich mit 1.3.3, automatisch geprüft). Update und Rückkehr 1.3.3 ⇄ 1.4.0 getestet. Keine neuen Rechte, keine Kosten.
+
 ## 2.29.2 und Agent 1.3.3 (veröffentlicht und bereitgestellt 08.12.2026, PR #49, Freigabe des Gründers; Agent-Version `c72bf2e9`) – entzogener Google-Zugang eindeutig erkennen
 
 - **Anlass:** Beim Test am 08.12.2026 (Schritt 4) hat der Gründer die Berechtigung direkt bei Google entzogen. Der Agent erkannte das richtig (HTTP 400) und legte genau einen Hinweis an. Die App zeigte aber weiter „✅ verbunden“ und nur „Google trennen“; ein Fehlversuch war nicht von einem erfolgreichen Abruf zu unterscheiden.

@@ -450,6 +450,18 @@ for (const small of [false, 375, 320]) {
         await check("Hintergrund-Agent/E-Mail " + name);
         await page.unroute("**/agent/v1/agent/status");
       }
+      // Karte „Webseite“ (ab 2.30.0) mit Prüfergebnis und langem Hinweis auf eine neue Hauptadresse
+      await page.route("**/agent/v1/agent/status", async (route) => {
+        const r = await route.fetch();
+        const j = await r.json();
+        await route.fulfill({ response: r, json: { ...j, webseite: { url: "https://vivalink-webseite.hidden-art-0326.workers.dev/", pruefung: { at: Date.now(), sicherheit: ["kein_hsts", "kein_nosniff", "kein_rahmenschutz", "keine_referrer_policy", "keine_csp", "http_ohne_weiterleitung"], inhalt: ["keine_sitemap", "keine_kanonische_adresse"], technik: [], defekt: [{ pfad: "/kontakt.html", status: 404 }], links: 6, hauptadresse: { host: "www.vivalink-sehr-lange-beispieldomain.example", url: "https://www.vivalink-sehr-lange-beispieldomain.example/" } } } } });
+      });
+      await page.click('#sheet button[data-a="close"]');
+      await page.click('button[data-a="agent"]');
+      await expect(page.locator("#agWebPruef")).toBeVisible();
+      await page.locator("#agWebseite").scrollIntoViewIfNeeded();
+      await check("Hintergrund-Agent/Webseite");
+      await page.unroute("**/agent/v1/agent/status");
       await page.selectOption("#agLv-technik", "3"); // Außenbereiche seit der Richtlinie höchstens Stufe 2
       await page.click('button[data-a="agLevels"]');
       await expect(page.locator("#agConfirm")).toBeVisible();

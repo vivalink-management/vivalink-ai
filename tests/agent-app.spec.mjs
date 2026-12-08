@@ -401,3 +401,43 @@ test("E-Mail ab 2.29.2/Agent 1.3.3: Fehlversuch getrennt vom letzten erfolgreich
   expect(page.errs).toEqual([]);
   expect(ext).toEqual([]);
 });
+
+test("Webseite ab 2.30.0/Agent 1.4.0: Adresse eintragen (ungültig abgewiesen), tägliche Prüfung sichtbar, Adresse ändern (Domainwechsel) ohne Neueinrichtung", async ({ page }) => {
+  test.setTimeout(60_000);
+  const base = await serve();
+  const ext = await open(page, base);
+  await page.evaluate(async (s) => ((S = s), migrate(), await save(), syncCreate()), v2State());
+  await own(page, base);
+  await fetch(base + '/__agent-web?zustand={"web.example.invalid":{"status":200,"server":"cloudflare"},"www.vivalink.example.invalid":200}');
+  await openAgent(page);
+  await expect(page.locator("#agWebseite")).toContainText("Noch keine Webseite eingetragen");
+  // ungültig (http) → Fehlermeldung, nichts gespeichert
+  await page.fill("#agWebUrl", "http://web.example.invalid/");
+  await page.click('[data-a="agWebseite"]');
+  await expect(page.locator("#sheet")).toContainText("nur https:// erlaubt");
+  await page.fill("#agWebUrl", "https://web.example.invalid");
+  await page.click('[data-a="agWebseite"]');
+  await expect(page.locator("#sheet")).toContainText("Webseite gespeichert");
+  await expect(page.locator("#agWebUrl")).toHaveValue("https://web.example.invalid/");
+  await expect(page.locator("#agWebseite")).toContainText("Noch nicht geprüft");
+  await page.click('button[data-a="close"]');
+  await cron(base);
+  await openAgent(page);
+  await expect(page.locator("#agWebPruef")).toContainText("Letzte Prüfung");
+  await expect(page.locator("#agWebPruef")).toContainText("Sicherheitshinweis");
+  await expect(page.locator("#agWebPruef")).toContainText("HTTPS nicht erzwungen");
+  await expect(page.locator("#agWeb")).toContainText("Webseite (Cloudflare)");
+  // Domainwechsel: nur die Adresse ändern
+  await page.fill("#agWebUrl", "https://www.vivalink.example.invalid/");
+  await page.click('[data-a="agWebseite"]');
+  await expect(page.locator("#agWebUrl")).toHaveValue("https://www.vivalink.example.invalid/");
+  // Protokoll vermerkt die Änderung
+  await page.click('button[data-a="agLog"]');
+  await expect(page.locator("#agLogBox")).toContainText("Webseite: https://web.example.invalid/ → https://www.vivalink.example.invalid/");
+  // Eintrag entfernen → keine Prüfung mehr
+  await page.fill("#agWebUrl", "");
+  await page.click('[data-a="agWebseite"]');
+  await expect(page.locator("#sheet")).toContainText("Webseite entfernt");
+  expect(page.errs).toEqual([]);
+  expect(ext).toEqual([]);
+});
