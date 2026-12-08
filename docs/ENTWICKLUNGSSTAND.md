@@ -100,6 +100,11 @@ Maßstab ist der Funktionsumfang aus `docs/PLAN-AUTONOMIE-2026-12.md` Abschnitt 
 - Gemischte Stände, Migration 6→8 und Rückbau: getestet (`update-2310`, `daten-234`, `agent-daten-150`); Übersicht in `docs/RELEASE-2.34.md`.
 - Geplante Claude-Aufgaben: Anweisungen verbessert (Fehlererkennung über öffentliche Gesundheitsendpunkte, Fehleranalyse, Schleifenschutz,
   Erfolgskontrolle, Datengrundlage der Wochenanalyse); Zeitpläne und Rechte unverändert (`docs/CLAUDE-AUFGABEN-VORSCHLAG.md`).
+- **Betriebsphase vorbereitet (08.12.2026, Auftrag „Übergang in die Betriebsphase“):** Gemeinsame Anleitung `docs/AKTIVIERUNG.md` (👤 Gründer / 🤖 Claude, Prognose 56 % → 79 % nach Veröffentlichung → 100 % im Januar).
+  - Bedingte Produktivfreigabe liegt vor (Agent 1.5.0, PR #51, App 2.34.0, danach PR #50 schließen). Wirksam erst nach Bestätigung des Stabilitätstests und Klärung der OAuth-Zielgruppe; bis dahin keine Änderung an Produktivsystemen.
+  - Lesend geprüft: Cloudflare-Token gültig und auf `vivalink-agent` beschränkt, **läuft am 14.12.2026 23:59 Uhr ab** (danach neues Token nötig). Live-Agent: Überwachung, Supabase und App Store leer. Probe der neuen Webseite (workers.dev) 3/3 ok, Cloudflare, ca. 70–440 ms; www.vivalink.me ok.
+  - `UEBERWACHUNG` aus `server/agent-wrangler.toml` entfernt: künftig Worker-Secret, weil das Repository öffentlich ist (eine leere Variable gleichen Namens würde das Secret blockieren; der Agent behandelt „fehlt“ wie „leer“, Tests grün).
+  - Web Analytics für `workers.dev` braucht ein Messskript in der Webseite (nicht freigegeben) → Empfehlung: mit dem Domainwechsel im Januar.
 - Veröffentlichungsplan: `docs/RELEASE-2.34.md` – empfohlen gestaffelt an einem Tag (erst Agent, dann App), nach dem Stabilitätstest und nur mit Freigabe.
   PR #51 enthält PR #50 und den Zweig 2330 vollständig; nur PR #51 wird zusammengeführt.
 
@@ -125,7 +130,7 @@ Korrekturen gegenüber dem Stand „abends“ (Hinweise des Gründers, nachgepr�
 | Hintergrund-Agent (Eingang, Not-Aus, Stufen, Protokoll) | ✅ | ✅ | ✅ | ◐ |
 | E-Mail nur Kopfzeilen | ✅ | ✅ | ◐ (Stabilitätstest) | – |
 | Kundenservice-Eingang, Fristen, Antwortgerüste | ✅ | ✅ | – | – |
-| Erreichbarkeit Webseite und Kunden-App | ✅ | ❓ (Ziele zuletzt leer, Stand unbekannt) | – | – |
+| Erreichbarkeit Webseite und Kunden-App | ✅ | – (08.12.2026 lesend geprüft: Ziele leer, nicht aktiv; Probe der neuen Webseite 3/3 ok) | – | – |
 | Webseiten-Prüfung (Sicherheit, Inhalt, Links) | ✅ | – | – | – |
 | Webseiten-Besucherzahlen (Agent 1.5.0 + App 2.34.0) | ✅ | – (Token mit Leserecht nötig) | – | – |
 | Finanzen (Liquidität, Prognose, Wirtschaftlichkeit) | ✅ | ✅ | – | – |
@@ -144,7 +149,7 @@ Korrekturen gegenüber dem Stand „abends“ (Hinweise des Gründers, nachgepr�
 
 - **E (technisch entwickelt): Kernfunktionen 24 von 24 = 100 %**; einschließlich der optionalen Funktion 24 von 25 = 96 %.
   Bedingung: WebKit-Lauf in GitHub Actions für den Stand 2.34.0 grün (lokal Chromium iPhone/iPad/Desktop grün).
-- **A (aktiviert): 13 ganze + 1 halbe = 13,5 von 24 ≈ 56 %** (Erreichbarkeit zählt mangels Beleg nicht) – 2.30–2.34 und Agent 1.4.0/1.5.0 brauchen Freigabe/Bereitstellung; Stripe und Besucherzahlen zusätzlich Zugangsdaten mit Leserecht.
+- **A (aktiviert): 13 ganze + 1 halbe = 13,5 von 24 ≈ 56 %** (Erreichbarkeit nachweislich nicht aktiv) – 2.30–2.34 und Agent 1.4.0/1.5.0 brauchen Freigabe/Bereitstellung; Stripe und Besucherzahlen zusätzlich Zugangsdaten mit Leserecht.
 - **B (bestätigt): 10 ganze + 2 halbe = 11 von 24 ≈ 46 %**, **D (echte Daten): 3 ganze + 7 halbe = 6,5 von 24 ≈ 27 %** – abhängig von Betriebszeit, echten Kunden und dem Domainwechsel; das ist keine fehlende Entwicklung.
 - Restliche technische Entwicklung: keine Pflichtfunktion offen. Offen sind Freigaben, Einrichtung (Zugangsdaten), Beobachtungszeit und die optionale Instagram-Statistik.
 

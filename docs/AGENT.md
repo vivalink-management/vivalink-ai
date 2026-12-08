@@ -77,7 +77,7 @@ Probleme werden zu priorisierten Vorgängen mit Empfehlung, ohne Doppelungen. Is
 
 ### 6a. Erreichbarkeit von Webseite und Kunden-App (ab Agent 1.2.0)
 - Alle 3 Stunden ein einfacher Abruf (GET) je Adresse, ohne Anmeldung. Der Agent ändert dort nichts; er hat keinen Zugang.
-- Adressen nur über die Worker-Variable `UEBERWACHUNG`, die der Gründer setzt: `Webseite=https://…,Kunden-App=https://…` (höchstens 4, nur HTTPS, keine Zugangsdaten, keine Schlüssel in der Adresse). Leer = keine Abrufe.
+- Adressen nur über `UEBERWACHUNG` (ab 08.12.2026 als Worker-Secret, nicht in `agent-wrangler.toml`, weil das Repository öffentlich ist), Inhalt legt der Gründer fest: `Webseite=https://…,Kunden-App=https://…` (höchstens 4, nur HTTPS, keine Zugangsdaten, keine Schlüssel in der Adresse). Leer = keine Abrufe.
 - Störung „Nicht erreichbar: <Name>“ erst nach 2 Fehlschlägen in Folge; erledigt erst nach einer wieder erfolgreichen Prüfung (Statuscode und Antwortzeit im Grund).
 - Gespeichert werden nur Status, Antwortzeit, Fehlerzahl und ein Fingerabdruck des Inhalts (zur Anzeige „zuletzt geändert“), nie der Inhalt selbst.
 - Not-Aus und Stufe „Aus“ (Technik) verhindern die Abrufe. Tests: `tests/agent-ueberwachung.spec.mjs`.

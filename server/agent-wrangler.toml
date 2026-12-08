@@ -20,8 +20,9 @@ AGENT_AUS = "0"
 # Höchste erlaubte Autonomiestufe für alle Bereiche (Freigabe 02.12.2026: zunächst nur Beobachten und Vorbereiten)
 AGENT_MAX_STUFE = "2"
 # Überwachung von Webseite und Kunden-App (ab Agent 1.2.0): nur öffentliche Erreichbarkeit, alle 3 Stunden, ohne Zugang.
-# Format: "Name=https://…" durch Komma getrennt, höchstens 4; leer = aus. Adressen legt nur der Gründer fest.
-UEBERWACHUNG = ""
+# Format: "Name=https://…" durch Komma getrennt, höchstens 4; fehlt = aus. Adressen legt nur der Gründer fest.
+# Ab 08.12.2026 als Worker-Secret UEBERWACHUNG (nicht hier): Das Repository ist öffentlich, interne Adressen gehören
+# nicht hinein. Eine leere Variable gleichen Namens würde das Setzen des Secrets verhindern.
 # Supabase-Verfügbarkeit (ab Agent 1.3.0): öffentliche Versionsadresse einer Edge Function (https://<projekt>.supabase.co/
 # functions/v1/…), nur GET ohne Schlüssel, im selben 3-Stunden-Takt wie oben; leer = aus. Eintragen nur nach Freigabe.
 SUPABASE_PRUEFADRESSE = ""
