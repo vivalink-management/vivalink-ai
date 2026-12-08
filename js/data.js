@@ -89,6 +89,7 @@ function cleanMemory(r) {
   if (r.changeReason != null) o.changeReason = str(r.changeReason);
   return o;
 }
+const TASK_REP = { woche: "wöchentlich", monat: "monatlich", quartal: "vierteljährlich" };
 function cleanTask(r) {
   if (!r || typeof r !== "object" || !isId(r.id)) return null;
   const o = { ...r };
@@ -105,6 +106,9 @@ function cleanTask(r) {
   o.after = isId(r.after) ? r.after : "";
   if (r.decision) o.decision = true;
   if (r.why != null) o.why = str(r.why, 300);
+  // ab 2.32: wiederkehrende Aufgaben (optional; ältere Versionen behalten die Felder unverändert)
+  if (r.rep != null) TASK_REP[r.rep] ? (o.rep = r.rep) : delete o.rep;
+  if (r.wdhNext != null) isId(r.wdhNext) ? (o.wdhNext = r.wdhNext) : delete o.wdhNext;
   o.deleted = !!r.deleted;
   return o;
 }

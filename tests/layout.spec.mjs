@@ -524,6 +524,41 @@ for (const small of [false, 375, 320]) {
       expect(g.external).toEqual([]);
     });
 
+    test("Lage und Fristen (ab 2.32): Lagebild, gruppierte Fristen mit langen Titeln, wiederkehrende Aufgabe im Formular", async ({ page }) => {
+      const g = await guard(page);
+      const s = rich();
+      const lang = "Veranstaltungsraumvermietungsgesellschaftsvertragsverlängerung";
+      const r = (o) => ({ plan: false, rhythmus: "", bis: "", text: "", quelle: "manuell", deleted: false, updatedAt: 1, ...o });
+      s.fin = [
+        r({ id: "fl-st", art: "stand", betrag: 123456.78, datum: "2026-02-01", kat: "Geschäftskonto" }),
+        r({ id: "fl-sw", art: "ausgabe", betrag: 1234.56, datum: "2025-10-05", kat: "Honorare und Personal", rhythmus: "monat", text: "Sehr lange Zahlung " + lang }),
+        r({ id: "fl-p", art: "einnahme", betrag: 98765.43, datum: "2026-03-20", kat: "Kooperationen", plan: true, text: lang }),
+      ];
+      s.tasks.push({ id: "t-rep", title: "Wöchentlicher Abgleich " + lang, prio: "hoch", area: "Organisation", due: "2026-02-25", after: "", done: false, rep: "woche", updatedAt: 1 });
+      s.dec = [{ id: "dl-1", titel: "Entscheidung " + lang, frage: "", status: "entschieden", kriterien: [{ n: "Wirkung", g: 3 }], optionen: [{ n: "A", p: [3] }, { n: "B", p: [2] }], gewaehlt: 0, prognose: {}, pruefAm: "2026-03-05", erstellt: "2026-01-01", updatedAt: 1 }];
+      await seed(page, { state: s });
+      await page.evaluate((lang) => {
+        AGENT.items = [{ id: "ag1", status: "offen", titel: "Kundenanfrage: " + lang + " mit sehr langem Betreff ohne Leerzeichen", sev: 3, due: Date.now() - 864e5, extern: true, quelle: "email" }];
+      }, lang);
+      const found = {};
+      const check = async (name) => {
+        await page.waitForTimeout(150);
+        const i = await issues(page, "#sheet");
+        if (i.length) found[name] = i;
+      };
+      await nav(page, "home");
+      await page.click('button[data-a="lage"]');
+      await expect(page.locator("#lageBild")).toBeVisible();
+      await expect(page.locator("#lage-ueber")).toBeVisible();
+      await check("Lage und Fristen");
+      await page.click('#lage-ueber [data-id="editTask:t-rep"]');
+      await expect(page.locator("#t-rep")).toHaveValue("woche");
+      await check("Lage und Fristen/Aufgabe");
+      expect(found).toEqual({});
+      expect(g.errors).toEqual([]);
+      expect(g.external).toEqual([]);
+    });
+
     test("Finanzen (ab 2.21): Übersicht, Prognose, lange Texte, Formular, CSV-Vorschau", async ({ page }) => {
       const g = await guard(page);
       const s = rich();

@@ -31,7 +31,7 @@ const keep = (s) => ({ memory: s.memory, tasks: s.tasks, chats: s.chats, chatMsg
 
 test.describe("mit Service Worker", () => {
   test.use({ serviceWorkers: "allow" });
-  test("2.29.2 → 2.31 → Rückbau 2.29.2 → 2.31: alle Daten, Kopplungen, Schlüssel, Finanzen und Entscheidungen bleiben erhalten", async ({ page }) => {
+  test("2.29.2 → 2.31/2.32 → Rückbau 2.29.2 → 2.31/2.32: alle Daten, Kopplungen, Schlüssel, Finanzen, Entscheidungen und wiederkehrende Aufgaben bleiben erhalten", async ({ page }) => {
     test.setTimeout(150_000);
     const port = await freePort();
     const errors = [];
@@ -81,6 +81,10 @@ test.describe("mit Service Worker", () => {
     await page.evaluate(async () => {
       S.dec.push(cleanDec({ id: "de-a", titel: "Zweites Format?", kriterien: [{ n: "Wirkung", g: 5 }], optionen: [{ n: "Nein", p: [2] }, { n: "Ja", p: [5], einmalig: 300, monatlich: 100, ertrag: { v: 50, e: 250, g: 450 } }], pruefAm: "2027-03-01", updatedAt: Date.now() }));
       S.dec.push(cleanDec({ id: "de-b", titel: "Preis", status: "entschieden", gewaehlt: 0, optionen: [{ n: "bleibt" }, { n: "höher" }], updatedAt: Date.now() }));
+      // ab 2.32: wiederkehrende Aufgabe, abgehakt → Folgeaufgabe (neue optionale Felder rep/wdhNext)
+      const w = { id: "t-wdh", title: "Monatsabschluss", prio: "mittel", area: "App", due: "2026-12-31", after: "", done: true, doneAt: Date.now(), rep: "monat", updatedAt: Date.now() };
+      S.tasks.push(w);
+      taskRepeat(w, S, "2026-12-08");
       await save();
     });
     const v231 = await state(page);
@@ -90,6 +94,10 @@ test.describe("mit Service Worker", () => {
     s = await state(page);
     expect(keep(s)).toEqual(keep(v231));
     expect(s.dec).toEqual(v231.dec);
+    // 2.29.2 kennt keine Wiederholung, behält die Felder aber unverändert
+    const wdh = s.tasks.find((t) => t.id === "t-wdh");
+    expect(wdh).toMatchObject({ rep: "monat", wdhNext: expect.any(String) });
+    expect(s.tasks.find((t) => t.id === wdh.wdhNext)).toMatchObject({ rep: "monat", due: "2027-01-31", done: false });
     for (const k of KV) expect((await kvAll(page))[k], k).toEqual(kvBefore[k]);
     // 2.29.2 arbeitet weiter (Aufgabe anlegen, speichern) – Entscheidungen bleiben
     // 2.29.2 führt Daten eines 2.31-Geräts zusammen (Synchronisierung): ignoriert die Entscheidungsliste, verliert nichts

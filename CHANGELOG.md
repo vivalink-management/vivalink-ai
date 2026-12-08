@@ -1,5 +1,16 @@
 # Änderungsprotokoll
 
+## 2.32.0 (vorbereitet, nicht veröffentlicht; baut auf 2.31.0 auf) – Lage und Fristen, wiederkehrende Aufgaben
+
+- **Neu: Lage und Fristen** (Startseite und „Mehr“). Nur Anzeige, verändert nichts und ruft nichts ab:
+  - **Lagebild** je Bereich (Aufgaben, Finanzen, Entscheidungen, Kennzahlen, Instagram, Hintergrund-Agent, E-Mail, Webseite) mit Zustand ✅/⚠️/⛔/○ und kurzer, belegbarer Begründung; Antippen springt in den Bereich;
+  - **Fristen und Wiedervorlagen der nächsten 30 Tage** aus allen Quellen: Aufgaben, Prüftermine von Maßnahmen und Entscheidungen, Wiedervorlage offener Entscheidungen (14 Tage), Zahlungen und erwartete Eingänge (auch wiederkehrende und geplante), Kontostand-Abgleich (30 Tage), Instagram-Beiträge, Meetup, Fristen im Agent-Eingang – gruppiert nach überfällig, heute, diese Woche, nächste Woche, später.
+- **Wiederkehrende Aufgaben** (wöchentlich, monatlich, vierteljährlich): Beim Abhaken entsteht genau eine Folgeaufgabe mit der nächsten Frist (verspätet erledigt → nächste Frist nach heute; Monatsende begrenzt). Wiederöffnen entfernt die Folgeaufgabe nur, wenn sie noch unverändert ist. Gilt auch für „erledigt“ über den Assistenten und dessen Rückgängig.
+- **Zusammenspiel:** „Heute zu tun“ zeigt Zahlungen der nächsten 3 Tage und Fristen im Agent-Eingang; der Wochenbericht enthält Lagebild und Fristen der nächsten 14 Tage; der Assistent beantwortet „Was steht an?“/„Fristen“ (Werkzeug `fristen`).
+- **Datenschutz:** Inhalte aus dem Agent-Eingang (z. B. E-Mail-Betreffzeilen) erscheinen nur in der Ansicht auf dem Gerät; in Wochenbericht, „Heute zu tun“ und allem, was an ein KI-Modell gehen kann, nur als Anzahl (automatisch geprüft).
+- **Datenformat:** neue optionale Aufgabenfelder `rep` und `wdhNext`, geprüft in der Eingangsprüfung. Datenversion bleibt 7 (noch unveröffentlicht); 2.29.2 behält die Felder beim Rückbau unverändert (automatisch geprüft).
+- Tests: `tests/lage.spec.mjs` (Chromium Desktop/iPhone/iPad, in GitHub Actions zusätzlich WebKit), Layout „Lage und Fristen“, Update/Rückbau 2.29.2 ⇄ 2.32 mit wiederkehrender Aufgabe.
+
 ## 2.31.0 (vorbereitet, nicht veröffentlicht; baut auf 2.30.0 auf) – Strategische Entscheidungen
 
 - **Neu: Mehr › Entscheidungen.** Strukturierte Entscheidungsvorlage nur auf deinen Geräten (Datenversion 7, Ende-zu-Ende verschlüsselt synchronisiert):

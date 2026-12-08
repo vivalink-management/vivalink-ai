@@ -34,6 +34,8 @@ document.addEventListener("click", async (e) => {
     const ex = taskEdit && S.tasks.find((y) => y.id === taskEdit);
     if (ex) {
       Object.assign(ex, { title: t, prio: val("t-p"), area: val("t-a"), due: val("t-d"), after: makesCycle(ex.id, val("t-after")) ? "" : val("t-after") });
+      if (TASK_REP[val("t-rep")]) ex.rep = val("t-rep");
+      else delete ex.rep;
       touch(ex);
       close();
       await save();
@@ -50,6 +52,7 @@ document.addEventListener("click", async (e) => {
       done: false,
       dev: S.dev,
     };
+    if (TASK_REP[val("t-rep")]) x.rep = val("t-rep");
     touch(x);
     S.tasks.push(x);
     close();
@@ -61,9 +64,11 @@ document.addEventListener("click", async (e) => {
     if (!x) return;
     x.done = !x.done;
     x.doneAt = x.done ? Date.now() : null;
+    const wdh = taskRepeat(x);
     touch(x);
     await save();
     render();
+    if (wdh) toast(x.done ? "Erledigt – nächste Fälligkeit am " + fmt(wdh.due) + " angelegt" : "Wieder geöffnet – noch unveränderte Folgeaufgabe entfernt");
   } else if (a === "doneToggle") {
     showDone = !showDone;
     render();
@@ -504,6 +509,7 @@ document.addEventListener("click", async (e) => {
   else if (a === "agent" || a.startsWith("ag")) agentAction(a, id, b);
   else if (a === "fin" || a.startsWith("fin")) finAction(a, id, b);
   else if (a === "dec" || a.startsWith("dec")) decAction(a, id, b);
+  else if (a === "lage" || a === "lageGo") lageAction(a, id);
   else if (a === "mail" || a.startsWith("mail")) mailAction(a);
   else if (a === "msr") {
     const x = await act("measure.start", "gruender", () => startMeasure(id, Number(b.dataset.v)));

@@ -80,8 +80,8 @@ Maßstab ist der Funktionsumfang aus `docs/PLAN-AUTONOMIE-2026-12.md` Abschnitt 
 **Offene technische Entwicklung (Stand 08.12.2026, Schätzung 35–55 Std.):**
 1. ✅ **Entwickelt (2.31.0, lokaler Zweig `entscheidungen`, nicht veröffentlicht):** Strategische Entscheidungsanalyse – Optionen × gewichtete Kriterien, Szenarien mit Finanzwirkung und Reichweite, Liquiditätsgrenze, Umkehrbarkeit, Prüftermin, Trefferquote eigener Prognosen (`js/decide.js`, `tests/entscheidungen.spec.mjs`, `tests/update-2310.spec.mjs`).
 2. Finanzen: Verknüpfung E-Mail-Vorgänge „Rechnung/Beleg“ → Finanzposten-Entwurf und Zahlungsfrist; Monatsabschluss-Übersicht; Stripe nur lesend (Code mit Attrappe).
-3. Verwaltungsautomatisierung: Fristen- und Wiedervorlagekalender aus allen Quellen, wiederkehrende Verwaltungsaufgaben, Wochenplan mit Zeitbedarf.
-4. Zusammenspiel: gemeinsames Lagebild (Technik, E-Mail, Webseite, Finanzen, Kennzahlen) mit einer priorisierten Liste; Agent-Befunde fließen in „Heute zu tun“ und den Wochenbericht.
+3. ✅ **Entwickelt (2.32.0, PR #50, nicht veröffentlicht):** Fristen- und Wiedervorlagekalender aus allen Quellen und wiederkehrende Aufgaben. Offen: Wochenplan mit Zeitbedarf.
+4. ✅ **Entwickelt (2.32.0, PR #50, nicht veröffentlicht):** gemeinsames Lagebild aller Bereiche; Agent-Fristen und Zahlungen in „Heute zu tun“; Lagebild und Fristen im Wochenbericht; Assistent-Werkzeug „fristen“. Inhalte des Agent-Eingangs nur auf dem Gerät, sonst nur als Anzahl. Stufe E (entwickelt); aktiviert erst mit Veröffentlichung.
 5. Selbstreparatur: Hinweis `email_zugang` beim erneuten Verbinden automatisch erledigen (erst nach dem Stabilitätstest, berührt den E-Mail-Code); weitere sichere Reparaturen nur mit Test und Freigabe.
 6. Webseite: Besucherzahlen (Cloudflare Web Analytics, kostenlos) – Code mit Attrappe; echte Anbindung braucht ein Token mit Leserecht.
 
