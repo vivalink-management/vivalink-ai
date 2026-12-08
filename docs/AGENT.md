@@ -183,7 +183,8 @@ Ein Konnektor ist ein Modul `run(type, args)`. Seine Zugänge liegen nur als Wor
 
 **Stand 07.12.2026, 12:20 UTC:** Agent 1.3.0 ist bereitgestellt (Version `a6cf03b9`, aus `main` caccb05). Rückkehrpunkt 1.2.0: `701b2ca7` (davor 1.1.0: `aa787c1d`). Supabase-Prüfung und App-Store-Abfrage sind nicht eingerichtet (leere Variablen). Ablauf und Ergebnisse stehen in `docs/ENTWICKLUNGSSTAND.md`. Gerätetest des Not-Aus am 07.12.2026 bestanden; der Nachweis erfolgt über das geschützte Protokoll in der App.
 
-### Agent 1.3.3 (vorbereitet 07./08.12.2026, Bereitstellung nur mit Freigabe)
+### Agent 1.3.3 (bereitgestellt 08.12.2026, PR #49, Version `c72bf2e9`)
+- Bereitstellung nach grüner CI (Chromium und WebKit, 2329 bestanden) und Freigabe des Gründers. Bindungen, Variablen und Secret-Namen sind identisch mit der Vorversion. Rückkehrpunkt: `9297bb02-d889-4081-8a23-bcda6f58f226` (Code 1.3.2 mit dem aktuellen Client-Secret).
 - Entzug bei Google: Meldet Google beim Erneuern des Zugangs `invalid_grant`, gilt der Zugang als widerrufen oder abgelaufen. Der Agent löscht dann den ungültigen Schlüssel und speichert `google:zugang = { widerrufen }`. Danach ruft er Google nicht mehr auf, bis der Gründer neu verbindet; es gibt keine automatische Wiederverbindung. Andere Fehler zählen als vorübergehend.
 - `email:stand.at` ist nur noch der letzte **erfolgreiche** Abruf; Fehlversuche stehen in `fehlerAt`/`fehler`. Ältere Stände ohne `fehlerAt` werden als Fehlversuch gelesen.
 - Status `email`: `verbunden`, `widerrufen`, `letzterAbruf`, `letzterFehlversuch`, `fehler`.

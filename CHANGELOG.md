@@ -1,6 +1,6 @@
 # Änderungsprotokoll
 
-## 2.29.2 und Agent 1.3.3 (vorbereitet 08.12.2026; Veröffentlichung und Bereitstellung nur mit Freigabe) – entzogener Google-Zugang eindeutig erkennen
+## 2.29.2 und Agent 1.3.3 (veröffentlicht und bereitgestellt 08.12.2026, PR #49, Freigabe des Gründers; Agent-Version `c72bf2e9`) – entzogener Google-Zugang eindeutig erkennen
 
 - **Anlass:** Beim Test am 08.12.2026 (Schritt 4) hat der Gründer die Berechtigung direkt bei Google entzogen. Der Agent erkannte das richtig (HTTP 400) und legte genau einen Hinweis an. Die App zeigte aber weiter „✅ verbunden“ und nur „Google trennen“; ein Fehlversuch war nicht von einem erfolgreichen Abruf zu unterscheiden.
 - **Agent 1.3.3:**
