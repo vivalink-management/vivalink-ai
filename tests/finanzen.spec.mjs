@@ -5,6 +5,7 @@
 import { test, expect } from "@playwright/test";
 import { guard, open } from "./helpers.mjs";
 import { v2State } from "./fixtures.mjs";
+import { SCHEMA } from "./version.mjs";
 
 const T = "2026-06-15";
 const rec = (o) => ({ id: "fi-" + Math.random().toString(36).slice(2, 10), plan: false, rhythmus: "", bis: "", text: "", quelle: "manuell", deleted: false, updatedAt: 1, ...o });
@@ -135,7 +136,7 @@ test("Oberfläche: Kontostand und laufende Kosten erfassen, ändern, löschen; �
   await page.click('button[data-a="finDel"]');
   await expect(page.locator(".finitem")).toHaveCount(1);
   const st = await page.evaluate(() => ({ n: S.fin.length, del: S.fin.filter((r) => r.deleted).length, v: S.v, acts: ACTIONS.filter((a) => a.name === "fin.edit").length }));
-  expect(st).toEqual({ n: 2, del: 1, v: 6, acts: 4 });
+  expect(st).toEqual({ n: 2, del: 1, v: SCHEMA, acts: 4 }); // aktuelle Datenversion (ab 2.31: 7)
   // kein waagerechter Überlauf
   const over = await page.evaluate(() => [...document.querySelectorAll("#sheet *")].some((e) => e.getBoundingClientRect().right > window.innerWidth + 1));
   expect(over).toBe(false);
@@ -260,7 +261,7 @@ test("Synchronisierung und Backup: Finanzeinträge werden geprüft, zusammengef�
     const inc = cleanIncoming(p.data, null);
     return { schema: bk.schema, n: bk.data.fin.length, back: inc.fin.length, skipped: inc.skipped };
   });
-  expect(b.schema).toBe(6);
+  expect(b.schema).toBe(SCHEMA);
   expect(b.back).toBe(b.n);
   expect(b.skipped).toBe(0);
 });
