@@ -479,6 +479,51 @@ for (const small of [false, 375, 320]) {
       expect(g.errors.filter((e) => !/status of 404/.test(e) || n404.length === 0)).toEqual([]);
     });
 
+    test("Entscheidungen (ab 2.31): Liste, Vorlage mit Szenarien, Warnungen und Empfehlung, langes Formular", async ({ page }) => {
+      const g = await guard(page);
+      const s = rich();
+      s.fin = [{ id: "fl-st", art: "stand", betrag: 1234.56, datum: "2026-02-01", kat: "Geschäftskonto", plan: false, rhythmus: "", bis: "", text: "", quelle: "manuell", deleted: false, updatedAt: 1 }];
+      const lang = "Veranstaltungsraumvermietungsgesellschaftsvertrag";
+      s.dec = [
+        {
+          id: "dl-1",
+          titel: "Sehr lange Entscheidungsfrage über ein zweites Meetup-Format mit " + lang,
+          frage: "Soll ab Februar ein zweites Format starten, obwohl die Auslastung noch schwankt?",
+          status: "offen",
+          kriterien: [{ n: "Wirkung auf Teilnehmende und Gemeinschaft", g: 5 }, { n: lang, g: 3 }, { n: "Risiko", g: 2 }, { n: "Zeitaufwand", g: 4 }, { n: "Passt zur Marke", g: 1 }],
+          optionen: [
+            { n: "Nichts ändern", p: [2, 5, 5, 5, 3], einmalig: 0, monatlich: 0, ertrag: { v: 0, e: 0, g: 0 }, umkehr: 1, risiko: "" },
+            { n: "Zweites Format mit " + lang, p: [5, 2, 3, 2, 5], einmalig: 123456.78, monatlich: 9876.54, ertrag: { v: 50, e: 25000, g: 99999.99 }, umkehr: 3, risiko: "Sehr langes Risiko: " + lang + " mit Mindestlaufzeit" },
+            { n: "Kooperation", p: [4, 4, 4, 4, 4], einmalig: 100, monatlich: 10, ertrag: { v: 20, e: 60, g: 100 }, umkehr: 2, risiko: "" },
+          ],
+          prognose: { text: "Mehr Anmeldungen", kennzahl: "reg_total", erwartet: 120, bis: "2026-09-01" },
+          pruefAm: "2026-09-01",
+          erstellt: "2026-01-01",
+          updatedAt: 1,
+        },
+      ];
+      await seed(page, { state: s });
+      const found = {};
+      const check = async (name) => {
+        await page.waitForTimeout(150);
+        const i = await issues(page, "#sheet");
+        if (i.length) found[name] = i;
+      };
+      await nav(page, "more");
+      await page.click('button[data-a="dec"]');
+      await expect(page.locator("#decQuote")).toBeVisible();
+      await check("Entscheidungen");
+      await page.click('button[data-a="decOpen"]');
+      await expect(page.locator("#decEmpf")).toBeVisible();
+      await check("Entscheidungen/Vorlage");
+      await page.click('button[data-a="decEdit"]');
+      await expect(page.locator("#decTitel")).toBeVisible();
+      await check("Entscheidungen/Formular");
+      expect(found).toEqual({});
+      expect(g.errors).toEqual([]);
+      expect(g.external).toEqual([]);
+    });
+
     test("Finanzen (ab 2.21): Übersicht, Prognose, lange Texte, Formular, CSV-Vorschau", async ({ page }) => {
       const g = await guard(page);
       const s = rich();

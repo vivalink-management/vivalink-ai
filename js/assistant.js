@@ -244,7 +244,8 @@ const TOOLS = {
     cat: "gedaechtnis",
     d: "Frühere Entscheidungen mit Datum und Grund (ohne vertrauliche Einträge)",
     run() {
-      return kiEntscheidungen();
+      const s = typeof decSummary === "function" ? decSummary() : "";
+      return s ? kiEntscheidungen().concat(s.split("\n").map((t) => ({ k: /Empfehlung|Trefferquote|erwartet/.test(t) ? "annahme" : "fakt", t }))) : kiEntscheidungen();
     },
   },
   ziele: {

@@ -84,6 +84,11 @@ function decisionsList(T = S) {
   for (const m of T.memory.filter((x) => x.active && x.cat === "Entscheidung" && x.status === "unknown").slice(0, 3)) add("Offene Entscheidung: " + m.title, "Im Gedächtnis als „unbekannt“ markiert.", "tab", "memory");
   if (typeof PROPOSALS !== "undefined") for (const pr of PROPOSALS) add("KI-Vorschläge prüfen: " + pr.items.length + " Aufgabe(n)", "Aus der Wochenanalyse vom " + new Date(pr.at).toLocaleDateString("de-DE") + " – du wählst aus, was angelegt wird.", "propOpen", pr.id);
   for (const x of liveTasks(T).filter((y) => y.decision && !y.done).slice(0, 3)) add(x.title, x.why || "Geschäftliche Entscheidung – nur durch dich.", "tab", "tasks");
+  if (typeof decLive === "function")
+    for (const d of decLive(T).filter((y) => y.status === "offen").slice(0, 3)) {
+      const e = decAnalyse(d, T).empf;
+      add("Entscheidung: " + d.titel, e && e.n ? "Vorlage fertig – Empfehlung (Einschätzung): " + e.n + "." : "Vorlage unvollständig – Angaben ergänzen.", "decOpen", d.id);
+    }
   if (typeof pendingGrants === "function") for (const g of pendingGrants(T)) add("Berechtigung: " + g.title, g.why, "tab", "more");
   return L;
 }

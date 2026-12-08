@@ -1,5 +1,19 @@
 # Änderungsprotokoll
 
+## 2.31.0 (vorbereitet, nicht veröffentlicht; baut auf 2.30.0 auf) – Strategische Entscheidungen
+
+- **Neu: Mehr › Entscheidungen.** Strukturierte Entscheidungsvorlage nur auf deinen Geräten (Datenversion 7, Ende-zu-Ende verschlüsselt synchronisiert):
+  - bis zu 4 Optionen und 5 Kriterien mit Gewicht (1–5), gewichtete Bewertung 0–100;
+  - je Option einmalige und laufende Kosten, Mehr-Einnahmen in drei Szenarien (vorsichtig/erwartet/gut) → Monatswirkung, erstes Jahr, Amortisation;
+  - Reichweite der Liquidität je Szenario aus „Mehr › Finanzen“ (gleiche Formel wie dort);
+  - Liquiditätsgrenze: Optionen, bei denen das vorsichtige Szenario unter 3 Monate Reichweite führt oder die den Kontostand übersteigen, werden nicht empfohlen; Warnung bei kaum umkehrbaren Optionen mit knappem Szenario;
+  - Empfehlung nur als Einschätzung mit Begründung und Hinweis bei knappem Abstand; entscheiden, festhalten und auswerten nur durch dich (Stufe 2 „dec.edit“, protokolliert);
+  - Prüftermin, Prognose (frei oder messbar an einer Kennzahl ±15 %), **Trefferquote eigener Prognosen**;
+  - Startseite: offene Entscheidungen unter „Entscheidungen für dich“; Hinweise bei erreichtem Prüftermin, lange offenen Entscheidungen und niedriger Trefferquote;
+  - KI-Werkzeug „entscheidungen“ erhält nur Titel, Punkte und Szenario-Summen – keine Notizen und Begründungen.
+- Darstellung: lange Wörter in „Heute zu tun“ und „Entscheidungen für dich“ brechen jetzt um (zuvor konnten sie auf dem iPhone die Navigationsleiste verdecken – vom Layouttest gefunden).
+- Tests: Rechenwege, Eingangsprüfung, Trefferquote, Oberfläche (iPhone/iPad), Synchronisierung/Konflikte, Layout, Update und Rückbau von der veröffentlichten 2.29.2.
+
 ## 2.30.0 und Agent 1.4.0 (vorbereitet, nicht veröffentlicht) – Prüfung der eigenen Webseite
 
 - **Agent 1.4.0:** tägliche, schonende Prüfung der vom Gründer eingetragenen Webseite: Sicherheits-Kopfzeilen, http→https, gemischte Inhalte, Inhalt und Technik (Titel, Beschreibung, Sprache, Viewport, kanonische Adresse, Vorschau-Daten, Alternativtexte, robots.txt, sitemap.xml, Seitengröße) und bis zu 6 interne Links. Nur GET, höchstens 10 Abrufe am Tag, keine Inhalte gespeichert. Befunde als Hinweise mit vorbereiteter Lösung, defekte Links als Störung, neue Hauptadresse nur als Vorschlag. Keine Domain-, DNS- oder Webseitenänderung.

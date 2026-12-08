@@ -78,7 +78,7 @@ Maßstab ist der Funktionsumfang aus `docs/PLAN-AUTONOMIE-2026-12.md` Abschnitt 
 „Technisch fertig“ = Anteil der Funktionen mit Stufe E. Fehlende Kunden, Umsätze, der Domainwechsel, Freigaben und Beobachtungszeit mindern nur A/B/D, nie E.
 
 **Offene technische Entwicklung (Stand 08.12.2026, Schätzung 35–55 Std.):**
-1. Strategische Entscheidungsanalyse: strukturierte Optionen × Kriterien, Szenarien (vorsichtig/erwartet/gut) mit Finanzwirkung, Umkehrbarkeit, Wiedervorlage; Trefferquote eigener Prognosen.
+1. ✅ **Entwickelt (2.31.0, lokaler Zweig `entscheidungen`, nicht veröffentlicht):** Strategische Entscheidungsanalyse – Optionen × gewichtete Kriterien, Szenarien mit Finanzwirkung und Reichweite, Liquiditätsgrenze, Umkehrbarkeit, Prüftermin, Trefferquote eigener Prognosen (`js/decide.js`, `tests/entscheidungen.spec.mjs`, `tests/update-2310.spec.mjs`).
 2. Finanzen: Verknüpfung E-Mail-Vorgänge „Rechnung/Beleg“ → Finanzposten-Entwurf und Zahlungsfrist; Monatsabschluss-Übersicht; Stripe nur lesend (Code mit Attrappe).
 3. Verwaltungsautomatisierung: Fristen- und Wiedervorlagekalender aus allen Quellen, wiederkehrende Verwaltungsaufgaben, Wochenplan mit Zeitbedarf.
 4. Zusammenspiel: gemeinsames Lagebild (Technik, E-Mail, Webseite, Finanzen, Kennzahlen) mit einer priorisierten Liste; Agent-Befunde fließen in „Heute zu tun“ und den Wochenbericht.
