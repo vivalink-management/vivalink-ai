@@ -31,7 +31,7 @@ const keep = (s) => ({ memory: s.memory, tasks: s.tasks, chats: s.chats, chatMsg
 
 test.describe("mit Service Worker", () => {
   test.use({ serviceWorkers: "allow" });
-  test("2.29.2 → 2.31/2.32 → Rückbau 2.29.2 → 2.31/2.32: alle Daten, Kopplungen, Schlüssel, Finanzen, Entscheidungen und wiederkehrende Aufgaben bleiben erhalten", async ({ page }) => {
+  test("2.29.2 → 2.31–2.33 → Rückbau 2.29.2 → 2.31–2.33: alle Daten, Kopplungen, Schlüssel, Finanzen, Entscheidungen, wiederkehrende Aufgaben, Zeitbedarf und Finanz-Entwürfe bleiben erhalten", async ({ page }) => {
     test.setTimeout(150_000);
     const port = await freePort();
     const errors = [];
@@ -71,9 +71,10 @@ test.describe("mit Service Worker", () => {
     await switchTo(null, APP);
     let s = await state(page);
     expect(s.v).toBe(SCHEMA);
-    expect(SCHEMA).toBe(7);
+    expect(SCHEMA).toBe(8); // ab 2.33: Datenversion 8 (Finanz-Entwürfe aus Belegen)
     expect(keep(s)).toEqual(keep(before));
     expect(s.dec).toEqual([]);
+    expect(s.belege).toEqual([]);
     expect((await page.evaluate(() => kvGet("safety-v6"))).data.tasks).toEqual(before.tasks);
     for (const k of KV) expect((await kvAll(page))[k], k).toEqual(kvBefore[k]);
     expect(await page.evaluate(() => syncSelfTest())).toMatch(/^OK/);
@@ -85,6 +86,9 @@ test.describe("mit Service Worker", () => {
       const w = { id: "t-wdh", title: "Monatsabschluss", prio: "mittel", area: "App", due: "2026-12-31", after: "", done: true, doneAt: Date.now(), rep: "monat", updatedAt: Date.now() };
       S.tasks.push(w);
       taskRepeat(w, S, "2026-12-08");
+      // ab 2.33: Finanz-Entwurf aus Beleg (Angaben unbekannt) und Aufgabe mit Zeitbedarf
+      S.belege.push(cleanBeleg({ id: "be-a", quelle: "email", ref: "ag-1", titel: "Rechnung", kategorie: "rechnung", datum: "2026-12-01", updatedAt: Date.now() }));
+      S.tasks.push({ id: "t-min", title: "Mit Zeitbedarf", prio: "mittel", area: "App", due: "", after: "", done: false, min: 45, updatedAt: Date.now() });
       await save();
     });
     const v231 = await state(page);
@@ -94,6 +98,8 @@ test.describe("mit Service Worker", () => {
     s = await state(page);
     expect(keep(s)).toEqual(keep(v231));
     expect(s.dec).toEqual(v231.dec);
+    expect(s.belege).toEqual(v231.belege); // 2.29.2 lässt die unbekannte Liste unverändert
+    expect(s.tasks.find((t) => t.id === "t-min").min).toBe(45);
     // 2.29.2 kennt keine Wiederholung, behält die Felder aber unverändert
     const wdh = s.tasks.find((t) => t.id === "t-wdh");
     expect(wdh).toMatchObject({ rep: "monat", wdhNext: expect.any(String) });
@@ -117,13 +123,15 @@ test.describe("mit Service Worker", () => {
     expect(s.v).toBe(SCHEMA);
     expect(keep(s)).toEqual(keep(vOld));
     expect(s.dec).toEqual(v231.dec);
+    expect(s.belege).toEqual(v231.belege);
     expect(s.tasks.some((t) => t.id === "t-rueck")).toBe(true);
     const merged = await page.evaluate((inc) => {
       delete inc.dec; // Gerät mit 2.29.2 überträgt keine Entscheidungsliste
+      delete inc.belege;
       mergeInto(S, cleanIncoming(inc, null));
-      return S.dec.map((r) => r.id).sort();
+      return [...S.dec.map((r) => r.id).sort(), ...S.belege.map((r) => r.id)];
     }, vOld);
-    expect(merged).toEqual(["de-a", "de-b"]);
+    expect(merged).toEqual(["de-a", "de-b", "be-a"]);
     // Entscheidungsansicht arbeitet mit den erhaltenen Daten
     expect(await page.evaluate(() => decAnalyse(S.dec.find((d) => d.id === "de-a")).empf.n)).toBe("Ja");
     for (const k of KV) expect((await kvAll(page))[k], k).toEqual(kvBefore[k]);

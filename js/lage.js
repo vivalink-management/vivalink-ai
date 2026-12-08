@@ -4,7 +4,8 @@
    Datenschutz: Einträge aus dem Agent-Eingang (u. a. E-Mail-Betreffzeilen) erscheinen nur in der Ansicht auf dem
    Gerät, in Texten für Wochenbericht und KI (lageText) ausschließlich als Anzahl. */
 const LAGE_TAGE = 30;
-const LAGE_SRC = { aufgabe: "Aufgabe", massnahme: "Maßnahme", fin: "Finanzen", dec: "Entscheidung", post: "Instagram", meetup: "Meetup", agent: "Agent-Eingang" };
+const LAGE_SRC = { aufgabe: "Aufgabe", massnahme: "Maßnahme", fin: "Finanzen", dec: "Entscheidung", post: "Instagram", meetup: "Meetup", agent: "Agent-Eingang", beleg: "Beleg" };
+const LAGE_PRIVAT = new Set(["agent", "beleg"]); // Inhalte aus E-Mail-Kopfzeilen: nur in der Ansicht, sonst nur als Anzahl
 const lageDay = (ms) => new Date(ms).toLocaleDateString("sv-SE");
 const lageAgo = (d, t) => Math.round((new Date(t + "T12:00") - new Date(d + "T12:00")) / 864e5); // Tage bis zum Stichtag t
 
@@ -24,7 +25,15 @@ function lageItems(T = S, t = today(), tage = LAGE_TAGE) {
     // Wiedervorlage Kontostand: 30 Tage nach dem letzten Abgleich (nur wenn Finanzen geführt werden)
     const st = F.filter((r) => r.art === "stand" && r.datum <= t).sort((a, b) => a.datum.localeCompare(b.datum)).pop();
     if (F.length) add(st ? addDays(st.datum, 30) : t, "fin", "Kontostand abgleichen", st ? "Letzter Stand vom " + fmt(st.datum) : "Noch kein Kontostand eingetragen", "fin", "", 1);
+    // ab 2.33: Monatsabschluss des Vormonats (bis zum 3. des Monats, danach überfällig) und Finanz-Entwürfe aus Belegen
+    if (F.length && typeof monthClose === "function") {
+      const vm = ymAdd(ym(t), -1),
+        r = monthClose(T, vm, t);
+      if (!r.leer && !r.erledigt) add(ym(t) + "-03", "fin", "Monatsabschluss " + ymName(vm), r.offen ? r.offen + " Punkt(e) der Checkliste offen" : "Checkliste vollständig", "mab", "", 1);
+    }
   }
+  if (typeof belegOffen === "function")
+    for (const e of belegOffen(T)) add(e.frist || e.datum || t, "beleg", "Finanz-Entwurf prüfen: " + e.titel, "Angaben unbekannt: " + belegFehlt(e).join(", "), "belEdit", e.id, e.kategorie === "mahnung" ? 2 : 1);
   if (typeof decLive === "function")
     for (const d of decLive(T)) {
       if (d.status === "entschieden" && d.pruefAm && !d.ergebnis) add(d.pruefAm, "dec", "Entscheidung auswerten: " + d.titel, "Ist die Erwartung eingetreten?", "decOpen", d.id, 1);
@@ -68,7 +77,9 @@ function lageBereiche(T = S, t = today(), now = Date.now()) {
     const c = finCalc(T, t);
     const st = c.negativ || (c.reichweite != null && c.reichweite < 3) ? "bad" : c.stand == null || (c.reichweite != null && c.reichweite < 6) || (c.standDatum && lageAgo(c.standDatum, t) > 45) ? "warn" : "ok";
     const teile = [c.stand != null ? "Stand " + eur(c.stand) : "Kontostand fehlt", c.reichweite != null ? "Reichweite ca. " + c.reichweite.toFixed(1).replace(".", ",") + " Monate (Einschätzung)" : c.burn != null && c.burn >= 0 ? "laufend kein Abfluss" : null, c.negativ ? "Prognose: Minus im " + ymName(c.negativ.m) : null];
-    add("fin", "Finanzen", st, teile.filter(Boolean).join(" · "), "fin");
+    const nb = typeof belegOffen === "function" ? belegOffen(T).length : 0;
+    if (nb) teile.push(nb + " Finanz-Entwurf/Entwürfe offen");
+    add("fin", "Finanzen", st === "ok" && nb ? "warn" : st, teile.filter(Boolean).join(" · "), "fin");
   } else add("fin", "Finanzen", "leer", "noch keine Einträge", "fin");
   // Entscheidungen
   if (typeof decLive === "function") {
@@ -121,12 +132,14 @@ function lageBereiche(T = S, t = today(), now = Date.now()) {
 /* Text für Wochenbericht und Assistent: nur Zustände, Zahlen und eigene Titel; Agent-Eingang nur als Anzahl */
 function lageText(T = S, t = today(), tage = 14) {
   const I = lageItems(T, t, tage);
-  const eigen = I.filter((x) => x.src !== "agent"),
-    ag = I.filter((x) => x.src === "agent");
+  const eigen = I.filter((x) => !LAGE_PRIVAT.has(x.src)),
+    ag = I.filter((x) => x.src === "agent"),
+    be = I.filter((x) => x.src === "beleg");
   const L = lageBereiche(T, t).map((b) => `- ${b.name}: ${{ ok: "in Ordnung", warn: "Aufmerksamkeit", bad: "kritisch", leer: "keine Daten" }[b.st]} – ${b.text}`);
   const F = eigen.slice(0, 10).map((x) => `- ${x.d < t ? "überfällig seit " + fmt(x.d) : fmt(x.d)} · ${LAGE_SRC[x.src]}: ${x.title}`);
   if (eigen.length > 10) F.push(`- … und ${eigen.length - 10} weitere`);
   if (ag.length) F.push(`- Agent-Eingang: ${ag.length} Eintrag/Einträge mit Frist (Inhalte nur in der App)`);
+  if (be.length) F.push(`- Finanz-Entwürfe aus Belegen: ${be.length} zu prüfen (Inhalte nur in der App)`);
   return { lage: L, fristen: F.length ? F : ["- keine Fristen in den nächsten " + tage + " Tagen"] };
 }
 
@@ -142,7 +155,7 @@ function lageSheet() {
   sheet(`<h1>Lage und Fristen</h1><p class="mut">Alle Bereiche auf einen Blick und alle Termine der nächsten ${LAGE_TAGE} Tage aus Aufgaben, Finanzen, Entscheidungen, Instagram, Meetup und Hintergrund-Agent. Nur Anzeige – hier wird nichts verändert.</p>
 <h2>Lagebild</h2><div class="card" id="lageBild">${B.map(bereich).join("")}</div>
 <h2>Fristen und Wiedervorlagen</h2>${G.length ? G.map((g) => `<div class="card${g.k === "ueber" ? " rec warn" : ""}" id="lage-${g.k}"><b>${esc(g.name)} (${g.L.length})</b>${g.L.map(eintrag).join("")}</div>`).join("") : '<div class="card mut" id="lageLeer">Keine Fristen in den nächsten ' + LAGE_TAGE + " Tagen.</div>"}
-<div class="row"><button data-a="close">Schließen</button></div>`);
+<div class="row"><button data-a="wp">Wochenplan</button><button data-a="close">Schließen</button></div>`);
 }
 async function lageAction(a, id) {
   if (a === "lage") return lageSheet();
@@ -156,6 +169,7 @@ async function lageAction(a, id) {
   if (ziel === "decOpen" || ziel === "dec") return decAction(ziel, arg);
   if (ziel === "stOpenNext") return studioAction(ziel, arg);
   if (ziel === "fin") return finAction("fin");
+  if (ziel === "mab" || ziel === "belEdit") return monatAction(ziel, arg);
   if (ziel === "agent") return agentAction("agent");
   if (ziel === "kpi" && typeof kpiSheet === "function") return kpiSheet();
 }

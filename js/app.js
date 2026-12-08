@@ -36,6 +36,9 @@ document.addEventListener("click", async (e) => {
       Object.assign(ex, { title: t, prio: val("t-p"), area: val("t-a"), due: val("t-d"), after: makesCycle(ex.id, val("t-after")) ? "" : val("t-after") });
       if (TASK_REP[val("t-rep")]) ex.rep = val("t-rep");
       else delete ex.rep;
+      const mn = Number(val("t-min"));
+      if (mn >= 5 && mn <= 2400) ex.min = Math.round(mn);
+      else delete ex.min;
       touch(ex);
       close();
       await save();
@@ -53,6 +56,7 @@ document.addEventListener("click", async (e) => {
       dev: S.dev,
     };
     if (TASK_REP[val("t-rep")]) x.rep = val("t-rep");
+    if (Number(val("t-min")) >= 5 && Number(val("t-min")) <= 2400) x.min = Math.round(Number(val("t-min")));
     touch(x);
     S.tasks.push(x);
     close();
@@ -510,6 +514,8 @@ document.addEventListener("click", async (e) => {
   else if (a === "fin" || a.startsWith("fin")) finAction(a, id, b);
   else if (a === "dec" || a.startsWith("dec")) decAction(a, id, b);
   else if (a === "lage" || a === "lageGo") lageAction(a, id);
+  else if (/^(mab|bel)/.test(a)) monatAction(a, id);
+  else if (a === "wp" || a === "wpWoche" || a === "wpKapSave") wpAction(a, id);
   else if (a === "mail" || a.startsWith("mail")) mailAction(a);
   else if (a === "msr") {
     const x = await act("measure.start", "gruender", () => startMeasure(id, Number(b.dataset.v)));

@@ -559,6 +559,51 @@ for (const small of [false, 375, 320]) {
       expect(g.external).toEqual([]);
     });
 
+    test("Monatsabschluss, Belege und Wochenplan (ab 2.33): lange Texte, große Beträge, Formular", async ({ page }) => {
+      const g = await guard(page);
+      const s = rich();
+      const lang = "Veranstaltungsraumvermietungsgesellschaftsvertragsverlängerung";
+      const r = (o) => ({ plan: false, rhythmus: "", bis: "", text: "", quelle: "manuell", deleted: false, updatedAt: 1, ...o });
+      s.fin = [
+        r({ id: "fl-st", art: "stand", betrag: 123456.78, datum: "2026-01-01", kat: "Geschäftskonto" }),
+        r({ id: "fl-sw", art: "ausgabe", betrag: 1234.56, datum: "2025-10-05", kat: "Honorare und Personal", rhythmus: "monat", text: lang }),
+        r({ id: "fl-e", art: "einnahme", betrag: 98765.43, datum: "2026-02-20", kat: "Meetup-Tickets" }),
+        r({ id: "fl-r", art: "ausgabe", betrag: 45678.9, datum: "2026-02-21", kat: "Location und Raummiete" }),
+        r({ id: "fl-s", art: "ausgabe", betrag: 12.5, datum: "2026-02-22", kat: "Sonstige Ausgaben" }),
+        r({ id: "fl-p", art: "ausgabe", betrag: 250000, datum: "2026-02-25", kat: "Marketing", plan: true }),
+      ];
+      s.belege = [{ id: "bl-1", quelle: "email", ref: "ag-1", titel: "Rechnung " + lang + " ohne Leerzeichen", von: "sehr-lange-absender-domain-eines-lieferanten.example.com", kategorie: "mahnung", datum: "2026-02-10", zustand: "entwurf", updatedAt: 1 }];
+      s.tasks.push({ id: "t-wp", title: "Planung " + lang, prio: "hoch", area: "Organisation", due: "2026-03-03", after: "", done: false, min: 300, updatedAt: 1 });
+      await seed(page, { state: s });
+      const found = {};
+      const check = async (name) => {
+        await page.waitForTimeout(150);
+        const i = await issues(page, "#sheet");
+        if (i.length) found[name] = i;
+      };
+      await nav(page, "more");
+      await page.click('button[data-a="fin"]');
+      await page.click('#sheet button[data-a="mab"]');
+      await expect(page.locator("#mabZahlen")).toBeVisible();
+      await check("Monatsabschluss");
+      await page.click('#sheet button[data-a="belege"]');
+      await expect(page.locator(".belegitem").first()).toBeVisible();
+      await check("Belege");
+      await page.click('#sheet button[data-a="belEdit"]');
+      await expect(page.locator("#belBetrag")).toBeVisible();
+      await check("Belege/Formular");
+      await page.click('#sheet button[data-a="belege"]');
+      await page.click('#sheet button[data-a="fin"]');
+      await page.click('#sheet button[data-a="close"]');
+      await nav(page, "home");
+      await page.click('button[data-a="wp"]');
+      await expect(page.locator("#wpKopf")).toBeVisible();
+      await check("Wochenplan");
+      expect(found).toEqual({});
+      expect(g.errors).toEqual([]);
+      expect(g.external).toEqual([]);
+    });
+
     test("Finanzen (ab 2.21): Übersicht, Prognose, lange Texte, Formular, CSV-Vorschau", async ({ page }) => {
       const g = await guard(page);
       const s = rich();

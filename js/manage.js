@@ -163,7 +163,7 @@ function manageHtml() {
     `<div class="row sp todo" data-a="${esc(x.a)}" data-id="${esc(x.id)}" style="flex-wrap:nowrap;padding:6px 0;border-bottom:1px solid var(--bd)"><div style="min-width:0"><div>${esc(x.title)}</div><div class="mut">${esc(x.why)}</div></div><span class="mut">›</span></div>`;
   return `<h2>Heute zu tun</h2><div class="card" id="today">${L.length ? L.map(item).join("") : '<div class="mut">Für heute ist nichts Dringendes offen.</div>'}</div>
 ${D.length ? `<h2>Entscheidungen für dich</h2><div class="card" id="decide">${D.map(item).join("")}</div>` : ""}
-${E.length ? `<h2>Entwicklungen</h2><div class="card" id="devs">${E.map((x) => `<div class="row sp" style="padding:3px 0"><span>${esc(x.name)}</span><span><b>${esc(x.now)}</b> <span style="color:${x.good == null ? "var(--mut)" : x.good ? "var(--ok)" : "var(--bad)"}">${x.d > 0 ? "▲" : "▼"} ${x.p != null ? (x.p > 0 ? "+" : "") + x.p + " %" : (x.d > 0 ? "+" : "") + num(x.d)}</span> <span class="mut">${x.span} T.</span></span></div>`).join("")}<div class="mut" style="font-size:12px;margin-top:4px">Veränderung gegenüber dem Wert vor ${E[0].span} bzw. 30 Tagen. Zeigt Entwicklungen, keine Ursachen.</div></div>` : ""}<div class="row"><button class="s" data-a="lage">Lage und Fristen</button><button class="s" data-a="report">Wochenbericht</button><button class="s" data-a="monthRv">Monatsrückblick</button></div>`;
+${E.length ? `<h2>Entwicklungen</h2><div class="card" id="devs">${E.map((x) => `<div class="row sp" style="padding:3px 0"><span>${esc(x.name)}</span><span><b>${esc(x.now)}</b> <span style="color:${x.good == null ? "var(--mut)" : x.good ? "var(--ok)" : "var(--bad)"}">${x.d > 0 ? "▲" : "▼"} ${x.p != null ? (x.p > 0 ? "+" : "") + x.p + " %" : (x.d > 0 ? "+" : "") + num(x.d)}</span> <span class="mut">${x.span} T.</span></span></div>`).join("")}<div class="mut" style="font-size:12px;margin-top:4px">Veränderung gegenüber dem Wert vor ${E[0].span} bzw. 30 Tagen. Zeigt Entwicklungen, keine Ursachen.</div></div>` : ""}<div class="row"><button class="s" data-a="lage">Lage und Fristen</button><button class="s" data-a="wp">Wochenplan</button><button class="s" data-a="report">Wochenbericht</button><button class="s" data-a="monthRv">Monatsrückblick</button></div>`;
 }
 
 /* ---------- KI-Antwort → Aufgaben (Vorschläge, nur nach Bestätigung angelegt) ---------- */
@@ -335,6 +335,8 @@ function weeklyReport(T = S, end = today()) {
     ms.length ? ms.slice(0, 5).map((x) => `- ${x.title}: ${x.measure.outcome ? "Ergebnis " + x.measure.outcome : "läuft, Prüfung " + fmt(x.measure.checkAt)} · ${measureLine(x, T)}`).join("\n") : "- keine Maßnahmen gestartet",
     "",
     ...(typeof lageText === "function" ? (() => { const g = lageText(T, end, 14); return ["LAGEBILD (alle Bereiche)", ...g.lage, "", "FRISTEN UND WIEDERVORLAGEN (14 TAGE)", ...g.fristen, ""]; })() : []),
+    ...(typeof wochenplan === "function" ? ["WOCHENPLAN (ZEITBEDARF)", ...wochenplanText(wochenplan(T, 0, end)).map((l) => (l.startsWith("- ") ? l : "- " + l)), ""] : []),
+    ...(typeof finAnalyse === "function" && typeof finLive === "function" && finLive(T).length ? ["FINANZANALYSE (Einschätzung, aus deinen Einträgen)", ...finAnalyse(T, end).map((x) => "- " + x.text), ""] : []),
     "OFFEN",
     `- überfällige Aufgaben: ${overdue.length}`,
     `- Entscheidungen für dich: ${decisionsList(T).length}`,

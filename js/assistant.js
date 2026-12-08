@@ -237,7 +237,8 @@ const TOOLS = {
       if (typeof finSummary !== "function") return [{ k: "hinweis", t: "Finanzen sind in dieser Version nicht verfügbar." }];
       const s = finSummary();
       if (!s) return [{ k: "hinweis", t: "Keine Finanzdaten eingetragen (Mehr › Finanzen). Keine Beträge schätzen oder erfinden." }];
-      return s.split("\n").map((t) => ({ k: /Prognose|geschätzt/.test(t) ? "annahme" : /nicht eingetragen/.test(t) ? "hinweis" : "fakt", t }));
+      const ana = typeof finAnalyse === "function" ? finAnalyse().map((x) => ({ k: x.art === "einschaetzung" || /Einschätzung/.test(x.text) ? "annahme" : "fakt", t: x.text })) : [];
+      return s.split("\n").map((t) => ({ k: /Prognose|geschätzt/.test(t) ? "annahme" : /nicht eingetragen/.test(t) ? "hinweis" : "fakt", t })).concat(ana);
     },
   },
   entscheidungen: {
@@ -255,6 +256,14 @@ const TOOLS = {
       if (typeof lageText !== "function") return [];
       const g = lageText();
       return [...g.lage.map((t) => ({ k: "fakt", t: t.replace(/^- /, "") })), ...g.fristen.map((t) => ({ k: "fakt", t: "Frist: " + t.replace(/^- /, "") }))];
+    },
+  },
+  wochenplan: {
+    cat: "aufgaben",
+    d: "Wochenplan mit Zeitbedarf (eigene Angaben oder Richtwerte als Annahme) für diese Woche; Agent-Eingang und Belege nur als Anzahl",
+    run() {
+      if (typeof wochenplan !== "function") return [];
+      return wochenplanText(wochenplan(S, /nächste woche/i.test(String(this._q || "")) ? 1 : 0, today(), null)).map((t, i) => ({ k: i === 0 || !/Richtwert|geschätzt/.test(t) ? "fakt" : "annahme", t: t.replace(/^- /, "") }));
     },
   },
   ziele: {
@@ -606,6 +615,7 @@ const INTENTS = [
   ["probleme", /problem|risik|schwierig|baustelle|läuft (schlecht|nicht)|engp/i],
   ["plan", /plan.*(nutzer|wachs|gewinn|mehr)|mehr nutzer|wachstum|neue nutzer gewinnen|strategie/i],
   ["massnahmen", /maßnahm|massnahm|empfiehl|empfehl|was (sollten|sollen|würdest|könnten) (wir|du|ich)|nächste(n)? schritt|als nächstes/i],
+  ["wochenplan", /wochenplan|zeitbedarf|wie viel zeit|woche planen|planung (der|für die) woche/i],
   ["fristen", /\bfristen\b|wiedervorlage|kalender|was steht (an|bevor)|welche termine/i],
   ["aufgaben", /aufgabe|to-?do|offen|erledigen|diese woche|nächste woche/i],
   ["meetup", /meetup|treffen|veranstaltung/i],
@@ -699,6 +709,11 @@ async function localAnswer(chat, text) {
     } else if (k === "aufgaben") {
       head("Offene Aufgaben");
       blocks.push(...TOOLS.aufgaben.run({ woche: /nächste woche/i.test(text) ? "naechste" : /diese woche|bis (ende|freitag|sonntag)/i.test(text) ? "diese" : "alle" }));
+    } else if (k === "wochenplan") {
+      head("Wochenplan");
+      TOOLS.wochenplan._q = text;
+      blocks.push(...TOOLS.wochenplan.run());
+      blocks.push({ k: "hinweis", t: "Kapazität und Details: Startseite › „Wochenplan“. Eigenen Zeitbedarf trägst du an der Aufgabe ein." });
     } else if (k === "fristen") {
       head("Lage und Fristen");
       blocks.push(...TOOLS.fristen.run());

@@ -79,11 +79,46 @@ Maßstab ist der Funktionsumfang aus `docs/PLAN-AUTONOMIE-2026-12.md` Abschnitt 
 
 **Offene technische Entwicklung (Stand 08.12.2026, Schätzung 35–55 Std.):**
 1. ✅ **Entwickelt (2.31.0, lokaler Zweig `entscheidungen`, nicht veröffentlicht):** Strategische Entscheidungsanalyse – Optionen × gewichtete Kriterien, Szenarien mit Finanzwirkung und Reichweite, Liquiditätsgrenze, Umkehrbarkeit, Prüftermin, Trefferquote eigener Prognosen (`js/decide.js`, `tests/entscheidungen.spec.mjs`, `tests/update-2310.spec.mjs`).
-2. Finanzen: Verknüpfung E-Mail-Vorgänge „Rechnung/Beleg“ → Finanzposten-Entwurf und Zahlungsfrist; Monatsabschluss-Übersicht; Stripe nur lesend (Code mit Attrappe).
-3. ✅ **Entwickelt (2.32.0, PR #50, nicht veröffentlicht):** Fristen- und Wiedervorlagekalender aus allen Quellen und wiederkehrende Aufgaben. Offen: Wochenplan mit Zeitbedarf.
+2. ✅ **Entwickelt (2.33.0, Zweig `claude/management-ai-2330`, nicht veröffentlicht):** Monatsabschluss, Finanzanalyse, Finanz-Entwürfe aus Rechnungs-/Mahnungs-Vorgängen (Angaben unbekannt, nur Entwurf), Stripe nur lesend (Modul mit Attrappe, noch nicht im Agenten eingebunden).
+3. ✅ **Entwickelt (2.32.0, PR #50, nicht veröffentlicht):** Fristen- und Wiedervorlagekalender aus allen Quellen und wiederkehrende Aufgaben. ✅ Wochenplan mit Zeitbedarf (2.33.0).
 4. ✅ **Entwickelt (2.32.0, PR #50, nicht veröffentlicht):** gemeinsames Lagebild aller Bereiche; Agent-Fristen und Zahlungen in „Heute zu tun“; Lagebild und Fristen im Wochenbericht; Assistent-Werkzeug „fristen“. Inhalte des Agent-Eingangs nur auf dem Gerät, sonst nur als Anzahl. Stufe E (entwickelt); aktiviert erst mit Veröffentlichung.
 5. Selbstreparatur: Hinweis `email_zugang` beim erneuten Verbinden automatisch erledigen (erst nach dem Stabilitätstest, berührt den E-Mail-Code); weitere sichere Reparaturen nur mit Test und Freigabe.
-6. Webseite: Besucherzahlen (Cloudflare Web Analytics, kostenlos) – Code mit Attrappe; echte Anbindung braucht ein Token mit Leserecht.
+6. ◐ **Teilweise entwickelt (2.33.0):** Webseiten-Besucherzahlen (Cloudflare Web Analytics) – Abfrage-Modul mit Attrappe fertig; Einbindung in den Agenten (täglicher Abruf, Anzeige) folgt mit der nächsten Agent-Version, echte Anbindung braucht ein Token mit Leserecht.
+
+**Fertigstellungsgrad (Stand 08.12.2026 abends, einheitlicher Maßstab; Einschätzung, je Funktion ganz = 1, teilweise = ½):**
+
+| Funktion | E | A | B | D |
+|---|---|---|---|---|
+| Aufgaben, „Heute zu tun“, Prioritäten, Abhängigkeiten | ✅ | ✅ | ✅ | ◐ |
+| Gedächtnis / Wissen / Profil, Playbook | ✅ | ✅ | ✅ | ◐ |
+| Eigene Kennzahlen, Kennzahlen-Wächter, Empfehlungen, Maßnahmenkontrolle | ✅ | ✅ | ✅ | ◐ |
+| Kennzahlen automatisch aus der Verwaltung | ✅ | ◐ | – | – |
+| Instagram-Studio (Planung, Entwürfe, Qualitätsprüfung) | ✅ | ✅ | ✅ | ◐ |
+| Instagram-Statistiken nur lesend (optional) | – | – | – | – |
+| KI-Chat, Assistent, Sprachmodus | ✅ | ✅ | ✅ | ◐ |
+| Synchronisierung iPhone ↔ iPad | ✅ | ✅ | ✅ | ✅ |
+| Hintergrund-Agent (Eingang, Not-Aus, Stufen, Protokoll) | ✅ | ✅ | ✅ | ◐ |
+| E-Mail nur Kopfzeilen | ✅ | ✅ | ◐ (Stabilitätstest) | – |
+| Kundenservice-Eingang, Fristen, Antwortgerüste | ✅ | ✅ | – | – |
+| Erreichbarkeit Webseite und Kunden-App | ✅ | ✅ | ✅ | ✅ |
+| Webseiten-Prüfung (Sicherheit, Inhalt, Links) | ✅ | – | – | – |
+| Webseiten-Besucherzahlen | ◐ | – | – | – |
+| Finanzen (Liquidität, Prognose, Wirtschaftlichkeit) | ✅ | ✅ | – | – |
+| Monatsabschluss und Finanzanalyse | ✅ | – | – | – |
+| Finanz-Entwürfe aus Belegen | ✅ | – | – | – |
+| Stripe nur lesend | ◐ | – | – | – |
+| Strategische Entscheidungen | ✅ | – | – | – |
+| Lage und Fristen, wiederkehrende Aufgaben | ✅ | – | – | – |
+| Wochenplan mit Zeitbedarf | ✅ | – | – | – |
+| Selbstdiagnose, Störungsmeldung, Ursachenkatalog | ✅ | ✅ | ✅ | ✅ |
+| Selbstreparatur (inkl. `email_zugang` automatisch erledigen) | ◐ | ◐ | ◐ | – |
+| Autonomie, Berechtigungen, Richtlinie | ✅ | ✅ | ✅ | ✅ |
+| Domainwechsel vorbereitet (Wechsel selbst im Januar) | ✅ | – | – | – |
+
+- **E (technisch entwickelt): ca. 88 %** (22 von 25; offen: Instagram-Statistiken; teilweise: Besucherzahlen, Stripe, Selbstreparatur `email_zugang`).
+- **A (aktiviert): ca. 54 %** – Webseiten-Prüfung, Entscheidungen, Lage/Fristen (PR #50) sowie 2.33 brauchen Freigabe/Veröffentlichung; Stripe/Besucherzahlen ein Token mit Leserecht.
+- **B (bestätigt): ca. 42 %**, **D (echte Daten): ca. 25 %** – abhängig von Betriebszeit, echten Kunden und dem Domainwechsel; das ist keine fehlende Entwicklung.
+- Restliche technische Entwicklung (Schätzung 10–20 Std.): Stripe und Besucherzahlen in den Agenten einbinden (neue Agent-Version, Freigabe), `email_zugang` automatisch erledigen (nach dem Stabilitätstest), Instagram-Statistiken nur lesend (optional, Freigabe der Meta-Anbindung nötig).
 
 ## Verbindlich seit 03.12.2026: Sicherheits- und Autonomierichtlinie
 - **`docs/RICHTLINIE-AUTONOMIE.md` zuerst lesen.** Dauerhaft untersagt (auf keiner Stufe, durch keine Freigabe aufhebbar): E-Mails senden, Instagram veröffentlichen, Kommentare/Direktnachrichten beantworten, folgen, liken, Zahlungen, Verträge, kostenpflichtige Dienste, externe Konto- oder Rechteänderungen.

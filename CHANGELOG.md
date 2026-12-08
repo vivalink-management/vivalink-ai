@@ -1,5 +1,14 @@
 # Änderungsprotokoll
 
+## 2.33.0 (vorbereitet, nicht veröffentlicht; Zweig `claude/management-ai-2330`, baut auf 2.32.0 auf) – Monatsabschluss, Belege, Wochenplan
+
+- **Monatsabschluss** (Finanzen › Monatsabschluss): Einnahmen, Ausgaben (laufend/einmalig), Ergebnis im Vergleich zu Vormonat und Ø 3 Monaten, Kategorien, berechneter Kontostand zum Monatsende, Checkliste (Kontostand abgeglichen, Entwürfe, „Sonstige“, offene geplante Posten), „Abschluss festhalten“ (Stufe 2, protokolliert), als Text kopieren. Hinweis ab dem 1. des Folgemonats; Eintrag unter „Lage und Fristen“.
+- **Finanzanalyse:** Kostendeckung, Deckungslücke je Monat, Fixkostenanteil, Meetup-Deckung (Tickets zu Raumkosten), größte Ausgaben, Abweichung vom Durchschnitt, Reichweite (Einschätzung) – im Monatsabschluss, Wochenbericht und Assistenten (nur Summen).
+- **Finanz-Entwürfe aus Belegen** (Datenversion 8, neue Liste `belege`): Vorgänge des Agenten „Rechnung oder Beleg“ und „Zahlungserinnerung oder Mahnung“ werden automatisch zu Entwürfen (Stufe 0). **Betrag, Rechnungsnummer, Zahlungsstatus, Frist und Art bleiben unbekannt** und werden ausdrücklich so angezeigt – nichts wird aus dem Betreff abgeleitet. Übernahme nur durch dich mit Art, Betrag und Datum: „bezahlt“ → gebuchter Posten, sonst geplanter Posten zur Frist. Betreff und Absender nie in Texten für KI, Bericht oder „Heute zu tun“ (nur Anzahl).
+- **Wochenplan mit Zeitbedarf** (Startseite, Lage und Fristen, Mehr): Fristen aller Bereiche je Tag, eigener Zeitbedarf an der Aufgabe (neues Feld, Minuten) oder Richtwert (als Annahme gekennzeichnet), Überfälliges auf heute, volle Tage, Kapazität in Stunden pro Woche (nur auf dem Gerät), Aufgaben ohne Frist als Vorschlag. Im Wochenbericht und im Assistenten („Wochenplan“).
+- **Vorbereitet, nicht eingebunden:** Stripe nur lesend (`server/stripe-lesen.mjs`, nur eingeschränkter Schlüssel `rk_`, nur zwei GET-Endpunkte, nur Summen) und Webseiten-Besucherzahlen über Cloudflare Web Analytics (`server/web-statistik.mjs`, nur Abfrage, Tagessummen). Beide nur mit Attrappen getestet; Anleitungen `docs/STRIPE.md`, `docs/WEBSTATISTIK.md`.
+- Tests: `tests/monat.spec.mjs`, `tests/anbindungen-233.spec.mjs`, Layout „Monatsabschluss, Belege und Wochenplan“, Update/Rückbau 2.29.2 ⇄ 2.33 (Datenversion 8).
+
 ## 2.32.0 (vorbereitet, nicht veröffentlicht; baut auf 2.31.0 auf) – Lage und Fristen, wiederkehrende Aufgaben
 
 - **Neu: Lage und Fristen** (Startseite und „Mehr“). Nur Anzeige, verändert nichts und ruft nichts ab:

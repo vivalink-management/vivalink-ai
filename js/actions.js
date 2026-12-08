@@ -37,6 +37,7 @@ const POLICY = {
   "price.change": { lvl: 3, n: "Preise festlegen oder ändern" },
   "payment.trigger": { lvl: 3, n: "Zahlungen oder Erstattungen auslösen" },
   "bank.connect": { lvl: 3, n: "Bankzugang oder Kontoverbindung einrichten" },
+  "fin.entwurf": { lvl: 0, n: "Finanz-Entwurf aus E-Mail-Kopfzeilen anlegen (nur Entwurf; Betrag, Nummer, Status und Frist unbekannt)" },
   "fin.edit": { lvl: 2, n: "Finanzeintrag erfassen, ändern oder löschen" },
   "dec.edit": { lvl: 2, n: "Entscheidungsvorlage anlegen, ändern, festhalten oder auswerten (nur durch dich)" },
   "fin.import": { lvl: 2, n: "Kontoauszug (CSV) auf dem Gerät einlesen" },
