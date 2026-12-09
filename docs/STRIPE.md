@@ -42,6 +42,13 @@ Agent mit dem Schlüssel nur dessen Berechtigungen (drei GET-Abrufe, nur HTTP-St
    Zusammenführung, `wrangler deploy`). Danach erscheinen nach dem nächsten Lauf die Summen des laufenden Monats und der drei
    Vormonate. Testmodus-Schlüssel (`rk_test_`) werden als Testmodus gekennzeichnet und nie übernommen.
    Zurück in den Prüfmodus: `STRIPE_AKTIV = "0"` und bereitstellen (gespeicherte Summen bleiben, es wird nichts mehr abgerufen).
+   **Erledigt am 09.12.2026 (Agent 1.5.1):** Prüfung bestanden (App 18:47: „Schlüssel hinterlegt und geprüft: Leserecht
+   vorhanden“; Schlüssel „nur lesen“, 1 Berechtigung Balance: Read). `STRIPE_AKTIV = "1"` steht in `server/agent-wrangler.toml`
+   und wird bei **jeder** Bereitstellung übernommen; deshalb nur dort ändern, nicht im Cloudflare-Dashboard. Ein Test
+   (`tests/agent-daten-150.spec.mjs`, „Konfiguration: Stripe-Schalter …“) schlägt fehl, falls der Wert versehentlich
+   zurückgesetzt, doppelt eingetragen oder ein Schlüssel in die Datei geschrieben wird. Der erste Abruf erfolgt ab 1.5.1 im
+   nächsten Lauf nach der Aktivierung (Moduswechsel macht die Aufgabe sofort fällig), danach alle 6 Stunden.
+   Übernahme in die Finanzbuchungen weiterhin nur auf Knopfdruck des Gründers (Mehr › Stripe und Besucherzahlen › Monat).
 10. Widerruf jederzeit: Stripe › Entwickler › API-Schlüssel › Schlüssel **löschen/sperren**. Der Agent meldet dann
     „ungültig oder widerrufen“ und versucht es mit demselben Schlüssel nicht erneut.
 

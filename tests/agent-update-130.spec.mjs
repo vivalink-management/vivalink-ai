@@ -48,7 +48,7 @@ const NEU_ENV = { SUPABASE_PRUEFADRESSE: SB, APPSTORE_IOS: "123456789" };
 test("Agent 1.2.0 → 1.3.0: Vorgänge, Einstellungen, Überwachungsstand und Protokoll bleiben; ohne neue Einträge keine neuen Abrufe", async () => {
   const { deps, rufe } = await umgebung();
   expect(alt.AGENT_VERSION).toBe("1.2.0");
-  expect(neu.AGENT_VERSION).toBe("1.5.0"); // 1.5.0: Stripe/Besucherstatistik (optional, nur mit Zugangsdaten); 1.3.1: zusätzliche Sperren; 1.3.2: Google-Zugangsdaten bereinigt und geprüft; 1.3.3: Diagnose Code-Austausch – keine Datenänderung; 1.4.0: Webseiten-Prüfung (neue, optionale Einstellung)
+  expect(neu.AGENT_VERSION).toBe("1.5.1"); // 1.5.1: App-Store-Abfrage mit Gegenprobe, Webseiten-Prüfung berücksichtigt HSTS-Preload, Stripe aktiv; 1.5.0: Stripe/Besucherstatistik (optional, nur mit Zugangsdaten); 1.3.1: zusätzliche Sperren; 1.3.2: Google-Zugangsdaten bereinigt und geprüft; 1.3.3: Diagnose Code-Austausch – keine Datenänderung; 1.4.0: Webseiten-Prüfung (neue, optionale Einstellung)
 
   /* ---- Betrieb mit 1.2.0: Webseite zweimal gestört, Einstellung geändert ---- */
   const dAlt = deps(netz({ webDown: true }));

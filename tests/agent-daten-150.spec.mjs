@@ -297,7 +297,7 @@ test("Agent 1.4.0 → 1.5.0 → 1.4.0: Einstellungen, Eingang und Aufgabenstand 
   expect(u.n.stripe.length).toBeGreaterThan(0);
   expect(u.n.cf.length).toBe(1);
   const s1 = await u.rufe(neu)("status", {}, T0 + 16 * M);
-  expect(s1.j.version).toBe("1.5.0");
+  expect(s1.j.version).toBe("1.5.1");
   expect(s1.j.einstellungen).toEqual(vorher.j.einstellungen);
   expect(s1.j.aufgaben.gesundheit.last).toBe(vorher.j.aufgaben.gesundheit.last);
   // Rückkehr auf 1.4.0: läuft weiter, ignoriert neue Daten und Aufgaben; Status ohne Fehler
@@ -381,9 +381,14 @@ test("Stripe-Prüfmodus: fehlendes Leserecht (403) und ungültiger Schlüssel (4
   expect(j.naechster).toBeGreaterThan(T0);
 });
 
-test("Konfiguration: Stripe-Schalter steht in agent-wrangler.toml auf \"0\"; Überwachungsadressen und Supabase-Adresse nicht im öffentlichen Repository", () => {
+// Stand 09.12.2026: Stripe-Abruf vom Gründer freigegeben (nur Leserecht). Der Wert wird bei jeder Bereitstellung aus der
+// toml übernommen; dieser Test verhindert, dass er versehentlich zurückgesetzt oder doppelt/abweichend eingetragen wird.
+test("Konfiguration: Stripe-Schalter steht in agent-wrangler.toml genau einmal auf \"1\" (freigegeben 09.12.2026); Überwachungsadressen und Supabase-Adresse nicht im öffentlichen Repository", () => {
   const toml = readFileSync(new URL("../server/agent-wrangler.toml", import.meta.url), "utf8");
-  expect(toml).toMatch(/^STRIPE_AKTIV = "0"$/m);
+  expect(toml).toMatch(/^STRIPE_AKTIV = "1"$/m);
+  expect(toml.match(/^\s*STRIPE_AKTIV\s*=/gm).length).toBe(1);
+  expect(toml).not.toMatch(/^\s*STRIPE_LESESCHLUESSEL\s*=/m); // Schlüssel nur als Secret
+  expect(toml).not.toMatch(/rk_(live|test)_/);
   expect(toml).not.toMatch(/^UEBERWACHUNG\s*=/m);
   expect(toml).not.toMatch(/^SUPABASE_PRUEFADRESSE\s*=/m);
   expect(toml).not.toMatch(/[a-z0-9]{15,}\.supabase\.co/); // konkrete Projektadresse
@@ -398,4 +403,23 @@ test("Zeitplan-Toleranz (ab 1.5.0): Lauf wenige Sekunden vor Ablauf des Takts z�
   expect(u.n.stripe.length).toBe(n1);
   await neu.runCron(u.deps, { now: T0 + 6 * H + 2e3 }); // 3 s zu früh gegenüber dem letzten Abruf → fällig
   expect(u.n.stripe.length).toBeGreaterThan(n1);
+});
+
+test("Stripe 1.5.1: Aktivierung kurz nach der Prüfung → erster Abruf sofort im nächsten Lauf (nicht erst nach 6 Stunden); danach normaler Takt", async () => {
+  const u = await umgebung({ STRIPE_LESESCHLUESSEL: RK });
+  await neu.runCron(u.deps, { now: T0 });
+  expect(u.n.stripe.length).toBe(3);
+  expect((await u.job("stripe")).modus).toBe("pruefung");
+  u.deps.env.STRIPE_AKTIV = "1";
+  await neu.runCron(u.deps, { now: T0 + 15 * M });
+  expect(u.n.stripe.filter((x) => x.pfad === "/v1/balance_transactions" && x.monat).length).toBe(2);
+  expect((await u.job("stripe")).modus).toBe("abruf");
+  const n = u.n.stripe.length;
+  await neu.runCron(u.deps, { now: T0 + 30 * M }); // innerhalb von 6 Stunden kein weiterer Abruf
+  expect(u.n.stripe.length).toBe(n);
+  // Notabschaltung ("0") → zurück in den Prüfmodus, keine Buchungsabrufe mehr
+  u.deps.env.STRIPE_AKTIV = "0";
+  await neu.runCron(u.deps, { now: T0 + 45 * M });
+  expect(u.n.stripe.slice(n).every((x) => x.monat === null)).toBe(true);
+  expect((await u.job("stripe")).modus).toBe("pruefung");
 });

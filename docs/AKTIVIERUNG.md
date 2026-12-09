@@ -56,6 +56,8 @@ Die Kunden-App ist eine native App. „Erreichbarkeit“ heißt daher: Antwortet
    **noch keine Buchungen** ab. Ich prüfe das Ergebnis, ohne den Schlüssel zu sehen.
 5. 🤖 Nach bestandener Prüfung schalte ich den Abruf ein (`STRIPE_AKTIV = "1"`) und prüfe den ersten Abruf.
    Bei zu weiten Rechten sperrt der Agent den Schlüssel; dann in Stripe löschen und neu anlegen.
+- ✅ **Erledigt 09.12.2026:** Schlüssel hinterlegt (Gründer), Prüfung bestanden (18:47), Abruf eingeschaltet mit Agent 1.5.1
+  (`STRIPE_AKTIV = "1"` in der toml, durch Test gesichert).
 
 ### B5 Besucherzahlen (Cloudflare Web Analytics) – zurückgestellt bis zum Domainwechsel im Januar 2027 (Entscheidung 09.12.2026)
 - Grund: Für die `workers.dev`-Adresse misst Cloudflare nur mit einem Messskript in der Webseite (nicht freigegeben). Nach dem
@@ -73,9 +75,9 @@ Webseite und DNS, erweiterte externe Zugriffsrechte, zusätzliche Kosten, extern
 |---|---|---|
 | 08.12.2026 (App 2.29.2, Agent 1.3.3) | 13,5 von 24 ≈ 56 % | – |
 | nach Teil A (Veröffentlichung) | 19 von 24 ≈ 79 % | Monatsabschluss, Finanz-Entwürfe, Entscheidungen, Lage/Fristen, Wochenplan, Selbstreparatur vollständig |
-| **09.12.2026: nach B1 und B2 (aktueller Stand)** | **20 von 24 ≈ 83 %** | Erreichbarkeit Webseite und Kunden-App |
-| nach Eintrag der Webseite in der App (👤) | 21 von 24 ≈ 88 % | tägliche Webseiten-Prüfung |
-| nach B4 | 22 von 24 ≈ 92 % | Stripe |
+| 09.12.2026: nach B1 und B2 | 20 von 24 ≈ 83 % | Erreichbarkeit Webseite und Kunden-App |
+| 09.12.2026: Webseite in der App eingetragen (👤, 17:45) | 21 von 24 ≈ 88 % | tägliche Webseiten-Prüfung |
+| **09.12.2026: nach B4 (aktueller Stand, Agent 1.5.1)** | **22 von 24 ≈ 92 %** | Stripe |
 | nach B5 und Domainwechsel (Januar 2027) | 24 von 24 = 100 % | Besucherzahlen, Domainwechsel |
 
 ### Gegenprüfung: jede der 24 Kernfunktionen und was sie aktiviert (09.12.2026)
@@ -91,13 +93,13 @@ Webseite und DNS, erweiterte externe Zugriffsrechte, zusätzliche Kosten, extern
 | 8 | Hintergrund-Agent (Eingang, Not-Aus, Stufen, Protokoll) | ✅ | – |
 | 9 | E-Mail nur Kopfzeilen | ✅ | (Bestätigung durch den Stabilitätstest) |
 | 10 | Kundenservice-Eingang, Fristen, Antwortgerüste | ✅ | – |
-| 11 | Erreichbarkeit Webseite und Kunden-App | – | B1 🤖 + B2 (Supabase 🤖, App-Store-ID 👤) |
-| 12 | Webseiten-Prüfung (Sicherheit, Inhalt, Links) | – | Teil A + Eintrag der Webseite in der App 👤 |
+| 11 | Erreichbarkeit Webseite und Kunden-App | ✅ 09.12. | B1 🤖 + B2 (Supabase 🤖, App-Store-ID 👤) |
+| 12 | Webseiten-Prüfung (Sicherheit, Inhalt, Links) | ✅ 09.12. | Teil A + Eintrag der Webseite in der App 👤 |
 | 13 | Webseiten-Besucherzahlen | – | B5 (Januar, nach Domainwechsel) |
 | 14 | Finanzen (Liquidität, Prognose, Wirtschaftlichkeit) | ✅ | – |
 | 15 | Monatsabschluss und Finanzanalyse | – | Teil A |
 | 16 | Finanz-Entwürfe aus Belegen | – | Teil A |
-| 17 | Stripe nur lesend | – | Teil A + B4 (Schlüssel 👤, Prüfung und Aktivierung 🤖) |
+| 17 | Stripe nur lesend | ✅ 09.12. | Teil A + B4 (Schlüssel 👤, Prüfung und Aktivierung 🤖) |
 | 18 | Strategische Entscheidungen | – | Teil A |
 | 19 | Lage und Fristen, wiederkehrende Aufgaben | – | Teil A |
 | 20 | Wochenplan mit Zeitbedarf | – | Teil A |

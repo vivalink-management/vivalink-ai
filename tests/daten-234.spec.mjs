@@ -76,6 +76,20 @@ test.describe("Stripe und Besucherzahlen (2.34)", () => {
     const r = await page.evaluate(() => ({ ana: stripeAnalyse(ym(today())).length, bericht: datenBerichtZeilen().join("\n") }));
     expect(r.ana).toBe(0);
     expect(r.bericht).not.toMatch(/Stripe .* bisher: Umsätze/);
+    // ab 2.34.1: aktiviert, erster Abruf steht noch aus → eigener Hinweis statt „keine Daten“, weiterhin keine Übernahme
+    await page.evaluate(() => {
+      AGD.d.stripe = { eingerichtet: true, aktiv: true, pruefung: null, test: false, monate: [], guthaben: null, letzterAbruf: null, fehler: null, fehlerArt: null, gesperrt: false };
+      datenSheet();
+    });
+    await expect(page.locator("#stripeHinweis")).toContainText("Abruf aktiviert");
+    await expect(page.locator("#stripeHinweis")).toContainText("nur auf deinen Knopfdruck");
+    await expect(page.locator('[data-a="datStripeImport"]')).toHaveCount(0);
+    // aktiviert mit Störung → Störung hat Vorrang
+    await page.evaluate(() => {
+      AGD.d.stripe = { eingerichtet: true, aktiv: true, pruefung: null, test: false, monate: [], guthaben: null, letzterAbruf: null, fehler: "Stripe nicht erreichbar", fehlerArt: "voruebergehend", gesperrt: false };
+      datenSheet();
+    });
+    await expect(page.locator("#stripeHinweis")).toContainText("Letzter Abruf gestört");
     await guard(page);
   });
 

@@ -20,8 +20,8 @@
 
 import { pruefeWebAdresse, webPruefung } from "./agent-web.mjs";
 import { emailBereit, emailAbruf, emailStatus, googleStart, googleRueckruf, googleTrennen, EMAIL_INTERVALL_MS } from "./agent-email.mjs";
-import { stripeJob, webStatJob, datenAntwort, fingerabdruck, FEHLER_ARTEN } from "./agent-daten.mjs";
-export const AGENT_VERSION = "1.5.0";
+import { stripeJob, webStatJob, datenAntwort, fingerabdruck, stripeAktiv, FEHLER_ARTEN } from "./agent-daten.mjs";
+export const AGENT_VERSION = "1.5.1";
 
 /* Bereiche: Standardstufe und Obergrenze */
 export const AREAS = {
@@ -231,6 +231,14 @@ export async function createItem(c, { area, titel, detail = "", sev = 1, idem, a
   if ((q.items || 0) + c.created >= LIMITS.newItemsPerDay) return { ok: false, why: "Tagesgrenze" };
   const key = idem || area + ":" + (await sha256hex(titel + "|" + JSON.stringify(action))).slice(0, 24);
   if (await c.store.openByIdem(key)) return { ok: false, why: "schon offen", dup: true };
+  // ab 1.5.1: wiederkehrende Störungen erkennen – dieselbe Störung (gleicher Schlüssel) mehrmals neu aufgetreten,
+  // nachdem sie sich zwischendurch erledigt hatte. Kennzeichnung im Titel und Hinweis auf eine tiefere Ursache; die
+  // Schwere bleibt unverändert, es entsteht kein zusätzlicher Vorgang.
+  const wieder = key.startsWith("gesundheit:") ? await wiederkehr(c, key) : 0;
+  if (wieder >= WIEDERKEHR.ab) {
+    titel = "Wiederkehrend (" + wieder + "× in " + WIEDERKEHR.tage + " Tagen): " + titel;
+    detail = String(detail || "") + "\nWiederkehrende Störung: " + wieder + "× in " + WIEDERKEHR.tage + " Tagen aufgetreten und zwischendurch von selbst erledigt. Die Ursache liegt vermutlich tiefer als ein einzelner Aussetzer – bitte Ursache prüfen (Diagnose oder Reparaturauftrag), statt nur abzuwarten.";
+  }
   const it = {
     id: rid(),
     idem: key,
@@ -253,6 +261,15 @@ export async function createItem(c, { area, titel, detail = "", sev = 1, idem, a
   c.created++;
   await c.protokoll({ art: "vorgang", was: "angelegt", bereich: area, ref: it.id, titel: it.titel, extern: it.extern, klasse: action ? ACTIONS[action.type] && ACTIONS[action.type].klasse : "info" });
   return { ok: true, item: it };
+}
+/* ab 1.5.1: Zähler je Störungsschlüssel (nur Zeitpunkte, höchstens 10, 30 Tage aufbewahrt) */
+export const WIEDERKEHR = Object.freeze({ tage: 7, ab: 3 });
+async function wiederkehr(c, key) {
+  const k = "wieder:" + key.slice(0, 120);
+  const alt = ((await c.store.getMeta(k, c.now)) || { v: { t: [] } }).v.t || [];
+  const t = [...alt.filter((x) => c.now - x < 30 * 864e5), c.now].slice(-10);
+  await c.store.putMeta(k, { t }, c.now + 30 * 864e5);
+  return t.filter((x) => c.now - x < WIEDERKEHR.tage * 864e5).length;
 }
 /* Vorgang erledigt sich von selbst (z. B. Störung behoben) */
 async function resolveIdem(c, idem, grund) {
@@ -501,56 +518,97 @@ async function webCheck(c, s) {
   const bad = sum.filter((x) => !x.ok);
   return { ok: true, text: bad.length ? bad.map((x) => x.name).join(", ") + " nicht erreichbar" : "alle " + sum.length + " erreichbar" };
 }
-/* ---------- iOS-App im App Store (ab 1.3.0) ----------
+/* ---------- iOS-App im App Store (ab 1.3.0, Abfrage überarbeitet in 1.5.1) ----------
    Öffentliche Abfrage über Apples „iTunes Search API“ (lookup), ohne Zugang, einmal täglich, Land über APPSTORE_LAND
-   (Standard de). Gespeichert werden nur Version, Datum der Version, Bewertungsschnitt und -anzahl. Meldungen:
-   - nicht auffindbar erst nach 2 Abfragen in Folge mit Antwort „0 Treffer“ (Störung, sev 3);
-   - Apple antwortet nicht oder drosselt (z. B. 403/429): nur vermerkt, keine Störung (sonst Fehlalarme);
-   - neue Version: einmaliger Hinweis; Bewertungsschnitt fällt um mindestens 0,3: Hinweis. */
+   (Standard de). Gespeichert werden nur Version, Datum der Version, Bewertungsschnitt und -anzahl.
+   Ab 1.5.1: nur die Parameter id/bundleId und country (mit entity/limit lehnt Apple Abrufe aus dem Cloudflare-Netz mit
+   403 ab). Apple beantwortet dort auch eine unbekannte ID mit 403 statt „0 Treffer“; dann klärt EIN Abruf der
+   öffentlichen Store-Seite apps.apple.com/<land>/app/id<ID> (404 = nicht im Store, 200/30x = vorhanden). Ergebnisarten:
+   - ok: Treffer bzw. von Apple bestätigt „nicht im Store“ (vor dem ersten Fund: Start ausstehend, keine Störung);
+   - nicht_erreichbar: Netz, Zeitlimit, 429, 5xx; fehlerhaft: unerwartete Antwort; aufgeschoben: Anfragegrenze des Laufs.
+   Diese drei ändern den Stand nicht, führen zu höchstens 3 Versuchen pro Tag (Abstand 1 h) und erst nach 3 Tagen ohne
+   gültige Antwort zu einem Hinweis (sev 1). Verschwinden einer zuvor gefundenen App: Störung nach 2 bestätigten
+   Abfragen in Folge (sev 3). Neue Version: einmaliger Hinweis; Bewertungsschnitt fällt um mindestens 0,3: Hinweis. */
 export const APPSTORE_LOOKUP = "https://itunes.apple.com/lookup";
+export const APPSTORE_SEITE = "https://apps.apple.com/";
+export const APPSTORE_ABFRAGE = Object.freeze({ wiederholungMs: 60 * 60e3, versucheProTag: 3, hinweisNachTagen: 3 });
+const APPSTORE_ARTEN = Object.freeze({ nicht_erreichbar: "Apple vorübergehend nicht erreichbar", fehlerhaft: "unerwartete Antwort von Apple", aufgeschoben: "aufgeschoben (Anfragegrenze dieses Laufs)" });
 export function appStoreKennung(env = {}) {
   const k = String(env.APPSTORE_IOS || "").trim();
   if (/^\d{6,12}$/.test(k)) return { id: k };
   if (/^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+){1,6}$/.test(k) && k.length <= 120) return { bundleId: k };
   return null;
 }
-async function appStoreCheck(c) {
-  const k = appStoreKennung(c.env);
-  const land = /^[a-z]{2}$/.test(String(c.env.APPSTORE_LAND || "")) ? c.env.APPSTORE_LAND : "de";
-  const url = APPSTORE_LOOKUP + "?" + new URLSearchParams({ ...(k.id ? { id: k.id } : { bundleId: k.bundleId }), country: land, entity: "software", limit: "1" }).toString();
-  const r = await probe(c, url);
-  const m = ((await c.store.getMeta("appstore:ios")) || { v: {} }).v;
+// Einordnung einer nicht verwertbaren Antwort (ab 1.5.1)
+export function appStoreFehlerArt(r) {
+  if (!r || /Grenze Unteranfragen/.test(r.error || "")) return "aufgeschoben";
+  if (!r.status || r.status === 429 || r.status >= 500) return "nicht_erreichbar";
+  return "fehlerhaft";
+}
+async function appStoreAbfrage(c, k, land) {
+  const r = await probe(c, APPSTORE_LOOKUP + "?" + new URLSearchParams({ ...(k.id ? { id: k.id } : { bundleId: k.bundleId }), country: land }).toString());
   let j = null;
   try {
     j = r.ok ? JSON.parse(r.text) : null;
   } catch {}
-  if (!j || typeof j.resultCount !== "number") {
-    await c.store.putMeta("appstore:ios", { ...m, at: c.now, abfrage: "nicht möglich (" + str(r.error || "HTTP " + r.status, 40) + ")" });
-    return { ok: true, text: "Abfrage bei Apple nicht möglich – keine Bewertung" };
+  if (j && typeof j.resultCount === "number") {
+    const a = j.resultCount > 0 && j.results && j.results[0] ? j.results[0] : null;
+    return { art: "ok", treffer: !!a, a, weg: "Suche" };
   }
-  const a = j.resultCount > 0 && j.results && j.results[0] ? j.results[0] : null;
+  // 403/404 ohne Inhalt: bei Apple aus dem Cloudflare-Netz auch „kein Treffer“ → Gegenprobe über die öffentliche Store-Seite
+  if (k.id && (r.status === 403 || r.status === 404)) {
+    const s = await probe(c, APPSTORE_SEITE + land + "/app/id" + k.id, { redirect: "manual" });
+    if (s.status === 404) return { art: "ok", treffer: false, a: null, weg: "Store-Seite" };
+    if (s.status === 200 || (s.status >= 301 && s.status <= 308)) return { art: "ok", treffer: true, a: null, weg: "Store-Seite" };
+    return { art: appStoreFehlerArt(s), grund: s.error || "HTTP " + r.status + "/" + s.status };
+  }
+  return { art: r.ok ? "fehlerhaft" : appStoreFehlerArt(r), grund: r.ok ? "keine gültigen Daten" : r.error || "HTTP " + r.status };
+}
+async function appStoreCheck(c) {
+  const k = appStoreKennung(c.env);
+  const land = /^[a-z]{2}$/.test(String(c.env.APPSTORE_LAND || "")) ? c.env.APPSTORE_LAND : "de";
+  const m = ((await c.store.getMeta("appstore:ios")) || { v: {} }).v;
+  const q = await appStoreAbfrage(c, k, land);
+  const hinweisIdem = "appstore:abfrage";
+  if (q.art !== "ok") {
+    const heute = day(c.now);
+    const versuche = m.versucheTag === heute ? (m.versuche || 0) + 1 : 1;
+    const fehlerSeit = m.fehlerSeit || c.now;
+    await c.store.putMeta("appstore:ios", { ...m, at: c.now, abfrage: "nicht möglich (" + str(q.grund, 40) + ")", abfrageArt: q.art, versucheTag: heute, versuche, fehlerSeit });
+    const tage = Math.floor((c.now - fehlerSeit) / 864e5);
+    if (tage >= APPSTORE_ABFRAGE.hinweisNachTagen)
+      await createItem(c, { area: "technik", titel: "App-Store-Abfrage seit " + tage + " Tagen nicht möglich", detail: "Zuletzt: " + APPSTORE_ARTEN[q.art] + " (" + str(q.grund, 60) + "). Der letzte bekannte Stand bleibt erhalten; eine Entfernung aus dem Store wird so nicht erkannt. Empfehlung: App im App Store öffnen und prüfen; bleibt es so, Abfrage in den Einstellungen des Agenten prüfen lassen.", sev: 1, idem: hinweisIdem, action: { type: "hinweis" } });
+    const naechster = versuche < APPSTORE_ABFRAGE.versucheProTag ? c.now + APPSTORE_ABFRAGE.wiederholungMs : null;
+    return { ok: true, naechster, text: "Abfrage bei Apple nicht möglich – " + APPSTORE_ARTEN[q.art] + " – keine Bewertung" + (naechster ? ", neuer Versuch in 1 h" : "") };
+  }
+  const a = q.a;
+  const gefunden = q.treffer;
   const n = {
     at: c.now,
     abfrage: "ok",
-    gefunden: !!a,
+    abfrageArt: "ok",
+    weg: q.weg,
+    gefunden,
     // ab 1.5.0: Solange die App noch nie im Store gefunden wurde (Start ausstehend, z. B. „Ready for Review“), ist ein
     // fehlender Treffer keine Störung. Erst nach dem ersten Fund gilt ein Verschwinden als Störung.
-    jeGefunden: !!a || !!m.jeGefunden,
-    fehltFolge: a ? 0 : (m.fehltFolge || 0) + 1,
+    jeGefunden: gefunden || !!m.jeGefunden,
+    fehltFolge: gefunden ? 0 : (m.fehltFolge || 0) + 1,
     version: a ? str(a.version || "", 20) : m.version || null,
     versionDatum: a ? str(a.currentVersionReleaseDate || "", 30) : m.versionDatum || null,
     bewertung: a && typeof a.averageUserRating === "number" ? Math.round(a.averageUserRating * 100) / 100 : m.bewertung ?? null,
     bewertungen: a && typeof a.userRatingCount === "number" ? a.userRatingCount : m.bewertungen ?? null,
   };
   await c.store.putMeta("appstore:ios", n);
+  await resolveIdem(c, hinweisIdem, "Abfrage bei Apple wieder möglich");
   const idem = "gesundheit:appstore_fehlt";
-  if (a) await resolveIdem(c, idem, "wieder im App Store auffindbar (Version " + n.version + ")");
-  if (a && !m.jeGefunden && m.gefunden === false) await createItem(c, { area: "technik", titel: "Kunden-App jetzt öffentlich im App Store (Version " + n.version + ")", detail: "Erster Treffer der öffentlichen Abfrage bei Apple (Land " + land + "). Ab jetzt meldet der Agent ein Verschwinden aus dem Store als Störung. Nur zur Kenntnis.", sev: 1, idem: "appstore:erstmals", action: { type: "hinweis" } });
-  else if (!a && n.jeGefunden && n.fehltFolge >= 2) await createItem(c, { area: "technik", titel: HEALTH_CODES.appstore_fehlt.titel, detail: "Apple meldet bei " + n.fehltFolge + " Abfragen in Folge keinen Treffer (Land " + land + "). Empfehlung: " + HEALTH_CODES.appstore_fehlt.rat, sev: HEALTH_CODES.appstore_fehlt.sev, idem, action: { type: "hinweis" } });
+  const vText = n.version ? "Version " + n.version : "Version noch unbekannt";
+  if (gefunden) await resolveIdem(c, idem, "wieder im App Store auffindbar (" + vText + ")");
+  if (gefunden && !m.jeGefunden && m.gefunden === false) await createItem(c, { area: "technik", titel: "Kunden-App jetzt öffentlich im App Store (" + vText + ")", detail: "Erster Treffer der öffentlichen Abfrage bei Apple (Land " + land + ", über " + q.weg + "). Ab jetzt meldet der Agent ein Verschwinden aus dem Store als Störung. Nur zur Kenntnis.", sev: 1, idem: "appstore:erstmals", action: { type: "hinweis" } });
+  else if (!gefunden && n.jeGefunden && n.fehltFolge >= 2) await createItem(c, { area: "technik", titel: HEALTH_CODES.appstore_fehlt.titel, detail: "Apple bestätigt bei " + n.fehltFolge + " Abfragen in Folge, dass die App nicht im Store ist (Land " + land + ", über " + q.weg + "). Empfehlung: " + HEALTH_CODES.appstore_fehlt.rat, sev: HEALTH_CODES.appstore_fehlt.sev, idem, action: { type: "hinweis" } });
   if (a && m.version && n.version && m.version !== n.version) await createItem(c, { area: "technik", titel: "Neue iOS-Version im App Store: " + n.version, detail: "Vorher " + str(m.version, 20) + ". Nur zur Kenntnis.", sev: 1, idem: "appstore:version:" + n.version, action: { type: "hinweis" } });
   if (a && typeof m.bewertung === "number" && typeof n.bewertung === "number" && m.bewertung - n.bewertung >= 0.3)
     await createItem(c, { area: "technik", titel: "Bewertung der iOS-App gesunken", detail: m.bewertung + " → " + n.bewertung + " (" + n.bewertungen + " Bewertungen). Empfehlung: neue Bewertungen in App Store Connect lesen; der Agent antwortet nicht.", sev: 2, idem: "appstore:bewertung:" + day(c.now), action: { type: "hinweis" } });
-  return { ok: true, text: a ? "im App Store, Version " + n.version : n.jeGefunden ? "kein Treffer (" + n.fehltFolge + "× in Folge)" : "noch nicht öffentlich im App Store (Start ausstehend) – keine Störung" };
+  return { ok: true, text: gefunden ? "im App Store, " + vText : n.jeGefunden ? "kein Treffer, von Apple bestätigt (" + n.fehltFolge + "× in Folge)" : "noch nicht öffentlich im App Store (Start ausstehend, von Apple bestätigt) – keine Störung" };
 }
 async function healthCheck(c, settings, deps) {
   const env = c.env;
@@ -645,7 +703,9 @@ export async function runCron(deps, { now = Date.now(), manual = null } = {}) {
       const fp = await fingerabdruck(name, c.env);
       if (js.gesperrt && !manual && js.gesperrt.fp === fp) continue;
       if (js.naechster && !manual && now < js.naechster) continue;
-      const due = manual || job.everyRun || (job.daily && js.lastDay !== day(now) && new Date(now).getUTCHours() >= s.gesundheitStunde) || (job.everyMs && (!js.last || now - js.last >= job.everyMs - TAKT_TOLERANZ_MS)) || (js.naechster && now >= js.naechster); // ab 1.5.0: Wiederholung nach Wartezeit
+      // ab 1.5.1: Wechsel des Stripe-Modus (Prüfung → Abruf nach Aktivierung) macht die Aufgabe sofort fällig
+      const modus = name === "stripe" ? (stripeAktiv(c.env) ? "abruf" : "pruefung") : null;
+      const due = manual || (modus && js.modus !== modus) || job.everyRun || (job.daily && js.lastDay !== day(now) && new Date(now).getUTCHours() >= s.gesundheitStunde) || (job.everyMs && (!js.last || now - js.last >= job.everyMs - TAKT_TOLERANZ_MS)) || (js.naechster && now >= js.naechster); // ab 1.5.0: Wiederholung nach Wartezeit
       if (!due) continue;
       try {
         let r;
@@ -672,7 +732,7 @@ export async function runCron(deps, { now = Date.now(), manual = null } = {}) {
           r = await webStatJob(c, { http: zaehlHttp(c) });
           if (!r) continue;
         }
-        await c.store.putMeta("job:" + name, { ...js, last: now, lastDay: job.daily ? day(now) : js.lastDay, fails: 0, pausiert: false, ergebnis: str(r && r.text, 200), gesperrt: null, naechster: null, fehlerArt: null, fehler: null });
+        await c.store.putMeta("job:" + name, { ...js, last: now, lastDay: job.daily ? day(now) : js.lastDay, fails: 0, pausiert: false, ergebnis: str(r && r.text, 200), gesperrt: null, naechster: (r && r.naechster) || null, fehlerArt: null, fehler: null, ...(modus ? { modus } : {}) }); // ab 1.5.1: Aufgabe kann einen früheren neuen Versuch anfordern (App Store)
         if (name !== "selbstpruefung") await c.protokoll({ art: "aufgabe", was: job.titel, bereich: job.area, klasse: job.klasse, ergebnis: str(r && r.text, 200), manuell: !!manual });
         out.jobs.push({ name, ok: true, text: r && r.text });
         if (!job.everyRun) await resolveIdem(c, "gesundheit:agent_job:" + name, "Aufgabe läuft wieder");

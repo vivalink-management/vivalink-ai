@@ -1,5 +1,34 @@
 # Änderungsprotokoll
 
+## 2.34.1 / Agent 1.5.1 (09.12.2026) – Stripe aktiv, App-Store-Abfrage zuverlässig, Webseiten-Einordnung, Texte, wiederkehrende Störungen
+
+- **Stripe aktiviert** (Freigabe des Gründers 09.12.2026 nach bestandener Prüfung): `STRIPE_AKTIV = "1"` in
+  `server/agent-wrangler.toml`; Test sichert den Wert bei künftigen Bereitstellungen. Moduswechsel (Prüfung → Abruf und
+  zurück) macht die Aufgabe sofort fällig – erster Abruf im nächsten Lauf statt bis zu 6 Std. später. App zeigt bis dahin
+  „Abruf aktiviert – die ersten Monatssummen folgen …“. Keine automatische Übernahme in die Finanzen (unverändert).
+- **App-Store-Abfrage (Ursache des Protokolls „Abfrage bei Apple nicht möglich“ vom 09.12. 16:30):** Apple lehnt Abrufe aus
+  dem Cloudflare-Netz mit den Parametern `entity`/`limit` mit 403 ab und beantwortet eine (noch) unbekannte ID dort ebenfalls
+  mit 403 statt „0 Treffer“. Ab 1.5.1: nur `id`/`bundleId` + `country`; bei 403/404 genau eine Gegenprobe über die öffentliche
+  Store-Seite `apps.apple.com/<land>/app/id<ID>` (404 = von Apple bestätigt nicht im Store, 200/30x = vorhanden). Ergebnisarten:
+  ok (inkl. bestätigt „nicht veröffentlicht“), nicht erreichbar (Netz, Zeitlimit, 429, 5xx), fehlerhaft (unerwartete Antwort),
+  aufgeschoben (Anfragegrenze). Nicht verwertbare Antworten ändern den Stand nicht, höchstens 3 Versuche pro Tag im
+  Stundenabstand, Hinweis (sev 1) erst nach 3 Tagen ohne gültige Antwort. Entfernung einer veröffentlichten App weiterhin
+  Störung nach 2 bestätigten Abfragen. Bundle-ID: keine Gegenprobe möglich (nur numerische ID).
+- **Webseiten-Prüfung:** Endungen auf der HSTS-Preload-Liste (u. a. `.dev`, also `*.workers.dev`): fehlende HSTS-Kopfzeile und
+  http-Umleitung gelten als „abgedeckt“, nicht als Befund (6 → 4 Hinweise für die heutige Vorschau-Adresse; nach Domainwechsel
+  wieder geprüft). CSP aus `<meta http-equiv>` wird erkannt (ersetzt nicht den Rahmenschutz). Geänderte Befunde ersetzen den
+  offenen Sammel-Vorgang durch einen aktuellen (vorher blieb ein veralteter Titel stehen). Text nennt die gemeinsame Ursache.
+  Einordnung aller Hinweise: `docs/WEBSEITE.md` 3.4.
+- **Wiederkehrende Störungen:** Tritt dieselbe Störung (gleicher Schlüssel) zum 3. Mal in 7 Tagen neu auf, nachdem sie sich
+  zwischendurch erledigt hatte, kennzeichnet der Agent sie als „Wiederkehrend“ mit Hinweis auf eine tiefere Ursache – ohne
+  zusätzlichen Vorgang, Schwere unverändert.
+- **Aufgaben können einen früheren neuen Versuch anfordern** (`naechster`), genutzt vom App Store.
+- **Texte (App 2.34.1):** veraltete Aussagen korrigiert – Backup „bis die Synchronisierung kommt“, „Leistungstest bauen wir im
+  nächsten Schritt“ (KI-Test existiert), „Akzentfarbe (später deine Markenfarbe)“, „Kennzahlen kommen später aus der
+  Verwaltung“ (Anbindung aktiv), „Uhrzeit … später aus Ergebnissen“ (gibt es nicht), „So kann die App später daraus lernen“.
+- Tests: App Store (Gegenprobe, Fehlerarten, Wiederholungen, Bundle-ID, Wiederkehr), Webseite (Preload, Meta-CSP,
+  aktualisierter Vorgang), Stripe (Konfiguration, sofortiger Erstabruf, Notabschaltung), Oberfläche (Hinweis „Abruf aktiviert“).
+
 ## 2.34.0 / Agent 1.5.0 (vorbereitet, nicht veröffentlicht, nicht bereitgestellt; Zweig `claude/management-ai-2340`, baut auf 2.33.0 auf) – Stripe und Besucherzahlen, Fehlerarten, Selbstreparatur
 
 - **Agent 1.5.0** (`server/agent-daten.mjs`): neue Aufgaben „Stripe-Monatssummen abrufen“ (alle 6 Std.) und „Besucherzahlen der Webseite abrufen“ (täglich) – nur lesend, nur mit hinterlegten Zugangsdaten, sonst kein Abruf und kein Protokolleintrag. Zwischenspeicher: abgeschlossene Monate/Tage werden nicht erneut abgefragt; höchstens 2 Stripe-Monate bzw. 1 Analytics-Abfrage je Lauf.

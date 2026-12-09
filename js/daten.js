@@ -64,6 +64,7 @@ function stripeMonatInfo(m, d = AGD.d, now = Date.now()) {
     fehlerArt: s.fehlerArt || null,
     gesperrt: !!s.gesperrt,
     wartet: s.aktiv === false, // ab 2.34: Schlüssel hinterlegt, Abruf erst nach Berechtigungsprüfung und Aktivierung
+    ersterAbruf: s.aktiv === true && !(s.monate || []).length && !s.fehler && !s.gesperrt, // ab 2.34.1: aktiviert, erster Abruf steht aus
     pruefung: s.pruefung || null,
   };
 }
@@ -104,7 +105,7 @@ function stripeMabHtml(m) {
   const st = i.at ? new Date(i.at).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : null;
   const kopf = `<h2>Stripe (nur lesend)</h2>`;
   if (!i.vorhanden || !i.eur)
-    return kopf + `<div class="card" id="mabStripe"><p class="mut" id="stripeHinweis">${i.gesperrt ? "Abruf gesperrt: " + esc(i.fehler || "Zugangsdaten prüfen") + "." : i.fehler ? "Letzter Abruf gestört: " + esc(i.fehler) + "." : i.wartet ? (i.pruefung && i.pruefung.ok ? "Schlüssel hinterlegt und geprüft: Leserecht vorhanden" + (i.pruefung.test ? " (Testmodus)" : "") + ". Buchungen werden erst nach der Aktivierung abgerufen." : "Schlüssel hinterlegt – die Berechtigungsprüfung folgt mit dem nächsten Lauf des Agenten (höchstens 15 Minuten).") : "Für diesen Monat liegen keine Stripe-Daten vor."}</p></div>`;
+    return kopf + `<div class="card" id="mabStripe"><p class="mut" id="stripeHinweis">${i.gesperrt ? "Abruf gesperrt: " + esc(i.fehler || "Zugangsdaten prüfen") + "." : i.fehler ? "Letzter Abruf gestört: " + esc(i.fehler) + "." : i.wartet ? (i.pruefung && i.pruefung.ok ? "Schlüssel hinterlegt und geprüft: Leserecht vorhanden" + (i.pruefung.test ? " (Testmodus)" : "") + ". Buchungen werden erst nach der Aktivierung abgerufen." : "Schlüssel hinterlegt – die Berechtigungsprüfung folgt mit dem nächsten Lauf des Agenten (höchstens 15 Minuten).") : i.ersterAbruf ? "Abruf aktiviert – die ersten Monatssummen folgen mit dem nächsten Lauf des Agenten (höchstens 15 Minuten). Übernahme in die Finanzen nur auf deinen Knopfdruck." : "Für diesen Monat liegen keine Stripe-Daten vor."}</p></div>`;
   const e = i.eur,
     p = i.prev;
   const zeile = (n, k, neg) => `<div class="row sp" style="flex-wrap:nowrap"><span>${n}</span><b class="${neg ? "neg" : ""}" style="white-space:nowrap">${z(e[k])}</b></div>${p ? `<div class="mut">Vormonat ${z(p[k])}${agdPctTxt(agdPct(e[k], p[k]))}</div>` : ""}`;

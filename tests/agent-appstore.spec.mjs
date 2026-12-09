@@ -4,7 +4,7 @@
 // gesunkener Bewertung ohne Doppelung; Store-E-Mails als Technik-Vorgang mit Verweis auf die Konsole (nie auf Links).
 // Nur künstliche Daten und Adressen, keine echten Server.
 import { test, expect } from "@playwright/test";
-import { handleAgent, runCron, alleZiele, supabaseZiel, appStoreKennung, APPSTORE_LOOKUP, AGENT_VERSION, sha256hex } from "../server/agent-core.mjs";
+import { handleAgent, runCron, alleZiele, supabaseZiel, appStoreKennung, appStoreFehlerArt, APPSTORE_LOOKUP, APPSTORE_SEITE, AGENT_VERSION, sha256hex } from "../server/agent-core.mjs";
 import { emailMeta, emailVorgaenge, storeArt } from "../server/connectors.mjs";
 import { agentStore, readOnlyVault } from "../server/agent-store.mjs";
 import { d1Store } from "../server/d1-store.mjs";
@@ -26,11 +26,17 @@ function netz() {
   const calls = [];
   let apple = [200, treffer()];
   let supa = [200, '{"format":"vivalink-kpis-version","build":"x"}'];
+  let seite = [503, ""]; // öffentliche Store-Seite (Gegenprobe ab 1.5.1)
   const f = async (url, init = {}) => {
     calls.push({ url, method: init.method || "GET", ua: init.headers && init.headers["user-agent"] });
     if (url.startsWith(APPSTORE_LOOKUP)) {
       if (apple === "aus") throw new Error("getaddrinfo ENOTFOUND");
       return new Response(apple[1], { status: apple[0] });
+    }
+    if (url.startsWith(APPSTORE_SEITE)) {
+      calls.at(-1).redirect = init.redirect;
+      if (seite === "aus") throw new Error("getaddrinfo ENOTFOUND");
+      return new Response(seite[1], { status: seite[0] });
     }
     if (url === SB) return new Response(supa[1], { status: supa[0] });
     return new Response("", { status: 404 });
@@ -38,6 +44,7 @@ function netz() {
   f.calls = calls;
   f.apple = (x) => (apple = x);
   f.supa = (x) => (supa = x);
+  f.seite = (x) => (seite = x);
   return f;
 }
 async function setup(env0) {
@@ -51,8 +58,8 @@ async function setup(env0) {
 }
 const offen = async (call, now) => (await call("eingang", {}, now)).j.items;
 
-test("Version 1.3.2", () => {
-  expect(AGENT_VERSION).toBe("1.5.0");
+test("Version 1.5.1", () => {
+  expect(AGENT_VERSION).toBe("1.5.1");
 });
 
 test("Supabase-Adresse: nur HTTPS auf <projekt>.supabase.co/functions/v1/, ohne Zugangsdaten und Parameter", () => {
@@ -116,13 +123,16 @@ test("App Store: einmal täglich, nur Version/Bewertung gespeichert; Störung er
   const u = new URL(apple()[0].url);
   expect(u.searchParams.get("id")).toBe("123456789");
   expect(u.searchParams.get("country")).toBe("de");
+  // ab 1.5.1: ohne entity/limit (damit lehnt Apple Abrufe aus dem Cloudflare-Netz mit 403 ab)
+  expect([...u.searchParams.keys()].sort()).toEqual(["country", "id"]);
   expect(apple()[0].method).toBe("GET");
   const st = (await call("status", {}, T0 + H)).j.appstore;
   expect(st).toMatchObject({ gefunden: true, version: "1.4.0", bewertung: 4.7, bewertungen: 120 });
   expect(JSON.stringify(st)).not.toMatch(/GEHEIM/); // keine Beschreibungen o. Ä. gespeichert
 
-  // Apple drosselt (403) bzw. ist nicht erreichbar → nur vermerkt, keine Störung, Stand bleibt
+  // Apple lehnt ab (403) und die Store-Seite ist gestört bzw. Apple ist nicht erreichbar → nur vermerkt, keine Störung, Stand bleibt
   net.apple([403, "Forbidden"]);
+  net.seite([503, ""]);
   await runCron(deps, { now: T0 + 25 * H });
   net.apple("aus");
   await runCron(deps, { now: T0 + 49 * H });
@@ -151,7 +161,7 @@ test("App Store vor dem öffentlichen Start (nie gefunden): kein Treffer ist kei
   expect((await offen(call, T0 + 5 * 24 * H)).length).toBe(0);
   const st = (await call("status", {}, T0 + 5 * 24 * H)).j;
   expect(st.appstore).toMatchObject({ gefunden: false, jeGefunden: false });
-  expect(st.aufgaben.appstore.ergebnis).toMatch(/Start ausstehend\) – keine Störung/);
+  expect(st.aufgaben.appstore.ergebnis).toMatch(/Start ausstehend, von Apple bestätigt\) – keine Störung/);
   // Veröffentlichung durch Apple → einmaliger Hinweis
   net.apple([200, treffer()]);
   await runCron(deps, { now: T0 + 6 * 24 * H });
@@ -224,4 +234,108 @@ test("Store-E-Mails als Technik-Vorgang mit Frist, Verweis auf die Konsole, ohne
   expect(krit.detail).toMatch(/App Store Connect bzw\. der Play Console/);
   expect(krit.detail).not.toMatch(/https?:/);
   expect(items.find((i) => i.sev === 1)).toMatchObject({ area: "technik", due: null });
+});
+
+// ab 1.5.1: Apple beantwortet Abrufe aus dem Cloudflare-Netz für unveröffentlichte Apps mit 403 statt „0 Treffer“
+test("App Store 1.5.1: 403 von der Suche → Gegenprobe über die Store-Seite; 404 = bestätigt nicht im Store (vor dem Start keine Störung)", async () => {
+  const { deps, call, net } = await setup({ APPSTORE_IOS: "123456789" });
+  net.apple([403, ""]);
+  net.seite([404, ""]);
+  for (let i = 0; i < 3; i++) await runCron(deps, { now: T0 + i * 24 * H + i * 60e3 });
+  const seiten = net.calls.filter((c) => c.url.startsWith(APPSTORE_SEITE));
+  expect(seiten.length).toBe(3); // genau eine Gegenprobe je Tag, keine Wiederholung bei bestätigter Antwort
+  expect(seiten[0].url).toBe(APPSTORE_SEITE + "de/app/id123456789");
+  expect(seiten[0].redirect).toBe("manual");
+  expect(seiten[0].method).toBe("GET");
+  const st = (await call("status", {}, T0 + 3 * 24 * H)).j;
+  expect(st.appstore).toMatchObject({ abfrage: "ok", abfrageArt: "ok", weg: "Store-Seite", gefunden: false, jeGefunden: false });
+  expect(st.aufgaben.appstore.ergebnis).toMatch(/Start ausstehend, von Apple bestätigt\) – keine Störung/);
+  expect((await offen(call, T0 + 3 * 24 * H)).length).toBe(0);
+  // Veröffentlichung: Store-Seite leitet weiter (301) → gefunden, einmaliger Hinweis, Version noch unbekannt
+  net.seite([301, ""]);
+  await runCron(deps, { now: T0 + 4 * 24 * H });
+  const erst = (await offen(call, T0 + 4 * 24 * H)).filter((i) => /jetzt öffentlich/.test(i.titel));
+  expect(erst.length).toBe(1);
+  expect(erst[0].titel).toMatch(/Version noch unbekannt/);
+  // danach liefert die Suche Daten → Version wird übernommen, kein zweiter Erstfund-Hinweis
+  net.apple([200, treffer("1.0.0")]);
+  await runCron(deps, { now: T0 + 5 * 24 * H });
+  expect((await call("status", {}, T0 + 5 * 24 * H)).j.appstore).toMatchObject({ gefunden: true, version: "1.0.0", weg: "Suche" });
+  expect((await offen(call, T0 + 5 * 24 * H)).filter((i) => /jetzt öffentlich/.test(i.titel)).length).toBe(1);
+  // Entfernung: Suche 403 + Seite 404 zweimal in Folge → Störung (einmal)
+  net.apple([403, ""]);
+  net.seite([404, ""]);
+  await runCron(deps, { now: T0 + 6 * 24 * H });
+  expect((await offen(call, T0 + 6 * 24 * H)).filter((i) => /nicht auffindbar/.test(i.titel)).length).toBe(0);
+  await runCron(deps, { now: T0 + 7 * 24 * H });
+  await runCron(deps, { now: T0 + 8 * 24 * H });
+  expect((await offen(call, T0 + 8 * 24 * H)).filter((i) => /nicht auffindbar/.test(i.titel)).length).toBe(1);
+});
+
+test("App Store 1.5.1: Einordnung der Fehlerarten; vorübergehende Fehler → höchstens 3 Versuche pro Tag, kein Stand-Verlust, Hinweis erst nach 3 Tagen", async () => {
+  expect(appStoreFehlerArt({ status: 0, error: "Zeitüberschreitung" })).toBe("nicht_erreichbar");
+  expect(appStoreFehlerArt({ status: 429 })).toBe("nicht_erreichbar");
+  expect(appStoreFehlerArt({ status: 502 })).toBe("nicht_erreichbar");
+  expect(appStoreFehlerArt({ status: 400 })).toBe("fehlerhaft");
+  expect(appStoreFehlerArt({ status: 0, error: "Grenze Unteranfragen" })).toBe("aufgeschoben");
+  const { deps, call, net } = await setup({ APPSTORE_IOS: "123456789" });
+  await runCron(deps, { now: T0 }); // gefunden, Version 1.4.0
+  net.apple([503, ""]);
+  const anz = () => net.calls.filter((c) => c.url.startsWith(APPSTORE_LOOKUP)).length;
+  const D1 = T0 + 24 * H;
+  for (let i = 0; i < 24; i++) await runCron(deps, { now: D1 + i * 15 * 60e3 }); // 6 Stunden im Cron-Takt
+  expect(anz()).toBe(1 + 3); // erster Fehlschlag + 2 Wiederholungen im Stundenabstand, dann Ruhe bis zum nächsten Tag
+  let st = (await call("status", {}, D1 + 12 * H)).j;
+  expect(st.appstore).toMatchObject({ gefunden: true, version: "1.4.0", abfrageArt: "nicht_erreichbar" });
+  expect(st.aufgaben.appstore.ergebnis).toMatch(/vorübergehend nicht erreichbar/);
+  expect((await offen(call, D1 + 12 * H)).length).toBe(0);
+  // ungültige Antwort (fehlerhaft) über mehrere Tage → ein Hinweis (sev 1) ab Tag 3, keine Störung, keine Doppelung
+  net.apple([200, "<html>kein JSON</html>"]);
+  for (let t = 2; t <= 5; t++) await runCron(deps, { now: T0 + t * 24 * H + t * 60e3 });
+  st = (await call("status", {}, T0 + 5 * 24 * H + H)).j;
+  expect(st.appstore.abfrageArt).toBe("fehlerhaft");
+  const h = (await offen(call, T0 + 5 * 24 * H + H)).filter((i) => /App-Store-Abfrage seit/.test(i.titel));
+  expect(h.length).toBe(1);
+  expect(h[0].sev).toBe(1);
+  expect((await offen(call, T0 + 5 * 24 * H + H)).some((i) => /nicht auffindbar/.test(i.titel))).toBe(false);
+  // wieder gültig → Hinweis erledigt, Fehlerzeitraum zurückgesetzt
+  net.apple([200, treffer()]);
+  await runCron(deps, { now: T0 + 6 * 24 * H });
+  expect((await offen(call, T0 + 6 * 24 * H)).some((i) => /App-Store-Abfrage seit/.test(i.titel))).toBe(false);
+  expect((await call("status", {}, T0 + 6 * 24 * H)).j.appstore.fehlerSeit).toBeUndefined();
+});
+
+test("App Store 1.5.1: Bundle-ID ohne gültige Antwort → keine Gegenprobe (nur mit numerischer ID möglich), keine Störung", async () => {
+  const { deps, call, net } = await setup({ APPSTORE_IOS: "me.beispiel.app" });
+  net.apple([403, ""]);
+  await runCron(deps, { now: T0 });
+  expect(net.calls.some((c) => c.url.startsWith(APPSTORE_SEITE))).toBe(false);
+  expect((await call("status", {}, T0 + H)).j.appstore).toMatchObject({ abfrageArt: "fehlerhaft" });
+  expect((await offen(call, T0 + H)).length).toBe(0);
+});
+
+// ab 1.5.1: wiederkehrende Störungen (gleicher Schlüssel, zwischendurch erledigt) werden gekennzeichnet, ohne Doppelung
+test("Agent 1.5.1: dieselbe Störung zum 3. Mal in 7 Tagen → als „Wiederkehrend“ gekennzeichnet; nie zwei offene Vorgänge; Schwere unverändert", async () => {
+  const { deps, call, net } = await setup({ APPSTORE_IOS: "123456789" });
+  const D = 24 * H;
+  await runCron(deps, { now: T0 }); // gefunden
+  const leer = [200, '{"resultCount":0,"results":[]}'];
+  let tag = 1;
+  const titel = [];
+  for (let runde = 0; runde < 3; runde++) {
+    net.apple(leer);
+    await runCron(deps, { now: T0 + tag++ * D });
+    await runCron(deps, { now: T0 + tag++ * D }); // 2× in Folge → Störung
+    const o = (await offen(call, T0 + (tag - 1) * D + H)).filter((i) => /nicht auffindbar/.test(i.titel));
+    expect(o.length).toBe(1);
+    expect(o[0].sev).toBe(3);
+    titel.push(o[0]);
+    net.apple([200, treffer()]);
+    await runCron(deps, { now: T0 + tag++ * D }); // wieder da → erledigt
+    expect((await offen(call, T0 + (tag - 1) * D + H)).some((i) => /nicht auffindbar/.test(i.titel))).toBe(false);
+  }
+  expect(titel[0].titel).not.toMatch(/Wiederkehrend/);
+  expect(titel[1].titel).not.toMatch(/Wiederkehrend/);
+  expect(titel[2].titel).toMatch(/^Wiederkehrend \(3× in 7 Tagen\): /);
+  expect(titel[2].detail).toMatch(/Ursache liegt vermutlich tiefer/);
 });

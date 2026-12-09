@@ -3,6 +3,13 @@
 **Fortsetzungsdokument für alle weiteren Entwicklungsaufträge.** Bei jedem Auftrag zuerst lesen und am Ende aktualisieren. Arbeitsweise (Tests, Gerätetests, Grenzen): **`CLAUDE.md`**.
 Stand: 08.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Version 2.10.0** (`main`, Pull Request #8; echte Kennzahlen, Testdaten getrennt; Supabase-Erweiterung, neue Edge Function und Kennzeichnung der vier Testkonten durch den Gründer erledigt – App zeigt 0 echte Nutzer) · Veröffentlicht: **2.12.1** (PR #12) · Veröffentlicht: **2.13.0** (PR #13, Phase 1) · Veröffentlicht: **2.13.1** (PR #14) · Veröffentlicht: **2.14.0** (PR #15, Phase 2 Gesprächsgedächtnis, 30.11.2026) · Veröffentlicht: **2.15.0** (PR #16, 30.11.2026) · Veröffentlicht: **2.16.0** (PR #17, 30.11.2026; Störungsprüfung aktiv) · Veröffentlicht: **2.17.0** (PR #18, 30.11.2026, Merge durch den Gründer) · Veröffentlicht: **2.17.1** (PR #19, 30.11.2026, Synchronisierung KI-Chat) · Veröffentlicht: **2.18.0** (PR #20, 01.12.2026, Freigabe 3c; geprüfte Geschäftskennzahlen v2, Parallelbetrieb läuft) · Veröffentlicht: **2.18.1** (PR #21, 01.12.2026; Korrektur Synchronisierung bei großen Datenmengen; auf iPhone und iPad bestätigt) · Veröffentlicht: **2.18.2** (PR #22, 01.12.2026; Speichergrenze, Komprimierung, Schutz vor Überlauf; Worker 19d874e0) · Veröffentlicht: **2.28.0** (PR #40, 04.12.2026; PR #41 ohne App-Änderung) · Veröffentlicht: **2.28.1** (PR #42, 07.12.2026) · Veröffentlicht: **2.29.0** (PR #43, 07.12.2026) · **Produktion seit 09.12.2026: App 2.34.0, Agent 1.5.0** (Version `48ad1742`) · vorher Agent live: **1.3.3** (PR #49, Version `c72bf2e9`, 08.12.2026; Google verbunden mit `gmail.metadata`, Entzug wird eindeutig erkannt; Supabase und App Store nicht eingerichtet) · Veröffentlicht: **2.29.2** (PR #49, 08.12.2026) · Veröffentlicht: **2.29.1** (PR #47, 07.12.2026; Datenschutzhinweis Google vor dem ersten E-Mail-Abruf) · In Vorbereitung: **2.30.0 / Agent 1.4.0** (Webseiten-Prüfung, nicht bereitgestellt) · Veröffentlicht: **2.34.0 / Agent 1.5.0** (PR #51, 09.12.2026) · Testversion „VL Test“: 2.34.0 (08.12.2026, nur künstliche Daten)
 
+- 🔧 **App 2.34.1 / Agent 1.5.1 (09.12.2026 abends, Auftrag des Gründers vom 09.12., Punkte 1–9):**
+  - Gründer bestätigt: 2.34.0 / Datenversion 8 auf iPhone und iPad, Synchronisierung ohne Konflikte, Agent ohne Zugangsfehler seit 08.12. 15:07, E-Mail alle 30 Min., Erreichbarkeit (Webseite 118 ms, Supabase 279 ms), Webseiten-Prüfung eingetragen (17:45: 6 Sicherheitshinweise, 6 Links ok, 3 Vorschläge), Stripe-Schlüssel „nur lesen“ (Balance: Read) geprüft 18:47.
+  - Stripe: `STRIPE_AKTIV = "1"` (Freigabe), Wert durch Test gegen Zurücksetzen gesichert; erster Abruf sofort nach dem Moduswechsel. Keine Übernahme in Finanzen ohne Knopfdruck.
+  - App Store: Ursache „Abfrage nicht möglich“ gefunden (Apple antwortet aus dem Cloudflare-Netz mit 403 auf `entity`/`limit` und auf unbekannte IDs); Abfrage ohne diese Parameter, Gegenprobe über die öffentliche Store-Seite (404 = bestätigt nicht veröffentlicht), Fehlerarten, Wiederholung, Hinweis erst nach 3 Tagen.
+  - Webseite: Einordnung der 6 Hinweise in `docs/WEBSEITE.md` 3.4 (2–5 eine Ursache, `_headers` als Vorschlag; 1 und 6 auf `.dev` durch HSTS-Preload abgedeckt → in 1.5.1 nicht mehr als Befund); aktualisierter statt veralteter Sammel-Vorgang.
+  - Autonomie: wiederkehrende Störungen werden gekennzeichnet; Texte der Oberfläche korrigiert (6 Stellen).
+  - Rückkehrpunkt Agent: `48ad1742` (1.5.0). Rückkehr App: Merge-Commit von 2.34.0 (`2a7f7d5`).
 - ✅ **Veröffentlicht 09.12.2026 (Freigabe des Gründers): App 2.34.0 und Agent 1.5.0.**
   - Voraussetzungen: OAuth-Zielgruppe „Intern“ (Gründer), E-Mail-Stabilitätstest 24 h 8 min bestanden (Gründer); CI für `bfd8d72` vollständig grün (Chromium + WebKit, 2671+ Tests); Token-Prüfung bestanden (nur `vivalink-agent`, Ablauf 14.12.2026).
   - Agent 1.5.0: Version `8648f1fb` (Rückkehrpunkt `c72bf2e9` = 1.3.3), Vorher/Nachher ohne Abweichung, zwei Zeitplan-Läufe ohne Störung. Danach Secrets `UEBERWACHUNG` (neue Cloudflare-Webseite) und `SUPABASE_PRUEFADRESSE` gesetzt → aktive Version `48ad1742`; zwei weitere Läufe ohne Störung.
@@ -140,18 +147,18 @@ Korrekturen gegenüber dem Stand „abends“ (Hinweise des Gründers, nachgepr�
 | Hintergrund-Agent (Eingang, Not-Aus, Stufen, Protokoll) | ✅ | ✅ | ✅ | ◐ |
 | E-Mail nur Kopfzeilen | ✅ | ✅ | ✅ (Stabilitätstest 24 h 8 min, vom Gründer am 09.12.2026 bestätigt) | – |
 | Kundenservice-Eingang, Fristen, Antwortgerüste | ✅ | ✅ | – | – |
-| Erreichbarkeit Webseite und Kunden-App | ✅ | ✅ (09.12.2026: neue Cloudflare-Webseite und Supabase als Secrets, App Store mit ID; Kunden-App noch nicht im Store → „Start ausstehend“, keine Störung) | – | – |
-| Webseiten-Prüfung (Sicherheit, Inhalt, Links) | ✅ | – (Agent 1.5.0 bereit; Adresse in der App durch den Gründer) | – | – |
+| Erreichbarkeit Webseite und Kunden-App | ✅ | ✅ (09.12.2026: neue Cloudflare-Webseite und Supabase als Secrets, App Store mit ID; ab Agent 1.5.1 zuverlässige Abfrage mit Gegenprobe über die Store-Seite) | ◐ (Gründer 09.12. 17:00: Webseite 118 ms, Supabase 279 ms; App-Store-Abfrage war gestört, behoben in 1.5.1) | – |
+| Webseiten-Prüfung (Sicherheit, Inhalt, Links) | ✅ | ✅ (Adresse vom Gründer eingetragen, erste Prüfung 09.12. 17:45) | ◐ (Ergebnis vom Gründer gemeldet; Einordnung von 2 der 6 Hinweise in 1.5.1 korrigiert) | – |
 | Webseiten-Besucherzahlen (Agent 1.5.0 + App 2.34.0) | ✅ | – (Token mit Leserecht nötig) | – | – |
 | Finanzen (Liquidität, Prognose, Wirtschaftlichkeit) | ✅ | ✅ | – | – |
 | Monatsabschluss und Finanzanalyse | ✅ | ✅ (App 2.34.0, 09.12.2026) | – | – |
 | Finanz-Entwürfe aus Belegen | ✅ | ✅ (App 2.34.0, 09.12.2026) | – | – |
-| Stripe nur lesend (Agent 1.5.0 + App 2.34.0) | ✅ | – (bereitgestellt im Prüfmodus; rk_-Schlüssel des Gründers, dann Berechtigungsprüfung und `STRIPE_AKTIV`) | – | – |
+| Stripe nur lesend (Agent 1.5.0 + App 2.34.0) | ✅ | ✅ (Prüfung bestanden 09.12. 18:47; `STRIPE_AKTIV = "1"` mit Agent 1.5.1) | – (erster Abruf und Anzeige durch den Gründer zu bestätigen) | – |
 | Strategische Entscheidungen | ✅ | ✅ (App 2.34.0, 09.12.2026) | – | – |
 | Lage und Fristen, wiederkehrende Aufgaben | ✅ | ✅ (App 2.34.0, 09.12.2026) | – | – |
 | Wochenplan mit Zeitbedarf | ✅ | ✅ (App 2.34.0, 09.12.2026) | – | – |
 | Selbstdiagnose, Störungsmeldung, Ursachenkatalog | ✅ | ✅ | ✅ | ✅ |
-| Selbstreparatur (Fehlerarten, Wartezeit, Sperre, `email_zugang` automatisch erledigen) | ✅ | ✅ (Agent 1.5.0 seit 09.12.2026) | ◐ | – |
+| Selbstreparatur (Fehlerarten, Wartezeit, Sperre, `email_zugang` automatisch erledigen; ab 1.5.1 wiederkehrende Störungen) | ✅ | ✅ (Agent 1.5.0 seit 09.12.2026) | ◐ (alte Störungen nach der Korrektur von selbst erledigt, Gründer 09.12.) | – |
 | Autonomie, Berechtigungen, Richtlinie | ✅ | ✅ | ✅ | ✅ |
 | Domainwechsel vorbereitet (Wechsel selbst im Januar) | ✅ | – | – | – |
 
@@ -159,8 +166,8 @@ Korrekturen gegenüber dem Stand „abends“ (Hinweise des Gründers, nachgepr�
 
 - **E (technisch entwickelt): Kernfunktionen 24 von 24 = 100 %**; einschließlich der optionalen Funktion 24 von 25 = 96 %.
   Bedingung: WebKit-Lauf in GitHub Actions für den Stand 2.34.0 grün (lokal Chromium iPhone/iPad/Desktop grün).
-- **A (aktiviert): 20 von 24 ≈ 83 %** (Stand 09.12.2026 nach Veröffentlichung von App 2.34.0 / Agent 1.5.0 und Einschalten der Überwachung). Offen: Webseiten-Prüfung (Adresse in der App), Stripe (Schlüssel), Besucherzahlen und Domainwechsel (Januar 2027).
-- **B (bestätigt): 11 ganze + 1 halbe = 11,5 von 24 ≈ 48 %** (E-Mail durch den Stabilitätstest bestätigt), **D (echte Daten): 3 ganze + 7 halbe = 6,5 von 24 ≈ 27 %** – abhängig von Betriebszeit, echten Kunden und dem Domainwechsel; das ist keine fehlende Entwicklung.
+- **A (aktiviert): 22 von 24 ≈ 92 %** (Stand 09.12.2026 abends: Webseiten-Prüfung eingetragen, Stripe aktiviert mit Agent 1.5.1). Offen: Besucherzahlen (Token mit Leserecht, zurückgestellt) und Domainwechsel (Januar 2027).
+- **B (bestätigt): 11 ganze + 3 halbe = 12,5 von 24 ≈ 52 %** (E-Mail durch den Stabilitätstest bestätigt; Erreichbarkeit und Webseiten-Prüfung am 09.12. erstmals vom Gründer bestätigt, je ◐), **D (echte Daten): 3 ganze + 7 halbe = 6,5 von 24 ≈ 27 %** – abhängig von Betriebszeit, echten Kunden und dem Domainwechsel; das ist keine fehlende Entwicklung.
 - Restliche technische Entwicklung: keine Pflichtfunktion offen. Offen sind Freigaben, Einrichtung (Zugangsdaten), Beobachtungszeit und die optionale Instagram-Statistik.
 
 ## Verbindlich seit 03.12.2026: Sicherheits- und Autonomierichtlinie

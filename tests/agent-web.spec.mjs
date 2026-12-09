@@ -4,7 +4,7 @@
 // vorbereiteter Lösung, defekte Links als Störung (erledigt sich bei Behebung), Domainwechsel nur als Vorschlag – nie DNS.
 import { test, expect } from "@playwright/test";
 import { handleAgent, runCron, sha256hex, normSettings } from "../server/agent-core.mjs";
-import { pruefeWebAdresse, analysiereSeite, interneLinks, HEADERS_VORSCHLAG } from "../server/agent-web.mjs";
+import { pruefeWebAdresse, analysiereSeite, interneLinks, HEADERS_VORSCHLAG, hstsVorgeladen } from "../server/agent-web.mjs";
 import { agentStore, readOnlyVault } from "../server/agent-store.mjs";
 import { d1Store } from "../server/d1-store.mjs";
 import { sqliteD1 } from "./sqlite-d1.mjs";
@@ -164,4 +164,51 @@ test("Ohne eingetragene Webseite bleibt alles wie bisher; Variable UEBERWACHUNG 
   expect(st.ueberwachung.ziele.map((x) => x.key)).toEqual(["webseite", "kunden-app"]);
   await runCron(s.deps, { now: T0 + 60e3 });
   expect(s.w.calls.some((c) => c.url.includes("alt.example.invalid"))).toBe(false); // alte Adresse wird nicht mehr abgerufen
+});
+
+// ab 1.5.1: Einordnung für Endungen auf der HSTS-Preload-Liste (z. B. .dev wie bei workers.dev) und Meta-CSP
+test("Analyse 1.5.1: Endung auf der HSTS-Preload-Liste → HSTS und http-Umleitung als „abgedeckt“, kein Befund; andere Endungen unverändert", async () => {
+  expect(hstsVorgeladen("https://seite.beispiel.workers.dev/")).toBe(true);
+  expect(hstsVorgeladen("https://beispiel.app/")).toBe(true);
+  for (const u of ["https://www.beispiel.me/", "https://beispiel.de/", "https://beispiel.com/", "https://dev.beispiel.com/", "kaputt"]) expect(hstsVorgeladen(u), u).toBe(false);
+  const DEV = "https://seite.beispiel.workers.dev/";
+  const a = analysiereSeite({ url: DEV, start: { status: 200, text: SEITE(), headers: {}, url: DEV }, http: { status: 200 }, robots: 200, sitemap: 404 });
+  expect(a.sicherheit.sort()).toEqual(["kein_nosniff", "kein_rahmenschutz", "keine_csp", "keine_referrer_policy"]);
+  expect(a.abgedeckt.sort()).toEqual(["http_ohne_weiterleitung", "kein_hsts"]);
+  // gleiche Seite unter .me (nicht vorgeladen) → weiterhin echte Befunde
+  const ME = "https://www.beispiel.me/";
+  const b = analysiereSeite({ url: ME, start: { status: 200, text: SEITE(), headers: {}, url: ME }, http: { status: 200 } });
+  expect(b.sicherheit).toEqual(expect.arrayContaining(["kein_hsts", "http_ohne_weiterleitung"]));
+  expect(b.abgedeckt).toEqual([]);
+  // CSP per <meta http-equiv> zählt als CSP, ersetzt aber nicht den Rahmenschutz (frame-ancestors gilt dort nicht)
+  const mitMeta = SEITE().replace("<title>", `<meta http-equiv="Content-Security-Policy" content="default-src 'self'; frame-ancestors 'none'"><title>`);
+  const c = analysiereSeite({ url: ME, start: { status: 200, text: mitMeta, headers: {}, url: ME } });
+  expect(c.sicherheit).not.toContain("keine_csp");
+  expect(c.sicherheit).toContain("kein_rahmenschutz");
+});
+
+test("Lauf 1.5.1: geänderte Befunde → Sammel-Vorgang wird aktualisiert (kein veralteter Titel, keine Doppelung); gleiche Befunde → kein neuer Vorgang", async () => {
+  const s = await setup();
+  await s.setze(NEU);
+  await runCron(s.deps, { now: T0 + 60e3 });
+  const sich = async (t) => (await s.offen(t)).filter((i) => i.titel.startsWith("Sicherheit der Webseite"));
+  let o = await sich(T0 + 2 * 60e3);
+  expect(o.length).toBe(1);
+  expect(o[0].titel).toMatch(/\(6\)$/);
+  expect(o[0].detail).toContain("Gemeinsame Ursache");
+  const id1 = o[0].id;
+  // Gründer ergänzt zwei Kopfzeilen → am Folgetag ein aktueller Vorgang mit 4 Befunden
+  s.w.headers = { "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin" };
+  await runCron(s.deps, { now: T0 + 25 * 3600e3 });
+  o = await sich(T0 + 25 * 3600e3 + 60e3);
+  expect(o.length).toBe(1);
+  expect(o[0].titel).toMatch(/\(4\)$/);
+  expect(o[0].id).not.toBe(id1);
+  expect(o[0].detail).not.toContain("Referrer-Policy fehlt");
+  // unverändert → derselbe Vorgang bleibt
+  await runCron(s.deps, { now: T0 + 49 * 3600e3 });
+  const o2 = await sich(T0 + 49 * 3600e3 + 60e3);
+  expect(o2.length).toBe(1);
+  expect(o2[0].id).toBe(o[0].id);
+  expect((await s.offen(T0 + 49 * 3600e3 + 60e3)).filter((i) => i.titel.startsWith("Verbesserungsvorschläge Webseite")).length).toBe(1);
 });
