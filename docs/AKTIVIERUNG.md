@@ -1,6 +1,6 @@
 # Aktivierung der Betriebsphase – gemeinsame Schritt-für-Schritt-Anleitung
 
-Stand: 08.12.2026 · gilt für App 2.34.0 / Agent 1.5.0 · Reihenfolge und Rückweg der Veröffentlichung: `docs/RELEASE-2.34.md`
+Stand: 09.12.2026 · **Teil A erledigt, B1 (Erreichbarkeit) und B2 aktiv** · App 2.34.0 / Agent 1.5.0 veröffentlicht · Reihenfolge und Rückweg der Veröffentlichung: `docs/RELEASE-2.34.md`
 
 Kurz: **Du erledigst nur die mit 👤 markierten Schritte.** Alles mit 🤖 macht Claude selbstständig, sobald die genannte
 Voraussetzung erfüllt ist. Zugangsdaten gibst du nie in den Chat ein, sondern nur direkt im jeweiligen Dashboard.
@@ -71,9 +71,9 @@ Webseite und DNS, erweiterte externe Zugriffsrechte, zusätzliche Kosten, extern
 ## Aktivierungsgrad (Prognose nach dem Maßstab „A“ in `docs/ENTWICKLUNGSSTAND.md`, 24 Kernfunktionen)
 | Stand | aktiv | Was hinzukommt |
 |---|---|---|
-| heute (App 2.29.2, Agent 1.3.3) | 13,5 von 24 ≈ 56 % | – |
+| 08.12.2026 (App 2.29.2, Agent 1.3.3) | 13,5 von 24 ≈ 56 % | – |
 | nach Teil A (Veröffentlichung) | 19 von 24 ≈ 79 % | Monatsabschluss, Finanz-Entwürfe, Entscheidungen, Lage/Fristen, Wochenplan, Selbstreparatur vollständig |
-| nach B1 (🤖) und B2 (Supabase 🤖, App-Store-ID 👤) | 20 von 24 ≈ 83 % | Erreichbarkeit Webseite und Kunden-App |
+| **09.12.2026: nach B1 und B2 (aktueller Stand)** | **20 von 24 ≈ 83 %** | Erreichbarkeit Webseite und Kunden-App |
 | nach Eintrag der Webseite in der App (👤) | 21 von 24 ≈ 88 % | tägliche Webseiten-Prüfung |
 | nach B4 | 22 von 24 ≈ 92 % | Stripe |
 | nach B5 und Domainwechsel (Januar 2027) | 24 von 24 = 100 % | Besucherzahlen, Domainwechsel |
