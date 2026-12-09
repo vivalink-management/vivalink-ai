@@ -18,8 +18,10 @@
 // - Zugang nur für gekoppelte Geräte (Tresor-Zugang der Synchronisierung, nur lesend geprüft); die verschlüsselten
 //   Unternehmensdaten bleiben unlesbar.
 
+import { pruefeWebAdresse, webPruefung } from "./agent-web.mjs";
 import { emailBereit, emailAbruf, emailStatus, googleStart, googleRueckruf, googleTrennen, EMAIL_INTERVALL_MS } from "./agent-email.mjs";
-export const AGENT_VERSION = "1.3.3";
+import { stripeJob, webStatJob, datenAntwort, fingerabdruck, FEHLER_ARTEN } from "./agent-daten.mjs";
+export const AGENT_VERSION = "1.5.0";
 
 /* Bereiche: Standardstufe und Obergrenze */
 export const AREAS = {
@@ -85,12 +87,26 @@ export const JOBS = {
   erreichbarkeit: { area: "technik", klasse: "lesen", titel: "Erreichbarkeit von Webseite und Kunden-App", everyMs: 3 * 3600e3 },
   // E-Mail: nur Kopfzeilen neuer Nachrichten (gmail.metadata), alle 30 Minuten – nur wenn Google verbunden ist
   email: { area: "email", klasse: "lesen", titel: "Neue E-Mails einordnen (nur Kopfzeilen)", everyMs: EMAIL_INTERVALL_MS },
+  // Webseite (ab 1.4.0): tägliche, schonende Prüfung von Sicherheit, Links, Inhalt und Domainwechsel – nur wenn eingetragen
+  webpruefung: { area: "webseite", klasse: "lesen", titel: "Webseiten-Prüfung (Sicherheit, Links, Inhalt)", everyMs: 24 * 3600e3 },
   // iOS-App im App Store: öffentliche Abfrage bei Apple (ohne Zugang), einmal täglich – nur wenn APPSTORE_IOS gesetzt ist
   appstore: { area: "technik", klasse: "lesen", titel: "iOS-App im App Store (öffentliche Abfrage)", everyMs: 24 * 3600e3 },
+  // ab 1.5.0: Stripe nur lesend (Monatssummen, Guthaben), alle 6 Stunden – nur wenn ein rk_-Schlüssel hinterlegt ist
+  stripe: { area: "finanzen", klasse: "lesen", titel: "Stripe-Monatssummen abrufen (nur lesend)", everyMs: 6 * 3600e3 },
+  // ab 1.5.0: Besucherzahlen der Webseite (Cloudflare Web Analytics), einmal täglich – nur wenn eingerichtet
+  webstatistik: { area: "webseite", klasse: "lesen", titel: "Besucherzahlen der Webseite abrufen", everyMs: 24 * 3600e3 },
 };
+/* ab 1.5.0: Fehlerarten. Vorübergehend → Wiederholung mit wachsender Wartezeit (15 Min. … 6 Std.); Berechtigung,
+   Sicherheit, Einrichtung → sofort Störung melden und Aufgabe sperren, bis sich die Zugangsdaten ändern. */
+export const SPERR_ARTEN = Object.freeze(["berechtigung", "sicherheit", "konfiguration"]);
+export const wartezeit = (fails) => Math.min(6 * 3600e3, 15 * 60e3 * 2 ** Math.max(0, fails - 1));
 const eigeneDomains = (env = {}) => String(env.EIGENE_DOMAINS || "").split(",").map((x) => x.trim().toLowerCase()).filter((x) => /^[a-z0-9.-]+\.[a-z]{2,}$/.test(x));
 
 /* Grenzen (kostenloser Tarif: 100.000 Anfragen/Tag, D1 100.000 geschriebene Zeilen/Tag, 50 Unteranfragen je Aufruf) */
+/* ab 1.5.0: Zeitplan-Läufe starten alle 15 Min. mit einigen Sekunden Schwankung. Ohne Toleranz verpasst eine Aufgabe mit
+   30-Minuten-Takt den Lauf, wenn er Sekunden früher startet als der vorige, und läuft erst nach 45 Min. (beobachtet beim
+   E-Mail-Abruf am 08./09.12.2026). 2 Min. Toleranz ist kleiner als der Lauf-Abstand, verdoppelt also nie einen Abruf. */
+export const TAKT_TOLERANZ_MS = 2 * 60e3;
 export const LIMITS = {
   stepsPerRun: 10, // ausgeführte Aktionen je Lauf
   newItemsPerRun: 20,
@@ -127,7 +143,7 @@ export function externText(s, n = 2000) {
 
 /* ---------- Einstellungen ---------- */
 export function defaultSettings() {
-  return { levels: Object.fromEntries(Object.entries(AREAS).map(([k, a]) => [k, a.def])), notaus: false, auto: {}, gesundheitStunde: 4 };
+  return { levels: Object.fromEntries(Object.entries(AREAS).map(([k, a]) => [k, a.def])), notaus: false, auto: {}, gesundheitStunde: 4, webseite: null };
 }
 /* Obergrenze aller Stufen auf dem Server (Worker-Variable AGENT_MAX_STUFE, z. B. "2" = nur Beobachten und Vorbereiten) –
    gilt zusätzlich zu den Grenzen je Bereich und lässt sich in der App nicht überschreiten */
@@ -147,7 +163,9 @@ export function normSettings(s, env = {}) {
   const auto = {};
   for (const [t, v] of Object.entries(o.auto || {})) if (ACTIONS[t] && ACTIONS[t].klasse === "ausfuehren" && !istVerboten(t) && v === true) auto[t] = true;
   const h = Number(o.gesundheitStunde);
-  return { levels, notaus: o.notaus === true, auto, gesundheitStunde: Number.isInteger(h) && h >= 0 && h < 24 ? h : d.gesundheitStunde };
+  // ab 1.4.0: Adresse der eigenen Webseite (nur der Gründer ändert sie in der App; ungültig → keine Adresse)
+  const w = pruefeWebAdresse(o.webseite);
+  return { levels, notaus: o.notaus === true, auto, gesundheitStunde: Number.isInteger(h) && h >= 0 && h < 24 ? h : d.gesundheitStunde, webseite: w.ok ? w.url : null };
 }
 
 /* ---------- Berechtigung (einzige Stelle, die über Aktionen entscheidet) ---------- */
@@ -284,7 +302,8 @@ async function execute(c, it, settings, deps) {
 }
 
 /* ---------- Täglicher technischer Gesundheitscheck (erster Anwendungsfall) ---------- */
-async function probe(c, url, init = {}) {
+async function probe(c, url, init0 = {}) {
+  const { kopf, ...init } = init0;
   if (c.sub >= LIMITS.subPerRun) return { ok: false, status: 0, error: "Grenze Unteranfragen" };
   c.sub++;
   const t0 = Date.now();
@@ -294,12 +313,33 @@ async function probe(c, url, init = {}) {
     const r = await c.fetch(url, { ...init, signal: ac.signal, headers: { "user-agent": "vivalink-agent/" + AGENT_VERSION, ...(init.headers || {}) } });
     const text = await r.text();
     const hd = r.headers && typeof r.headers.get === "function" ? r.headers : null;
-    return { ok: r.ok, status: r.status, text: text.slice(0, 200000), ms: Date.now() - t0, server: hd ? str(hd.get("server") || "", 40) : "", url: r.url || "" };
+    const out = { ok: r.ok, status: r.status, text: text.slice(0, 200000), ms: Date.now() - t0, server: hd ? str(hd.get("server") || "", 40) : "", url: r.url || "" };
+    // ab 1.4.0 (Webseiten-Prüfung): nur sicherheitsrelevante Kopfzeilen, gekürzt; keine Cookies
+    if (kopf && hd) {
+      out.headers = {};
+      for (const n of ["strict-transport-security", "x-content-type-options", "x-frame-options", "content-security-policy", "referrer-policy", "permissions-policy"]) if (hd.get(n)) out.headers[n] = str(hd.get(n), 400);
+      out.location = str(hd.get("location") || "", 200);
+    }
+    return out;
   } catch (e) {
     return { ok: false, status: 0, error: ac.signal.aborted ? "Zeitüberschreitung" : "nicht erreichbar (" + str(e && e.message, 60) + ")", ms: Date.now() - t0 };
   } finally {
     clearTimeout(tm);
   }
+}
+/* ab 1.5.0: Abruf für Datenquellen (Stripe, Cloudflare) – mitgezählt, mit Zeitlimit; Fehler werden in den Modulen eingeordnet */
+function zaehlHttp(c) {
+  return async (url, init = {}) => {
+    if (c.sub >= LIMITS.subPerRun) throw new Error("Grenze Unteranfragen");
+    c.sub++;
+    const ac = new AbortController();
+    const tm = setTimeout(() => ac.abort(), 10000);
+    try {
+      return await c.fetch(url, { ...init, signal: ac.signal, headers: { "user-agent": "vivalink-agent/" + AGENT_VERSION, ...(init.headers || {}) } });
+    } finally {
+      clearTimeout(tm);
+    }
+  };
 }
 export const HEALTH_CODES = {
   app_offline: { sev: 3, titel: "Management AI nicht erreichbar", rat: "Veröffentlichung (GitHub Pages) prüfen" },
@@ -312,6 +352,10 @@ export const HEALTH_CODES = {
   web_down: { sev: 3, titel: "Nicht erreichbar", rat: "Im Browser öffnen und beim Anbieter (Hosting, App-Plattform) prüfen; der Agent ändert dort nichts" },
   web_langsam: { sev: 1, titel: "Ungewöhnlich langsam", rat: "Im Browser öffnen; bei Dauer Statusseite des Anbieters prüfen (Squarespace, Cloudflare). Der Agent ändert nichts" },
   appstore_fehlt: { sev: 3, titel: "iOS-App im App Store nicht auffindbar", rat: "In App Store Connect den Status der App prüfen (z. B. aus dem Verkauf genommen, Vertrag/Steuerformulare, Land); der Agent ändert nichts" },
+  stripe_zugang: { sev: 2, titel: "Stripe-Abruf gesperrt: Schlüssel ungültig, ohne Leserecht oder zu weit reichend", rat: "In Stripe einen eingeschränkten Schlüssel (rk_) nur mit Leserecht für Guthaben/Buchungen anlegen und als Geheimnis STRIPE_LESESCHLUESSEL beim Agenten hinterlegen; der Agent fragt erst nach einer Änderung wieder ab" },
+  stripe_abruf: { sev: 1, titel: "Stripe-Abruf wiederholt gestört", rat: "Meist vorübergehend (Netz, Nutzungsgrenze); Statusseite von Stripe prüfen. Der Agent wiederholt mit Wartezeit" },
+  webstatistik_zugang: { sev: 1, titel: "Besucherstatistik gesperrt: Token, Konto- oder Seitenkennung fehlerhaft", rat: "Cloudflare-Token nur mit „Account Analytics: Read“ sowie CF_WEB_KONTO und CF_WEB_SEITE prüfen; der Agent fragt erst nach einer Änderung wieder ab" },
+  webstatistik_abruf: { sev: 1, titel: "Besucherstatistik wiederholt nicht abrufbar", rat: "Meist vorübergehend; Cloudflare-Statusseite prüfen. Der Agent wiederholt mit Wartezeit" },
   web_umleitung: { sev: 2, titel: "Unerwartete Weiterleitung", rat: "Sofort im Browser prüfen, wohin die Adresse führt; DNS- und Weiterleitungs-Einstellungen beim Anbieter kontrollieren. Der Agent ändert nichts" },
 };
 /* Art einer Störung (nur aus Statuscode und Fehlermeldung; keine Inhalte). 525/526: Cloudflare meldet ein Zertifikatsproblem. */
@@ -386,9 +430,19 @@ export function supabaseZiel(env = {}) {
   if (u.protocol !== "https:" || !/^[a-z0-9]{10,40}\.supabase\.co$/.test(u.hostname) || u.username || u.password || u.search || !u.pathname.startsWith("/functions/v1/")) return null;
   return { key: "supabase", name: "Supabase (Server der Apps)", url: u.href };
 }
-export const alleZiele = (env = {}) => [...webZiele(env), ...[supabaseZiel(env)].filter(Boolean)];
-async function webCheck(c) {
-  const ziele = alleZiele(c.env);
+/* ab 1.4.0: die Webseite aus den Einstellungen des Gründers hat den festen Schlüssel „webseite“ – beim Domainwechsel ändert
+   sich nur die Adresse, Verlauf und Messwerte (Antwortzeit, Anbieter) bleiben erhalten. Die Variable UEBERWACHUNG bleibt für
+   weitere Adressen (z. B. Kunden-App); ein dortiger Eintrag „Webseite“ wird von der Einstellung ersetzt. */
+export function webseiteZiel(s = {}) {
+  const w = pruefeWebAdresse(s && s.webseite);
+  return w.ok && w.url ? { key: "webseite", name: "Webseite", url: w.url } : null;
+}
+export const alleZiele = (env = {}, s = {}) => {
+  const w = webseiteZiel(s);
+  return [...(w ? [w] : []), ...webZiele(env).filter((z) => !w || z.key !== "webseite"), ...[supabaseZiel(env)].filter(Boolean)];
+};
+async function webCheck(c, s) {
+  const ziele = alleZiele(c.env, s);
   if (!ziele.length) return { ok: true, text: "keine Adressen eingetragen" };
   const sum = [];
   for (const z of ziele) {
@@ -479,6 +533,9 @@ async function appStoreCheck(c) {
     at: c.now,
     abfrage: "ok",
     gefunden: !!a,
+    // ab 1.5.0: Solange die App noch nie im Store gefunden wurde (Start ausstehend, z. B. „Ready for Review“), ist ein
+    // fehlender Treffer keine Störung. Erst nach dem ersten Fund gilt ein Verschwinden als Störung.
+    jeGefunden: !!a || !!m.jeGefunden,
     fehltFolge: a ? 0 : (m.fehltFolge || 0) + 1,
     version: a ? str(a.version || "", 20) : m.version || null,
     versionDatum: a ? str(a.currentVersionReleaseDate || "", 30) : m.versionDatum || null,
@@ -488,11 +545,12 @@ async function appStoreCheck(c) {
   await c.store.putMeta("appstore:ios", n);
   const idem = "gesundheit:appstore_fehlt";
   if (a) await resolveIdem(c, idem, "wieder im App Store auffindbar (Version " + n.version + ")");
-  else if (n.fehltFolge >= 2) await createItem(c, { area: "technik", titel: HEALTH_CODES.appstore_fehlt.titel, detail: "Apple meldet bei " + n.fehltFolge + " Abfragen in Folge keinen Treffer (Land " + land + "). Empfehlung: " + HEALTH_CODES.appstore_fehlt.rat, sev: HEALTH_CODES.appstore_fehlt.sev, idem, action: { type: "hinweis" } });
+  if (a && !m.jeGefunden && m.gefunden === false) await createItem(c, { area: "technik", titel: "Kunden-App jetzt öffentlich im App Store (Version " + n.version + ")", detail: "Erster Treffer der öffentlichen Abfrage bei Apple (Land " + land + "). Ab jetzt meldet der Agent ein Verschwinden aus dem Store als Störung. Nur zur Kenntnis.", sev: 1, idem: "appstore:erstmals", action: { type: "hinweis" } });
+  else if (!a && n.jeGefunden && n.fehltFolge >= 2) await createItem(c, { area: "technik", titel: HEALTH_CODES.appstore_fehlt.titel, detail: "Apple meldet bei " + n.fehltFolge + " Abfragen in Folge keinen Treffer (Land " + land + "). Empfehlung: " + HEALTH_CODES.appstore_fehlt.rat, sev: HEALTH_CODES.appstore_fehlt.sev, idem, action: { type: "hinweis" } });
   if (a && m.version && n.version && m.version !== n.version) await createItem(c, { area: "technik", titel: "Neue iOS-Version im App Store: " + n.version, detail: "Vorher " + str(m.version, 20) + ". Nur zur Kenntnis.", sev: 1, idem: "appstore:version:" + n.version, action: { type: "hinweis" } });
   if (a && typeof m.bewertung === "number" && typeof n.bewertung === "number" && m.bewertung - n.bewertung >= 0.3)
     await createItem(c, { area: "technik", titel: "Bewertung der iOS-App gesunken", detail: m.bewertung + " → " + n.bewertung + " (" + n.bewertungen + " Bewertungen). Empfehlung: neue Bewertungen in App Store Connect lesen; der Agent antwortet nicht.", sev: 2, idem: "appstore:bewertung:" + day(c.now), action: { type: "hinweis" } });
-  return { ok: true, text: a ? "im App Store, Version " + n.version : "kein Treffer (" + n.fehltFolge + "× in Folge)" };
+  return { ok: true, text: a ? "im App Store, Version " + n.version : n.jeGefunden ? "kein Treffer (" + n.fehltFolge + "× in Folge)" : "noch nicht öffentlich im App Store (Start ausstehend) – keine Störung" };
 }
 async function healthCheck(c, settings, deps) {
   const env = c.env;
@@ -583,15 +641,23 @@ export async function runCron(deps, { now = Date.now(), manual = null } = {}) {
       if (lvl < NEED[job.klasse]) continue;
       const js = ((await c.store.getMeta("job:" + name)) || { v: {} }).v;
       if (js.pausiert && !manual) continue;
-      const due = manual || job.everyRun || (job.daily && js.lastDay !== day(now) && new Date(now).getUTCHours() >= s.gesundheitStunde) || (job.everyMs && (!js.last || now - js.last >= job.everyMs));
+      // ab 1.5.0: gesperrt bis die Zugangsdaten sich ändern; vorübergehende Störungen erst nach Ablauf der Wartezeit
+      const fp = await fingerabdruck(name, c.env);
+      if (js.gesperrt && !manual && js.gesperrt.fp === fp) continue;
+      if (js.naechster && !manual && now < js.naechster) continue;
+      const due = manual || job.everyRun || (job.daily && js.lastDay !== day(now) && new Date(now).getUTCHours() >= s.gesundheitStunde) || (job.everyMs && (!js.last || now - js.last >= job.everyMs - TAKT_TOLERANZ_MS)) || (js.naechster && now >= js.naechster); // ab 1.5.0: Wiederholung nach Wartezeit
       if (!due) continue;
       try {
         let r;
         if (name === "gesundheit") r = await healthCheck(c, s, deps);
         else if (name === "selbstpruefung") r = (await selfCheck(c, q, s), { ok: true, text: "ok" });
         else if (name === "erreichbarkeit") {
-          if (!alleZiele(c.env).length) continue; // nicht eingerichtet: kein Abruf, kein Protokolleintrag
-          r = await webCheck(c);
+          if (!alleZiele(c.env, s).length) continue; // nicht eingerichtet: kein Abruf, kein Protokolleintrag
+          r = await webCheck(c, s);
+        } else if (name === "webpruefung") {
+          const w = webseiteZiel(s);
+          if (!w) continue; // keine Webseite eingetragen: kein Abruf, kein Protokolleintrag
+          r = await webPruefung(c, w, { probe, createItem, resolveIdem, eigeneDomains: eigeneDomains(c.env) });
         } else if (name === "appstore") {
           if (!appStoreKennung(c.env)) continue; // nicht eingerichtet: kein Abruf, kein Protokolleintrag
           r = await appStoreCheck(c);
@@ -599,18 +665,40 @@ export async function runCron(deps, { now = Date.now(), manual = null } = {}) {
           if (!emailBereit(c.env)) continue;
           r = await emailAbruf(c, createItem, { eigeneDomains: eigeneDomains(c.env) });
           if (!r) continue; // nicht verbunden: kein Abruf, kein Protokolleintrag
+        } else if (name === "stripe") {
+          r = await stripeJob(c, { http: zaehlHttp(c), budget: () => LIMITS.subPerRun - c.sub });
+          if (!r) continue; // nicht eingerichtet: kein Abruf, kein Protokolleintrag
+        } else if (name === "webstatistik") {
+          r = await webStatJob(c, { http: zaehlHttp(c) });
+          if (!r) continue;
         }
-        await c.store.putMeta("job:" + name, { ...js, last: now, lastDay: job.daily ? day(now) : js.lastDay, fails: 0, pausiert: false, ergebnis: str(r && r.text, 200) });
+        await c.store.putMeta("job:" + name, { ...js, last: now, lastDay: job.daily ? day(now) : js.lastDay, fails: 0, pausiert: false, ergebnis: str(r && r.text, 200), gesperrt: null, naechster: null, fehlerArt: null, fehler: null });
         if (name !== "selbstpruefung") await c.protokoll({ art: "aufgabe", was: job.titel, bereich: job.area, klasse: job.klasse, ergebnis: str(r && r.text, 200), manuell: !!manual });
         out.jobs.push({ name, ok: true, text: r && r.text });
         if (!job.everyRun) await resolveIdem(c, "gesundheit:agent_job:" + name, "Aufgabe läuft wieder");
+        // ab 1.5.0: alte Zugangsstörungen nach erfolgreichem Abruf automatisch schließen (Code in agent-email unverändert)
+        if (name === "email" && r && r.ok) await resolveIdem(c, "gesundheit:email_zugang", "E-Mail-Abruf wieder erfolgreich");
+        if (name === "stripe") for (const k of ["stripe_zugang", "stripe_abruf"]) await resolveIdem(c, "gesundheit:" + k, "Stripe-Abruf wieder erfolgreich");
+        if (name === "webstatistik") for (const k of ["webstatistik_zugang", "webstatistik_abruf"]) await resolveIdem(c, "gesundheit:" + k, "Besucherstatistik wieder abrufbar");
       } catch (e) {
         const fails = (js.fails || 0) + 1;
+        const art = e && FEHLER_ARTEN[e.art] ? e.art : null;
+        const hc = e && HEALTH_CODES[e.code] ? e.code : null;
+        if (art && SPERR_ARTEN.includes(art)) {
+          // keine Wiederholung mit denselben Zugangsdaten (schützt fremde Konten vor Fehlversuchen); keine Pause nötig
+          await c.store.putMeta("job:" + name, { ...js, last: now, fails, pausiert: false, gesperrt: { art, fp, seit: now }, naechster: null, fehlerArt: art, fehler: str(e.message, 200) });
+          await c.protokoll({ art: "aufgabe", was: job.titel, bereich: job.area, ergebnis: "gesperrt", grund: str(e.message, 200), fehlerArt: art });
+          if (hc) await createItem(c, { area: "technik", titel: HEALTH_CODES[hc].titel, detail: FEHLER_ARTEN[art] + ". " + str(e.message, 200) + ". " + HEALTH_CODES[hc].rat + ".", sev: art === "sicherheit" ? 3 : HEALTH_CODES[hc].sev, idem: "gesundheit:" + hc, action: { type: "hinweis" } });
+          out.jobs.push({ name, ok: false, art });
+          continue;
+        }
         const pausiert = fails >= LIMITS.jobFailsPause;
-        await c.store.putMeta("job:" + name, { ...js, last: now, fails, pausiert, fehler: str(e && e.message, 200) });
-        await c.protokoll({ art: "aufgabe", was: job.titel, bereich: job.area, ergebnis: "fehler", grund: str(e && e.message, 200), pausiert });
+        const naechster = art === "voruebergehend" && !pausiert ? now + wartezeit(fails) : null;
+        await c.store.putMeta("job:" + name, { ...js, last: now, fails, pausiert, naechster, fehlerArt: art, fehler: str(e && e.message, 200) });
+        await c.protokoll({ art: "aufgabe", was: job.titel, bereich: job.area, ergebnis: "fehler", grund: str(e && e.message, 200), pausiert, ...(art ? { fehlerArt: art } : {}) });
+        if (art === "voruebergehend" && hc && fails >= 3) await createItem(c, { area: "technik", titel: HEALTH_CODES[hc].titel, detail: fails + " Fehlschläge in Folge. " + FEHLER_ARTEN[art] + ". " + HEALTH_CODES[hc].rat + ".", sev: HEALTH_CODES[hc].sev, idem: "gesundheit:" + hc, action: { type: "hinweis" } });
         if (pausiert) await createItem(c, { area: "technik", titel: HEALTH_CODES.agent_job.titel + ": " + job.titel, detail: fails + " Fehlschläge in Folge, zuletzt: " + str(e && e.message, 200) + ". Mit „Erneut ausführen“ wieder starten.", sev: 2, idem: "gesundheit:agent_job:" + name, action: { type: "hinweis" } });
-        out.jobs.push({ name, ok: false });
+        out.jobs.push({ name, ok: false, ...(art ? { art } : {}) });
       }
     }
     // Ausführung: freigegebene bzw. per Regel erlaubte Vorgänge (begrenzt je Lauf und Tag)
@@ -682,7 +770,7 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
     const age = run ? Math.round((now - run.v.at) / 60e3) : null;
     return json(200, { ok: run ? now - run.v.at < LIMITS.staleRunMs : false, service: "vivalink-agent", version: AGENT_VERSION, letzterLaufMin: age, notaus: s.notaus || (deps.env || {}).AGENT_AUS === "1", stoerungen: open });
   }
-  if (method !== "POST" || !/^\/v1\/agent\/(status|eingang|entscheiden|einstellungen|protokoll|ausfuehren|google\/start|google\/trennen)$/.test(path)) return json(404, { error: "not found" });
+  if (method !== "POST" || !/^\/v1\/agent\/(status|eingang|entscheiden|einstellungen|protokoll|ausfuehren|daten|google\/start|google\/trennen)$/.test(path)) return json(404, { error: "not found" });
   if (await blocked(store, client, now)) return json(429, { error: "too many attempts" });
   if (typeof body !== "string" || body.length > 20000) return json(413, { error: "too large" });
   let b;
@@ -708,7 +796,10 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
     if (what === "status") {
       const run = await c.store.getMeta("run");
       const jobs = {};
-      for (const n of Object.keys(JOBS)) jobs[n] = { titel: JOBS[n].titel, ...(((await c.store.getMeta("job:" + n)) || {}).v || {}) };
+      for (const n of Object.keys(JOBS)) {
+        const v = ((await c.store.getMeta("job:" + n)) || {}).v || {};
+        jobs[n] = { titel: JOBS[n].titel, ...v, gesperrt: v.gesperrt ? { art: v.gesperrt.art, seit: v.gesperrt.seit } : null }; // ohne Fingerabdruck
+      }
       const q = await quota(c);
       return json(200, {
         version: AGENT_VERSION,
@@ -723,12 +814,19 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
         laeufe: run ? run.v.n : 0,
         aufgaben: jobs,
         gesundheit: ((await c.store.getMeta("gesundheit:letzter")) || {}).v || null,
-        ueberwachung: alleZiele(c.env).length ? ((await c.store.getMeta("web:letzter")) || {}).v || { at: null, ziele: alleZiele(c.env).map((z) => ({ key: z.key, name: z.name, ok: null })) } : null,
+        ueberwachung: alleZiele(c.env, s).length ? ((await c.store.getMeta("web:letzter")) || {}).v || { at: null, ziele: alleZiele(c.env, s).map((z) => ({ key: z.key, name: z.name, ok: null })) } : null,
+        webseite: { url: s.webseite || null, pruefung: s.webseite ? ((await c.store.getMeta("webpruefung:webseite")) || {}).v || null : null },
         appstore: appStoreKennung(c.env) ? ((await c.store.getMeta("appstore:ios")) || {}).v || { at: null } : null,
         kontingent: { ...q, grenzen: { anfragen: LIMITS.requestsPerDay, schreiben: LIMITS.writesPerDay, kostenlos: 100000 } },
         offen: await c.store.countItems("offen"),
         email: await emailStatus(c),
       });
+    }
+    if (what === "daten") {
+      // ab 1.5.0: nur Summen (Stripe-Monate, Guthaben, Besucher je Tag) – keine Einzelbuchungen, keine Zugangsdaten
+      const jobs = {};
+      for (const n of ["stripe", "webstatistik"]) jobs[n] = ((await c.store.getMeta("job:" + n)) || {}).v || {};
+      return json(200, await datenAntwort(c, jobs));
     }
     if (what === "google/start") {
       const r = await googleStart(c, wer);
@@ -747,6 +845,7 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
     if (what === "einstellungen") {
       if (!b.neu) return json(200, { einstellungen: s, ver });
       if (!Number.isInteger(b.ver) || b.ver !== ver) return json(409, { error: "geändert", ver });
+      if (b.neu && b.neu.webseite != null && b.neu.webseite !== "" && !pruefeWebAdresse(b.neu.webseite).ok) return json(400, { error: "Webseite: " + pruefeWebAdresse(b.neu.webseite).why });
       const n = normSettings(b.neu, c.env);
       if (!(await c.store.casMeta("settings", n, ver))) return json(409, { error: "geändert", ver: (await settingsOf(c)).ver });
       const diff = [];
@@ -754,6 +853,7 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
       if (n.notaus !== s.notaus) diff.push("Not-Aus " + (n.notaus ? "EIN" : "aus"));
       for (const t of new Set([...Object.keys(n.auto), ...Object.keys(s.auto)])) if (!!n.auto[t] !== !!s.auto[t]) diff.push("Regel " + t + (n.auto[t] ? " erlaubt" : " entzogen"));
       if (n.gesundheitStunde !== s.gesundheitStunde) diff.push("Gesundheitscheck " + n.gesundheitStunde + " Uhr UTC");
+      if ((n.webseite || null) !== (s.webseite || null)) diff.push("Webseite: " + (s.webseite || "keine") + " → " + (n.webseite || "keine"));
       await c.protokoll({ art: "einstellung", wer, was: diff.join("; ") || "unverändert" });
       return json(200, { einstellungen: n, ver: ver + 1 });
     }

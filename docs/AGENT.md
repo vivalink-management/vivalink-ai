@@ -77,7 +77,7 @@ Probleme werden zu priorisierten Vorgängen mit Empfehlung, ohne Doppelungen. Is
 
 ### 6a. Erreichbarkeit von Webseite und Kunden-App (ab Agent 1.2.0)
 - Alle 3 Stunden ein einfacher Abruf (GET) je Adresse, ohne Anmeldung. Der Agent ändert dort nichts; er hat keinen Zugang.
-- Adressen nur über die Worker-Variable `UEBERWACHUNG`, die der Gründer setzt: `Webseite=https://…,Kunden-App=https://…` (höchstens 4, nur HTTPS, keine Zugangsdaten, keine Schlüssel in der Adresse). Leer = keine Abrufe.
+- Adressen nur über `UEBERWACHUNG` (ab 08.12.2026 als Worker-Secret, nicht in `agent-wrangler.toml`, weil das Repository öffentlich ist), Inhalt legt der Gründer fest: `Webseite=https://…,Kunden-App=https://…` (höchstens 4, nur HTTPS, keine Zugangsdaten, keine Schlüssel in der Adresse). Leer = keine Abrufe.
 - Störung „Nicht erreichbar: <Name>“ erst nach 2 Fehlschlägen in Folge; erledigt erst nach einer wieder erfolgreichen Prüfung (Statuscode und Antwortzeit im Grund).
 - Gespeichert werden nur Status, Antwortzeit, Fehlerzahl und ein Fingerabdruck des Inhalts (zur Anzeige „zuletzt geändert“), nie der Inhalt selbst.
 - Not-Aus und Stufe „Aus“ (Technik) verhindern die Abrufe. Tests: `tests/agent-ueberwachung.spec.mjs`.
@@ -162,6 +162,14 @@ Ein Konnektor ist ein Modul `run(type, args)`. Seine Zugänge liegen nur als Wor
 - Statt domainweiter Delegation, die technisch nicht auf ein Postfach begrenzbar ist, wird eine **interne OAuth-App** verwendet. Sie ist an genau das Geschäftspostfach gebunden.
 - Im Hintergrund werden nur Metadaten verarbeitet, Inhalte nur auf dem Gerät.
 
+### 7a. Ab 1.5.0: Stripe und Besucherzahlen (nur lesend)
+- Aufgaben `stripe` (Bereich Finanzen, alle 6 Std.) und `webstatistik` (Bereich Webseite, täglich), Klasse „lesen“. Ohne Geheimnis
+  `STRIPE_LESESCHLUESSEL` bzw. `CF_WEB_TOKEN`/`CF_WEB_KONTO`/`CF_WEB_SEITE` übersprungen (kein Abruf, kein Protokoll).
+- Fehlerarten: vorübergehend → `naechster` (Wartezeit 15 Min. … 6 Std.); Berechtigung/Sicherheit/Einrichtung → `gesperrt`
+  bis zur Änderung des Fingerabdrucks der Zugangsdaten; „Erneut ausführen“ hebt Wartezeit und Sperre einmalig auf.
+- `POST /v1/agent/daten`: Monatssummen, Guthaben, Tageswerte – nur Summen. Einzelheiten `docs/STRIPE.md`, `docs/WEBSTATISTIK.md`.
+- `email_zugang` wird nach erfolgreichem E-Mail-Abruf automatisch erledigt (Code nur in `agent-core.mjs`).
+
 ## 8. Tests
 - **`tests/agent-core.spec.mjs`** (9 Tests):
   - Zugang und Fehlversuche;
@@ -179,11 +187,23 @@ Ein Konnektor ist ein Modul `run(type, args)`. Seine Zugänge liegen nur als Wor
 - **`tests/layout.spec.mjs`:** neue Ansicht auf Desktop, iPhone (auch 375 und 320 px) und iPad, ohne Überlauf, abgeschnittene Texte oder zu kleine Tippflächen.
 - In GitHub Actions laufen alle Tests zusätzlich in WebKit (Safari-Technik), und der echte Agent-Worker wird mitgestartet.
 
+### 6d. Webseiten-Prüfung (ab Agent 1.4.0, `server/agent-web.mjs`, noch nicht bereitgestellt)
+- Adresse als Einstellung `webseite` (vom Gründer in der App, Freigabe-Stufe 2 „agent.webseite“); nur https, öffentliche Domain, ohne Zugangsdaten, Parameter oder Anker. Ersetzt einen Eintrag „Webseite“ aus `UEBERWACHUNG`; der Schlüssel bleibt `webseite` (Verlauf bleibt beim Domainwechsel).
+- Aufgabe `webpruefung` (Bereich webseite, Klasse lesen, alle 24 h): Startseite (mit Kopfzeilen), http-Variante (ohne Folgen der Weiterleitung), robots.txt, sitemap.xml, bis zu 6 interne Pfade. Nur GET, höchstens 10 Abrufe.
+- Gespeichert in `webpruefung:webseite`: Zeitpunkt, Befund-Codes, Zahlen, Pfade. Keine Inhalte.
+- Vorgänge: `web_pruefung:sicherheit:webseite` (Hinweis mit `_headers`-Vorschlag), `web_pruefung:inhalt:webseite` (Hinweis), `gesundheit:web_links:webseite` (Störung), `web_domain:webseite:<host>` (Vorschlag „neue Hauptadresse übernehmen“). Alle erledigen sich, sobald der Befund verschwindet. Keine Domain-, DNS- oder Webseitenänderung.
+- Tests: `tests/agent-web.spec.mjs`, `tests/agent-update-140.spec.mjs`, App/Layout in `tests/agent-app.spec.mjs` und `tests/layout.spec.mjs`. Anleitung: `docs/WEBSEITE.md`.
+
 ## 9. Bereitstellung (nur nach Freigabe)
+
+### Agent 1.4.0 (vorbereitet, nicht bereitgestellt)
+- Erst nach dem Langzeit-Stabilitätstest der Google-Verbindung und nach Freigabe. Ablauf wie 1.3.3 (`versions upload`, Vorher/Nachher, `versions deploy`), keine neuen Bindungen, Variablen oder Secrets.
+- E-Mail-Teil unverändert; Rückkehr auf 1.3.3 `c72bf2e9` (1.3.3 ignoriert die Einstellung `webseite`; wird darunter eine Einstellung gespeichert, muss die Adresse später neu eingetragen werden).
 
 **Stand 07.12.2026, 12:20 UTC:** Agent 1.3.0 ist bereitgestellt (Version `a6cf03b9`, aus `main` caccb05). Rückkehrpunkt 1.2.0: `701b2ca7` (davor 1.1.0: `aa787c1d`). Supabase-Prüfung und App-Store-Abfrage sind nicht eingerichtet (leere Variablen). Ablauf und Ergebnisse stehen in `docs/ENTWICKLUNGSSTAND.md`. Gerätetest des Not-Aus am 07.12.2026 bestanden; der Nachweis erfolgt über das geschützte Protokoll in der App.
 
-### Agent 1.3.3 (vorbereitet 07./08.12.2026, Bereitstellung nur mit Freigabe)
+### Agent 1.3.3 (bereitgestellt 08.12.2026, PR #49, Version `c72bf2e9`)
+- Bereitstellung nach grüner CI (Chromium und WebKit, 2329 bestanden) und Freigabe des Gründers. Bindungen, Variablen und Secret-Namen sind identisch mit der Vorversion. Rückkehrpunkt: `9297bb02-d889-4081-8a23-bcda6f58f226` (Code 1.3.2 mit dem aktuellen Client-Secret).
 - Entzug bei Google: Meldet Google beim Erneuern des Zugangs `invalid_grant`, gilt der Zugang als widerrufen oder abgelaufen. Der Agent löscht dann den ungültigen Schlüssel und speichert `google:zugang = { widerrufen }`. Danach ruft er Google nicht mehr auf, bis der Gründer neu verbindet; es gibt keine automatische Wiederverbindung. Andere Fehler zählen als vorübergehend.
 - `email:stand.at` ist nur noch der letzte **erfolgreiche** Abruf; Fehlversuche stehen in `fehlerAt`/`fehler`. Ältere Stände ohne `fehlerAt` werden als Fehlversuch gelesen.
 - Status `email`: `verbunden`, `widerrufen`, `letzterAbruf`, `letzterFehlversuch`, `fehler`.

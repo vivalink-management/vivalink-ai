@@ -34,6 +34,11 @@ document.addEventListener("click", async (e) => {
     const ex = taskEdit && S.tasks.find((y) => y.id === taskEdit);
     if (ex) {
       Object.assign(ex, { title: t, prio: val("t-p"), area: val("t-a"), due: val("t-d"), after: makesCycle(ex.id, val("t-after")) ? "" : val("t-after") });
+      if (TASK_REP[val("t-rep")]) ex.rep = val("t-rep");
+      else delete ex.rep;
+      const mn = Number(val("t-min"));
+      if (mn >= 5 && mn <= 2400) ex.min = Math.round(mn);
+      else delete ex.min;
       touch(ex);
       close();
       await save();
@@ -50,6 +55,8 @@ document.addEventListener("click", async (e) => {
       done: false,
       dev: S.dev,
     };
+    if (TASK_REP[val("t-rep")]) x.rep = val("t-rep");
+    if (Number(val("t-min")) >= 5 && Number(val("t-min")) <= 2400) x.min = Math.round(Number(val("t-min")));
     touch(x);
     S.tasks.push(x);
     close();
@@ -61,9 +68,11 @@ document.addEventListener("click", async (e) => {
     if (!x) return;
     x.done = !x.done;
     x.doneAt = x.done ? Date.now() : null;
+    const wdh = taskRepeat(x);
     touch(x);
     await save();
     render();
+    if (wdh) toast(x.done ? "Erledigt – nächste Fälligkeit am " + fmt(wdh.due) + " angelegt" : "Wieder geöffnet – noch unveränderte Folgeaufgabe entfernt");
   } else if (a === "doneToggle") {
     showDone = !showDone;
     render();
@@ -503,6 +512,11 @@ document.addEventListener("click", async (e) => {
   else if (a === "kpi" || a.startsWith("kp")) kpiAction(a);
   else if (a === "agent" || a.startsWith("ag")) agentAction(a, id, b);
   else if (a === "fin" || a.startsWith("fin")) finAction(a, id, b);
+  else if (a === "dec" || a.startsWith("dec")) decAction(a, id, b);
+  else if (a === "lage" || a === "lageGo") lageAction(a, id);
+  else if (/^(mab|bel)/.test(a)) monatAction(a, id);
+  else if (/^dat/.test(a)) datenAction(a, id);
+  else if (a === "wp" || a === "wpWoche" || a === "wpKapSave") wpAction(a, id);
   else if (a === "mail" || a.startsWith("mail")) mailAction(a);
   else if (a === "msr") {
     const x = await act("measure.start", "gruender", () => startMeasure(id, Number(b.dataset.v)));

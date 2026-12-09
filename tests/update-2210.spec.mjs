@@ -70,7 +70,7 @@ test.describe("mit Service Worker", () => {
     await switchTo(null, APP);
     let s = await state(page);
     expect(s.v).toBe(SCHEMA);
-    expect(SCHEMA).toBe(6);
+    expect(SCHEMA).toBeGreaterThanOrEqual(6); // 2.21 führte Datenversion 6 ein; spätere Versionen (7 = Entscheidungen) erhalten die Finanzliste ebenso
     expect(keep(s)).toEqual(keep(before));
     expect(s.fin).toEqual([]);
     expect((await page.evaluate(() => kvGet("safety-v5"))).data.tasks).toEqual(before.tasks);

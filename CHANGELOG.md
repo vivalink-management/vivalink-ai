@@ -1,6 +1,73 @@
 # Änderungsprotokoll
 
-## 2.29.2 und Agent 1.3.3 (vorbereitet 08.12.2026; Veröffentlichung und Bereitstellung nur mit Freigabe) – entzogener Google-Zugang eindeutig erkennen
+## 2.34.0 / Agent 1.5.0 (vorbereitet, nicht veröffentlicht, nicht bereitgestellt; Zweig `claude/management-ai-2340`, baut auf 2.33.0 auf) – Stripe und Besucherzahlen, Fehlerarten, Selbstreparatur
+
+- **Agent 1.5.0** (`server/agent-daten.mjs`): neue Aufgaben „Stripe-Monatssummen abrufen“ (alle 6 Std.) und „Besucherzahlen der Webseite abrufen“ (täglich) – nur lesend, nur mit hinterlegten Zugangsdaten, sonst kein Abruf und kein Protokolleintrag. Zwischenspeicher: abgeschlossene Monate/Tage werden nicht erneut abgefragt; höchstens 2 Stripe-Monate bzw. 1 Analytics-Abfrage je Lauf.
+- **Fehlerarten im Agenten:** vorübergehend (Wartezeit 15 Min. → 6 Std., Hinweis ab 3 Fehlschlägen), Berechtigung, Sicherheit und Einrichtung (sofort Störung, Aufgabe gesperrt bis sich die Zugangsdaten ändern – keine wiederholten Fehlversuche gegen fremde Konten). Ein Fehler hält nur die betroffene Aufgabe an. Neue Störungscodes mit Ursachen-Katalog: `stripe_zugang`, `stripe_abruf`, `webstatistik_zugang`, `webstatistik_abruf`.
+- **Selbstreparatur:** offene Störung `email_zugang` wird nach dem nächsten erfolgreichen E-Mail-Abruf automatisch erledigt (nur `agent-core.mjs`; E-Mail-Code byte-gleich mit 1.3.3/1.4.0, automatisch geprüft). Bereitstellung erst nach dem Stabilitätstest.
+- **Zweistufige Stripe-Aktivierung (09.12.2026):** Solange `STRIPE_AKTIV` nicht `"1"` ist, prüft der Agent mit einem hinterlegten Schlüssel nur dessen Berechtigungen (`/balance` und `/balance_transactions` müssen 200, Stichprobe `/products` muss 403 liefern; nur Statuscodes, keine Inhalte) – zu weite Rechte → Sicherheitsstörung und Sperre. App zeigt „Schlüssel hinterlegt und geprüft – Abruf erst nach der Aktivierung“.
+- **App Store vor dem Start (09.12.2026):** Solange die Kunden-App noch nie öffentlich gefunden wurde („Ready for Review“), ist „kein Treffer“ keine Störung („Start ausstehend“). Beim ersten Fund einmaliger Hinweis; erst danach gilt ein Verschwinden als Störung. `APPSTORE_IOS` = öffentliche ID der Kunden-App.
+- **Zeitplan-Toleranz:** Aufgaben mit festem Takt gelten 2 Min. vor Ablauf als fällig. Behebt E-Mail-Abrufe im 45- statt 30-Minuten-Abstand (Lauf startete Sekunden früher als der vorige); `agent-email.mjs` unverändert.
+- **Konfiguration:** `UEBERWACHUNG` und `SUPABASE_PRUEFADRESSE` nicht mehr in `agent-wrangler.toml`, sondern als Worker-Secrets (öffentliches Repository); automatisch geprüft.
+- **Neue Schnittstelle** `POST /v1/agent/daten` (nur Gerät des Gründers): ausschließlich Summen; Status zeigt Sperren ohne Fingerabdruck.
+- **Stripe-Modul:** Guthaben getrennt in **verfügbar** und **ausstehend**; eigene Gebührenbuchungen als Gebühren; Kontostand nur für den laufenden Monat.
+- **App 2.34.0** (`js/daten.js`, Mehr › „Stripe und Besucherzahlen“):
+  - Monatsabschluss mit Stripe-Abschnitt (Umsätze brutto, Gebühren, Erstattungen, Netto, Auszahlungen als Umbuchung, Guthaben verfügbar/ausstehend, Vormonatsvergleich, Stand, veraltet/unvollständig/Testmodus) und Checklistenpunkt „Stripe-Umsätze abgleichen“.
+  - **Schutz vor Doppelerfassung:** nie automatisch in Finanzen; Übernahme auf Wunsch einmalig je Monat mit festen Kennungen, nur abgeschlossene, vollständige Monate, nie Testmodus; Hinweis auf bereits erfasste Einnahmen. Finanzquelle „aus Stripe“.
+  - Finanzanalyse: Gebührenquote, Netto zum Vormonat, Erstattungsquote (für das KI-Modell ohne Eurobeträge).
+  - Besucher: gestern, 7 und 30 Tage mit Vergleich; Kennzahl „Website-Besucher“ automatisch aus vollständigen Wochen; Auffälligkeiten ohne erfundene Ursache; Befunde bei veralteten Daten; Wochenbericht („Webseite und Stripe“) und Monatsrückblick.
+  - Laden höchstens alle 30 Min. und nur ab Agent 1.5.0; offline gilt der letzte Stand.
+- **Doku:** Fertigstellungsgrad korrigiert (alter Stand 22,5/25 = 90 %, jetzt Kernfunktionen 24/24), Erreichbarkeit „aktiviert“ nur mit Beleg, Kennzahlen aus der Verwaltung A/B ✅, optionale Funktionen getrennt; `docs/STRIPE.md`, `docs/WEBSTATISTIK.md`, `docs/PRUEFUNG-2026-12-08.md` (Sicherheit, Kosten), `docs/CLAUDE-AUFGABEN-VORSCHLAG.md` (nur Vorschläge, Zeitpläne unverändert).
+- **Nach Abgleich mit der Stripe- und Cloudflare-Dokumentation (08.12.2026):**
+  - Stripe-Monate werden nach deutscher Zeit abgegrenzt (MEZ/MESZ) statt nach UTC: Zahlungen kurz nach Mitternacht am 1. gehören zum neuen Monat.
+  - Beträge in Währungen ohne bzw. mit drei Nachkommastellen werden richtig umgerechnet.
+  - Liefert Cloudflare überhaupt keinen Messwert (z. B. falsche Seitenkennung), wertet die App das nicht als „0 Besuche“: keine Kennzahl, Hinweis „ohne Messwerte – Einrichtung prüfen“.
+  - Hinweise ergänzt: Besuche sind keine eindeutigen Personen, Werte können Stichproben-Hochrechnungen sein, Tage nach UTC.
+  - Schritt-für-Schritt-Anleitungen in `docs/STRIPE.md` und `docs/WEBSTATISTIK.md`.
+- Tests: `tests/agent-daten-150.spec.mjs` (12, inkl. Update/Rückkehr 1.4.0 ⇄ 1.5.0), `tests/daten-234.spec.mjs` (9, inkl. Rückkehr auf 2.29.2 und „ohne Messwerte“), Monatsgrenzen/Währungen in `tests/anbindungen-233.spec.mjs`, Layout „Stripe und Besucherzahlen“, Ursachen-Katalog-Vollständigkeit inkl. `agent-daten`.
+
+## 2.33.0 (vorbereitet, nicht veröffentlicht; Zweig `claude/management-ai-2330`, baut auf 2.32.0 auf) – Monatsabschluss, Belege, Wochenplan
+
+- **Monatsabschluss** (Finanzen › Monatsabschluss): Einnahmen, Ausgaben (laufend/einmalig), Ergebnis im Vergleich zu Vormonat und Ø 3 Monaten, Kategorien, berechneter Kontostand zum Monatsende, Checkliste (Kontostand abgeglichen, Entwürfe, „Sonstige“, offene geplante Posten), „Abschluss festhalten“ (Stufe 2, protokolliert), als Text kopieren. Hinweis ab dem 1. des Folgemonats; Eintrag unter „Lage und Fristen“.
+- **Finanzanalyse:** Kostendeckung, Deckungslücke je Monat, Fixkostenanteil, Meetup-Deckung (Tickets zu Raumkosten), größte Ausgaben, Abweichung vom Durchschnitt, Reichweite (Einschätzung) – im Monatsabschluss, Wochenbericht und Assistenten (nur Summen).
+- **Finanz-Entwürfe aus Belegen** (Datenversion 8, neue Liste `belege`): Vorgänge des Agenten „Rechnung oder Beleg“ und „Zahlungserinnerung oder Mahnung“ werden automatisch zu Entwürfen (Stufe 0). **Betrag, Rechnungsnummer, Zahlungsstatus, Frist und Art bleiben unbekannt** und werden ausdrücklich so angezeigt – nichts wird aus dem Betreff abgeleitet. Übernahme nur durch dich mit Art, Betrag und Datum: „bezahlt“ → gebuchter Posten, sonst geplanter Posten zur Frist. Betreff und Absender nie in Texten für KI, Bericht oder „Heute zu tun“ (nur Anzahl).
+- **Wochenplan mit Zeitbedarf** (Startseite, Lage und Fristen, Mehr): Fristen aller Bereiche je Tag, eigener Zeitbedarf an der Aufgabe (neues Feld, Minuten) oder Richtwert (als Annahme gekennzeichnet), Überfälliges auf heute, volle Tage, Kapazität in Stunden pro Woche (nur auf dem Gerät), Aufgaben ohne Frist als Vorschlag. Im Wochenbericht und im Assistenten („Wochenplan“).
+- **Vorbereitet, nicht eingebunden:** Stripe nur lesend (`server/stripe-lesen.mjs`, nur eingeschränkter Schlüssel `rk_`, nur zwei GET-Endpunkte, nur Summen) und Webseiten-Besucherzahlen über Cloudflare Web Analytics (`server/web-statistik.mjs`, nur Abfrage, Tagessummen). Beide nur mit Attrappen getestet; Anleitungen `docs/STRIPE.md`, `docs/WEBSTATISTIK.md`.
+- Tests: `tests/monat.spec.mjs`, `tests/anbindungen-233.spec.mjs`, Layout „Monatsabschluss, Belege und Wochenplan“, Update/Rückbau 2.29.2 ⇄ 2.33 (Datenversion 8).
+
+## 2.32.0 (vorbereitet, nicht veröffentlicht; baut auf 2.31.0 auf) – Lage und Fristen, wiederkehrende Aufgaben
+
+- **Neu: Lage und Fristen** (Startseite und „Mehr“). Nur Anzeige, verändert nichts und ruft nichts ab:
+  - **Lagebild** je Bereich (Aufgaben, Finanzen, Entscheidungen, Kennzahlen, Instagram, Hintergrund-Agent, E-Mail, Webseite) mit Zustand ✅/⚠️/⛔/○ und kurzer, belegbarer Begründung; Antippen springt in den Bereich;
+  - **Fristen und Wiedervorlagen der nächsten 30 Tage** aus allen Quellen: Aufgaben, Prüftermine von Maßnahmen und Entscheidungen, Wiedervorlage offener Entscheidungen (14 Tage), Zahlungen und erwartete Eingänge (auch wiederkehrende und geplante), Kontostand-Abgleich (30 Tage), Instagram-Beiträge, Meetup, Fristen im Agent-Eingang – gruppiert nach überfällig, heute, diese Woche, nächste Woche, später.
+- **Wiederkehrende Aufgaben** (wöchentlich, monatlich, vierteljährlich): Beim Abhaken entsteht genau eine Folgeaufgabe mit der nächsten Frist (verspätet erledigt → nächste Frist nach heute; Monatsende begrenzt). Wiederöffnen entfernt die Folgeaufgabe nur, wenn sie noch unverändert ist. Gilt auch für „erledigt“ über den Assistenten und dessen Rückgängig.
+- **Zusammenspiel:** „Heute zu tun“ zeigt Zahlungen der nächsten 3 Tage und Fristen im Agent-Eingang; der Wochenbericht enthält Lagebild und Fristen der nächsten 14 Tage; der Assistent beantwortet „Was steht an?“/„Fristen“ (Werkzeug `fristen`).
+- **Datenschutz:** Inhalte aus dem Agent-Eingang (z. B. E-Mail-Betreffzeilen) erscheinen nur in der Ansicht auf dem Gerät; in Wochenbericht, „Heute zu tun“ und allem, was an ein KI-Modell gehen kann, nur als Anzahl (automatisch geprüft).
+- **Datenformat:** neue optionale Aufgabenfelder `rep` und `wdhNext`, geprüft in der Eingangsprüfung. Datenversion bleibt 7 (noch unveröffentlicht); 2.29.2 behält die Felder beim Rückbau unverändert (automatisch geprüft).
+- Tests: `tests/lage.spec.mjs` (Chromium Desktop/iPhone/iPad, in GitHub Actions zusätzlich WebKit), Layout „Lage und Fristen“, Update/Rückbau 2.29.2 ⇄ 2.32 mit wiederkehrender Aufgabe.
+
+## 2.31.0 (vorbereitet, nicht veröffentlicht; baut auf 2.30.0 auf) – Strategische Entscheidungen
+
+- **Neu: Mehr › Entscheidungen.** Strukturierte Entscheidungsvorlage nur auf deinen Geräten (Datenversion 7, Ende-zu-Ende verschlüsselt synchronisiert):
+  - bis zu 4 Optionen und 5 Kriterien mit Gewicht (1–5), gewichtete Bewertung 0–100;
+  - je Option einmalige und laufende Kosten, Mehr-Einnahmen in drei Szenarien (vorsichtig/erwartet/gut) → Monatswirkung, erstes Jahr, Amortisation;
+  - Reichweite der Liquidität je Szenario aus „Mehr › Finanzen“ (gleiche Formel wie dort);
+  - Liquiditätsgrenze: Optionen, bei denen das vorsichtige Szenario unter 3 Monate Reichweite führt oder die den Kontostand übersteigen, werden nicht empfohlen; Warnung bei kaum umkehrbaren Optionen mit knappem Szenario;
+  - Empfehlung nur als Einschätzung mit Begründung und Hinweis bei knappem Abstand; entscheiden, festhalten und auswerten nur durch dich (Stufe 2 „dec.edit“, protokolliert);
+  - Prüftermin, Prognose (frei oder messbar an einer Kennzahl ±15 %), **Trefferquote eigener Prognosen**;
+  - Startseite: offene Entscheidungen unter „Entscheidungen für dich“; Hinweise bei erreichtem Prüftermin, lange offenen Entscheidungen und niedriger Trefferquote;
+  - KI-Werkzeug „entscheidungen“ erhält nur Titel, Punkte und Szenario-Summen – keine Notizen und Begründungen.
+- Darstellung: lange Wörter in „Heute zu tun“ und „Entscheidungen für dich“ brechen jetzt um (zuvor konnten sie auf dem iPhone die Navigationsleiste verdecken – vom Layouttest gefunden).
+- Tests: Rechenwege, Eingangsprüfung, Trefferquote, Oberfläche (iPhone/iPad), Synchronisierung/Konflikte, Layout, Update und Rückbau von der veröffentlichten 2.29.2.
+
+## 2.30.0 und Agent 1.4.0 (vorbereitet, nicht veröffentlicht) – Prüfung der eigenen Webseite
+
+- **Agent 1.4.0:** tägliche, schonende Prüfung der vom Gründer eingetragenen Webseite: Sicherheits-Kopfzeilen, http→https, gemischte Inhalte, Inhalt und Technik (Titel, Beschreibung, Sprache, Viewport, kanonische Adresse, Vorschau-Daten, Alternativtexte, robots.txt, sitemap.xml, Seitengröße) und bis zu 6 interne Links. Nur GET, höchstens 10 Abrufe am Tag, keine Inhalte gespeichert. Befunde als Hinweise mit vorbereiteter Lösung, defekte Links als Störung, neue Hauptadresse nur als Vorschlag. Keine Domain-, DNS- oder Webseitenänderung.
+- **App 2.30.0:** Karte „Webseite“ im Hintergrund-Agenten: Adresse eintragen oder ändern (Domainwechsel ohne Neueinrichtung), letzte Prüfung mit Befunden.
+- Selbstdiagnose: Ursachen-Katalog für `email_zugang`, Webseiten-Störungen, Agent-Betrieb, App Store und `app_version` ergänzt.
+- E-Mail-Teil des Agenten unverändert (byte-gleich mit 1.3.3, automatisch geprüft). Update und Rückkehr 1.3.3 ⇄ 1.4.0 getestet. Keine neuen Rechte, keine Kosten.
+
+## 2.29.2 und Agent 1.3.3 (veröffentlicht und bereitgestellt 08.12.2026, PR #49, Freigabe des Gründers; Agent-Version `c72bf2e9`) – entzogener Google-Zugang eindeutig erkennen
 
 - **Anlass:** Beim Test am 08.12.2026 (Schritt 4) hat der Gründer die Berechtigung direkt bei Google entzogen. Der Agent erkannte das richtig (HTTP 400) und legte genau einen Hinweis an. Die App zeigte aber weiter „✅ verbunden“ und nur „Google trennen“; ein Fehlversuch war nicht von einem erfolgreichen Abruf zu unterscheiden.
 - **Agent 1.3.3:**

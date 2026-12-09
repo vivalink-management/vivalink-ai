@@ -48,7 +48,7 @@ const NEU_ENV = { SUPABASE_PRUEFADRESSE: SB, APPSTORE_IOS: "123456789" };
 test("Agent 1.2.0 → 1.3.0: Vorgänge, Einstellungen, Überwachungsstand und Protokoll bleiben; ohne neue Einträge keine neuen Abrufe", async () => {
   const { deps, rufe } = await umgebung();
   expect(alt.AGENT_VERSION).toBe("1.2.0");
-  expect(neu.AGENT_VERSION).toBe("1.3.3"); // 1.3.1: zusätzliche Sperren; 1.3.2: Google-Zugangsdaten bereinigt und geprüft; 1.3.3: Diagnose Code-Austausch – keine Datenänderung
+  expect(neu.AGENT_VERSION).toBe("1.5.0"); // 1.5.0: Stripe/Besucherstatistik (optional, nur mit Zugangsdaten); 1.3.1: zusätzliche Sperren; 1.3.2: Google-Zugangsdaten bereinigt und geprüft; 1.3.3: Diagnose Code-Austausch – keine Datenänderung; 1.4.0: Webseiten-Prüfung (neue, optionale Einstellung)
 
   /* ---- Betrieb mit 1.2.0: Webseite zweimal gestört, Einstellung geändert ---- */
   const dAlt = deps(netz({ webDown: true }));
@@ -71,7 +71,7 @@ test("Agent 1.2.0 → 1.3.0: Vorgänge, Einstellungen, Überwachungsstand und Pr
   const kern = (it) => ({ id: it.id, titel: it.titel, status: it.status, hash: it.hash, prio: it.prio });
   expect(nachher.eingang.items.map(kern)).toEqual(vorher.eingang.items.map(kern));
   expect(nachher.einstellungen.ver).toBe(vorher.einstellungen.ver);
-  expect(nachher.einstellungen.einstellungen).toEqual(vorher.einstellungen.einstellungen);
+  expect(nachher.einstellungen.einstellungen).toEqual({ ...vorher.einstellungen.einstellungen, webseite: null }); // ab 1.4.0: neue, leere Einstellung „webseite“ (keine Prüfung ohne Eintrag)
   for (const x of vorher.protokoll) expect(nachher.protokoll.some((y) => y.at === x.at && y.was === x.was && y.art === x.art), x.was).toBe(true);
   expect(nachher.status.ueberwachung).toEqual(vorher.status.ueberwachung);
   expect(nachher.status.appstore).toBe(null);
@@ -85,6 +85,8 @@ test("Agent 1.2.0 → 1.3.0: Vorgänge, Einstellungen, Überwachungsstand und Pr
 test("Rückkehr 1.3.0 → 1.2.0: Daten von Supabase- und App-Store-Prüfung stören die alte Version nicht; nichts geht verloren", async () => {
   const { deps, rufe } = await umgebung();
   // 1.3.0 mit allen neuen Einträgen: Supabase zweimal gestört, App zweimal nicht auffindbar
+  // (ab 1.5.0 gilt „nicht auffindbar“ nur nach einem früheren Fund als Störung → zuerst einmal gefunden)
+  await neu.runCron(deps(netz({ supaDown: true, apple: 1 }), NEU_ENV), { now: T0 - 25 * H });
   const dNeu = deps(netz({ supaDown: true, apple: 0 }), NEU_ENV);
   const n = rufe(neu, dNeu);
   await neu.runCron(dNeu, { now: T0 });

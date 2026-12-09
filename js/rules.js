@@ -381,6 +381,9 @@ function findings() {
   if (stf) add("sys-sync-trend", "system", stf.sev, "fakt", stf.title, stf.detail, ["Mehr › Synchronisierung"], "more");
   if (typeof memFindings === "function") memFindings(add); // Gedächtniseinträge ohne Inhalt (ab 2.22, nie automatisch ergänzt)
   if (typeof finFindings === "function") finFindings(add); // Finanzen (ab 2.21, nur mit eigenen Einträgen)
+  if (typeof decFindings === "function") decFindings(add);
+  if (typeof mabFindings === "function") mabFindings(add); // ab 2.33: Monatsabschluss bereit, offene Finanz-Entwürfe // Entscheidungen (ab 2.31): Prüftermine, lange offen, Trefferquote
+  if (typeof datenFindings === "function") datenFindings(add); // ab 2.34: Stripe/Besucherzahlen veraltet, Auffälligkeiten
   if (typeof incidentFinding === "function") incidentFinding(add); // Störung an Claude gemeldet (ab 2.16)
   const md = typeof kpiMeetupFinding === "function" ? kpiMeetupFinding() : null;
   if (md) add("mt-verw", "meetup", 2, "fakt", md.title, md.detail, ["Quelle: Kennzahlen aus der Verwaltung"], null);

@@ -104,7 +104,8 @@ function monthReview(ym = addDays(today().slice(0, 7) + "-01", -1).slice(0, 7), 
     const c = { title: (ok ? "Hat gewirkt: " : x.measure.outcome === "nicht-wirksam" ? "Hat nicht gewirkt: " : "Wirkung unklar: ") + x.title, text: measureLine(x, T) + " (zeitlicher Zusammenhang, kein Beweis der Ursache)", art: "erfahrung", cat: "Ziele", reason: "Monatsrückblick " + ym };
     if (!memMatch(c).dup) L.vorschlaege.push(c);
   }
-  L.leer = !L.wirksam.length && !L.unwirksam.length && !L.unklar.length && !L.trends.length && !L.entscheidungen.length;
+  L.daten = typeof datenMonatZeilen === "function" ? datenMonatZeilen(ym) : []; // ab 2.34: Stripe und Webseite
+  L.leer = !L.wirksam.length && !L.unwirksam.length && !L.unklar.length && !L.trends.length && !L.entscheidungen.length && !L.daten.length;
   return L;
 }
 function monthReviewSheet(ym) {
@@ -114,7 +115,7 @@ function monthReviewSheet(ym) {
   MEM_EXTRACT = R.vorschlaege;
   sheet(`<h1>Monatsrückblick ${mo}/${y}</h1><p class="mut">Aus deinen Daten auf dem Gerät erstellt (ohne KI). Wirkungen sind zeitliche Zusammenhänge, keine Beweise.</p>
 ${R.leer ? '<div class="card">Für diesen Monat liegen noch keine ausgewerteten Maßnahmen, Kennzahlen-Veränderungen oder Entscheidungen vor.</div>' : ""}
-${sec("✅ Hat gewirkt", R.wirksam)}${sec("❌ Hat nicht gewirkt", R.unwirksam)}${sec("❔ Wirkung unklar", R.unklar)}${sec("📈 Kennzahlen im Monat", R.trends)}${sec("🧭 Entscheidungen und Ziele", R.entscheidungen)}${sec("⏳ Laufende Maßnahmen", R.laufend)}
+${sec("✅ Hat gewirkt", R.wirksam)}${sec("❌ Hat nicht gewirkt", R.unwirksam)}${sec("❔ Wirkung unklar", R.unklar)}${sec("📈 Kennzahlen im Monat", R.trends)}${sec("🌐 Webseite und Stripe", R.daten || [])}${sec("🧭 Entscheidungen und Ziele", R.entscheidungen)}${sec("⏳ Laufende Maßnahmen", R.laufend)}
 ${R.vorschlaege.length ? `<h3>Fürs Gedächtnis (Erfahrungen)</h3>` + R.vorschlaege.map((c, i) => `<label class="card" style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" class="mx" data-i="${i}" checked style="width:auto;margin-top:4px"><span><b>${esc(c.title)}</b><span class="mut" style="display:block">${esc(c.text)}</span></span></label>`).join("") + '<div class="row"><button class="p" data-a="chatMemXSave">Angekreuzte übernehmen</button></div>' : ""}
 <div class="row"><button data-a="monthPrev" data-id="${esc(R.ym)}">Vormonat</button><button data-a="close">Schließen</button></div>`);
 }

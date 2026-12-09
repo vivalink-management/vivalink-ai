@@ -80,9 +80,16 @@ test("Vorprüfung (ab 1.3.0): Supabase-Adresse zusätzlich, App Store über Appl
   expect(calls.filter((c) => c.url === SB)).toHaveLength(2);
   expect(calls.filter((c) => c.url.startsWith("https://itunes.apple.com/"))).toHaveLength(2);
   expect(JSON.stringify(e)).not.toMatch(/supabase\.co|GEHEIM/);
-  // nicht auffindbar → nicht bestanden, mit der Meldung des Agenten
+  // nicht auffindbar → nicht bestanden; ab 1.5.0 ohne Störungsmeldung, solange die App nie gefunden wurde (Start ausstehend)
   const leer = async (url) => (url.startsWith("https://itunes.apple.com/") ? new Response('{"resultCount":0,"results":[]}') : new Response("{}"));
   const e2 = await probeLauf({ ueberwachung: "", appstore: "123456789", runden: 2, fetchFn: leer, jetzt: () => (t += 864e5), warte: async () => {} });
   expect(e2.ok).toBe(false);
-  expect(e2.meldungen).toContain("iOS-App im App Store nicht auffindbar");
+  expect(e2.appstore).toMatchObject({ abfrage: "ok", gefunden: false });
+  expect(e2.meldungen).not.toContain("iOS-App im App Store nicht auffindbar");
+  // zuerst gefunden, danach zweimal kein Treffer → Meldung des Agenten
+  let n = 0;
+  const weg = async (url) => (url.startsWith("https://itunes.apple.com/") ? new Response(n++ === 0 ? JSON.stringify({ resultCount: 1, results: [{ version: "2.0.1" }] }) : '{"resultCount":0,"results":[]}') : new Response("{}"));
+  const e3 = await probeLauf({ ueberwachung: "", appstore: "123456789", runden: 3, fetchFn: weg, jetzt: () => (t += 864e5), warte: async () => {} });
+  expect(e3.ok).toBe(false);
+  expect(e3.meldungen).toContain("iOS-App im App Store nicht auffindbar");
 });

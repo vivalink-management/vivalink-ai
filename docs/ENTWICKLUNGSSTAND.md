@@ -1,7 +1,7 @@
 # Zentrale Entwicklungsübersicht: Vivalink Management AI
 
 **Fortsetzungsdokument für alle weiteren Entwicklungsaufträge.** Bei jedem Auftrag zuerst lesen und am Ende aktualisieren. Arbeitsweise (Tests, Gerätetests, Grenzen): **`CLAUDE.md`**.
-Stand: 07.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Version 2.10.0** (`main`, Pull Request #8; echte Kennzahlen, Testdaten getrennt; Supabase-Erweiterung, neue Edge Function und Kennzeichnung der vier Testkonten durch den Gründer erledigt – App zeigt 0 echte Nutzer) · Veröffentlicht: **2.12.1** (PR #12) · Veröffentlicht: **2.13.0** (PR #13, Phase 1) · Veröffentlicht: **2.13.1** (PR #14) · Veröffentlicht: **2.14.0** (PR #15, Phase 2 Gesprächsgedächtnis, 30.11.2026) · Veröffentlicht: **2.15.0** (PR #16, 30.11.2026) · Veröffentlicht: **2.16.0** (PR #17, 30.11.2026; Störungsprüfung aktiv) · Veröffentlicht: **2.17.0** (PR #18, 30.11.2026, Merge durch den Gründer) · Veröffentlicht: **2.17.1** (PR #19, 30.11.2026, Synchronisierung KI-Chat) · Veröffentlicht: **2.18.0** (PR #20, 01.12.2026, Freigabe 3c; geprüfte Geschäftskennzahlen v2, Parallelbetrieb läuft) · Veröffentlicht: **2.18.1** (PR #21, 01.12.2026; Korrektur Synchronisierung bei großen Datenmengen; auf iPhone und iPad bestätigt) · Veröffentlicht: **2.18.2** (PR #22, 01.12.2026; Speichergrenze, Komprimierung, Schutz vor Überlauf; Worker 19d874e0) · Veröffentlicht: **2.28.0** (PR #40, 04.12.2026; PR #41 ohne App-Änderung) · Veröffentlicht: **2.28.1** (PR #42, 07.12.2026) · Veröffentlicht: **2.29.0** (PR #43, 07.12.2026) · Agent live: **1.3.2** (PR #48, Version `630b2dbe`, 07.12.2026; Google-Zugangsdaten bereinigt und Format geprüft; Supabase, App Store und Google-Verbindung nicht eingerichtet) · Veröffentlicht: **2.29.1** (PR #47, 07.12.2026; Datenschutzhinweis Google vor dem ersten E-Mail-Abruf) · Testversion „VL Test“: 2.29.0 (07.12.2026)
+Stand: 08.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Version 2.10.0** (`main`, Pull Request #8; echte Kennzahlen, Testdaten getrennt; Supabase-Erweiterung, neue Edge Function und Kennzeichnung der vier Testkonten durch den Gründer erledigt – App zeigt 0 echte Nutzer) · Veröffentlicht: **2.12.1** (PR #12) · Veröffentlicht: **2.13.0** (PR #13, Phase 1) · Veröffentlicht: **2.13.1** (PR #14) · Veröffentlicht: **2.14.0** (PR #15, Phase 2 Gesprächsgedächtnis, 30.11.2026) · Veröffentlicht: **2.15.0** (PR #16, 30.11.2026) · Veröffentlicht: **2.16.0** (PR #17, 30.11.2026; Störungsprüfung aktiv) · Veröffentlicht: **2.17.0** (PR #18, 30.11.2026, Merge durch den Gründer) · Veröffentlicht: **2.17.1** (PR #19, 30.11.2026, Synchronisierung KI-Chat) · Veröffentlicht: **2.18.0** (PR #20, 01.12.2026, Freigabe 3c; geprüfte Geschäftskennzahlen v2, Parallelbetrieb läuft) · Veröffentlicht: **2.18.1** (PR #21, 01.12.2026; Korrektur Synchronisierung bei großen Datenmengen; auf iPhone und iPad bestätigt) · Veröffentlicht: **2.18.2** (PR #22, 01.12.2026; Speichergrenze, Komprimierung, Schutz vor Überlauf; Worker 19d874e0) · Veröffentlicht: **2.28.0** (PR #40, 04.12.2026; PR #41 ohne App-Änderung) · Veröffentlicht: **2.28.1** (PR #42, 07.12.2026) · Veröffentlicht: **2.29.0** (PR #43, 07.12.2026) · Agent live: **1.3.3** (PR #49, Version `c72bf2e9`, 08.12.2026; Google verbunden mit `gmail.metadata`, Entzug wird eindeutig erkannt; Supabase und App Store nicht eingerichtet) · Veröffentlicht: **2.29.2** (PR #49, 08.12.2026) · Veröffentlicht: **2.29.1** (PR #47, 07.12.2026; Datenschutzhinweis Google vor dem ersten E-Mail-Abruf) · In Vorbereitung: **2.30.0 / Agent 1.4.0** (Webseiten-Prüfung, nicht bereitgestellt) · Entwickelt: **2.34.0 / Agent 1.5.0** (Zweig `claude/management-ai-2340`; Stripe und Besucherzahlen nur lesend, Fehlerarten, Selbstreparatur `email_zugang`; nicht veröffentlicht, nicht bereitgestellt) · Testversion „VL Test“: 2.34.0 (08.12.2026, nur künstliche Daten)
 
 - ✅ **Agent 1.3.2 bereitgestellt (07.12.2026, PR #48):** Bereinigung und Formatprüfung der Google-Zugangsdaten. CI grün (Chromium, WebKit; der Push löste keinen Lauf aus, daher von Hand gestartet), lokal 1376 bestanden. Vorher-/Nachher-Vergleich ohne Abweichung. Ergebnis des erneuten Versuchs:
   - **20:32 Uhr (1.3.1) und 21:32 Uhr (1.3.2):** Die Client-ID wird von Google erkannt, `invalid_client` auf der Anmeldeseite ist behoben. Die Anmeldung mit dem Geschäftskonto gelingt, Google fordert nur `gmail.metadata` an, „Erlauben“ ist möglich.
@@ -35,8 +35,126 @@ Stand: 07.12.2026 · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Ve
     - Behebung vorbereitet in **App 2.29.2 / Agent 1.3.3** (PR #49): Zustand „Zugang widerrufen – erneute Verbindung erforderlich“, direkter Knopf zum erneuten Verbinden, getrennte Anzeige von Erfolg und Fehlversuch, keine weiteren Abrufversuche nach `invalid_grant`.
     - Bis zur Freigabe kann 4d mit der heutigen Version abgeschlossen werden: „Google trennen“ (Google meldet den Zugang dabei als bereits ungültig), danach „Google verbinden“.
   - Offen, mit dem Gründer Schritt für Schritt:
-    4d. Trennen und neu verbinden, danach 2.29.2/1.3.3 nach Freigabe bereitstellen und den Widerruf erneut prüfen
+    - ✅ **2.29.2 und Agent 1.3.3 veröffentlicht (08.12.2026, PR #49, Freigabe des Gründers):**
+      - CI grün (Chromium und WebKit, 2329 bestanden), lokal 1397.
+      - 35 Dateien identisch mit `main`.
+      - Agent `c72bf2e9` mit identischen Bindungen, Variablen und Secret-Namen; Rückkehrpunkt `9297bb02`.
+      - Vorher-/Nachher-Vergleich: Sync und KI unverändert, nur die App-Version geändert.
+      - Live-Prüfungen Veröffentlichung, Agent, KI-Schutz und Speichergrenze erfolgreich.
+      - Die Selbstdiagnose meldet erwartungsgemäß 1 Störung `email_zugang`: den offenen Hinweis zum widerrufenen Google-Zugang. Das ist ein echter Befund und kein Fehler der neuen Version.
+      - Kleine Lücken für eine spätere gebündelte Version (nur mit Freigabe): Eintrag `email_zugang` im Ursachen-Katalog (`js/ursachen.js`) fehlt; der Hinweis wird beim erneuten Verbinden nicht automatisch als erledigt markiert.
+    4d. Mit der neuen Version: Anzeige des bereits widerrufenen Zugangs prüfen, erneut verbinden, danach Widerrufstest vollständig wiederholen
     5. danach altes Secret bei Google deaktivieren und löschen
+  - ✅ **Erneut verbunden und Abrufe stabil** (Gründer, 08.12.2026, mit 2.29.2 / Agent 1.3.3):
+    - 15:07 Uhr Google neu verbunden (nur `gmail.metadata`).
+    - Automatische Abrufe um 15:15, 16:00, 16:30 und 17:15 Uhr erfolgreich; seit dem Verbinden kein Fehler.
+    - **Langzeit-Stabilitätstest läuft** (über Nacht, ab 08.12.2026): Prüft die automatische Erneuerung des Zugangs über mehrere Stunden.
+      Während des Tests werden Verbindung, Berechtigungen und E-Mail-Code (`server/agent-email.mjs`, `server/connectors.mjs`) **nicht verändert**
+      und der Agent **nicht neu bereitgestellt**.
+    - Restrisiko: Steht die OAuth-App bei Google im Modus „Testing“ (Zielgruppe „Extern“), laufen Zugänge nach 7 Tagen ab; dann erscheint
+      „Zugang widerrufen – erneute Verbindung erforderlich“. Bei „Intern“ (nur Workspace-Konten) gilt das nicht. Nur lesend zu prüfen in der Google Cloud Console › Google Auth Platform › Zielgruppe.
+    - **Zwischenstand 08.12.2026, 23:20 Uhr (Claude, nur lesend über den öffentlichen Gesundheitsendpunkt):** Agent 1.3.3 gesund,
+      letzter Lauf vor 6 Min., kein Not-Aus, **keine offene Störung** (also auch kein `email_zugang`). Einzelne Abrufe nach 17:15 Uhr
+      sind nur im geschützten Protokoll der App sichtbar → für Claude **unbekannt**. Ob die OAuth-App auf „Testing“ steht: **unbekannt**.
+    - **Frühestes sinnvolles Ende:** bei Zielgruppe „Intern“ bzw. veröffentlichter App am **09.12.2026 ab ca. 15:15 Uhr** (24 Std. mit
+      vielen automatischen Zugangserneuerungen); steht die App auf „Testing“, erst nach dem **15.12.2026, 15:07 Uhr** (7-Tage-Grenze) plus
+      ein erfolgreicher Abruf.
+    - **Bedingungen für die Bestätigung:** Gründer sieht im Protokoll durchgehend erfolgreiche Abrufe seit 15:07 Uhr (keine Lücke
+      > 1 Std. außer Not-Aus), keine Störung `email_zugang`, Gesundheitsendpunkt ok, Zielgruppe der OAuth-App geklärt.
+- 🛠️ **Webseite: Agent 1.4.0 / App 2.30.0 entwickelt und getestet, nicht bereitgestellt** (Einzelheiten `docs/WEBSEITE.md`):
+  - Adresse als Einstellung des Gründers in der App (Hintergrund-Agent › Webseite), nur https; geprüft wird **nur** die neue Cloudflare-Seite.
+    Die Squarespace-Seite `www.vivalink.me` wird bis zum Domainwechsel nicht abgerufen.
+  - Täglich: Sicherheits-Kopfzeilen, http→https, gemischte Inhalte, Titel/Beschreibung/Sprache/Viewport/kanonische Adresse/Vorschau-Daten/Alternativtexte,
+    robots.txt, sitemap.xml, Seitengröße, bis zu 6 interne Links. Nur GET, höchstens 10 Abrufe, keine Inhalte gespeichert.
+  - Befunde als Hinweise mit vorbereiteter Lösung (`_headers`-Datei), defekte Links als Störung, neue Hauptadresse nur als Vorschlag – nie Domain- oder DNS-Änderung.
+  - Domainwechsel: nur die Adresse in der App ändern; Schlüssel und Verlauf bleiben.
+  - Ursachen-Katalog ergänzt: `email_zugang`, Webseite (`web_down`/`langsam`/`umleitung`/`links`), Agent-Betrieb, App Store, `app_version` (Test sichert, dass jeder meldbare Code einen Eintrag hat).
+  - E-Mail-Teil byte-gleich mit dem bereitgestellten 1.3.3 (automatisch geprüft). Update und Rückkehr 1.3.3 ⇄ 1.4.0 getestet.
+  - **Bereitstellung erst nach dem Stabilitätstest und nur nach Freigabe** (betrifft denselben Worker `vivalink-agent`).
+
+## Einheitlicher Bewertungsmaßstab für Fertigstellungsgrade (ab 08.12.2026, verbindlich für alle weiteren Berichte)
+
+Maßstab ist der Funktionsumfang aus `docs/PLAN-AUTONOMIE-2026-12.md` Abschnitt 2 plus die vom Gründer seither ausdrücklich beauftragten Erweiterungen (z. B. Webseiten-Prüfung 08.12.). Jede Funktion wird auf vier getrennten Stufen bewertet:
+
+| Stufe | bedeutet | zählt für „technisch fertig“ |
+|---|---|---|
+| **E** entwickelt | Code vorhanden, mit Attrappen bzw. künstlichen Daten getestet (Chromium, WebKit, iPhone/iPad) | ja |
+| **A** aktiviert | bereitgestellt bzw. eingeschaltet (braucht Freigabe/Einrichtung des Gründers) | nein |
+| **B** bestätigt | im echten Betrieb ohne Fehler beobachtet (mehrere Tage bzw. echte Fälle) | nein |
+| **D** echte Daten | mit echten Kunden, Registrierungen, Umsätzen belegt | nein |
+
+„Technisch fertig“ = Anteil der Funktionen mit Stufe E. Fehlende Kunden, Umsätze, der Domainwechsel, Freigaben und Beobachtungszeit mindern nur A/B/D, nie E.
+
+**Offene technische Entwicklung (Stand 08.12.2026, Schätzung 35–55 Std.):**
+1. ✅ **Entwickelt (2.31.0, lokaler Zweig `entscheidungen`, nicht veröffentlicht):** Strategische Entscheidungsanalyse – Optionen × gewichtete Kriterien, Szenarien mit Finanzwirkung und Reichweite, Liquiditätsgrenze, Umkehrbarkeit, Prüftermin, Trefferquote eigener Prognosen (`js/decide.js`, `tests/entscheidungen.spec.mjs`, `tests/update-2310.spec.mjs`).
+2. ✅ **Entwickelt (2.33.0, Zweig `claude/management-ai-2330`, nicht veröffentlicht):** Monatsabschluss, Finanzanalyse, Finanz-Entwürfe aus Rechnungs-/Mahnungs-Vorgängen (Angaben unbekannt, nur Entwurf), Stripe nur lesend (Modul mit Attrappe, noch nicht im Agenten eingebunden).
+3. ✅ **Entwickelt (2.32.0, PR #50, nicht veröffentlicht):** Fristen- und Wiedervorlagekalender aus allen Quellen und wiederkehrende Aufgaben. ✅ Wochenplan mit Zeitbedarf (2.33.0).
+4. ✅ **Entwickelt (2.32.0, PR #50, nicht veröffentlicht):** gemeinsames Lagebild aller Bereiche; Agent-Fristen und Zahlungen in „Heute zu tun“; Lagebild und Fristen im Wochenbericht; Assistent-Werkzeug „fristen“. Inhalte des Agent-Eingangs nur auf dem Gerät, sonst nur als Anzahl. Stufe E (entwickelt); aktiviert erst mit Veröffentlichung.
+5. ✅ **Entwickelt (Agent 1.5.0, Zweig `claude/management-ai-2340`, nicht bereitgestellt):** Selbstreparatur – `email_zugang` wird nach einem erfolgreichen Abruf automatisch erledigt (nur in `agent-core.mjs`; E-Mail-Code byte-gleich, automatisch geprüft). Bereitstellung erst nach dem Stabilitätstest und mit Freigabe. Fehlerarten (vorübergehend, dauerhaft, Berechtigung, Sicherheit, Einrichtung), wachsende Wartezeit, Sperre bis zur Änderung der Zugangsdaten.
+6. ✅ **Entwickelt (App 2.34.0 / Agent 1.5.0):** Stripe nur lesend und Webseiten-Besucherzahlen im Agenten eingebunden und in der App sichtbar (Monatsabschluss, Finanzanalyse, Kennzahl „Website-Besucher“, Wochenbericht, Monatsrückblick, Auffälligkeiten, veraltete Daten). Echte Anbindung braucht Zugangsdaten mit Leserecht (`docs/STRIPE.md`, `docs/WEBSTATISTIK.md`).
+
+**Abschlussprüfung 2.34.0 / Agent 1.5.0 (08.12.2026 spät, Zweig `claude/management-ai-2340`):**
+- Abgleich mit den offiziellen Stripe- und Cloudflare-Dokumentationen (`docs/STRIPE.md`, `docs/WEBSTATISTIK.md`, je mit Schritt-für-Schritt-Anleitung):
+  zwei echte Mängel behoben – Stripe-Monate jetzt nach deutscher Zeit statt UTC; Cloudflare ohne jeden Messwert wird nicht mehr als
+  „0 Besuche“ gewertet. Dazu richtige Umrechnung für Währungen ohne/mit drei Nachkommastellen; Hinweise zu Stichproben, Besuchen ≠ Personen, UTC-Tagen.
+- Gemischte Stände, Migration 6→8 und Rückbau: getestet (`update-2310`, `daten-234`, `agent-daten-150`); Übersicht in `docs/RELEASE-2.34.md`.
+- Geplante Claude-Aufgaben: Anweisungen verbessert (Fehlererkennung über öffentliche Gesundheitsendpunkte, Fehleranalyse, Schleifenschutz,
+  Erfolgskontrolle, Datengrundlage der Wochenanalyse); Zeitpläne und Rechte unverändert (`docs/CLAUDE-AUFGABEN-VORSCHLAG.md`).
+- **Freigabe 09.12.2026 (nach erfolgreicher Produktivveröffentlichung):** nur lesende Erreichbarkeit der neuen Cloudflare-Webseite und der Kunden-App, Supabase-Verfügbarkeit, App-Store-Überwachung samt interner Konfiguration, Prüfungen und Fehlerbehebung. Stripe: vorbereiten; Aktivierung erst nach „Schlüssel hinterlegt“ des Gründers und bestandener Berechtigungsprüfung. Web Analytics bis zum Domainwechsel zurückgestellt; Squarespace unberührt.
+  - Umgesetzt (Agent 1.5.0/App 2.34.0, noch nicht bereitgestellt): zweistufige Stripe-Aktivierung (`STRIPE_AKTIV`, Berechtigungsprüfung, Anzeige in der App, 4 neue Agent-Tests + 1 App-Test); `SUPABASE_PRUEFADRESSE` ebenfalls als Secret. GitHub Actions für `86aa5ec` vollständig grün (Chromium und WebKit; der lokale Gesamtlauf brach durch einen Container-Neustart ab und wurde nicht wiederholt, weil die CI denselben Stand vollständig prüft). Ablauf nach der Veröffentlichung: `docs/RELEASE-2.34.md` Schritt C, `docs/AKTIVIERUNG.md` (mit Gegenprüfung aller 24 Kernfunktionen).
+  - Noch vom Gründer: App-Store-ID der Kunden-App; Eintrag der Webseite in der App (tägliche Prüfung); Stripe-Schlüssel. Supabase-Adresse liegt im privaten Repository vor.
+- **Betriebsphase vorbereitet (08.12.2026, Auftrag „Übergang in die Betriebsphase“):** Gemeinsame Anleitung `docs/AKTIVIERUNG.md` (👤 Gründer / 🤖 Claude, Prognose 56 % → 79 % nach Veröffentlichung → 100 % im Januar).
+  - Bedingte Produktivfreigabe liegt vor (Agent 1.5.0, PR #51, App 2.34.0, danach PR #50 schließen). Wirksam erst nach Bestätigung des Stabilitätstests und Klärung der OAuth-Zielgruppe; bis dahin keine Änderung an Produktivsystemen.
+  - Lesend geprüft: Cloudflare-Token gültig und auf `vivalink-agent` beschränkt, **läuft am 14.12.2026 23:59 Uhr ab** (danach neues Token nötig). Live-Agent: Überwachung, Supabase und App Store leer. Probe der neuen Webseite (workers.dev) 3/3 ok, Cloudflare, ca. 70–440 ms; www.vivalink.me ok.
+  - `UEBERWACHUNG` aus `server/agent-wrangler.toml` entfernt: künftig Worker-Secret, weil das Repository öffentlich ist (eine leere Variable gleichen Namens würde das Secret blockieren; der Agent behandelt „fehlt“ wie „leer“, Tests grün).
+  - Web Analytics für `workers.dev` braucht ein Messskript in der Webseite (nicht freigegeben) → Empfehlung: mit dem Domainwechsel im Januar.
+- Veröffentlichungsplan: `docs/RELEASE-2.34.md` – empfohlen gestaffelt an einem Tag (erst Agent, dann App), nach dem Stabilitätstest und nur mit Freigabe.
+  PR #51 enthält PR #50 und den Zweig 2330 vollständig; nur PR #51 wird zusammengeführt.
+
+**Fertigstellungsgrad (Stand 08.12.2026 nachts, nach 2.34.0 / Agent 1.5.0; einheitlicher Maßstab; je Funktion ganz = 1, teilweise = ½):**
+
+Korrekturen gegenüber dem Stand „abends“ (Hinweise des Gründers, nachgeprüft):
+- Rechenfehler: Die alte Tabelle hatte 21 ganze und 3 halbe E-Werte = **22,5 von 25 = 90 %** (nicht „22 von 25, 88 %“).
+- „Erreichbarkeit Webseite und Kunden-App“ stand auf A/B/D ✅, obwohl die Überwachungsziele (`UEBERWACHUNG`) bei den letzten belegten Prüfungen (04.–08.12.2026, nur Namen) **leer** waren. Ob seither Ziele eingetragen wurden, ist unbekannt → A nicht belegt, B/D entfallen.
+- „Kennzahlen automatisch aus der Verwaltung“ war als abgeschlossen beschrieben (Freigabe 3c, Parallelbetrieb 01.–07.12. bestanden, vom Gründer angenommen), aber nur mit A ◐ bewertet. Richtig: A ✅, B ✅; die Freigaben 4/5 (Admin-Webseite, Rork, Abschaltung v1) sind eigene, gesperrte Schritte und gehören nicht zu dieser Funktion.
+- Eine Funktion gilt erst als E, wenn sie vollständig eingebunden (Agent **und** App) und automatisch getestet ist; Optionales wird getrennt gezählt.
+
+*Kernfunktionen (24):*
+
+| Funktion | E | A | B | D |
+|---|---|---|---|---|
+| Aufgaben, „Heute zu tun“, Prioritäten, Abhängigkeiten | ✅ | ✅ | ✅ | ◐ |
+| Gedächtnis / Wissen / Profil, Playbook | ✅ | ✅ | ✅ | ◐ |
+| Eigene Kennzahlen, Kennzahlen-Wächter, Empfehlungen, Maßnahmenkontrolle | ✅ | ✅ | ✅ | ◐ |
+| Kennzahlen automatisch aus der Verwaltung (v2, geprüft) | ✅ | ✅ | ✅ | ◐ (0 echte Nutzer; historische Formularanmeldungen zählen nie als Registrierungen) |
+| Instagram-Studio (Planung, Entwürfe, Qualitätsprüfung) | ✅ | ✅ | ✅ | ◐ |
+| KI-Chat, Assistent, Sprachmodus | ✅ | ✅ | ✅ | ◐ |
+| Synchronisierung iPhone ↔ iPad | ✅ | ✅ | ✅ | ✅ |
+| Hintergrund-Agent (Eingang, Not-Aus, Stufen, Protokoll) | ✅ | ✅ | ✅ | ◐ |
+| E-Mail nur Kopfzeilen | ✅ | ✅ | ◐ (Stabilitätstest) | – |
+| Kundenservice-Eingang, Fristen, Antwortgerüste | ✅ | ✅ | – | – |
+| Erreichbarkeit Webseite und Kunden-App | ✅ | – (08.12.2026 lesend geprüft: Ziele leer, nicht aktiv; Probe der neuen Webseite 3/3 ok) | – | – |
+| Webseiten-Prüfung (Sicherheit, Inhalt, Links) | ✅ | – | – | – |
+| Webseiten-Besucherzahlen (Agent 1.5.0 + App 2.34.0) | ✅ | – (Token mit Leserecht nötig) | – | – |
+| Finanzen (Liquidität, Prognose, Wirtschaftlichkeit) | ✅ | ✅ | – | – |
+| Monatsabschluss und Finanzanalyse | ✅ | – | – | – |
+| Finanz-Entwürfe aus Belegen | ✅ | – | – | – |
+| Stripe nur lesend (Agent 1.5.0 + App 2.34.0) | ✅ | – (rk_-Schlüssel nötig) | – | – |
+| Strategische Entscheidungen | ✅ | – | – | – |
+| Lage und Fristen, wiederkehrende Aufgaben | ✅ | – | – | – |
+| Wochenplan mit Zeitbedarf | ✅ | – | – | – |
+| Selbstdiagnose, Störungsmeldung, Ursachenkatalog | ✅ | ✅ | ✅ | ✅ |
+| Selbstreparatur (Fehlerarten, Wartezeit, Sperre, `email_zugang` automatisch erledigen) | ✅ | ◐ (Stufe-1-Reparaturen der App aktiv; Agent-Teil erst mit 1.5.0) | ◐ | – |
+| Autonomie, Berechtigungen, Richtlinie | ✅ | ✅ | ✅ | ✅ |
+| Domainwechsel vorbereitet (Wechsel selbst im Januar) | ✅ | – | – | – |
+
+*Optional (getrennt gezählt):* Instagram-Statistiken nur lesend – E –, A –, B –, D – (braucht Freigabe der Meta-Anbindung).
+
+- **E (technisch entwickelt): Kernfunktionen 24 von 24 = 100 %**; einschließlich der optionalen Funktion 24 von 25 = 96 %.
+  Bedingung: WebKit-Lauf in GitHub Actions für den Stand 2.34.0 grün (lokal Chromium iPhone/iPad/Desktop grün).
+- **A (aktiviert): 13 ganze + 1 halbe = 13,5 von 24 ≈ 56 %** (Erreichbarkeit nachweislich nicht aktiv) – 2.30–2.34 und Agent 1.4.0/1.5.0 brauchen Freigabe/Bereitstellung; Stripe und Besucherzahlen zusätzlich Zugangsdaten mit Leserecht.
+- **B (bestätigt): 10 ganze + 2 halbe = 11 von 24 ≈ 46 %**, **D (echte Daten): 3 ganze + 7 halbe = 6,5 von 24 ≈ 27 %** – abhängig von Betriebszeit, echten Kunden und dem Domainwechsel; das ist keine fehlende Entwicklung.
+- Restliche technische Entwicklung: keine Pflichtfunktion offen. Offen sind Freigaben, Einrichtung (Zugangsdaten), Beobachtungszeit und die optionale Instagram-Statistik.
 
 ## Verbindlich seit 03.12.2026: Sicherheits- und Autonomierichtlinie
 - **`docs/RICHTLINIE-AUTONOMIE.md` zuerst lesen.** Dauerhaft untersagt (auf keiner Stufe, durch keine Freigabe aufhebbar): E-Mails senden, Instagram veröffentlichen, Kommentare/Direktnachrichten beantworten, folgen, liken, Zahlungen, Verträge, kostenpflichtige Dienste, externe Konto- oder Rechteänderungen.

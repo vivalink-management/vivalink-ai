@@ -51,6 +51,46 @@ function measureRisk(m) {
   return "gering";
 }
 
+/* ---------- Wiederkehrende Aufgaben (ab 2.32) ---------- */
+/* Nächste Frist: vom bisherigen Termin aus so lange weiterschieben, bis sie nach heute liegt (verspätet erledigt →
+   keine Kette überfälliger Kopien). Monatsende wird begrenzt (31.01. → 28./29.02.). */
+function repNextDue(due, rep, t = today()) {
+  const step = (d) => {
+    if (rep === "woche") return addDays(d, 7);
+    const n = rep === "quartal" ? 3 : 1;
+    const [y, m, dd] = d.split("-").map(Number);
+    const z = new Date(Date.UTC(y, m - 1 + n, 1));
+    const last = new Date(Date.UTC(z.getUTCFullYear(), z.getUTCMonth() + 1, 0)).getUTCDate();
+    return z.toISOString().slice(0, 8) + String(Math.min(dd, last)).padStart(2, "0");
+  };
+  let d = step(due || t);
+  for (let i = 0; d <= t && i < 400; i++) d = step(d);
+  return d;
+}
+/* Beim Abhaken: Folgeaufgabe anlegen (einmal; Verweis in wdhNext). Beim Wiederöffnen: unveränderte Folgeaufgabe
+   entfernen (als gelöscht markiert); wurde sie inzwischen bearbeitet, bleibt sie bestehen. */
+function taskRepeat(x, T = S, t = today()) {
+  if (!x || !x.rep) return null;
+  if (x.done) {
+    const ex = x.wdhNext && T.tasks.find((y) => y.id === x.wdhNext && !y.deleted);
+    if (ex) return null;
+    const n = { id: uid(), title: x.title, prio: x.prio, area: x.area, due: repNextDue(x.due, x.rep, t), after: "", done: false, rep: x.rep, dev: x.dev };
+    if (x.why) n.why = x.why;
+    if (x.decision) n.decision = true;
+    touch(n);
+    T.tasks.push(n);
+    x.wdhNext = n.id;
+    return n;
+  }
+  const n = x.wdhNext && T.tasks.find((y) => y.id === x.wdhNext);
+  if (n && !n.deleted && !n.done && !(n.revs && n.revs.length)) {
+    n.deleted = true;
+    touch(n);
+    delete x.wdhNext;
+    return n;
+  }
+  return null;
+}
 /* ---------- Heute zu tun ---------- */
 function todayList(T = S) {
   const t = today(),
@@ -70,6 +110,13 @@ function todayList(T = S) {
   for (const x of open.filter((x) => x.due && x.due <= t).slice(0, 4))
     add(x.due < t ? 70 : 60, x.title, (x.due < t ? `Frist ${fmt(x.due)} überschritten` : "Frist heute") + ` · Priorität ${x.prio}${T.tasks.some((y) => y.after === x.id && !y.done) ? " · andere Aufgaben warten darauf" : ""}.`, "tab", "tasks");
   for (const x of liveTasks(T).filter((y) => y.measure && !y.measure.outcome && y.measure.checkAt <= t).slice(0, 2)) add(50, "Maßnahme auswerten: " + x.title, "Prüftermin erreicht – kurz festhalten, ob es aus deiner Sicht gewirkt hat.", "tab", "tasks");
+  // ab 2.32: Zahlungen der nächsten 3 Tage und Fristen im Agent-Eingang (nur Anzahl – Inhalte stehen im Eingang)
+  if (typeof lageItems === "function") {
+    const I = lageItems(T, t, 3);
+    for (const x of I.filter((y) => y.src === "fin" && y.title !== "Kontostand abgleichen").slice(0, 2)) add(x.d <= t ? 58 : 45, x.title, (x.d === t ? "Heute fällig" : "Fällig am " + fmt(x.d)) + " · " + x.detail + ".", "fin", "");
+    const ag = I.filter((y) => y.src === "agent" && y.d <= t);
+    if (ag.length) add(ag.some((y) => y.d < t) ? 75 : 65, "Agent-Eingang: " + ag.length + " Frist(en) " + (ag.some((y) => y.d < t) ? "überfällig" : "heute"), "Kundenanfragen und Hinweise mit Antwortfrist – Details im Eingang.", "agent", "");
+  }
   if (L.length < 3)
     for (const x of open.filter((y) => !y.due || y.due > t).slice(0, 3 - L.length)) add(20, x.title, `Nächste offene Aufgabe (Priorität ${x.prio}${x.due ? ", Frist " + fmt(x.due) : ""}).`, "tab", "tasks");
   return L.sort((a, b) => b.rank - a.rank).slice(0, 6);
@@ -84,6 +131,11 @@ function decisionsList(T = S) {
   for (const m of T.memory.filter((x) => x.active && x.cat === "Entscheidung" && x.status === "unknown").slice(0, 3)) add("Offene Entscheidung: " + m.title, "Im Gedächtnis als „unbekannt“ markiert.", "tab", "memory");
   if (typeof PROPOSALS !== "undefined") for (const pr of PROPOSALS) add("KI-Vorschläge prüfen: " + pr.items.length + " Aufgabe(n)", "Aus der Wochenanalyse vom " + new Date(pr.at).toLocaleDateString("de-DE") + " – du wählst aus, was angelegt wird.", "propOpen", pr.id);
   for (const x of liveTasks(T).filter((y) => y.decision && !y.done).slice(0, 3)) add(x.title, x.why || "Geschäftliche Entscheidung – nur durch dich.", "tab", "tasks");
+  if (typeof decLive === "function")
+    for (const d of decLive(T).filter((y) => y.status === "offen").slice(0, 3)) {
+      const e = decAnalyse(d, T).empf;
+      add("Entscheidung: " + d.titel, e && e.n ? "Vorlage fertig – Empfehlung (Einschätzung): " + e.n + "." : "Vorlage unvollständig – Angaben ergänzen.", "decOpen", d.id);
+    }
   if (typeof pendingGrants === "function") for (const g of pendingGrants(T)) add("Berechtigung: " + g.title, g.why, "tab", "more");
   return L;
 }
@@ -111,7 +163,7 @@ function manageHtml() {
     `<div class="row sp todo" data-a="${esc(x.a)}" data-id="${esc(x.id)}" style="flex-wrap:nowrap;padding:6px 0;border-bottom:1px solid var(--bd)"><div style="min-width:0"><div>${esc(x.title)}</div><div class="mut">${esc(x.why)}</div></div><span class="mut">›</span></div>`;
   return `<h2>Heute zu tun</h2><div class="card" id="today">${L.length ? L.map(item).join("") : '<div class="mut">Für heute ist nichts Dringendes offen.</div>'}</div>
 ${D.length ? `<h2>Entscheidungen für dich</h2><div class="card" id="decide">${D.map(item).join("")}</div>` : ""}
-${E.length ? `<h2>Entwicklungen</h2><div class="card" id="devs">${E.map((x) => `<div class="row sp" style="padding:3px 0"><span>${esc(x.name)}</span><span><b>${esc(x.now)}</b> <span style="color:${x.good == null ? "var(--mut)" : x.good ? "var(--ok)" : "var(--bad)"}">${x.d > 0 ? "▲" : "▼"} ${x.p != null ? (x.p > 0 ? "+" : "") + x.p + " %" : (x.d > 0 ? "+" : "") + num(x.d)}</span> <span class="mut">${x.span} T.</span></span></div>`).join("")}<div class="mut" style="font-size:12px;margin-top:4px">Veränderung gegenüber dem Wert vor ${E[0].span} bzw. 30 Tagen. Zeigt Entwicklungen, keine Ursachen.</div></div>` : ""}<div class="row"><button class="s" data-a="report">Wochenbericht</button><button class="s" data-a="monthRv">Monatsrückblick</button></div>`;
+${E.length ? `<h2>Entwicklungen</h2><div class="card" id="devs">${E.map((x) => `<div class="row sp" style="padding:3px 0"><span>${esc(x.name)}</span><span><b>${esc(x.now)}</b> <span style="color:${x.good == null ? "var(--mut)" : x.good ? "var(--ok)" : "var(--bad)"}">${x.d > 0 ? "▲" : "▼"} ${x.p != null ? (x.p > 0 ? "+" : "") + x.p + " %" : (x.d > 0 ? "+" : "") + num(x.d)}</span> <span class="mut">${x.span} T.</span></span></div>`).join("")}<div class="mut" style="font-size:12px;margin-top:4px">Veränderung gegenüber dem Wert vor ${E[0].span} bzw. 30 Tagen. Zeigt Entwicklungen, keine Ursachen.</div></div>` : ""}<div class="row"><button class="s" data-a="lage">Lage und Fristen</button><button class="s" data-a="wp">Wochenplan</button><button class="s" data-a="report">Wochenbericht</button><button class="s" data-a="monthRv">Monatsrückblick</button></div>`;
 }
 
 /* ---------- KI-Antwort → Aufgaben (Vorschläge, nur nach Bestätigung angelegt) ---------- */
@@ -282,6 +334,10 @@ function weeklyReport(T = S, end = today()) {
     "ERFOLGSKONTROLLE MASSNAHMEN (zeitlicher Zusammenhang, kein Ursachenbeweis)",
     ms.length ? ms.slice(0, 5).map((x) => `- ${x.title}: ${x.measure.outcome ? "Ergebnis " + x.measure.outcome : "läuft, Prüfung " + fmt(x.measure.checkAt)} · ${measureLine(x, T)}`).join("\n") : "- keine Maßnahmen gestartet",
     "",
+    ...(typeof lageText === "function" ? (() => { const g = lageText(T, end, 14); return ["LAGEBILD (alle Bereiche)", ...g.lage, "", "FRISTEN UND WIEDERVORLAGEN (14 TAGE)", ...g.fristen, ""]; })() : []),
+    ...(typeof wochenplan === "function" ? ["WOCHENPLAN (ZEITBEDARF)", ...wochenplanText(wochenplan(T, 0, end)).map((l) => (l.startsWith("- ") ? l : "- " + l)), ""] : []),
+    ...(typeof datenBerichtZeilen === "function" && datenBerichtZeilen(T, end).length ? ["WEBSEITE UND STRIPE (automatisch, nur lesend)", ...datenBerichtZeilen(T, end), ""] : []),
+    ...(typeof finAnalyse === "function" && typeof finLive === "function" && finLive(T).length ? ["FINANZANALYSE (Einschätzung, aus deinen Einträgen)", ...finAnalyse(T, end).map((x) => "- " + x.text), ""] : []),
     "OFFEN",
     `- überfällige Aufgaben: ${overdue.length}`,
     `- Entscheidungen für dich: ${decisionsList(T).length}`,

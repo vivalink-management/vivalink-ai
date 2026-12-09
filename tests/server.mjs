@@ -29,7 +29,9 @@ const allowed = /^\/(index\.html|sw\.js|manifest\.webmanifest|icon-\d+\.png|js\/
 // Gleicher Speicher-Adapter wie im Cloudflare Worker (D1), hier über SQLite im Arbeitsspeicher
 const d1 = sqliteD1(process.env.VAULT_DB || ":memory:"); // VAULT_DB=Datei: Tresor übersteht einen Neustart (Update-Tests)
 const vstore = d1Store(d1);
-const readBody = (req) => new Promise((ok) => { let b = ""; req.on("data", (c) => (b += c)); req.on("end", () => ok(b)); });
+// Datenstücke als Bytes sammeln und erst am Ende dekodieren: sonst wird ein Mehrbyte-Zeichen (z. B. „“), das auf eine
+// Stückgrenze fällt, verstümmelt (gelegentlicher Testfehler „storage.save��“ in phase3.spec.mjs)
+const readBody = (req) => new Promise((ok) => { const b = []; req.on("data", (c) => b.push(c)); req.on("end", () => ok(Buffer.concat(b).toString("utf8"))); });
 const KPI_TOKEN = "ab".repeat(32); // Format wie die echte Gegenstelle (64 Hex-Zeichen)
 const kpiBody = (variant) => {
   const base = { format: "vivalink-kpis", version: 1, generatedAt: "2026-03-10T06:00:00Z", meta: { excludesTestAccounts: true, excludesDemoMeetups: true }, values: [{ key: "reg_total", date: "2026-03-09", value: 321, source: "supabase" }, { key: "active_users", date: "2026-03-09", value: 88 }, { key: "invite_rate", date: "2026-03-09", value: 41.5 }, { key: "zukunft", date: "2026-03-09", value: 1 }] };

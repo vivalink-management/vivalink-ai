@@ -160,6 +160,21 @@ test("Bericht verständlich und ehrlich; Skript ohne schreibende Zugriffe", asyn
   for (const u of katalog().URSACHEN) for (const k of ["titel", "ursachen", "pruefung", "vorschlag", "risiko", "rueckweg"]) expect(u[k], u.id + "." + k).toBeTruthy();
 });
 
+test("Jede Störung, die der Gesundheitscheck des Agenten melden kann, hat einen Katalogeintrag (nicht „Noch nicht im Katalog“)", async () => {
+  const { URSACHEN } = katalog();
+  const src = ["agent-core", "agent-email", "agent-web", "agent-daten"].map((f) => readFileSync(new URL("../server/" + f + ".mjs", import.meta.url), "utf8")).join("\n");
+  const codes = new Set();
+  for (const m of src.matchAll(/"gesundheit:([a-z_]+)(:?)"/g)) codes.add(m[1] + (m[2] ? "webseite" : ""));
+  const hc = src.match(/HEALTH_CODES = \{([\s\S]*?)\n\};/);
+  for (const m of hc[1].matchAll(/^  ([a-z_]+):/gm)) codes.add(m[1]);
+  for (const x of ["web_down", "web_links", "email_zugang", "agent_job", "appstore_fehlt", "stripe_zugang", "stripe_abruf", "webstatistik_zugang", "webstatistik_abruf"]) expect([...codes].some((c) => c.startsWith(x)), x).toBe(true);
+  for (const c of codes) {
+    const key = "live:" + c.replace(/[^a-z0-9_]/gi, "").slice(0, 40);
+    if (c === "letzter") continue; // „gesundheit:letzter“ ist der gespeicherte Stand, kein Störungscode
+    expect(URSACHEN.some((u) => u.match.test(key)), key).toBe(true);
+  }
+});
+
 test("App: Störungsmeldung an Claude enthält Ursachenanalyse, Fundstelle und Risikostufe; Anzeige als Text", async ({ page }) => {
   await open(page);
   const r = await page.evaluate(async () => {

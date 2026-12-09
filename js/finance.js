@@ -46,7 +46,7 @@ function cleanFin(r) {
     rhythmus: r.art !== "stand" && FIN_STEP[r.rhythmus] ? r.rhythmus : "",
     bis: optDate(r.bis),
     plan: r.art !== "stand" && r.plan === true,
-    quelle: r.quelle === "csv" ? "csv" : "manuell",
+    quelle: r.quelle === "csv" || r.quelle === "stripe" ? r.quelle : "manuell", // ab 2.34: „stripe“ (Übernahme der Monatssummen); ältere Versionen zeigen „manuell“
     deleted: !!r.deleted,
     updatedAt: optNum(r.updatedAt) || 0,
     revs: revList(r.revs),
@@ -350,13 +350,13 @@ ${c.stand == null ? '<p class="mut">Trage einen Kontostand ein – dann berechne
       ? shown
           .map(
             (r) =>
-              `<div class="card finitem" data-fin="${esc(r.id)}"><div><b>${r.art === "stand" ? "Kontostand" : esc(r.kat)}</b> <span class="${r.art === "ausgabe" ? "neg" : ""}">${r.art === "ausgabe" ? "−" : ""}${eur(r.betrag)}</span><div class="mut">${fmt(r.datum)}${r.rhythmus ? " · " + FIN_RHY[r.rhythmus] + (r.bis ? " bis " + fmt(r.bis) : "") : ""}${r.plan ? " · geplant" : ""}${r.quelle === "csv" ? " · aus CSV" : ""}${r.text ? " · " + esc(r.text) : ""}</div></div><button data-a="finEdit" data-id="${esc(r.id)}">Ändern</button></div>`,
+              `<div class="card finitem" data-fin="${esc(r.id)}"><div><b>${r.art === "stand" ? "Kontostand" : esc(r.kat)}</b> <span class="${r.art === "ausgabe" ? "neg" : ""}">${r.art === "ausgabe" ? "−" : ""}${eur(r.betrag)}</span><div class="mut">${fmt(r.datum)}${r.rhythmus ? " · " + FIN_RHY[r.rhythmus] + (r.bis ? " bis " + fmt(r.bis) : "") : ""}${r.plan ? " · geplant" : ""}${r.quelle === "csv" ? " · aus CSV" : r.quelle === "stripe" ? " · aus Stripe" : ""}${r.text ? " · " + esc(r.text) : ""}</div></div><button data-a="finEdit" data-id="${esc(r.id)}">Ändern</button></div>`,
           )
           .join("")
       : '<p class="mut" id="finEmpty">Noch keine Einträge. Beginne mit dem Kontostand und den laufenden Kosten (z. B. Software, Versicherung).</p>'
   }${L.length > 15 ? `<button data-a="finAll">${FIN_UI.all ? "Weniger anzeigen" : "Alle " + L.length + " anzeigen"}</button>` : ""}`;
   sheet(`<h1>Finanzen</h1><p class="mut">Nur auf deinen Geräten (Synchronisierung Ende-zu-Ende verschlüsselt). Keine Bankverbindung, keine Zahlungen – die App rechnet nur mit deinen Einträgen.</p>
-<div class="row"><button class="p" data-a="finNew" data-v="ausgabe">+ Ausgabe</button><button class="p" data-a="finNew" data-v="einnahme">+ Einnahme</button><button data-a="finNew" data-v="stand">Kontostand</button><button data-a="finCsv">CSV einlesen</button></div>
+<div class="row"><button class="p" data-a="finNew" data-v="ausgabe">+ Ausgabe</button><button class="p" data-a="finNew" data-v="einnahme">+ Einnahme</button><button data-a="finNew" data-v="stand">Kontostand</button><button data-a="finCsv">CSV einlesen</button><button data-a="mab">Monatsabschluss</button><button data-a="belege">Belege${typeof belegOffen === "function" && belegOffen().length ? " (" + belegOffen().length + ")" : ""}</button></div>
 ${over}${prog}${wirt}${chart}${list}<div class="row"><button data-a="close">Schließen</button></div>`);
 }
 function finForm(r) {

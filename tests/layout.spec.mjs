@@ -450,6 +450,18 @@ for (const small of [false, 375, 320]) {
         await check("Hintergrund-Agent/E-Mail " + name);
         await page.unroute("**/agent/v1/agent/status");
       }
+      // Karte „Webseite“ (ab 2.30.0) mit Prüfergebnis und langem Hinweis auf eine neue Hauptadresse
+      await page.route("**/agent/v1/agent/status", async (route) => {
+        const r = await route.fetch();
+        const j = await r.json();
+        await route.fulfill({ response: r, json: { ...j, webseite: { url: "https://vivalink-webseite.hidden-art-0326.workers.dev/", pruefung: { at: Date.now(), sicherheit: ["kein_hsts", "kein_nosniff", "kein_rahmenschutz", "keine_referrer_policy", "keine_csp", "http_ohne_weiterleitung"], inhalt: ["keine_sitemap", "keine_kanonische_adresse"], technik: [], defekt: [{ pfad: "/kontakt.html", status: 404 }], links: 6, hauptadresse: { host: "www.vivalink-sehr-lange-beispieldomain.example", url: "https://www.vivalink-sehr-lange-beispieldomain.example/" } } } } });
+      });
+      await page.click('#sheet button[data-a="close"]');
+      await page.click('button[data-a="agent"]');
+      await expect(page.locator("#agWebPruef")).toBeVisible();
+      await page.locator("#agWebseite").scrollIntoViewIfNeeded();
+      await check("Hintergrund-Agent/Webseite");
+      await page.unroute("**/agent/v1/agent/status");
       await page.selectOption("#agLv-technik", "3"); // Außenbereiche seit der Richtlinie höchstens Stufe 2
       await page.click('button[data-a="agLevels"]');
       await expect(page.locator("#agConfirm")).toBeVisible();
@@ -465,6 +477,160 @@ for (const small of [false, 375, 320]) {
       expect(found).toEqual({});
       expect(n404.filter((u) => !/\/v1\/vault\/[0-9a-f]{32}$/.test(u))).toEqual([]);
       expect(g.errors.filter((e) => !/status of 404/.test(e) || n404.length === 0)).toEqual([]);
+    });
+
+    test("Entscheidungen (ab 2.31): Liste, Vorlage mit Szenarien, Warnungen und Empfehlung, langes Formular", async ({ page }) => {
+      const g = await guard(page);
+      const s = rich();
+      s.fin = [{ id: "fl-st", art: "stand", betrag: 1234.56, datum: "2026-02-01", kat: "Geschäftskonto", plan: false, rhythmus: "", bis: "", text: "", quelle: "manuell", deleted: false, updatedAt: 1 }];
+      const lang = "Veranstaltungsraumvermietungsgesellschaftsvertrag";
+      s.dec = [
+        {
+          id: "dl-1",
+          titel: "Sehr lange Entscheidungsfrage über ein zweites Meetup-Format mit " + lang,
+          frage: "Soll ab Februar ein zweites Format starten, obwohl die Auslastung noch schwankt?",
+          status: "offen",
+          kriterien: [{ n: "Wirkung auf Teilnehmende und Gemeinschaft", g: 5 }, { n: lang, g: 3 }, { n: "Risiko", g: 2 }, { n: "Zeitaufwand", g: 4 }, { n: "Passt zur Marke", g: 1 }],
+          optionen: [
+            { n: "Nichts ändern", p: [2, 5, 5, 5, 3], einmalig: 0, monatlich: 0, ertrag: { v: 0, e: 0, g: 0 }, umkehr: 1, risiko: "" },
+            { n: "Zweites Format mit " + lang, p: [5, 2, 3, 2, 5], einmalig: 123456.78, monatlich: 9876.54, ertrag: { v: 50, e: 25000, g: 99999.99 }, umkehr: 3, risiko: "Sehr langes Risiko: " + lang + " mit Mindestlaufzeit" },
+            { n: "Kooperation", p: [4, 4, 4, 4, 4], einmalig: 100, monatlich: 10, ertrag: { v: 20, e: 60, g: 100 }, umkehr: 2, risiko: "" },
+          ],
+          prognose: { text: "Mehr Anmeldungen", kennzahl: "reg_total", erwartet: 120, bis: "2026-09-01" },
+          pruefAm: "2026-09-01",
+          erstellt: "2026-01-01",
+          updatedAt: 1,
+        },
+      ];
+      await seed(page, { state: s });
+      const found = {};
+      const check = async (name) => {
+        await page.waitForTimeout(150);
+        const i = await issues(page, "#sheet");
+        if (i.length) found[name] = i;
+      };
+      await nav(page, "more");
+      await page.click('button[data-a="dec"]');
+      await expect(page.locator("#decQuote")).toBeVisible();
+      await check("Entscheidungen");
+      await page.click('button[data-a="decOpen"]');
+      await expect(page.locator("#decEmpf")).toBeVisible();
+      await check("Entscheidungen/Vorlage");
+      await page.click('button[data-a="decEdit"]');
+      await expect(page.locator("#decTitel")).toBeVisible();
+      await check("Entscheidungen/Formular");
+      expect(found).toEqual({});
+      expect(g.errors).toEqual([]);
+      expect(g.external).toEqual([]);
+    });
+
+    test("Lage und Fristen (ab 2.32): Lagebild, gruppierte Fristen mit langen Titeln, wiederkehrende Aufgabe im Formular", async ({ page }) => {
+      const g = await guard(page);
+      const s = rich();
+      const lang = "Veranstaltungsraumvermietungsgesellschaftsvertragsverlängerung";
+      const r = (o) => ({ plan: false, rhythmus: "", bis: "", text: "", quelle: "manuell", deleted: false, updatedAt: 1, ...o });
+      s.fin = [
+        r({ id: "fl-st", art: "stand", betrag: 123456.78, datum: "2026-02-01", kat: "Geschäftskonto" }),
+        r({ id: "fl-sw", art: "ausgabe", betrag: 1234.56, datum: "2025-10-05", kat: "Honorare und Personal", rhythmus: "monat", text: "Sehr lange Zahlung " + lang }),
+        r({ id: "fl-p", art: "einnahme", betrag: 98765.43, datum: "2026-03-20", kat: "Kooperationen", plan: true, text: lang }),
+      ];
+      s.tasks.push({ id: "t-rep", title: "Wöchentlicher Abgleich " + lang, prio: "hoch", area: "Organisation", due: "2026-02-25", after: "", done: false, rep: "woche", updatedAt: 1 });
+      s.dec = [{ id: "dl-1", titel: "Entscheidung " + lang, frage: "", status: "entschieden", kriterien: [{ n: "Wirkung", g: 3 }], optionen: [{ n: "A", p: [3] }, { n: "B", p: [2] }], gewaehlt: 0, prognose: {}, pruefAm: "2026-03-05", erstellt: "2026-01-01", updatedAt: 1 }];
+      await seed(page, { state: s });
+      await page.evaluate((lang) => {
+        AGENT.items = [{ id: "ag1", status: "offen", titel: "Kundenanfrage: " + lang + " mit sehr langem Betreff ohne Leerzeichen", sev: 3, due: Date.now() - 864e5, extern: true, quelle: "email" }];
+      }, lang);
+      const found = {};
+      const check = async (name) => {
+        await page.waitForTimeout(150);
+        const i = await issues(page, "#sheet");
+        if (i.length) found[name] = i;
+      };
+      await nav(page, "home");
+      await page.click('button[data-a="lage"]');
+      await expect(page.locator("#lageBild")).toBeVisible();
+      await expect(page.locator("#lage-ueber")).toBeVisible();
+      await check("Lage und Fristen");
+      await page.click('#lage-ueber [data-id="editTask:t-rep"]');
+      await expect(page.locator("#t-rep")).toHaveValue("woche");
+      await check("Lage und Fristen/Aufgabe");
+      expect(found).toEqual({});
+      expect(g.errors).toEqual([]);
+      expect(g.external).toEqual([]);
+    });
+
+    test("Monatsabschluss, Belege und Wochenplan (ab 2.33): lange Texte, große Beträge, Formular", async ({ page }) => {
+      const g = await guard(page);
+      const s = rich();
+      const lang = "Veranstaltungsraumvermietungsgesellschaftsvertragsverlängerung";
+      const r = (o) => ({ plan: false, rhythmus: "", bis: "", text: "", quelle: "manuell", deleted: false, updatedAt: 1, ...o });
+      s.fin = [
+        r({ id: "fl-st", art: "stand", betrag: 123456.78, datum: "2026-01-01", kat: "Geschäftskonto" }),
+        r({ id: "fl-sw", art: "ausgabe", betrag: 1234.56, datum: "2025-10-05", kat: "Honorare und Personal", rhythmus: "monat", text: lang }),
+        r({ id: "fl-e", art: "einnahme", betrag: 98765.43, datum: "2026-02-20", kat: "Meetup-Tickets" }),
+        r({ id: "fl-r", art: "ausgabe", betrag: 45678.9, datum: "2026-02-21", kat: "Location und Raummiete" }),
+        r({ id: "fl-s", art: "ausgabe", betrag: 12.5, datum: "2026-02-22", kat: "Sonstige Ausgaben" }),
+        r({ id: "fl-p", art: "ausgabe", betrag: 250000, datum: "2026-02-25", kat: "Marketing", plan: true }),
+      ];
+      s.belege = [{ id: "bl-1", quelle: "email", ref: "ag-1", titel: "Rechnung " + lang + " ohne Leerzeichen", von: "sehr-lange-absender-domain-eines-lieferanten.example.com", kategorie: "mahnung", datum: "2026-02-10", zustand: "entwurf", updatedAt: 1 }];
+      s.tasks.push({ id: "t-wp", title: "Planung " + lang, prio: "hoch", area: "Organisation", due: "2026-03-03", after: "", done: false, min: 300, updatedAt: 1 });
+      await seed(page, { state: s });
+      const found = {};
+      const check = async (name) => {
+        await page.waitForTimeout(150);
+        const i = await issues(page, "#sheet");
+        if (i.length) found[name] = i;
+      };
+      await nav(page, "more");
+      await page.click('button[data-a="fin"]');
+      await page.click('#sheet button[data-a="mab"]');
+      await expect(page.locator("#mabZahlen")).toBeVisible();
+      await check("Monatsabschluss");
+      await page.click('#sheet button[data-a="belege"]');
+      await expect(page.locator(".belegitem").first()).toBeVisible();
+      await check("Belege");
+      await page.click('#sheet button[data-a="belEdit"]');
+      await expect(page.locator("#belBetrag")).toBeVisible();
+      await check("Belege/Formular");
+      await page.click('#sheet button[data-a="belege"]');
+      await page.click('#sheet button[data-a="fin"]');
+      await page.click('#sheet button[data-a="close"]');
+      await nav(page, "home");
+      await page.click('button[data-a="wp"]');
+      await expect(page.locator("#wpKopf")).toBeVisible();
+      await check("Wochenplan");
+      expect(found).toEqual({});
+      expect(g.errors).toEqual([]);
+      expect(g.external).toEqual([]);
+    });
+
+    test("Stripe und Besucherzahlen (ab 2.34): große Beträge, Auffälligkeiten, Monatsabschluss mit Stripe", async ({ page }) => {
+      const g = await guard(page);
+      await seed(page, { state: rich() });
+      await page.evaluate(() => {
+        const t = today(),
+          now = Date.now();
+        const s = (ein) => ({ eur: { eingaenge: ein, gebuehren: 12345.67, erstattungen: 9876.54, auszahlungen: 123456.78, sonstiges: 0, netto: ein - 22222.21, anzahl: 999 }, usd: { eingaenge: 1, gebuehren: 0, erstattungen: 0, auszahlungen: 0, sonstiges: 0, netto: 1, anzahl: 1 } });
+        const tage = [];
+        for (let i = 60; i >= 1; i--) tage.push({ datum: addDays(t, -i), besuche: i === 1 ? 987654 : 1200 + (i % 5), aufrufe: 5000, leer: false });
+        AGD = { at: now, error: null, d: { stripe: { test: true, monate: [{ monat: ym(t), at: now - 40 * 3600e3, final: false, vollstaendig: false, test: true, summen: s(987654.32) }, { monat: ymAdd(ym(t), -1), at: now, final: true, vollstaendig: true, test: true, summen: s(876543.21) }], guthaben: { at: now, verfuegbar: { eur: 1234567.89 }, ausstehend: { eur: 7654321.09 } } }, web: { bis: addDays(t, -1), tage } } };
+      });
+      const found = {};
+      const check = async (name) => {
+        await page.waitForTimeout(150);
+        const i = await issues(page, "#sheet");
+        if (i.length) found[name] = i;
+      };
+      await nav(page, "more");
+      await page.click('button[data-a="dat"]');
+      await expect(page.locator("#datWeb .webanom").first()).toBeVisible();
+      await check("Stripe und Besucherzahlen");
+      await page.click('#sheet button[data-a="mab"]');
+      await expect(page.locator("#mabStripe")).toBeVisible();
+      await check("Monatsabschluss mit Stripe");
+      expect(found).toEqual({});
+      expect(g.errors).toEqual([]);
+      expect(g.external).toEqual([]);
     });
 
     test("Finanzen (ab 2.21): Übersicht, Prognose, lange Texte, Formular, CSV-Vorschau", async ({ page }) => {
