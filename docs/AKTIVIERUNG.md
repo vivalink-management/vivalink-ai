@@ -37,8 +37,9 @@ Die Kunden-App ist eine native App. „Erreichbarkeit“ heißt daher: Antwortet
 - Supabase: Die Projektadresse liegt Claude bereits vor (privates Repository) – **nichts zu tun**. 🤖 Eintrag als Worker-Secret
   `SUPABASE_PRUEFADRESSE` (öffentliche Versionsadresse `…/functions/v1/management-kpis/version`, nur GET ohne Schlüssel),
   damit die Projektadresse nicht im öffentlichen Repository steht. Keine Änderung an Supabase selbst.
-- App Store: 👤 mir nur die **numerische App-ID** nennen (im App-Store-Link der Kunden-App: `apps.apple.com/…/id123456789`
-  → `123456789`). Sie ist öffentlich. 🤖 Eintrag `APPSTORE_IOS` in `server/agent-wrangler.toml`.
+- App Store: ID vom Gründer genannt (09.12.2026), `APPSTORE_IOS` in `server/agent-wrangler.toml`. Die App ist noch nicht
+  öffentlich („Ready for Review“): bis zum ersten Fund meldet der Agent „Start ausstehend“, keine Störung; beim ersten Fund
+  ein einmaliger Hinweis.
 - 🤖 Danach: Tests, Bereitstellung, Prüfung der ersten Läufe (Gesundheitsendpunkt, keine Fehlalarme); bei Fehlalarmen
   Eintrag wieder entfernen und Ursache beheben.
 

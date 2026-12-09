@@ -49,7 +49,7 @@ Erst wenn der Agent stabil läuft, folgt die App.
 1. Vorher-Stand: `node scripts/systemstand.mjs > vorher.json`; aktive Version notieren (Rückkehrpunkt, heute `c72bf2e9`).
 2. `cd server && npx -y wrangler@4.168.0 versions upload -c agent-wrangler.toml` (lädt nur hoch), dann
    `versions deploy <neu>@100%`. Bindungen und Secret-Namen müssen unverändert sein; erwartete Änderung der Variablen:
-   leere `UEBERWACHUNG` und `SUPABASE_PRUEFADRESSE` entfallen (künftig Secrets; „fehlt“ wirkt wie „leer“), neu `STRIPE_AKTIV = "0"`.
+   leere `UEBERWACHUNG` und `SUPABASE_PRUEFADRESSE` entfallen (künftig Secrets; „fehlt“ wirkt wie „leer“), neu `STRIPE_AKTIV = "0"` und `APPSTORE_IOS` (öffentliche ID der Kunden-App; vor dem Store-Start keine Störung).
    Keine Stripe-/Cloudflare-Zugangsdaten (die neuen Aufgaben bleiben damit inaktiv und rufen nichts ab).
 3. Nachher: `node scripts/systemstand.mjs --vergleich vorher.json --agent 1.5.0`; App, Sync, KI unverändert; Agent 1.5.0 gesund.
 4. Mindestens **zwei Zeitplan-Läufe** abwarten (≤ 30 Min.): E-Mail-Abruf erfolgreich (keine Störung `email_zugang`),
@@ -67,7 +67,7 @@ Erst wenn der Agent stabil läuft, folgt die App.
 **Schritt C – Überwachung einschalten** (freigegeben 09.12.2026; nur wenn A und B ohne Abweichung; `docs/AKTIVIERUNG.md` B1/B2)
 10. Secrets ohne Anzeige der Werte setzen (Werte aus dem privaten Repository, per Standardeingabe):
     `UEBERWACHUNG` = `Webseite=<workers.dev-Adresse der neuen Webseite>`, `SUPABASE_PRUEFADRESSE` = `…/management-kpis/version`.
-    `APPSTORE_IOS` erst, wenn der Gründer die App-ID genannt hat (Variable in `agent-wrangler.toml`, kleiner PR, Tests).
+    `APPSTORE_IOS` ist bereits mit Agent 1.5.0 gesetzt (ID vom Gründer am 09.12.2026).
 11. Nächsten Lauf mit Erreichbarkeitsprüfung abwarten (alle 3 Std.; „Jetzt prüfen“ nur durch den Gründer): Gesundheitsendpunkt
     ok, keine neuen Störungen. Bei Fehlalarm: betreffendes Secret löschen, Ursache auf dem Entwicklungszweig beheben.
 12. Stripe erst nach „Stripe-Schlüssel hinterlegt“ des Gründers: Prüfergebnis abwarten, dann `STRIPE_AKTIV = "1"` (`docs/STRIPE.md`).

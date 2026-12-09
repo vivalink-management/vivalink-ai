@@ -388,3 +388,14 @@ test("Konfiguration: Stripe-Schalter steht in agent-wrangler.toml auf \"0\"; Üb
   expect(toml).not.toMatch(/^SUPABASE_PRUEFADRESSE\s*=/m);
   expect(toml).not.toMatch(/[a-z0-9]{15,}\.supabase\.co/); // konkrete Projektadresse
 });
+
+test("Zeitplan-Toleranz (ab 1.5.0): Lauf wenige Sekunden vor Ablauf des Takts zählt als fällig (kein Sprung von 30 auf 45 Min.), deutlich davor nicht", async () => {
+  expect(neu.TAKT_TOLERANZ_MS).toBe(2 * M);
+  const u = await umgebung({ STRIPE_AKTIV: "1", STRIPE_LESESCHLUESSEL: RK });
+  await neu.runCron(u.deps, { now: T0 + 5e3 });
+  const n1 = u.n.stripe.length;
+  await neu.runCron(u.deps, { now: T0 + 6 * H - 3 * M }); // 3 Min. zu früh → nicht fällig
+  expect(u.n.stripe.length).toBe(n1);
+  await neu.runCron(u.deps, { now: T0 + 6 * H + 2e3 }); // 3 s zu früh gegenüber dem letzten Abruf → fällig
+  expect(u.n.stripe.length).toBeGreaterThan(n1);
+});

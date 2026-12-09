@@ -144,6 +144,28 @@ test("App Store: einmal täglich, nur Version/Bewertung gespeichert; Störung er
   expect((await offen(call, T0 + 145 * H)).some((i) => /nicht auffindbar/.test(i.titel))).toBe(false);
 });
 
+test("App Store vor dem öffentlichen Start (nie gefunden): kein Treffer ist keine Störung; erster Fund → einmaliger Hinweis; danach Verschwinden = Störung", async () => {
+  const { deps, call, net } = await setup({ APPSTORE_IOS: "123456789" });
+  net.apple([200, '{"resultCount":0,"results":[]}']);
+  for (let i = 0; i < 5; i++) await runCron(deps, { now: T0 + i * 24 * H + i * 60e3 });
+  expect((await offen(call, T0 + 5 * 24 * H)).length).toBe(0);
+  const st = (await call("status", {}, T0 + 5 * 24 * H)).j;
+  expect(st.appstore).toMatchObject({ gefunden: false, jeGefunden: false });
+  expect(st.aufgaben.appstore.ergebnis).toMatch(/Start ausstehend\) – keine Störung/);
+  // Veröffentlichung durch Apple → einmaliger Hinweis
+  net.apple([200, treffer()]);
+  await runCron(deps, { now: T0 + 6 * 24 * H });
+  await runCron(deps, { now: T0 + 7 * 24 * H });
+  const erst = (await offen(call, T0 + 7 * 24 * H)).filter((i) => /jetzt öffentlich im App Store/.test(i.titel));
+  expect(erst.length).toBe(1);
+  expect(erst[0].sev).toBe(1);
+  // danach zweimal kein Treffer → Störung
+  net.apple([200, '{"resultCount":0,"results":[]}']);
+  await runCron(deps, { now: T0 + 8 * 24 * H });
+  await runCron(deps, { now: T0 + 9 * 24 * H });
+  expect((await offen(call, T0 + 9 * 24 * H)).filter((i) => /nicht auffindbar/.test(i.titel)).length).toBe(1);
+});
+
 test("App Store: Hinweis bei neuer Version (einmal) und bei deutlich gesunkener Bewertung", async () => {
   const { deps, call, net } = await setup({ APPSTORE_IOS: "me.vivalink.app", APPSTORE_LAND: "at" });
   await runCron(deps, { now: T0 });

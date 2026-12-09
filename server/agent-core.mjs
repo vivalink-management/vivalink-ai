@@ -103,6 +103,10 @@ export const wartezeit = (fails) => Math.min(6 * 3600e3, 15 * 60e3 * 2 ** Math.m
 const eigeneDomains = (env = {}) => String(env.EIGENE_DOMAINS || "").split(",").map((x) => x.trim().toLowerCase()).filter((x) => /^[a-z0-9.-]+\.[a-z]{2,}$/.test(x));
 
 /* Grenzen (kostenloser Tarif: 100.000 Anfragen/Tag, D1 100.000 geschriebene Zeilen/Tag, 50 Unteranfragen je Aufruf) */
+/* ab 1.5.0: Zeitplan-Läufe starten alle 15 Min. mit einigen Sekunden Schwankung. Ohne Toleranz verpasst eine Aufgabe mit
+   30-Minuten-Takt den Lauf, wenn er Sekunden früher startet als der vorige, und läuft erst nach 45 Min. (beobachtet beim
+   E-Mail-Abruf am 08./09.12.2026). 2 Min. Toleranz ist kleiner als der Lauf-Abstand, verdoppelt also nie einen Abruf. */
+export const TAKT_TOLERANZ_MS = 2 * 60e3;
 export const LIMITS = {
   stepsPerRun: 10, // ausgeführte Aktionen je Lauf
   newItemsPerRun: 20,
@@ -529,6 +533,9 @@ async function appStoreCheck(c) {
     at: c.now,
     abfrage: "ok",
     gefunden: !!a,
+    // ab 1.5.0: Solange die App noch nie im Store gefunden wurde (Start ausstehend, z. B. „Ready for Review“), ist ein
+    // fehlender Treffer keine Störung. Erst nach dem ersten Fund gilt ein Verschwinden als Störung.
+    jeGefunden: !!a || !!m.jeGefunden,
     fehltFolge: a ? 0 : (m.fehltFolge || 0) + 1,
     version: a ? str(a.version || "", 20) : m.version || null,
     versionDatum: a ? str(a.currentVersionReleaseDate || "", 30) : m.versionDatum || null,
@@ -538,11 +545,12 @@ async function appStoreCheck(c) {
   await c.store.putMeta("appstore:ios", n);
   const idem = "gesundheit:appstore_fehlt";
   if (a) await resolveIdem(c, idem, "wieder im App Store auffindbar (Version " + n.version + ")");
-  else if (n.fehltFolge >= 2) await createItem(c, { area: "technik", titel: HEALTH_CODES.appstore_fehlt.titel, detail: "Apple meldet bei " + n.fehltFolge + " Abfragen in Folge keinen Treffer (Land " + land + "). Empfehlung: " + HEALTH_CODES.appstore_fehlt.rat, sev: HEALTH_CODES.appstore_fehlt.sev, idem, action: { type: "hinweis" } });
+  if (a && !m.jeGefunden && m.gefunden === false) await createItem(c, { area: "technik", titel: "Kunden-App jetzt öffentlich im App Store (Version " + n.version + ")", detail: "Erster Treffer der öffentlichen Abfrage bei Apple (Land " + land + "). Ab jetzt meldet der Agent ein Verschwinden aus dem Store als Störung. Nur zur Kenntnis.", sev: 1, idem: "appstore:erstmals", action: { type: "hinweis" } });
+  else if (!a && n.jeGefunden && n.fehltFolge >= 2) await createItem(c, { area: "technik", titel: HEALTH_CODES.appstore_fehlt.titel, detail: "Apple meldet bei " + n.fehltFolge + " Abfragen in Folge keinen Treffer (Land " + land + "). Empfehlung: " + HEALTH_CODES.appstore_fehlt.rat, sev: HEALTH_CODES.appstore_fehlt.sev, idem, action: { type: "hinweis" } });
   if (a && m.version && n.version && m.version !== n.version) await createItem(c, { area: "technik", titel: "Neue iOS-Version im App Store: " + n.version, detail: "Vorher " + str(m.version, 20) + ". Nur zur Kenntnis.", sev: 1, idem: "appstore:version:" + n.version, action: { type: "hinweis" } });
   if (a && typeof m.bewertung === "number" && typeof n.bewertung === "number" && m.bewertung - n.bewertung >= 0.3)
     await createItem(c, { area: "technik", titel: "Bewertung der iOS-App gesunken", detail: m.bewertung + " → " + n.bewertung + " (" + n.bewertungen + " Bewertungen). Empfehlung: neue Bewertungen in App Store Connect lesen; der Agent antwortet nicht.", sev: 2, idem: "appstore:bewertung:" + day(c.now), action: { type: "hinweis" } });
-  return { ok: true, text: a ? "im App Store, Version " + n.version : "kein Treffer (" + n.fehltFolge + "× in Folge)" };
+  return { ok: true, text: a ? "im App Store, Version " + n.version : n.jeGefunden ? "kein Treffer (" + n.fehltFolge + "× in Folge)" : "noch nicht öffentlich im App Store (Start ausstehend) – keine Störung" };
 }
 async function healthCheck(c, settings, deps) {
   const env = c.env;
@@ -637,7 +645,7 @@ export async function runCron(deps, { now = Date.now(), manual = null } = {}) {
       const fp = await fingerabdruck(name, c.env);
       if (js.gesperrt && !manual && js.gesperrt.fp === fp) continue;
       if (js.naechster && !manual && now < js.naechster) continue;
-      const due = manual || job.everyRun || (job.daily && js.lastDay !== day(now) && new Date(now).getUTCHours() >= s.gesundheitStunde) || (job.everyMs && (!js.last || now - js.last >= job.everyMs)) || (js.naechster && now >= js.naechster); // ab 1.5.0: Wiederholung nach Wartezeit
+      const due = manual || job.everyRun || (job.daily && js.lastDay !== day(now) && new Date(now).getUTCHours() >= s.gesundheitStunde) || (job.everyMs && (!js.last || now - js.last >= job.everyMs - TAKT_TOLERANZ_MS)) || (js.naechster && now >= js.naechster); // ab 1.5.0: Wiederholung nach Wartezeit
       if (!due) continue;
       try {
         let r;

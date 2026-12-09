@@ -85,6 +85,8 @@ test("Agent 1.2.0 → 1.3.0: Vorgänge, Einstellungen, Überwachungsstand und Pr
 test("Rückkehr 1.3.0 → 1.2.0: Daten von Supabase- und App-Store-Prüfung stören die alte Version nicht; nichts geht verloren", async () => {
   const { deps, rufe } = await umgebung();
   // 1.3.0 mit allen neuen Einträgen: Supabase zweimal gestört, App zweimal nicht auffindbar
+  // (ab 1.5.0 gilt „nicht auffindbar“ nur nach einem früheren Fund als Störung → zuerst einmal gefunden)
+  await neu.runCron(deps(netz({ supaDown: true, apple: 1 }), NEU_ENV), { now: T0 - 25 * H });
   const dNeu = deps(netz({ supaDown: true, apple: 0 }), NEU_ENV);
   const n = rufe(neu, dNeu);
   await neu.runCron(dNeu, { now: T0 });

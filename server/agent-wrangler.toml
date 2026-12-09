@@ -28,7 +28,7 @@ AGENT_MAX_STUFE = "2"
 # SUPABASE_PRUEFADRESSE (nicht hier), damit die Projektadresse nicht im öffentlichen Repository steht (Freigabe 09.12.2026).
 # iOS-App im App Store (ab Agent 1.3.0): öffentliche Abfrage bei Apple (iTunes Search API, ohne Zugang), einmal täglich.
 # Numerische App-ID oder Bundle-ID; leer = aus. Eintragen nur nach Freigabe.
-APPSTORE_IOS = ""
+APPSTORE_IOS = "6829885174"  # Kunden-App, öffentliche ID (Freigabe 09.12.2026; noch nicht im Store → keine Störung bis zum ersten Fund)
 APPSTORE_LAND = "de"
 # Stripe (ab Agent 1.5.0): Der Schlüssel STRIPE_LESESCHLUESSEL wird nur als Worker-Secret hinterlegt (Gründer). Solange hier
 # nicht "1" steht, prüft der Agent nur die Berechtigungen des Schlüssels und ruft keine Buchungen ab. Umstellen auf "1" erst
