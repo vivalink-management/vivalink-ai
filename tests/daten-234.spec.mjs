@@ -59,6 +59,26 @@ test.describe("Stripe und Besucherzahlen (2.34)", () => {
     await guard(page);
   });
 
+  test("Stripe vor der Aktivierung: Schlüssel hinterlegt → Hinweis auf Berechtigungsprüfung bzw. bestandene Prüfung, keine Zahlen, keine Übernahme", async ({ page }) => {
+    await open(page);
+    await baue(page, { web: false });
+    const setz = (pr) =>
+      page.evaluate((pr) => {
+        AGD.d.stripe = { eingerichtet: true, aktiv: false, pruefung: pr, test: false, monate: [], guthaben: null, letzterAbruf: null, fehler: null, fehlerArt: null, gesperrt: false };
+        datenSheet();
+      }, pr);
+    await setz(null);
+    await expect(page.locator("#stripeHinweis")).toContainText("Berechtigungsprüfung folgt");
+    await setz({ at: Date.now(), ok: true, test: false, fehler: null });
+    await expect(page.locator("#stripeHinweis")).toContainText("geprüft: Leserecht vorhanden");
+    await expect(page.locator("#stripeHinweis")).toContainText("erst nach der Aktivierung");
+    await expect(page.locator('[data-a="datStripeImport"]')).toHaveCount(0);
+    const r = await page.evaluate(() => ({ ana: stripeAnalyse(ym(today())).length, bericht: datenBerichtZeilen().join("\n") }));
+    expect(r.ana).toBe(0);
+    expect(r.bericht).not.toMatch(/Stripe .* bisher: Umsätze/);
+    await guard(page);
+  });
+
   test("Stripe: Monatsabschluss zeigt getrennte Größen und Vergleich, übernimmt nichts automatisch; Analyse mit Gebührenquote und Vormonat", async ({ page }) => {
     await open(page);
     const m = await baue(page);

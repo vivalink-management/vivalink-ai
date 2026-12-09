@@ -51,6 +51,44 @@ async function holen(http, key, pfad, params = {}) {
   return r.json();
 }
 
+/* Berechtigungsprüfung vor der Aktivierung (ab 1.5.0, solange STRIPE_AKTIV nicht "1" ist). Stripe bietet keine Abfrage der
+   Rechte eines eingeschränkten Schlüssels; deshalb drei feste GET-Abrufe, von denen nur der HTTP-Status ausgewertet wird
+   (Antwortinhalte werden nicht gelesen, nicht gespeichert, nicht protokolliert):
+   - /balance und /balance_transactions müssen 200 liefern (benötigtes Leserecht „Balance“),
+   - /products muss 403 liefern (Stichprobe: ein Schlüssel mit weiteren Rechten wird erkannt). Produkte enthalten keine
+     personenbezogenen Daten; Kunden-, Zahlungs- oder Schreibendpunkte werden bewusst nicht angefragt.
+   Grenze: Eine Stichprobe beweist nicht, dass sonst keine Rechte bestehen – maßgeblich bleibt die Einrichtung nach
+   docs/STRIPE.md (alle Bereiche „Keine“, nur Balance „Lesen“). */
+export const STRIPE_PROBEN = Object.freeze([
+  { pfad: "/balance", erwartet: 200, zweck: "Kontostand lesen" },
+  { pfad: "/balance_transactions?limit=1", erwartet: 200, zweck: "Buchungen lesen" },
+  { pfad: "/products?limit=1", erwartet: 403, zweck: "kein Zugriff auf andere Bereiche (Stichprobe)" },
+]);
+export async function stripeRechtePruefung(http, key) {
+  const p = pruefeStripeSchluessel(key);
+  if (!p.ok) return { ok: false, art: /^sk_/.test(String(key || "")) ? "sicherheit" : "konfiguration", fehler: p.why, test: false, status: {} };
+  const status = {};
+  for (const x of STRIPE_PROBEN) {
+    let r;
+    try {
+      r = await http(STRIPE_API + x.pfad, { method: "GET", headers: { authorization: "Bearer " + key, "stripe-version": "2024-06-20" } });
+    } catch {
+      return { ok: false, art: "voruebergehend", fehler: "Stripe nicht erreichbar", test: p.test, status };
+    }
+    status[x.pfad.split("?")[0]] = r.status;
+    try {
+      if (r.body && r.body.cancel) await r.body.cancel(); // Inhalt verwerfen, nicht lesen
+    } catch {}
+    if (r.status === 401) return { ok: false, art: "berechtigung", fehler: "Schlüssel ungültig oder widerrufen", test: p.test, status };
+    if (r.status === 429 || r.status >= 500) return { ok: false, art: "voruebergehend", fehler: "Stripe antwortete mit HTTP " + r.status + " – Prüfung wird wiederholt", test: p.test, status };
+    if (r.status !== x.erwartet)
+      return x.erwartet === 200
+        ? { ok: false, art: "berechtigung", fehler: "Leserecht fehlt: " + x.zweck + " (HTTP " + r.status + ")", test: p.test, status }
+        : { ok: false, art: "sicherheit", fehler: "Schlüssel reicht weiter als nötig (Zugriff auf Produkte möglich) – bitte neu anlegen, nur Balance: Lesen", test: p.test, status };
+  }
+  return { ok: true, test: p.test, status };
+}
+
 /* Monat „JJJJ-MM“ (deutsche Zeit, ab 2.34) → Summen je Währung. Beträge von Stripe in kleinster Einheit → Währungsbetrag. */
 export async function stripeMonat(http, key, monat, { guthaben = true } = {}) {
   const p = pruefeStripeSchluessel(key);

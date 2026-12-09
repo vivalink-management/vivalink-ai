@@ -48,8 +48,9 @@ Erst wenn der Agent stabil läuft, folgt die App.
 **Schritt A – Agent 1.5.0**
 1. Vorher-Stand: `node scripts/systemstand.mjs > vorher.json`; aktive Version notieren (Rückkehrpunkt, heute `c72bf2e9`).
 2. `cd server && npx -y wrangler@4.168.0 versions upload -c agent-wrangler.toml` (lädt nur hoch), dann
-   `versions deploy <neu>@100%`. Bindungen, Variablen, Secret-Namen müssen unverändert sein; keine Stripe-/Cloudflare-
-   Zugangsdaten (die neuen Aufgaben bleiben damit inaktiv und rufen nichts ab).
+   `versions deploy <neu>@100%`. Bindungen und Secret-Namen müssen unverändert sein; erwartete Änderung der Variablen:
+   leere `UEBERWACHUNG` und `SUPABASE_PRUEFADRESSE` entfallen (künftig Secrets; „fehlt“ wirkt wie „leer“), neu `STRIPE_AKTIV = "0"`.
+   Keine Stripe-/Cloudflare-Zugangsdaten (die neuen Aufgaben bleiben damit inaktiv und rufen nichts ab).
 3. Nachher: `node scripts/systemstand.mjs --vergleich vorher.json --agent 1.5.0`; App, Sync, KI unverändert; Agent 1.5.0 gesund.
 4. Mindestens **zwei Zeitplan-Läufe** abwarten (≤ 30 Min.): E-Mail-Abruf erfolgreich (keine Störung `email_zugang`),
    Webseiten-Prüfung wie vorher, keine neuen Störungen; Status in der App (2.29.2) ohne Fehler.
@@ -62,6 +63,14 @@ Erst wenn der Agent stabil läuft, folgt die App.
 8. Gründer öffnet die App auf dem iPhone: Version 2.34.0, Daten vollständig, Not-Aus ein/aus (Gerätetest, weil iOS-Speicher
    und Update-Verhalten automatisiert nicht vollständig prüfbar sind).
 9. PR #50 schließen („enthalten in #51“), Doku und ENTWICKLUNGSSTAND aktualisieren.
+
+**Schritt C – Überwachung einschalten** (freigegeben 09.12.2026; nur wenn A und B ohne Abweichung; `docs/AKTIVIERUNG.md` B1/B2)
+10. Secrets ohne Anzeige der Werte setzen (Werte aus dem privaten Repository, per Standardeingabe):
+    `UEBERWACHUNG` = `Webseite=<workers.dev-Adresse der neuen Webseite>`, `SUPABASE_PRUEFADRESSE` = `…/management-kpis/version`.
+    `APPSTORE_IOS` erst, wenn der Gründer die App-ID genannt hat (Variable in `agent-wrangler.toml`, kleiner PR, Tests).
+11. Nächsten Lauf mit Erreichbarkeitsprüfung abwarten (alle 3 Std.; „Jetzt prüfen“ nur durch den Gründer): Gesundheitsendpunkt
+    ok, keine neuen Störungen. Bei Fehlalarm: betreffendes Secret löschen, Ursache auf dem Entwicklungszweig beheben.
+12. Stripe erst nach „Stripe-Schlüssel hinterlegt“ des Gründers: Prüfergebnis abwarten, dann `STRIPE_AKTIV = "1"` (`docs/STRIPE.md`).
 
 ## 5. Abbruchkriterien und Rückweg
 | Beobachtung | Reaktion |

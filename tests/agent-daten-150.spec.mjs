@@ -24,13 +24,15 @@ const SCOPE = "https://www.googleapis.com/auth/gmail.metadata";
 const GOOGLE = { GOOGLE_CLIENT_ID: "123456789012-abcdefghijklmnop0123456789abcdef.apps.googleusercontent.com", GOOGLE_CLIENT_SECRET: "GOCSPX-attrappe_nur_fuer_tests_0", GOOGLE_KEY: "k".repeat(40), GOOGLE_REDIRECT: "https://agent.example.invalid/v1/agent/google/rueckruf" };
 
 function netz() {
-  const n = { stripe: [], cf: [], google: [], stripeStatus: 200, cfStatus: 200, googleStatus: 200 };
+  const n = { stripe: [], cf: [], google: [], produkteStatus: 403, balanceStatus: 0, stripeStatus: 200, cfStatus: 200, googleStatus: 200 };
   n.fetch = async (url, init = {}) => {
     const u = new URL(String(url));
     if (u.hostname === "api.stripe.com") {
       n.stripe.push({ pfad: u.pathname, monat: u.searchParams.get("created[gte]") ? new Date(Number(u.searchParams.get("created[gte]")) * 1000 + 3 * 3600e3).toISOString().slice(0, 7) /* Monatsbeginn in deutscher Zeit (ab 2.34) */ : null, method: init.method, auth: (init.headers || {}).authorization });
       if (n.stripeStatus === "netz") throw new TypeError("fetch failed");
       if (n.stripeStatus !== 200) return new Response("{}", { status: n.stripeStatus });
+      if (u.pathname === "/v1/products") return new Response('{"error":{"type":"invalid_request_error"}}', { status: n.produkteStatus }); // Stichprobe der Berechtigungsprüfung
+      if (n.balanceStatus && u.pathname === "/v1/balance") return new Response("{}", { status: n.balanceStatus });
       if (u.pathname === "/v1/balance") return Response.json({ available: [{ amount: 20000, currency: "eur" }], pending: [{ amount: 1500, currency: "eur" }] });
       return Response.json({ has_more: false, data: [{ id: "tx_1", type: "charge", amount: 10000, fee: 175, currency: "eur" }, { id: "tx_2", type: "refund", amount: -2000, fee: 0, currency: "eur" }, { id: "tx_3", type: "payout", amount: -5000, fee: 0, currency: "eur" }] });
     }
@@ -87,7 +89,7 @@ test("Ohne Zugangsdaten: keine Abrufe, kein Protokolleintrag, keine Daten (Aufga
 });
 
 test("Stripe: Monatssummen aus Attrappe, Zwischenspeicher (abgeschlossene Monate nicht erneut), Kontostand nur für den laufenden Monat, nur GET", async () => {
-  const u = await umgebung({ STRIPE_LESESCHLUESSEL: RK });
+  const u = await umgebung({ STRIPE_AKTIV: "1", STRIPE_LESESCHLUESSEL: RK });
   await neu.runCron(u.deps, { now: T0 });
   // Lauf 1: laufender Monat + 1 Vormonat (höchstens 2 je Lauf)
   expect(u.n.stripe.filter((x) => x.pfad === "/v1/balance_transactions").map((x) => x.monat)).toEqual(["2026-12", "2026-11"]);
@@ -147,7 +149,7 @@ test("Stripe: vollständiger Geheimschlüssel (sk_) → kein einziger Abruf, Sic
 });
 
 test("Stripe: Schlüssel widerrufen (401) → Berechtigungsstörung und Sperre, keine Wiederholung mit demselben Schlüssel; anderer Schlüssel → erneuter Versuch", async () => {
-  const u = await umgebung({ STRIPE_LESESCHLUESSEL: RK });
+  const u = await umgebung({ STRIPE_AKTIV: "1", STRIPE_LESESCHLUESSEL: RK });
   u.n.stripeStatus = 401;
   await neu.runCron(u.deps, { now: T0 });
   expect(u.n.stripe.length).toBe(1);
@@ -165,7 +167,7 @@ test("Stripe: Schlüssel widerrufen (401) → Berechtigungsstörung und Sperre, 
 
 test("Stripe: vorübergehende Störungen (Netz, 429, 503) → wachsende Wartezeit, nach 3 Fehlschlägen ein Hinweis, Erfolg schließt ihn; manuell sofort", async () => {
   expect([1, 2, 3, 4, 5, 10].map(wartezeit)).toEqual([15 * M, 30 * M, H, 2 * H, 4 * H, 6 * H]);
-  const u = await umgebung({ STRIPE_LESESCHLUESSEL: RK });
+  const u = await umgebung({ STRIPE_AKTIV: "1", STRIPE_LESESCHLUESSEL: RK });
   u.n.stripeStatus = "netz";
   await neu.runCron(u.deps, { now: T0 });
   let j = await u.job("stripe");
@@ -194,7 +196,7 @@ test("Stripe: vorübergehende Störungen (Netz, 429, 503) → wachsende Wartezei
 });
 
 test("Ein Fehler blockiert den Agenten nicht: Stripe gesperrt, Besucherstatistik und E-Mail laufen im selben Lauf weiter", async () => {
-  const u = await umgebung({ STRIPE_LESESCHLUESSEL: RK, CF_WEB_TOKEN: "cf-token-attrappe", CF_WEB_KONTO: KONTO, CF_WEB_SEITE: SEITE });
+  const u = await umgebung({ STRIPE_AKTIV: "1", STRIPE_LESESCHLUESSEL: RK, CF_WEB_TOKEN: "cf-token-attrappe", CF_WEB_KONTO: KONTO, CF_WEB_SEITE: SEITE });
   u.n.stripeStatus = 401;
   const r = await neu.runCron(u.deps, { now: T0 });
   expect(r.ok).toBe(true);
@@ -244,7 +246,7 @@ test("Besucherstatistik: unvollständige Einrichtung → Einrichtungsstörung oh
 });
 
 test("Datenschnittstelle: nur mit Gerätezugang des Gründers; fremder Tresor abgewiesen", async () => {
-  const u = await umgebung({ STRIPE_LESESCHLUESSEL: RK });
+  const u = await umgebung({ STRIPE_AKTIV: "1", STRIPE_LESESCHLUESSEL: RK });
   const ohne = await neu.handleAgent({ method: "POST", path: "/v1/agent/daten", auth: "Bearer " + "0".repeat(64), body: JSON.stringify({ vault: VID }), client: "9.9.9.9", now: T0 }, u.deps);
   expect(ohne.status).toBe(401);
   const get = await neu.handleAgent({ method: "GET", path: "/v1/agent/daten", auth: "Bearer " + TOK, body: "", client: "9.9.9.8", now: T0 }, u.deps);
@@ -282,7 +284,7 @@ test("E-Mail-Teil in 1.5.0 byte-gleich mit 1.4.0 und dem bereitgestellten 1.3.3;
 });
 
 test("Agent 1.4.0 → 1.5.0 → 1.4.0: Einstellungen, Eingang und Aufgabenstand bleiben; neue Daten stören 1.4.0 nicht", async () => {
-  const u = await umgebung({ STRIPE_LESESCHLUESSEL: RK, CF_WEB_TOKEN: "cf-token-attrappe", CF_WEB_KONTO: KONTO, CF_WEB_SEITE: SEITE });
+  const u = await umgebung({ STRIPE_AKTIV: "1", STRIPE_LESESCHLUESSEL: RK, CF_WEB_TOKEN: "cf-token-attrappe", CF_WEB_KONTO: KONTO, CF_WEB_SEITE: SEITE });
   // Betrieb unter 1.4.0
   const e0 = await u.rufe(alt)("einstellungen", {}, T0);
   const r0 = await u.rufe(alt)("einstellungen", { neu: { ...e0.j.einstellungen, notaus: false }, ver: e0.j.ver }, T0);
@@ -310,4 +312,79 @@ test("Agent 1.4.0 → 1.5.0 → 1.4.0: Einstellungen, Eingang und Aufgabenstand 
   const vor = u.n.stripe.filter((x) => x.monat === "2026-11").length;
   await neu.runCron(u.deps, { now: T0 + 7 * H });
   expect(u.n.stripe.filter((x) => x.monat === "2026-11").length).toBe(vor);
+});
+
+/* ---------- Berechtigungsprüfung vor der Aktivierung (Freigabe 09.12.2026) ---------- */
+test("Stripe-Prüfmodus (STRIPE_AKTIV fehlt): nur drei GET-Proben, keine Buchungsdaten, Ergebnis in /daten; nach Aktivierung normaler Abruf", async () => {
+  const u = await umgebung({ STRIPE_LESESCHLUESSEL: RK });
+  await neu.runCron(u.deps, { now: T0 });
+  expect(u.n.stripe.map((x) => x.pfad)).toEqual(["/v1/balance", "/v1/balance_transactions", "/v1/products"]);
+  expect(u.n.stripe.every((x) => x.method === "GET" && x.monat === null)).toBe(true); // keine Monatsabfrage
+  expect((await u.job("stripe")).ergebnis).toMatch(/geprüft.*wartet auf Aktivierung/);
+  const d = await u.rufe()("daten", {}, T0 + M);
+  expect(d.j.stripe).toMatchObject({ eingerichtet: true, aktiv: false, monate: [], guthaben: null, pruefung: { ok: true, test: true, fehler: null } });
+  expect(d.roh).not.toContain(RK);
+  expect(d.roh).not.toContain("status"); // Statuscodes nur im Worker-Protokoll, nicht in der App
+  // nach 6 Stunden: Prüfung gilt 24 Stunden je Schlüssel → keine neuen Abrufe
+  await neu.runCron(u.deps, { now: T0 + 6 * H + M });
+  expect(u.n.stripe.length).toBe(3);
+  // nach 24 Stunden erneute Prüfung
+  await neu.runCron(u.deps, { now: T0 + 24 * H + 2 * M });
+  expect(u.n.stripe.length).toBe(6);
+  // anderer Schlüssel → sofort neue Prüfung beim nächsten fälligen Lauf
+  u.deps.env.STRIPE_LESESCHLUESSEL = RK2;
+  await neu.runCron(u.deps, { now: T0 + 30 * H + 3 * M });
+  expect(u.n.stripe.length).toBe(9);
+  // Aktivierung (Schalter "1"): Monatssummen werden abgerufen
+  u.deps.env.STRIPE_AKTIV = "1";
+  await neu.runCron(u.deps, { now: T0 + 36 * H + 4 * M });
+  expect(u.n.stripe.filter((x) => x.pfad === "/v1/balance_transactions" && x.monat).length).toBe(2);
+  const d2 = await u.rufe()("daten", {}, T0 + 36 * H + 5 * M);
+  expect(d2.j.stripe.aktiv).toBe(true);
+  expect(d2.j.stripe.monate.length).toBe(2);
+});
+
+test("Stripe-Prüfmodus: Schlüssel mit zu weiten Rechten (Produkte lesbar) → Sicherheitsstörung, gesperrt, keine Buchungsdaten", async () => {
+  const u = await umgebung({ STRIPE_LESESCHLUESSEL: RK });
+  u.n.produkteStatus = 200;
+  await neu.runCron(u.deps, { now: T0 });
+  const it = await u.item("gesundheit:stripe_zugang");
+  expect(it.sev).toBe(3);
+  expect(it.detail).toMatch(/weiter als nötig/);
+  expect((await u.job("stripe")).gesperrt.art).toBe("sicherheit");
+  const d = await u.rufe()("daten", {}, T0 + M);
+  expect(d.j.stripe.pruefung).toMatchObject({ ok: false });
+  expect(d.j.stripe.monate).toEqual([]);
+  // gesperrt: weitere Läufe fragen nicht erneut ab, auch nicht nach Umschalten (gleicher Schlüssel)
+  u.deps.env.STRIPE_AKTIV = "1";
+  for (let i = 1; i <= 3; i++) await neu.runCron(u.deps, { now: T0 + i * 7 * H });
+  expect(u.n.stripe.length).toBe(3);
+});
+
+test("Stripe-Prüfmodus: fehlendes Leserecht (403) und ungültiger Schlüssel (401) → Berechtigungsstörung; Stripe-Ausfall → Wiederholung mit Wartezeit", async () => {
+  const a = await umgebung({ STRIPE_LESESCHLUESSEL: RK });
+  a.n.balanceStatus = 403;
+  await neu.runCron(a.deps, { now: T0 });
+  expect(a.n.stripe.map((x) => x.pfad)).toEqual(["/v1/balance"]);
+  expect((await a.job("stripe")).gesperrt.art).toBe("berechtigung");
+  expect((await a.item("gesundheit:stripe_zugang")).detail).toMatch(/Leserecht fehlt/);
+  const b = await umgebung({ STRIPE_LESESCHLUESSEL: RK });
+  b.n.stripeStatus = 401;
+  await neu.runCron(b.deps, { now: T0 });
+  expect((await b.job("stripe")).gesperrt.art).toBe("berechtigung");
+  const c = await umgebung({ STRIPE_LESESCHLUESSEL: RK });
+  c.n.stripeStatus = 503;
+  await neu.runCron(c.deps, { now: T0 });
+  const j = await c.job("stripe");
+  expect(j.gesperrt || null).toBeNull();
+  expect(j.fehlerArt).toBe("voruebergehend");
+  expect(j.naechster).toBeGreaterThan(T0);
+});
+
+test("Konfiguration: Stripe-Schalter steht in agent-wrangler.toml auf \"0\"; Überwachungsadressen und Supabase-Adresse nicht im öffentlichen Repository", () => {
+  const toml = readFileSync(new URL("../server/agent-wrangler.toml", import.meta.url), "utf8");
+  expect(toml).toMatch(/^STRIPE_AKTIV = "0"$/m);
+  expect(toml).not.toMatch(/^UEBERWACHUNG\s*=/m);
+  expect(toml).not.toMatch(/^SUPABASE_PRUEFADRESSE\s*=/m);
+  expect(toml).not.toMatch(/[a-z0-9]{15,}\.supabase\.co/); // konkrete Projektadresse
 });

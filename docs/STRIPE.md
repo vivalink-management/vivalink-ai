@@ -15,9 +15,10 @@ Guthaben – je Währung, ohne Einzelbuchungen und ohne Kundendaten.
 - Kosten: keine (die Stripe-API ist für Kontoinhaber kostenlos).
 - Schlüssel nur als verschlüsseltes Geheimnis des Workers (`wrangler secret put STRIPE_LESESCHLUESSEL`), nie im Repository, nie in Protokollen.
 
-## Einrichtung später (nur mit Freigabe des Gründers) – Schritt für Schritt
-Claude legt keinen Schlüssel an, fordert keinen an und verwendet keinen. Diese Schritte macht der Gründer selbst, wenn er die
-Anbindung freigibt.
+## Einrichtung (Aktivierung freigegeben 09.12.2026, zweistufig) – Schritt für Schritt
+Claude legt keinen Schlüssel an, sieht ihn nie und verwendet ihn nicht selbst. Der Gründer erledigt nur die Schritte 1–7;
+alles Weitere macht Claude. **Zweistufig:** Solange `STRIPE_AKTIV` in `server/agent-wrangler.toml` nicht `"1"` ist, prüft der
+Agent mit dem Schlüssel nur dessen Berechtigungen (drei GET-Abrufe, nur HTTP-Status ausgewertet, keine Buchungsdaten).
 1. Im Stripe-Dashboard anmelden (Live-Modus, nicht „Sandbox“/Testmodus).
 2. **Entwickler › API-Schlüssel** öffnen und **„Eingeschränkten Schlüssel erstellen“** wählen (nicht „Geheimschlüssel“).
 3. Falls Stripe fragt, wofür der Schlüssel ist: „Eigene Anwendung“ bzw. ohne vorgefertigte Rechtevorlage beginnen.
@@ -26,12 +27,21 @@ Anbindung freigibt.
    Dieses eine Recht deckt laut Stripe sowohl den Kontostand als auch die Liste der Saldobewegungen ab.
    Nichts auf „Schreiben“ stellen. „Balance Transaction Source“ wird **nicht** gebraucht.
 6. Erstellen und die Bestätigung (Zwei-Faktor) abschließen. Stripe zeigt den Schlüssel (`rk_live_…`) einmal an.
-7. Den Schlüssel **nicht** in den Chat, in E-Mails oder Notizen kopieren. Er wird ausschließlich als verschlüsseltes Geheimnis
-   des Agenten hinterlegt (`STRIPE_LESESCHLUESSEL`, über das geschützte Eingabefeld der Claude-Umgebung bzw. `wrangler secret put`).
-8. Agent 1.5.0 bereitstellen (eigene Freigabe; erst nach dem E-Mail-Stabilitätstest, gleicher Worker).
-9. Prüfen: In der App unter **Mehr › Stripe und Besucherzahlen** erscheinen nach dem nächsten Lauf (höchstens 6 Std., oder
-   „Jetzt prüfen“ im Hintergrund-Agenten) die Summen des laufenden Monats. Testmodus-Schlüssel (`rk_test_`) werden als
-   Testmodus gekennzeichnet und nie übernommen.
+7. Den Schlüssel **nicht** in den Chat, in E-Mails oder Notizen kopieren. Hinterlegen im **Cloudflare-Dashboard**:
+   *Workers & Pages › vivalink-agent › Einstellungen › Variablen und Geheimnisse › Hinzufügen* → Typ **„Geheimnis“ (Secret)**,
+   Name `STRIPE_LESESCHLUESSEL`, Wert einfügen, **Bereitstellen**. (Typ „Text“ wäre im Dashboard lesbar und würde bei der
+   nächsten Bereitstellung überschrieben.) Danach Claude kurz Bescheid geben: „Stripe-Schlüssel hinterlegt“. Voraussetzung:
+   Agent 1.5.0 ist bereitgestellt (ältere Versionen ignorieren den Schlüssel).
+8. 🤖 **Berechtigungsprüfung** (automatisch beim nächsten Lauf, höchstens 15 Min.): `/v1/balance` und
+   `/v1/balance_transactions` müssen 200 liefern, `/v1/products` muss 403 liefern (Stichprobe gegen zu weite Rechte; Produkte
+   enthalten keine Personendaten). `sk_`/`pk_`-Schlüssel werden ohne Abruf abgelehnt. Ergebnis: App › **Mehr › Stripe und
+   Besucherzahlen** („Schlüssel hinterlegt und geprüft: Leserecht vorhanden“) und Worker-Protokoll (nur Statuscodes).
+   Bei zu weiten Rechten: Sicherheitsstörung, Sperre, Schlüssel in Stripe löschen und nach Schritt 1–7 neu anlegen.
+   Grenze: Stripe bietet keine Abfrage aller Rechte eines Schlüssels; die Stichprobe ersetzt nicht Schritt 5.
+9. 🤖 **Aktivierung** nach bestandener Prüfung und Bestätigung des Gründers: `STRIPE_AKTIV = "1"` (kleiner PR, Tests,
+   Zusammenführung, `wrangler deploy`). Danach erscheinen nach dem nächsten Lauf die Summen des laufenden Monats und der drei
+   Vormonate. Testmodus-Schlüssel (`rk_test_`) werden als Testmodus gekennzeichnet und nie übernommen.
+   Zurück in den Prüfmodus: `STRIPE_AKTIV = "0"` und bereitstellen (gespeicherte Summen bleiben, es wird nichts mehr abgerufen).
 10. Widerruf jederzeit: Stripe › Entwickler › API-Schlüssel › Schlüssel **löschen/sperren**. Der Agent meldet dann
     „ungültig oder widerrufen“ und versucht es mit demselben Schlüssel nicht erneut.
 

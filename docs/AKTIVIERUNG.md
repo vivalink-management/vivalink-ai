@@ -23,35 +23,43 @@ Wochenplan, Fehlerarten mit wachsenden Wartezeiten, Selbstreparatur des E-Mail-Z
 
 Die Reihenfolge ist nach Nutzen sortiert. Jeder Punkt ist einzeln möglich und jederzeit widerrufbar.
 
-### B1 Neue Webseite überwachen (Erreichbarkeit und tägliche Prüfung) – nur 👤, 1 Minute
-- 👤 In der App: *Hintergrund-Agent › Webseite* › Adresse der neuen Cloudflare-Webseite (`https://vivalink-webseite…workers.dev/`) eintragen › „Adresse speichern“.
-- Vorab geprüft (08.12.2026, ohne Wirkung): 3 von 3 Abrufen erfolgreich, Anbieter Cloudflare, ca. 70–440 ms, keine Meldungen.
-- Nach dem Domainwechsel im Januar 2027 hier die neue Adresse eintragen (`docs/DOMAINWECHSEL.md`). Die alte Squarespace-Seite
-  wird bewusst nicht abgefragt (Entscheidung vom 08.12.2026).
+### B1 Neue Cloudflare-Webseite überwachen – Erreichbarkeit 🤖 (freigegeben 09.12.2026), tägliche Prüfung 👤 1 Minute
+- 🤖 **Erreichbarkeit** (alle 3 Std., nur GET ohne Anmeldung): Eintrag `Webseite=<workers.dev-Adresse>` im Worker-Secret
+  `UEBERWACHUNG` (Adresse aus dem privaten Repository, nicht im öffentlichen). Vorab geprüft (08.12.2026, ohne Wirkung):
+  3 von 3 Abrufen erfolgreich, Anbieter Cloudflare, ca. 70–440 ms, keine Meldungen.
+- 👤 **Tägliche Webseiten-Prüfung** (Ladezeit, Sicherheits-Kopfzeilen, Links, Inhalt – ebenfalls nur lesend): in der App
+  *Hintergrund-Agent › Webseite* die Adresse der neuen Webseite eintragen › „Adresse speichern“. Sie ersetzt den Eintrag oben
+  nahtlos (gleicher Schlüssel „webseite“, Verlauf bleibt). Beim Domainwechsel im Januar nur hier die Adresse ändern.
+- Die Squarespace-Seite (www.vivalink.me) bleibt vollständig unberührt und wird nicht abgefragt.
 
-### B2 Kunden-App überwachen (Supabase-Verfügbarkeit und App Store) – 👤 Angaben, 🤖 Eintragen
+### B2 Kunden-App überwachen (Supabase-Verfügbarkeit und App Store) – freigegeben 09.12.2026
 Die Kunden-App ist eine native App. „Erreichbarkeit“ heißt daher: Antwortet das Backend, und ist die App im App Store verfügbar?
-- 👤 Mir zwei öffentliche Angaben nennen (keine Geheimnisse):
-  1. die **Projektadresse** von Supabase (`https://<projekt>.supabase.co`, steht im Supabase-Dashboard unter *Project Settings › API*). Ich prüfe vorab, dass `…/functions/v1/management-kpis/version` ohne Schlüssel antwortet.
-  2. die **numerische App-ID** aus dem App-Store-Link der Kunden-App (`apps.apple.com/…/id123456789` → `123456789`).
-- 🤖 Vorab-Probe ohne Wirkung, dann Eintrag in `server/agent-wrangler.toml` (`SUPABASE_PRUEFADRESSE`, `APPSTORE_IOS`),
-  Tests, Bereitstellung, Prüfung. Keine Änderung an Supabase selbst.
+- Supabase: Die Projektadresse liegt Claude bereits vor (privates Repository) – **nichts zu tun**. 🤖 Eintrag als Worker-Secret
+  `SUPABASE_PRUEFADRESSE` (öffentliche Versionsadresse `…/functions/v1/management-kpis/version`, nur GET ohne Schlüssel),
+  damit die Projektadresse nicht im öffentlichen Repository steht. Keine Änderung an Supabase selbst.
+- App Store: 👤 mir nur die **numerische App-ID** nennen (im App-Store-Link der Kunden-App: `apps.apple.com/…/id123456789`
+  → `123456789`). Sie ist öffentlich. 🤖 Eintrag `APPSTORE_IOS` in `server/agent-wrangler.toml`.
+- 🤖 Danach: Tests, Bereitstellung, Prüfung der ersten Läufe (Gesundheitsendpunkt, keine Fehlalarme); bei Fehlalarmen
+  Eintrag wieder entfernen und Ursache beheben.
 
-### B3 Weitere interne Adressen überwachen (optional) – 👤 Freigabe, 🤖 Eintragen
-- Vorgesehen sind „Vivalink Link“ und „Vivalink Admin“ (Adressen liegen im privaten Repository, nicht hier).
-- 🤖 Probe, danach Eintrag als **Worker-Secret** `UEBERWACHUNG` (nicht im öffentlichen Repository). Nur Abrufe ohne Anmeldung, alle 3 Std.
+### B3 Weitere interne Adressen überwachen (optional, nicht Teil der Freigabe vom 09.12.2026)
+- Vorgesehen waren „Vivalink Link“ und „Vivalink Admin“ (Adressen im privaten Repository). Erst nach gesonderter Freigabe;
+  dann als **Worker-Secret** `UEBERWACHUNG`, nur Abrufe ohne Anmeldung, alle 3 Std.
 
-### B4 Stripe (nur Kontostand lesen) – nur 👤, ca. 5 Minuten
-- 👤 Eingeschränkten Schlüssel `rk_live_…` mit nur *Balance: Lesen* anlegen und im **Cloudflare-Dashboard** beim Worker
-  `vivalink-agent` › *Einstellungen › Variablen und Geheimnisse* als **Geheimnis** (Typ „Secret“, nicht „Text“)
-  `STRIPE_LESESCHLUESSEL` speichern. Genaue Schritte: `docs/STRIPE.md`.
-- 🤖 Danach prüfe ich, dass der Abruf läuft (ohne den Wert zu sehen). Ergebnis in der App unter *Mehr › Stripe und Besucherzahlen*.
-- Wichtig: Als „Text“ gespeicherte Werte würden bei der nächsten Bereitstellung überschrieben; deshalb „Secret“.
+### B4 Stripe (nur Kontostand und Buchungssummen lesen) – 👤 nur Schlüssel anlegen und hinterlegen, ca. 5 Minuten
+1. 👤 Eingeschränkten Schlüssel `rk_live_…` mit ausschließlich *Balance: Lesen* anlegen (`docs/STRIPE.md`, Schritte 1–6).
+2. 👤 Im **Cloudflare-Dashboard** beim Worker `vivalink-agent` › *Einstellungen › Variablen und Geheimnisse* als
+   **Geheimnis** (nicht „Text“) `STRIPE_LESESCHLUESSEL` speichern und bereitstellen. Erst nach der Veröffentlichung von Agent 1.5.0.
+3. 👤 Mir schreiben: „Stripe-Schlüssel hinterlegt“.
+4. 🤖 Der Agent prüft automatisch nur die Berechtigungen (Leserecht vorhanden, Stichprobe ohne weitere Rechte) und ruft
+   **noch keine Buchungen** ab. Ich prüfe das Ergebnis, ohne den Schlüssel zu sehen.
+5. 🤖 Nach bestandener Prüfung schalte ich den Abruf ein (`STRIPE_AKTIV = "1"`) und prüfe den ersten Abruf.
+   Bei zu weiten Rechten sperrt der Agent den Schlüssel; dann in Stripe löschen und neu anlegen.
 
-### B5 Besucherzahlen (Cloudflare Web Analytics) – 👤, besser im Januar
-- Einschränkung: Für die `workers.dev`-Adresse misst Cloudflare nur, wenn ein Messskript in die Webseite eingebaut wird.
-  Das ist eine Änderung der Webseite und derzeit **nicht freigegeben**. Empfehlung: zusammen mit dem Domainwechsel im
-  Januar 2027 einrichten; dann ist kein Eingriff in die Seite nötig.
+### B5 Besucherzahlen (Cloudflare Web Analytics) – zurückgestellt bis zum Domainwechsel im Januar 2027 (Entscheidung 09.12.2026)
+- Grund: Für die `workers.dev`-Adresse misst Cloudflare nur mit einem Messskript in der Webseite (nicht freigegeben). Nach dem
+  Domainwechsel liegt `vivalink.me` als Zone bei Cloudflare; dann ist voraussichtlich die automatische Einrichtung ohne
+  Eingriff in die Seite möglich (vor der Einrichtung gegen die aktuelle Cloudflare-Dokumentation prüfen).
 - 👤 Danach: Seite in *Web Analytics* hinzufügen, Lese-Token anlegen und als Geheimnisse `CF_WEB_TOKEN`, `CF_WEB_KONTO`,
   `CF_WEB_SEITE` speichern. Genaue Schritte: `docs/WEBSTATISTIK.md`. Ohne Messwerte zeigt die App „keine Messwerte“, nicht 0.
 
@@ -64,10 +72,43 @@ Webseite und DNS, erweiterte externe Zugriffsrechte, zusätzliche Kosten, extern
 |---|---|---|
 | heute (App 2.29.2, Agent 1.3.3) | 13,5 von 24 ≈ 56 % | – |
 | nach Teil A (Veröffentlichung) | 19 von 24 ≈ 79 % | Monatsabschluss, Finanz-Entwürfe, Entscheidungen, Lage/Fristen, Wochenplan, Selbstreparatur vollständig |
-| nach B1 | 20,5 von 24 ≈ 85 % | Webseiten-Prüfung, Erreichbarkeit der Webseite (halb) |
-| nach B2 | 21 von 24 ≈ 88 % | Erreichbarkeit der Kunden-App |
+| nach B1 (🤖) und B2 (Supabase 🤖, App-Store-ID 👤) | 20 von 24 ≈ 83 % | Erreichbarkeit Webseite und Kunden-App |
+| nach Eintrag der Webseite in der App (👤) | 21 von 24 ≈ 88 % | tägliche Webseiten-Prüfung |
 | nach B4 | 22 von 24 ≈ 92 % | Stripe |
 | nach B5 und Domainwechsel (Januar 2027) | 24 von 24 = 100 % | Besucherzahlen, Domainwechsel |
+
+### Gegenprüfung: jede der 24 Kernfunktionen und was sie aktiviert (09.12.2026)
+| # | Kernfunktion | heute | aktiviert durch |
+|---|---|---|---|
+| 1 | Aufgaben, „Heute zu tun“, Prioritäten, Abhängigkeiten | ✅ | – |
+| 2 | Gedächtnis / Wissen / Profil, Playbook | ✅ | – |
+| 3 | Eigene Kennzahlen, Wächter, Empfehlungen, Maßnahmenkontrolle | ✅ | – |
+| 4 | Kennzahlen automatisch aus der Verwaltung | ✅ | – |
+| 5 | Instagram-Studio (Planung, Entwürfe, Qualitätsprüfung; ohne Meta-Anbindung) | ✅ | – |
+| 6 | KI-Chat, Assistent, Sprachmodus | ✅ | – |
+| 7 | Synchronisierung iPhone ↔ iPad | ✅ | – |
+| 8 | Hintergrund-Agent (Eingang, Not-Aus, Stufen, Protokoll) | ✅ | – |
+| 9 | E-Mail nur Kopfzeilen | ✅ | (Bestätigung durch den Stabilitätstest) |
+| 10 | Kundenservice-Eingang, Fristen, Antwortgerüste | ✅ | – |
+| 11 | Erreichbarkeit Webseite und Kunden-App | – | B1 🤖 + B2 (Supabase 🤖, App-Store-ID 👤) |
+| 12 | Webseiten-Prüfung (Sicherheit, Inhalt, Links) | – | Teil A + Eintrag der Webseite in der App 👤 |
+| 13 | Webseiten-Besucherzahlen | – | B5 (Januar, nach Domainwechsel) |
+| 14 | Finanzen (Liquidität, Prognose, Wirtschaftlichkeit) | ✅ | – |
+| 15 | Monatsabschluss und Finanzanalyse | – | Teil A |
+| 16 | Finanz-Entwürfe aus Belegen | – | Teil A |
+| 17 | Stripe nur lesend | – | Teil A + B4 (Schlüssel 👤, Prüfung und Aktivierung 🤖) |
+| 18 | Strategische Entscheidungen | – | Teil A |
+| 19 | Lage und Fristen, wiederkehrende Aufgaben | – | Teil A |
+| 20 | Wochenplan mit Zeitbedarf | – | Teil A |
+| 21 | Selbstdiagnose, Störungsmeldung, Ursachenkatalog | ✅ | – |
+| 22 | Selbstreparatur | ◐ | Teil A (Agent 1.5.0) |
+| 23 | Autonomie, Berechtigungen, Richtlinie | ✅ | – |
+| 24 | Domainwechsel | – | Wechsel im Januar 2027 (**eigene Freigabe für DNS nötig**, derzeit gesperrt) |
+
+Ergebnis: Alle 24 sind einem Schritt zugeordnet; keine weitere, übersehene Aktivierung. 100 % setzt drei Dinge voraus, die
+nicht bei Claude liegen: die App-Store-ID (Nr. 11), den Eintrag der Webseite in der App (Nr. 12) und im Januar die Freigabe des
+Domainwechsels samt Web Analytics (Nr. 13, 24). Ohne App-Store-ID zählt Nr. 11 nur halb (Supabase allein belegt das Backend,
+nicht die Verfügbarkeit der App im Store).
 
 Instagram-Statistiken (optional) und Freigaben 4/5 sind bewusst nicht eingerechnet.
 

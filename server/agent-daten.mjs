@@ -9,7 +9,7 @@
    - Gespeichert und ausgegeben werden nur Summen (keine Einzelbuchungen, keine Kundendaten, keine IP-Adressen).
    - Zugangsdaten werden nie gespeichert, protokolliert oder zurückgegeben; gespeichert wird nur ein gekürzter
      Fingerabdruck (SHA-256), um eine Änderung zu erkennen. */
-import { stripeMonat, pruefeStripeSchluessel } from "./stripe-lesen.mjs";
+import { stripeMonat, pruefeStripeSchluessel, stripeRechtePruefung } from "./stripe-lesen.mjs";
 import { webStatistik, pruefeWebStatistikKonfig } from "./web-statistik.mjs";
 
 export const DATEN_VERSION = 1;
@@ -47,6 +47,9 @@ const monatsEnde = (m) => {
 
 /* ---------- Konfiguration ---------- */
 export const stripeEingerichtet = (env = {}) => !!env.STRIPE_LESESCHLUESSEL;
+// Abruf erst nach bestandener Berechtigungsprüfung und Freigabe (Schalter in agent-wrangler.toml); bis dahin nur Prüfung
+export const stripeAktiv = (env = {}) => String(env.STRIPE_AKTIV || "") === "1";
+export const STRIPE_PRUEF_MS = 24 * 3600e3;
 export const webEingerichtet = (env = {}) => !!(env.CF_WEB_TOKEN || env.CF_WEB_KONTO || env.CF_WEB_SEITE);
 const webKonfig = (env = {}) => ({ token: env.CF_WEB_TOKEN, konto: env.CF_WEB_KONTO, seite: env.CF_WEB_SEITE });
 export async function fingerabdruck(name, env = {}) {
@@ -74,6 +77,17 @@ export async function stripeJob(c, { http, budget = () => 30 }) {
   const key = c.env.STRIPE_LESESCHLUESSEL;
   const p = pruefeStripeSchluessel(key);
   if (!p.ok) throw fehler("Stripe: " + p.why, /sk_/.test(String(key)) ? "sicherheit" : "konfiguration", "stripe_zugang");
+  if (!stripeAktiv(c.env)) {
+    // Prüfmodus: nur Berechtigungen prüfen (höchstens einmal täglich je Schlüssel), keine Buchungsdaten abrufen
+    const fp = await fingerabdruck("stripe", c.env);
+    const alt = ((await c.store.getMeta("stripe:pruefung", c.now)) || {}).v;
+    if (alt && alt.fp === fp && alt.ok && c.now - alt.at < STRIPE_PRUEF_MS) return { ok: true, text: "Stripe-Schlüssel bereits geprüft – Abruf wartet auf Aktivierung" };
+    const r = await stripeRechtePruefung(http, key);
+    await c.store.putMeta("stripe:pruefung", { at: c.now, fp, ok: r.ok, test: r.test, status: r.status, fehler: r.ok ? null : r.fehler }, c.now + TTL);
+    console.log("stripe-pruefung", JSON.stringify({ ok: r.ok, test: r.test, status: r.status })); // nur Statuscodes, kein Schlüssel
+    if (!r.ok) throw fehler("Stripe-Prüfung: " + r.fehler, r.art, r.art === "voruebergehend" ? "stripe_abruf" : "stripe_zugang");
+    return { ok: true, text: "Stripe-Schlüssel geprüft: Leserecht vorhanden, Stichprobe ohne weitere Rechte" + (r.test ? " (Testmodus)" : "") + " – Abruf wartet auf Aktivierung" };
+  }
   const cur = monatVon(c.now);
   const offen = [];
   for (let i = 0; i < STRIPE_MONATE; i++) {
@@ -133,7 +147,8 @@ export async function datenAntwort(c, jobs = {}) {
     }
     const g = await c.store.getMeta("stripe:guthaben", c.now);
     const j = jobs.stripe || {};
-    out.stripe = { eingerichtet: true, test: !!(((await c.store.getMeta("stripe:stand", c.now)) || {}).v || {}).test, monate, guthaben: g ? g.v : null, letzterAbruf: j.last || null, fehler: j.fehler || null, fehlerArt: j.fehlerArt || null, gesperrt: !!j.gesperrt };
+    const pr = ((await c.store.getMeta("stripe:pruefung", c.now)) || {}).v || null;
+    out.stripe = { eingerichtet: true, aktiv: stripeAktiv(c.env), pruefung: pr ? { at: pr.at, ok: !!pr.ok, test: !!pr.test, fehler: pr.fehler || null } : null, test: !!(((await c.store.getMeta("stripe:stand", c.now)) || {}).v || {}).test, monate, guthaben: g ? g.v : null, letzterAbruf: j.last || null, fehler: j.fehler || null, fehlerArt: j.fehlerArt || null, gesperrt: !!j.gesperrt };
   }
   if (webEingerichtet(c.env)) {
     const w = ((await c.store.getMeta("webstat:tage", c.now)) || {}).v || null;

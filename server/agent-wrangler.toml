@@ -24,12 +24,16 @@ AGENT_MAX_STUFE = "2"
 # Ab 08.12.2026 als Worker-Secret UEBERWACHUNG (nicht hier): Das Repository ist öffentlich, interne Adressen gehören
 # nicht hinein. Eine leere Variable gleichen Namens würde das Setzen des Secrets verhindern.
 # Supabase-Verfügbarkeit (ab Agent 1.3.0): öffentliche Versionsadresse einer Edge Function (https://<projekt>.supabase.co/
-# functions/v1/…), nur GET ohne Schlüssel, im selben 3-Stunden-Takt wie oben; leer = aus. Eintragen nur nach Freigabe.
-SUPABASE_PRUEFADRESSE = ""
+# functions/v1/…), nur GET ohne Schlüssel, im selben 3-Stunden-Takt wie oben; fehlt = aus. Ab 09.12.2026 als Worker-Secret
+# SUPABASE_PRUEFADRESSE (nicht hier), damit die Projektadresse nicht im öffentlichen Repository steht (Freigabe 09.12.2026).
 # iOS-App im App Store (ab Agent 1.3.0): öffentliche Abfrage bei Apple (iTunes Search API, ohne Zugang), einmal täglich.
 # Numerische App-ID oder Bundle-ID; leer = aus. Eintragen nur nach Freigabe.
 APPSTORE_IOS = ""
 APPSTORE_LAND = "de"
+# Stripe (ab Agent 1.5.0): Der Schlüssel STRIPE_LESESCHLUESSEL wird nur als Worker-Secret hinterlegt (Gründer). Solange hier
+# nicht "1" steht, prüft der Agent nur die Berechtigungen des Schlüssels und ruft keine Buchungen ab. Umstellen auf "1" erst
+# nach bestandener Prüfung und Bestätigung des Gründers (Freigabe 09.12.2026, docs/STRIPE.md).
+STRIPE_AKTIV = "0"
 # E-Mail-Baustein (nur Kopfzeilen lesen): Rückrufadresse der Google-Zustimmung. Wirksam erst, wenn zusätzlich die
 # Worker-Secrets GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET und GOOGLE_KEY (eigener Schlüssel, mind. 32 Zeichen) gesetzt sind.
 GOOGLE_REDIRECT = "https://vivalink-agent.hidden-art-0326.workers.dev/v1/agent/google/rueckruf"
