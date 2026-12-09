@@ -63,7 +63,7 @@ Titel, Beschreibung und Alternativtexte vorhanden. Es fehlen: Sicherheits-Kopfze
   - nur statische Dateien: alle sechs Kopfzeilen kommen bei Startseite, Unterseiten, CSS, Weiterleitung und 404 an; die Datei `_headers` selbst wird nicht ausgeliefert (404);
   - statische Dateien mit eigenem Skript: Dateien erhalten die Kopfzeilen, **Antworten, die das Skript selbst erzeugt, nicht**.
 - **Ergebnis:** Für die heutige Seite ist `_headers` wirksam. Nur falls die Webseite ein eigenes Worker-Skript hat, das Seiten selbst erzeugt (z. B. ein späteres Kontaktformular), müssen die Kopfzeilen dort zusätzlich gesetzt werden.
-- Eine endgültige Bestätigung liefert die Webseiten-Prüfung des Agenten am Tag nach der Veröffentlichung: Der Sicherheitshinweis wird dann automatisch als erledigt markiert (bis auf „http ohne Umleitung“, das auf `*.workers.dev` erwartet ist).
+- Eine endgültige Bestätigung liefert die Webseiten-Prüfung des Agenten am Tag nach der Veröffentlichung: Der Sicherheitshinweis wird dann automatisch als erledigt markiert (ab Agent 1.5.1 vollständig: „http ohne Umleitung“ gilt auf `*.workers.dev` als durch die Browser-Vorgabe abgedeckt, siehe 3.4).
 
 ### 3.2 http → https
 
@@ -78,6 +78,37 @@ Browser nur noch https verwenden.
 - Vorschau-Daten für geteilte Links: `og:title`, `og:description`, `og:image`, `og:url` (gleiche Texte wie Titel/Beschreibung).
 - `sitemap.xml` mit den fünf Seiten (`index`, `ueber-mich`, `kontakt`, `impressum`, `datenschutz`) und in `robots.txt`
   die Zeile `Sitemap: https://www.vivalink.me/sitemap.xml` – sinnvoll ebenfalls ab dem Domainwechsel.
+
+## 3.4 Einordnung der sechs Sicherheitshinweise und drei Vorschläge (Prüfung 09.12.2026, nur lesend)
+
+Live-Antwort der Vorschau-Adresse (`*.workers.dev`) über HTTPS: nur `content-type` und `server: cloudflare`, **keine**
+Sicherheits-Kopfzeilen. Die Seite selbst: 5,4 KB, nur eigene Dateien (`styles.css`, `script.js`, Bilder unter `assets/`),
+keine eingebetteten Skripte oder Stile, keine fremden Adressen – der CSP-Vorschlag aus 3.1 ist damit verträglich.
+
+| # | Hinweis | Trifft zu? | Ursache | Risiko heute (`*.workers.dev`) | Wann beheben |
+|---|---|---|---|---|---|
+| 1 | HTTPS nicht erzwungen (HSTS fehlt) | ja | A | **keins**: `.dev` steht vollständig auf der HSTS-Preload-Liste der Browser, Browser verwenden dort immer HTTPS | mit dem Domainwechsel (`.me` ist nicht vorgeladen) |
+| 2 | Nosniff fehlt | ja | B | gering (nur eigene, korrekt ausgelieferte Dateien) | vor/mit Domainwechsel (`_headers`) |
+| 3 | Einbettungsschutz fehlt | ja | B | gering (keine Formulare/Anmeldung auf der Seite; Clickjacking ohne Wirkung) | vor/mit Domainwechsel (`_headers`) |
+| 4 | Referrer-Policy fehlt | ja | B | sehr gering (Browser-Standard ist bereits `strict-origin-when-cross-origin`) | vor/mit Domainwechsel (`_headers`) |
+| 5 | CSP fehlt | ja | B | gering (keine Eingaben, keine fremden Skripte) – Schutz für spätere Erweiterungen | vor/mit Domainwechsel (`_headers`) |
+| 6 | http ohne Umleitung | ja (laut Agent) | A | **keins** für Browser (wie 1); auf `workers.dev` nicht einstellbar | mit dem Domainwechsel („Always Use HTTPS“) |
+
+- **Gemeinsame Ursachen:** A = keine HTTPS-Erzwingung (1 und 6 sind dieselbe Lücke); B = die Webseite sendet keine
+  Sicherheits-Kopfzeilen (2–5 werden zusammen durch **eine** Datei `_headers` behoben, siehe 3.1, fertig unter `docs/webseite/_headers`).
+- **Durch `workers.dev` bedingt:** 1 und 6 (nicht einstellbar und durch HSTS-Preload ohnehin abgedeckt). 2–5 sind nicht
+  durch `workers.dev` bedingt, sondern fehlen in der Webseite selbst.
+- **Einordnung durch den Agenten (korrigiert in Agent 1.5.1):** Vorher zählte er auf `.dev` auch 1 und 6 als Befund (6 statt
+  4). Ab 1.5.1 werden sie dort als „durch die Browser-Vorgabe abgedeckt“ vermerkt und nach einem Wechsel auf eine andere
+  Endung automatisch wieder geprüft. Alle Befunde stehen weiterhin in **einem** Vorgang (keine Doppelwarnungen); ändern sich
+  die Befunde, ersetzt der Agent den Vorgang durch einen aktuellen, statt einen veralteten Titel stehen zu lassen.
+- **Empfehlung (Vorschlag, Umsetzung nur durch den Gründer):** `_headers` aus `docs/webseite/_headers` in den Ordner der
+  statischen Dateien legen und die Webseite neu veröffentlichen – jederzeit möglich, unabhängig vom Domainwechsel, Aufwand
+  ca. 10 Minuten. Beim Domainwechsel zusätzlich für die Zone „Always Use HTTPS“ einschalten; HSTS ist dann über `_headers`
+  bereits aktiv (erst ohne `preload` und ohne `includeSubDomains`, wie im Vorschlag).
+- **Die drei Verbesserungsvorschläge** (kanonische Adresse, Vorschau-Daten, `sitemap.xml`) treffen zu und sind berechtigt.
+  Kanonische Adresse und `og:url` erst mit der endgültigen Domain (sonst falsche Hauptadresse); `og:title`/`og:description`/
+  `og:image` und `sitemap.xml` sind jederzeit möglich, die Sitemap-Adressen aber sinnvollerweise mit der endgültigen Domain.
 
 ## 4. Rückweg
 

@@ -30,10 +30,13 @@ AGENT_MAX_STUFE = "2"
 # Numerische App-ID oder Bundle-ID; leer = aus. Eintragen nur nach Freigabe.
 APPSTORE_IOS = "6829885174"  # Kunden-App, öffentliche ID (Freigabe 09.12.2026; noch nicht im Store → keine Störung bis zum ersten Fund)
 APPSTORE_LAND = "de"
-# Stripe (ab Agent 1.5.0): Der Schlüssel STRIPE_LESESCHLUESSEL wird nur als Worker-Secret hinterlegt (Gründer). Solange hier
-# nicht "1" steht, prüft der Agent nur die Berechtigungen des Schlüssels und ruft keine Buchungen ab. Umstellen auf "1" erst
-# nach bestandener Prüfung und Bestätigung des Gründers (Freigabe 09.12.2026, docs/STRIPE.md).
-STRIPE_AKTIV = "0"
+# Stripe (ab Agent 1.5.0): Der Schlüssel STRIPE_LESESCHLUESSEL wird nur als Worker-Secret hinterlegt (Gründer). Steht hier
+# nicht "1", prüft der Agent nur die Berechtigungen des Schlüssels und ruft keine Buchungen ab.
+# AKTIV seit 09.12.2026 (Freigabe des Gründers nach bestandener Prüfung, nur Leserecht „Balance: Read“, docs/STRIPE.md).
+# Jede Bereitstellung übernimmt diesen Wert – daher NUR HIER ändern, nicht im Cloudflare-Dashboard (würde überschrieben).
+# Der Test „Konfiguration: Stripe-Schalter …“ (tests/agent-daten-150.spec.mjs) verhindert ein versehentliches Zurücksetzen.
+# Abschalten im Notfall: hier "0" setzen und bereitstellen (Prüfmodus, keine Buchungsabrufe).
+STRIPE_AKTIV = "1"
 # E-Mail-Baustein (nur Kopfzeilen lesen): Rückrufadresse der Google-Zustimmung. Wirksam erst, wenn zusätzlich die
 # Worker-Secrets GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET und GOOGLE_KEY (eigener Schlüssel, mind. 32 Zeichen) gesetzt sind.
 GOOGLE_REDIRECT = "https://vivalink-agent.hidden-art-0326.workers.dev/v1/agent/google/rueckruf"

@@ -65,7 +65,7 @@ test("E-Mail-Teil in 1.4.0 byte-gleich mit dem bereitgestellten 1.3.3 (Stabilit�
 });
 
 test("Agent 1.3.3 → 1.4.0 → 1.3.3: Google-Verbindung, Einstellungen und Eingang bleiben; Webseiten-Adresse wird unter 1.3.3 ignoriert", async () => {
-  expect(neu.AGENT_VERSION).toMatch(/^1\.(4\.0|5\.0)$/); // 1.5.0: E-Mail-Teil unverändert (agent-daten-150)
+  expect(neu.AGENT_VERSION).toMatch(/^1\.(4\.0|5\.0|5\.1)$/); // 1.5.0/1.5.1: E-Mail-Teil unverändert (agent-daten-150)
   expect(alt.AGENT_VERSION).toBe("1.3.3");
   const u = await umgebung();
   const a = u.rufe(alt),

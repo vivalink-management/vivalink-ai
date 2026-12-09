@@ -125,7 +125,7 @@ function findings() {
       2,
       "fakt",
       nr.length + " Entscheidung(en) ohne Ergebnis",
-      "Trage ein, was daraus geworden ist. So kann die App später daraus lernen.",
+      "Trage ein, was daraus geworden ist. So bleibt nachvollziehbar, was gewirkt hat – auch für die KI, die dein Gedächtnis als Grundlage nutzt.",
       nr.slice(0, 5).map((m) => `${m.title}: ${ago(m.date)} Tage ohne Ergebnis`),
       "memory",
     );

@@ -76,14 +76,22 @@ export function analysiereSeite({ url, start, http = null, robots = 0, sitemap =
   const h = start.headers || {};
   const html = String(start.text || "");
   // Sicherheit (schonend: nur Antwort-Kopfzeilen und Weiterleitung von http auf https)
-  if (!h["strict-transport-security"]) sicherheit.push("kein_hsts");
+  // ab 1.5.1: Endungen auf der HSTS-Preload-Liste der Browser (z. B. .dev, also auch workers.dev): Browser erzwingen HTTPS
+  // dort ohnehin; fehlende HSTS-Kopfzeile und fehlende http→https-Umleitung sind dann kein Risiko für Besucher und werden
+  // nur als „abgedeckt“ vermerkt (nach einem Domainwechsel auf eine andere Endung wieder als Befund).
+  const vorgeladen = hstsVorgeladen(url);
+  const abgedeckt = [];
+  const sich = (code) => (vorgeladen && (code === "kein_hsts" || code === "http_ohne_weiterleitung") ? abgedeckt : sicherheit).push(code);
+  if (!h["strict-transport-security"]) sich("kein_hsts");
   if (!/nosniff/i.test(h["x-content-type-options"] || "")) sicherheit.push("kein_nosniff");
+  // ab 1.5.1: CSP auch aus <meta http-equiv> (gilt laut Standard nicht für frame-ancestors → Rahmenschutz nur über Kopfzeilen)
+  const metaCsp = tags(html, "meta").map((t) => ((attr(t, "http-equiv") || "").toLowerCase() === "content-security-policy" ? attr(t, "content") : null)).find(Boolean) || "";
   const csp = h["content-security-policy"] || "";
   if (!/frame-ancestors/i.test(csp) && !/^(deny|sameorigin)$/i.test(String(h["x-frame-options"] || "").trim())) sicherheit.push("kein_rahmenschutz");
   if (!h["referrer-policy"]) sicherheit.push("keine_referrer_policy");
-  if (!csp) sicherheit.push("keine_csp");
-  if (http && http.status >= 200 && http.status < 300) sicherheit.push("http_ohne_weiterleitung");
-  else if (http && http.status >= 300 && http.status < 400 && !/^https:/i.test(http.location || "")) sicherheit.push("http_ohne_weiterleitung");
+  if (!csp && !metaCsp) sicherheit.push("keine_csp");
+  if (http && http.status >= 200 && http.status < 300) sich("http_ohne_weiterleitung");
+  else if (http && http.status >= 300 && http.status < 400 && !/^https:/i.test(http.location || "")) sich("http_ohne_weiterleitung");
   const gemischt = [...tags(html, "script"), ...tags(html, "img"), ...tags(html, "link"), ...tags(html, "iframe")].some((t) => /^http:\/\//i.test(attr(t, "src") || attr(t, "href") || ""));
   if (gemischt) sicherheit.push("gemischte_inhalte");
   // Inhalt und Auffindbarkeit
@@ -115,7 +123,19 @@ export function analysiereSeite({ url, start, http = null, robots = 0, sitemap =
       if (k.protocol === "https:" && hostBasis(k.hostname) !== hostBasis(new URL(url).hostname)) hauptadresse = { host: k.hostname.toLowerCase(), url: k.origin + "/", eigen: eigeneDomains.some((d) => hostBasis(k.hostname) === hostBasis(d) || k.hostname.toLowerCase().endsWith("." + d)) };
     } catch {}
   }
-  return { sicherheit, inhalt, technik, defekt, bytes, ohneAlt, hauptadresse };
+  return { sicherheit, abgedeckt, inhalt, technik, defekt, bytes, ohneAlt, hauptadresse };
+}
+
+/* ab 1.5.1: Domain-Endungen, die vollständig auf der HSTS-Preload-Liste der Browser stehen (Chromium, Firefox, Safari).
+   Bewusst nur sicher belegte Endungen; im Zweifel bleibt es beim Befund. */
+export const HSTS_PRELOAD_ENDUNGEN = Object.freeze(["dev", "app", "page", "new", "day", "foo", "ing", "meme", "mov", "zip", "phd", "prof", "esq", "rsvp", "boo", "dad"]);
+export function hstsVorgeladen(url) {
+  try {
+    const h = new URL(url).hostname.toLowerCase();
+    return HSTS_PRELOAD_ENDUNGEN.includes(h.split(".").pop());
+  } catch {
+    return false;
+  }
 }
 
 /* Texte für Befunde und vorbereitete Lösungen (Cloudflare-Webseite mit statischen Dateien) */
@@ -163,7 +183,12 @@ export async function webPruefung(c, ziel, { probe, createItem, resolveIdem, eig
   for (const l of interneLinks(start.text || "", basis)) links.push({ url: l, status: (await probe(c, l, { redirect: "follow" })).status || 0 });
   const a = analysiereSeite({ url: basis, start, http: http.status ? http : null, robots, sitemap, links, eigeneDomains });
   const k = ziel.key;
-  await c.store.putMeta("webpruefung:" + k, { at: c.now, url: ziel.url, sicherheit: a.sicherheit, inhalt: a.inhalt, technik: a.technik, defekt: a.defekt, links: links.length, bytes: a.bytes, hauptadresse: a.hauptadresse });
+  const vorher = ((await c.store.getMeta("webpruefung:" + k)) || { v: null }).v;
+  await c.store.putMeta("webpruefung:" + k, { at: c.now, url: ziel.url, sicherheit: a.sicherheit, abgedeckt: a.abgedeckt, inhalt: a.inhalt, technik: a.technik, defekt: a.defekt, links: links.length, bytes: a.bytes, hauptadresse: a.hauptadresse });
+  // ab 1.5.1: Haben sich die Befunde geändert, wird der offene Sammel-Vorgang erledigt und mit aktuellem Stand neu angelegt
+  // (sonst bliebe ein veralteter Titel/Inhalt stehen); gleiche Befunde → kein neuer Vorgang
+  const gleich = (x, y) => JSON.stringify([...(x || [])].sort()) === JSON.stringify([...(y || [])].sort());
+  const geaendert = (feld, neu) => vorher && !gleich(vorher[feld], neu);
   const liste = (codes) => codes.map((x) => "• " + BEFUND[x]).join("\n");
   // Defekte interne Links: technische Störung (zählt zum Gesundheitscheck)
   const il = "gesundheit:web_links:" + k;
@@ -171,11 +196,15 @@ export async function webPruefung(c, ziel, { probe, createItem, resolveIdem, eig
   else await resolveIdem(c, il, "alle geprüften Links wieder erreichbar");
   // Sicherheit: Vorschlag mit vorbereiteter Lösung (kein Störungsfall – Webseite funktioniert)
   const is = "web_pruefung:sicherheit:" + k;
-  if (a.sicherheit.length) await createItem(c, { area: "technik", titel: "Sicherheit der Webseite verbessern: " + ziel.name + " (" + a.sicherheit.length + ")", detail: liste(a.sicherheit) + "\nVorbereitete Lösung (Cloudflare, statische Webseite): Datei „_headers“ im Hauptordner der Webseite mit\n" + HEADERS_VORSCHLAG + "\nsowie „Always Use HTTPS“ bzw. eine Weiterleitung von http auf https. Anleitung: docs/WEBSEITE.md. Der Agent ändert die Webseite nicht.", sev: 1, idem: is, action: { type: "hinweis" } });
+  if (a.sicherheit.length && (geaendert("sicherheit", a.sicherheit) || geaendert("abgedeckt", a.abgedeckt))) await resolveIdem(c, is, "Befunde geändert – aktualisierter Vorgang");
+  const nurKopfzeilen = !a.sicherheit.some((x) => x === "kein_hsts" || x === "http_ohne_weiterleitung");
+  const abgedecktText = a.abgedeckt.length ? "\nKein Risiko für Besucher, durch die Browser-Vorgabe für die Endung ." + new URL(basis).hostname.split(".").pop() + " abgedeckt (HSTS-Preload, Browser verwenden immer HTTPS): " + a.abgedeckt.map((x) => BEFUND[x]).join("; ") + ". Nach einem Wechsel auf eine eigene Domain wird das erneut geprüft." : "";
+  if (a.sicherheit.length) await createItem(c, { area: "technik", titel: "Sicherheit der Webseite verbessern: " + ziel.name + " (" + a.sicherheit.length + ")", detail: liste(a.sicherheit) + abgedecktText + "\nGemeinsame Ursache: Die Webseite sendet keine Sicherheits-Kopfzeilen. Vorbereitete Lösung (Cloudflare, statische Webseite): Datei „_headers“ im Hauptordner der Webseite mit\n" + HEADERS_VORSCHLAG + (nurKopfzeilen ? "" : "\nsowie „Always Use HTTPS“ bzw. eine Weiterleitung von http auf https") + ". Anleitung: docs/WEBSEITE.md. Der Agent ändert die Webseite nicht.", sev: 1, idem: is, action: { type: "hinweis" } });
   else await resolveIdem(c, is, "Sicherheits-Kopfzeilen vorhanden");
   // Inhalt/Auffindbarkeit/Größe: Verbesserungsvorschläge
   const iv = "web_pruefung:inhalt:" + k;
   const vorschlaege = [...a.inhalt, ...a.technik];
+  if (vorschlaege.length && (geaendert("inhalt", a.inhalt) || geaendert("technik", a.technik))) await resolveIdem(c, iv, "Vorschläge geändert – aktualisierter Vorgang");
   if (vorschlaege.length) await createItem(c, { area: "webseite", titel: "Verbesserungsvorschläge Webseite: " + ziel.name + " (" + vorschlaege.length + ")", detail: liste(vorschlaege) + "\nUmsetzung durch den Gründer; Vorlagen in docs/WEBSEITE.md. Der Agent ändert die Webseite nicht.", sev: 1, idem: iv, action: { type: "hinweis" } });
   else await resolveIdem(c, iv, "keine offenen Vorschläge");
   // Domainwechsel erkannt (Seite nennt andere Hauptadresse) – nur Vorschlag, die Adresse ändert allein der Gründer
