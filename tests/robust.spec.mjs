@@ -159,7 +159,7 @@ test.describe("Unterbrochenes Update", () => {
     const before = await state(page);
     // Update bricht ab: eine Datei der neuen Version ist nicht erreichbar (z. B. Verbindung weg)
     tmp = mkdtempSync(join(tmpdir(), "vl-upd-"));
-    for (const f of ["index.html", "sw.js", "manifest.webmanifest", "icon-180.png", "icon-512.png", "js", "brand"]) cpSync(f, join(tmp, f), { recursive: true });
+    for (const f of ["index.html", "sw.js", "manifest.webmanifest", "icon-167.png", "icon-180.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "favicon.png", "js", "brand"]) cpSync(f, join(tmp, f), { recursive: true });
     rmSync(join(tmp, "brand", "nunito-latin-800-normal.woff2"));
     await serve(port, tmp);
     await page.reload();

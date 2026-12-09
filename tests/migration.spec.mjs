@@ -1,7 +1,7 @@
 // Datenübernahme: vorhandene Daten aus Version 1 (GitHub Pages) und Version 2 (Artefakt) bleiben vollständig erhalten.
 import { test, expect } from "@playwright/test";
 import { APP, SCHEMA, CACHE, METRICS } from "./version.mjs";
-import { guard, seed, ready, nav, state, kv, toastText } from "./helpers.mjs";
+import { guard, seed, ready, nav, state, kv, toastText, mehrGruppe } from "./helpers.mjs";
 import { v1State, v2State } from "./fixtures.mjs";
 
 let g;
@@ -60,13 +60,17 @@ test("Sicherheitskopie wiederherstellen (mit Doppeltipp) legt vorher einen Rück
   await page.fill("#t-t", "Nach dem Update angelegt");
   await page.click('button[data-a="saveTask"]');
   await nav(page, "more");
+  await mehrGruppe(page, "kopie");
   await page.click('button[data-a="restore"]');
   expect(await toastText(page)).toContain("Nochmal tippen");
+  await mehrGruppe(page, "kopie");
   await page.click('button[data-a="restore"]');
   await expect.poll(async () => (await state(page)).tasks.length).toBe(2);
   const undo = await kv(page, "pre-import");
   expect(undo.data.tasks.map((t) => t.title)).toContain("Nach dem Update angelegt");
+  await mehrGruppe(page, "daten");
   await page.click('button[data-a="undoImp"]');
+  await mehrGruppe(page, "daten");
   await page.click('button[data-a="undoImp"]');
   await expect.poll(async () => (await state(page)).tasks.length).toBe(3);
 });

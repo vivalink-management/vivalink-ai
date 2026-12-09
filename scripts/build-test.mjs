@@ -10,8 +10,7 @@ mkdirSync(out + "/js", { recursive: true });
 for (const f of readdirSync("js")) cpSync("js/" + f, `${out}/js/${f}`);
 cpSync("test-build/demo.js", `${out}/js/demo.js`); // Demodaten nur in der Testversion
 cpSync("brand", `${out}/brand`, { recursive: true });
-cpSync("test-build/icon-180.png", `${out}/icon-180.png`);
-cpSync("test-build/icon-512.png", `${out}/icon-512.png`);
+for (const f of ["icon-167.png", "icon-180.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "favicon.png"]) cpSync("test-build/" + f, `${out}/${f}`); // eigene Symbole der Testversion
 
 const must = (s, a, b) => {
   if (!s.includes(a)) throw new Error("Build: Stelle nicht gefunden: " + a);
@@ -24,7 +23,7 @@ writeFileSync(`${out}/js/config.js`, `/* Testversion: getrennter Speicher, nur k
 let html = readFileSync("index.html", "utf8");
 html = must(html, "<title>Vivalink Management AI</title>", "<title>Vivalink TEST</title>");
 html = must(html, '<meta name="apple-mobile-web-app-title" content="Vivalink">', '<meta name="apple-mobile-web-app-title" content="VL Test">');
-html = must(html, '<meta name="theme-color" content="#0f766e">', '<meta name="theme-color" content="#b45309">');
+html = must(html, '<meta name="theme-color" content="#e8f4f1">', '<meta name="theme-color" content="#b45309">');
 html = must(html, '<script src="js/app.js', '<script src="js/demo.js?v=' + (html.match(/js\/app\.js\?v=([^"]+)"/) || [])[1] + '"></script>\n<script src="js/app.js');
 if (!html.includes("connect-src 'self' " + SYNC_URL)) html = must(html, "connect-src 'self'", "connect-src 'self' " + SYNC_URL); // nur dieser eine Server
 writeFileSync(`${out}/index.html`, html);

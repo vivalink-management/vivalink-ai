@@ -1,6 +1,6 @@
 // Konflikterkennung: unabhängige Änderungen auf zwei Geräten werden erkannt, angezeigt und nachvollziehbar entschieden.
 import { test, expect } from "@playwright/test";
-import { guard, seed, nav, state, expectToast } from "./helpers.mjs";
+import { guard, seed, nav, state, expectToast, mehrGruppe } from "./helpers.mjs";
 import { v1State, T0 } from "./fixtures.mjs";
 
 let g;
@@ -9,7 +9,9 @@ test.afterEach(async () => expect(g.errors).toEqual([]));
 
 async function importText(page, obj) {
   await nav(page, "more");
+  await mehrGruppe(page, "daten");
   await page.fill("#imp", typeof obj === "string" ? obj : JSON.stringify(obj));
+  await mehrGruppe(page, "daten");
   await page.click('button[data-a="imp"]');
   await page.click('button[data-a="impGo"]');
   await expect(page.locator("#sheet")).toBeHidden();

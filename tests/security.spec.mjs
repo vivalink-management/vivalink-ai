@@ -1,6 +1,6 @@
 // Sicherheit: manipulierte Daten können keinen Code ausführen, keine fremden Server, Content-Security-Policy greift.
 import { test, expect } from "@playwright/test";
-import { guard, open, seed, nav, state, kv, expectToast, openAuftraege } from "./helpers.mjs";
+import { guard, open, seed, nav, state, kv, expectToast, openAuftraege, mehrGruppe } from "./helpers.mjs";
 import { v1State, v2State } from "./fixtures.mjs";
 
 let g;
@@ -18,7 +18,9 @@ function evilBackup() {
 test("Manipuliertes Backup: Inhalte werden nur als Text gezeigt, ungültige Datensätze übersprungen", async ({ page }) => {
   await open(page);
   await nav(page, "more");
+  await mehrGruppe(page, "daten");
   await page.fill("#imp", JSON.stringify(evilBackup()));
+  await mehrGruppe(page, "daten");
   await page.click('button[data-a="imp"]');
   await expect(page.locator("#sheet")).toContainText("2 ungültig");
   await page.click('button[data-a="impGo"]');

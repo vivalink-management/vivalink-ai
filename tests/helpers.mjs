@@ -147,3 +147,12 @@ export async function abgeschottet(ctx, port) {
     r.request().method() === "OPTIONS" ? r.fulfill({ status: 204, headers: cors }) : r.fulfill({ status: 503, headers: { ...cors, "content-type": "application/json" }, body: '{"error":"vorübergehend nicht erreichbar"}' }),
   );
 }
+/* „Mehr“ (seit 2.35): selten benötigte Bereiche sind eingeklappt (Daten übertragen, Sicherheitskopie, Datenschutz).
+   Öffnet die Gruppe wie der Nutzer per Tipp auf die Überschrift; ohne Wirkung, wenn sie schon offen ist oder es sie
+   (in älteren Versionen bei Update-Tests) nicht gibt. */
+export async function mehrGruppe(page, id) {
+  const d = page.locator(`details#mg-${id}`);
+  if (!(await d.count())) return;
+  if (!(await d.evaluate((e) => e.open))) await d.locator("summary").click();
+  await expect(d).toHaveAttribute("open", "");
+}

@@ -1,5 +1,5 @@
 /* Grundlagen: Konstanten, Hilfsfunktionen, Speicher, technisches Protokoll */
-const APP_VERSION = "2.34.1";
+const APP_VERSION = "2.35.0";
 const IS_TEST = window.VL_CHANNEL === "test";
 const SCHEMA = 8; // Datenversion: 1 = GitHub-Version, 2 = Artefakt (Kennzahlen), 3 = Konflikterkennung, 4 = Instagram-Studio, 5 = KI-Chat, 6 = Finanzen, 7 = Entscheidungen, 8 = Finanz-Entwürfe aus Belegen
 const CATS = [
@@ -18,6 +18,32 @@ const CATS = [
 const GAPS = ["Ziele", "Geschäftsmodell", "Finanzen", "Meetup", "Marketing", "Instagram", "App", "Webseite"];
 const STL = { confirmed: "✅ Bestätigt", estimate: "💭 Einschätzung", unknown: "❓ Unbekannt" };
 const PR = { hoch: 0, mittel: 1, niedrig: 2 };
+/* Erscheinungsbild je Gerät: hell ist Standard, dunkel oder „wie das Gerät“ wählbar (nur auf diesem Gerät, keine Synchronisierung) */
+const THEMES = { hell: "Hell", dunkel: "Dunkel", system: "Wie das Gerät" };
+function themeGet() {
+  try {
+    const t = localStorage.getItem("vl-theme");
+    return THEMES[t] ? t : "hell";
+  } catch (e) {
+    return "hell";
+  }
+}
+function themeApply(t = themeGet()) {
+  const r = document.documentElement;
+  if (t === "system") r.removeAttribute("data-theme");
+  else r.setAttribute("data-theme", t === "dunkel" ? "dark" : "light");
+  const m = document.querySelector('meta[name="theme-color"]');
+  const dark = t === "dunkel" || (t === "system" && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
+  if (m && !IS_TEST) m.setAttribute("content", dark ? "#10201f" : "#e8f4f1");
+}
+function themeSet(t) {
+  if (!THEMES[t]) return;
+  try {
+    localStorage.setItem("vl-theme", t);
+  } catch (e) {}
+  themeApply(t);
+}
+themeApply();
 let S,
   tab = "home",
   mf = { cat: "", q: "", hist: false },
