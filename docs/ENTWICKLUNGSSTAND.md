@@ -131,20 +131,20 @@ Korrekturen gegenüber dem Stand „abends“ (Hinweise des Gründers, nachgepr�
 | KI-Chat, Assistent, Sprachmodus | ✅ | ✅ | ✅ | ◐ |
 | Synchronisierung iPhone ↔ iPad | ✅ | ✅ | ✅ | ✅ |
 | Hintergrund-Agent (Eingang, Not-Aus, Stufen, Protokoll) | ✅ | ✅ | ✅ | ◐ |
-| E-Mail nur Kopfzeilen | ✅ | ✅ | ◐ (Stabilitätstest) | – |
+| E-Mail nur Kopfzeilen | ✅ | ✅ | ✅ (Stabilitätstest 24 h 8 min, vom Gründer am 09.12.2026 bestätigt) | – |
 | Kundenservice-Eingang, Fristen, Antwortgerüste | ✅ | ✅ | – | – |
-| Erreichbarkeit Webseite und Kunden-App | ✅ | – (08.12.2026 lesend geprüft: Ziele leer, nicht aktiv; Probe der neuen Webseite 3/3 ok) | – | – |
-| Webseiten-Prüfung (Sicherheit, Inhalt, Links) | ✅ | – | – | – |
+| Erreichbarkeit Webseite und Kunden-App | ✅ | ✅ (09.12.2026: neue Cloudflare-Webseite und Supabase als Secrets, App Store mit ID; Kunden-App noch nicht im Store → „Start ausstehend“, keine Störung) | – | – |
+| Webseiten-Prüfung (Sicherheit, Inhalt, Links) | ✅ | – (Agent 1.5.0 bereit; Adresse in der App durch den Gründer) | – | – |
 | Webseiten-Besucherzahlen (Agent 1.5.0 + App 2.34.0) | ✅ | – (Token mit Leserecht nötig) | – | – |
 | Finanzen (Liquidität, Prognose, Wirtschaftlichkeit) | ✅ | ✅ | – | – |
-| Monatsabschluss und Finanzanalyse | ✅ | – | – | – |
-| Finanz-Entwürfe aus Belegen | ✅ | – | – | – |
-| Stripe nur lesend (Agent 1.5.0 + App 2.34.0) | ✅ | – (rk_-Schlüssel nötig) | – | – |
-| Strategische Entscheidungen | ✅ | – | – | – |
-| Lage und Fristen, wiederkehrende Aufgaben | ✅ | – | – | – |
-| Wochenplan mit Zeitbedarf | ✅ | – | – | – |
+| Monatsabschluss und Finanzanalyse | ✅ | ✅ (App 2.34.0, 09.12.2026) | – | – |
+| Finanz-Entwürfe aus Belegen | ✅ | ✅ (App 2.34.0, 09.12.2026) | – | – |
+| Stripe nur lesend (Agent 1.5.0 + App 2.34.0) | ✅ | – (bereitgestellt im Prüfmodus; rk_-Schlüssel des Gründers, dann Berechtigungsprüfung und `STRIPE_AKTIV`) | – | – |
+| Strategische Entscheidungen | ✅ | ✅ (App 2.34.0, 09.12.2026) | – | – |
+| Lage und Fristen, wiederkehrende Aufgaben | ✅ | ✅ (App 2.34.0, 09.12.2026) | – | – |
+| Wochenplan mit Zeitbedarf | ✅ | ✅ (App 2.34.0, 09.12.2026) | – | – |
 | Selbstdiagnose, Störungsmeldung, Ursachenkatalog | ✅ | ✅ | ✅ | ✅ |
-| Selbstreparatur (Fehlerarten, Wartezeit, Sperre, `email_zugang` automatisch erledigen) | ✅ | ◐ (Stufe-1-Reparaturen der App aktiv; Agent-Teil erst mit 1.5.0) | ◐ | – |
+| Selbstreparatur (Fehlerarten, Wartezeit, Sperre, `email_zugang` automatisch erledigen) | ✅ | ✅ (Agent 1.5.0 seit 09.12.2026) | ◐ | – |
 | Autonomie, Berechtigungen, Richtlinie | ✅ | ✅ | ✅ | ✅ |
 | Domainwechsel vorbereitet (Wechsel selbst im Januar) | ✅ | – | – | – |
 
@@ -152,8 +152,8 @@ Korrekturen gegenüber dem Stand „abends“ (Hinweise des Gründers, nachgepr�
 
 - **E (technisch entwickelt): Kernfunktionen 24 von 24 = 100 %**; einschließlich der optionalen Funktion 24 von 25 = 96 %.
   Bedingung: WebKit-Lauf in GitHub Actions für den Stand 2.34.0 grün (lokal Chromium iPhone/iPad/Desktop grün).
-- **A (aktiviert): 13 ganze + 1 halbe = 13,5 von 24 ≈ 56 %** (Erreichbarkeit nachweislich nicht aktiv) – 2.30–2.34 und Agent 1.4.0/1.5.0 brauchen Freigabe/Bereitstellung; Stripe und Besucherzahlen zusätzlich Zugangsdaten mit Leserecht.
-- **B (bestätigt): 10 ganze + 2 halbe = 11 von 24 ≈ 46 %**, **D (echte Daten): 3 ganze + 7 halbe = 6,5 von 24 ≈ 27 %** – abhängig von Betriebszeit, echten Kunden und dem Domainwechsel; das ist keine fehlende Entwicklung.
+- **A (aktiviert): 20 von 24 ≈ 83 %** (Stand 09.12.2026 nach Veröffentlichung von App 2.34.0 / Agent 1.5.0 und Einschalten der Überwachung). Offen: Webseiten-Prüfung (Adresse in der App), Stripe (Schlüssel), Besucherzahlen und Domainwechsel (Januar 2027).
+- **B (bestätigt): 11 ganze + 1 halbe = 11,5 von 24 ≈ 48 %** (E-Mail durch den Stabilitätstest bestätigt), **D (echte Daten): 3 ganze + 7 halbe = 6,5 von 24 ≈ 27 %** – abhängig von Betriebszeit, echten Kunden und dem Domainwechsel; das ist keine fehlende Entwicklung.
 - Restliche technische Entwicklung: keine Pflichtfunktion offen. Offen sind Freigaben, Einrichtung (Zugangsdaten), Beobachtungszeit und die optionale Instagram-Statistik.
 
 ## Verbindlich seit 03.12.2026: Sicherheits- und Autonomierichtlinie
