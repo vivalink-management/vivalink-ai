@@ -44,6 +44,9 @@ jobs:
         run: |
           printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' | sudo tee /etc/apt/apt.conf.d/80-vl-netz
           npx playwright install --with-deps chromium webkit
+      - name: TEMPORÄR Leistungsdiagnose WebKit (wird wieder entfernt)
+        timeout-minutes: 8
+        run: node scripts/_perf-diag.mjs || true
       - name: Echten Cloudflare Worker lokal starten (wrangler dev, lokaler D1-Speicher, ohne Konto und ohne Zugangsdaten)
         working-directory: server
         env:
