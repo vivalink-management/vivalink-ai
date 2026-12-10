@@ -47,8 +47,12 @@
   Datenschutz) – jetzt einheitlich quadratisch.
 - **Leistung:** Gedächtnis-Dublettenprüfung ohne quadratischen Aufwand und mit Zwischenspeicher; Chat-Übersicht
   ermittelt letzte Nachrichten in einem Durchlauf; Agent ruft Status und Eingang parallel ab, zeigt den bekannten Stand
-  sofort und aktualisiert im Hintergrund (ohne Eingaben zu überschreiben); Bestätigungen ohne Netzabruf. Messwerte:
-  `scripts/leistung.mjs` (neu, auch in der CI für Chromium und WebKit) – siehe ENTWICKLUNGSSTAND.
+  sofort und aktualisiert im Hintergrund (ohne Eingaben zu überschreiben); Bestätigungen ohne Netzabruf; Aufgabenliste
+  berechnet das Datum einmal statt je Karte. Gemessen (Chromium, iPhone-Größe, 400 Aufgaben, 500 Gedächtniseinträge,
+  Chat mit 1500 Nachrichten, Median aus 5 Läufen, vorher → nachher): Gedächtnis 319 → 149 ms, Chat öffnen 277 → 33 ms,
+  Aufgaben 47 → 27 ms, Agent-Ansicht sichtbar 519 → 7 ms (bekannter Stand; frische Daten folgen nach einer statt zwei
+  Antwortzeiten), Start unverändert (~205 ms). Messskript `scripts/leistung.mjs` (neu; Agent-Attrappe mit gleicher
+  Herkunft wegen der Content-Security-Policy), in der CI zusätzlich für WebKit.
 - Tests: neue `tests/ui-236.spec.mjs` und `tests/sync-staende.spec.mjs`, Stripe-Fälle in `tests/daten-234.spec.mjs`;
   bestehende Tests an die neue Navigation angepasst (gleich streng; Werkzeuge werden über „Mehr“ geöffnet, Agent-Bereiche
   wie vom Nutzer aufgeklappt, Warten auf den aktuellen Agent-Stand statt fester Wartezeiten).

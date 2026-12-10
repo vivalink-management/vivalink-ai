@@ -48,10 +48,11 @@ async function messe(browserType, url) {
   const b = await browserType.launch();
   const ctx = await b.newContext({ ...devices["iPhone 13"], serviceWorkers: "block" });
   // Agent als Attrappe mit Verzögerung (Netzwerk getrennt von der Oberfläche messen)
-  await ctx.addInitScript(() => (window.VL_AGENT_URL = "http://127.0.0.1:9/agent"));
+  // gleiche Herkunft wie die App: die Content-Security-Policy erlaubt nur 'self' und die echten Worker-Adressen
+  await ctx.addInitScript(() => (window.VL_AGENT_URL = location.origin + "/__mess-agent"));
   const items = Array.from({ length: 30 }, (_, i) => ({ id: "ai" + i, titel: "Künstlicher Vorgang " + i, detail: "Erfundene Beschreibung\n".repeat(8), area: "system", sev: (i % 3) + 1, status: "offen", created: Date.now() - i * 6e4, hash: "h" + i }));
   const status = { einstellungen: { notaus: false, levels: { system: 1 } }, abgeschaltet: false, letzterLauf: Date.now() - 6e4, gesundheit: { ok: true, at: Date.now(), checks: [] }, bereiche: { system: { name: "System", max: 2 } }, stufen: ["Aus", "Beobachten", "Vorbereiten", "Ausführen", "Selbstständig"], stufenGrenze: 2, kontingent: { req: 120, writes: 30, runs: 96, exec: 0, grenzen: { anfragen: 5000, kostenlos: 100000 } }, aktionen: {} };
-  await ctx.route("http://127.0.0.1:9/**", async (r) => {
+  await ctx.route("**/__mess-agent/**", async (r) => {
     await new Promise((ok) => setTimeout(ok, NETZ_MS));
     const p = new URL(r.request().url()).pathname;
     const body = p.endsWith("/status") ? status : p.endsWith("/eingang") ? { items, recent: [] } : p.endsWith("/protokoll") ? { eintraege: [] } : {};
@@ -100,10 +101,12 @@ async function messe(browserType, url) {
       const agent = async () => {
         const t0 = performance.now();
         document.querySelector('[data-a="agent"]').click();
-        for (let i = 0; i < 400; i++) {
-          await new Promise((ok) => setTimeout(ok, 5));
-          if (document.querySelector("#agState")) break;
+        let ok = false;
+        for (let i = 0; i < 1000 && !ok; i++) {
+          await new Promise((r) => setTimeout(r, 5));
+          ok = !!document.querySelector("#agState");
         }
+        if (!ok) throw new Error("Agent-Ansicht nicht erschienen: " + (document.querySelector("#sheet") || {}).textContent);
         const d = performance.now() - t0;
         await new Promise((ok) => setTimeout(ok, 1200));
         document.querySelector('[data-a="close"]').click();

@@ -86,13 +86,15 @@ function vTasks() {
               : ""
         }`
       : "";
+  const t0 = today(),
+    icCheck = ic("check"); // einmal je Liste statt je Karte
   const card = (x) => {
     const blk = !x.done && blockedBy(x),
       pre = x.after && S.tasks.find((y) => y.id === x.after);
     // ab 2.36: kompakte Karte – Priorität als Farbe/Chip, Überfällig-Kennzeichen, Abhängigkeit, kleinerer Erledigt-Knopf
-    const od = x.due && !x.done && x.due < today(),
+    const od = x.due && !x.done && x.due < t0,
       pr = ["hoch", "mittel", "niedrig"].includes(x.prio) ? x.prio : "mittel";
-    return `<div class="card tcard tp-${pr}${od ? " tod" : ""}${blk ? " tblk" : ""}"><div class="tmain" data-a="editTask" data-id="${esc(x.id)}"><div class="ttl${x.done ? " done" : ""}">${esc(x.title)}</div><div class="tmeta"><span class="chip tpr">${esc(x.prio)}</span>${od ? `<span class="chip tbad">überfällig · ${fmt(x.due)}</span>` : x.due ? `<span class="mut">Frist ${fmt(x.due)}</span>` : ""}<span class="mut">${esc(x.area)}${x.rep ? " · " + TASK_REP[x.rep] : ""}${x.min ? " · " + wpStd(x.min) : ""}</span></div>${blk ? `<div class="mut">wartet auf: ${esc(blk.title)}</div>` : pre && !x.done ? `<div class="mut">nach: ${esc(pre.title)} ✓</div>` : ""}${msr(x)}</div><button class="s tdone" data-a="toggle" data-id="${esc(x.id)}">${x.done ? "Wieder öffnen" : ic("check") + "Erledigt"}</button></div>`;
+    return `<div class="card tcard tp-${pr}${od ? " tod" : ""}${blk ? " tblk" : ""}"><div class="tmain" data-a="editTask" data-id="${esc(x.id)}"><div class="ttl${x.done ? " done" : ""}">${esc(x.title)}</div><div class="tmeta"><span class="chip tpr">${esc(x.prio)}</span>${od ? `<span class="chip tbad">überfällig · ${fmt(x.due)}</span>` : x.due ? `<span class="mut">Frist ${fmt(x.due)}</span>` : ""}<span class="mut">${esc(x.area)}${x.rep ? " · " + TASK_REP[x.rep] : ""}${x.min ? " · " + wpStd(x.min) : ""}</span></div>${blk ? `<div class="mut">wartet auf: ${esc(blk.title)}</div>` : pre && !x.done ? `<div class="mut">nach: ${esc(pre.title)} ✓</div>` : ""}${msr(x)}</div><button class="s tdone" data-a="toggle" data-id="${esc(x.id)}">${x.done ? "Wieder öffnen" : icCheck + "Erledigt"}</button></div>`;
   };
   return (
     `<div class="pghead"><h1>Aufgaben</h1><button class="p" data-a="newTask">${ic("plus")}Neu</button></div>` +
