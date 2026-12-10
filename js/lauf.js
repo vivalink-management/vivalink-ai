@@ -187,7 +187,8 @@ async function laufOnce(opt, T) {
   // Strategisch fehlende Angaben (Phase, Ziel) als „wartet“, aber nur einmal
   if (ph.id === "unbekannt" && !R.wartet.some((x) => /Kunden-App/.test(x.t))) R.wartet.push({ t: "Stand der Kunden-App", d: "Ist sie veröffentlicht? Davon hängt die Einordnung von Registrierungen und Marketing ab." });
   // ab 2.40: Lösungen für die wichtigsten Schwerpunkte entwickeln (Vorarbeit statt nur „es fehlt“)
-  if (typeof kxSchwerpunkte === "function") {
+  // nur für den Bericht im Chat nötig – der stille Lauf beim Öffnen (by: "auto") spart sich die Berechnung
+  if (typeof kxSchwerpunkte === "function" && opt.by !== "auto") {
     for (const h of kxSchwerpunkte(T, 5).liste) {
       const v = h.vorarbeit.filter((x) => !/^vorbereitete Lösung/.test(x));
       if (v.length) R.entwickelt.push({ t: h.titel, d: v.join("; ") + "." });
