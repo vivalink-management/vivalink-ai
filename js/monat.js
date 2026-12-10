@@ -81,7 +81,7 @@ async function belegeAuto() {
     if (!Array.isArray(S.belege)) S.belege = [];
     if (belegLive().length + neu.length > BELEG_MAX) return { ok: false, error: "Höchstzahl an Entwürfen erreicht" };
     for (const e of neu) touch(e), S.belege.push(e);
-    return { ok: true, detail: neu.length + " Finanz-Entwurf/Entwürfe aus E-Mail-Kopfzeilen (Angaben unbekannt)" };
+    return { ok: true, detail: pl(neu.length, "Finanz-Entwurf", "Finanz-Entwürfe") + " aus E-Mail-Kopfzeilen (Angaben unbekannt)" };
   });
   if (r && r.ok !== false) await save();
   return r && r.ok !== false ? neu.length : 0;
@@ -150,7 +150,7 @@ function monthClose(T = S, m, t = today()) {
   const sonst = B.filter((r) => !r.plan && /^Sonstige/.test(r.kat) && finDates(r, von, bis).length);
   const check = [
     { k: "stand", ok: abgleich.length > 0, t: abgleich.length ? "Kontostand zum Monatsende abgeglichen (" + fmt(abgleich[abgleich.length - 1].datum) + ")" : "Kontostand zum Monatsende eintragen (zwischen " + fmt(addDays(bis, -3)) + " und " + fmt(addDays(bis, 10)) + ")" },
-    { k: "entwurf", ok: !entw.length, t: entw.length ? entw.length + " Finanz-Entwurf/Entwürfe aus Belegen prüfen und übernehmen oder verwerfen" : "Keine offenen Finanz-Entwürfe für den Monat" },
+    { k: "entwurf", ok: !entw.length, t: entw.length ? pl(entw.length, "Finanz-Entwurf", "Finanz-Entwürfe") + " aus Belegen prüfen und übernehmen oder verwerfen" : "Keine offenen Finanz-Entwürfe für den Monat" },
     { k: "sonst", ok: sonst.length <= 2, t: sonst.length ? sonst.length + " Posten unter „Sonstige“ – genauer zuordnen, falls möglich" : "Alle Posten einer Kategorie zugeordnet" },
     { k: "geplant", ok: !geplant.length, t: geplant.length ? (geplant.length === 1 ? "1 geplanter Posten" : geplant.length + " geplante Posten") + " im Monat – eingetreten? Dann als gebucht erfassen, sonst Datum anpassen" : "Keine offenen geplanten Posten im Monat" },
   ];

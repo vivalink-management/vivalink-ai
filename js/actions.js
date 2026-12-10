@@ -59,6 +59,8 @@ const POLICY = {
   "ki.profile": { lvl: 2, n: "Unternehmensprofil für die KI speichern oder freigeben" },
   "ki.playbook": { lvl: 2, n: "Vivalink-Playbook für die KI freigeben" },
   "memory.delete": { lvl: 2, n: "Gedächtniseintrag löschen" },
+  // ab 2.37: vorbereitete Lösung (neue Fristen, Prioritäten, Ergänzung aus bestätigtem Wissen) – nur durch dich, mit Rückgängig-Punkt
+  "plan.apply": { lvl: 2, n: "Vorbereitete Lösung übernehmen (interne Daten, mit Rückgängig-Punkt)" },
 };
 const LVL = ["automatisch", "automatisch mit Rückgängig-Punkt", "nur nach deiner Freigabe", "nie automatisch"];
 let ACTIONS = [];

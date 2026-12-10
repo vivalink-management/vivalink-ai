@@ -77,9 +77,15 @@ function memDupes(T = S) {
 /* ---------- Auswahl relevanter Erinnerungen (lokal) ---------- */
 const MEM_STOP = new Set("aber alle allem auch dann dass dein deine denn dich dies diese dieser doch dort durch eine einem einen einer eines etwas für habe haben hast hier ihre immer jetzt kann kannst können mein meine mehr mich mir mit nach nicht noch oder sehr sein sich sind soll sollen sollte sollten über und unser unsere vielleicht vivalink was weil welche welcher wenn werden wieder wird wir wie würde würdest zum zur bitte gerade schon".split(" "));
 const memWords = (t) => [...new Set(String(t || "").toLowerCase().split(/[^0-9a-zäöüß]+/).filter((w) => w.length >= 4 && !MEM_STOP.has(w)).map((w) => w.slice(0, 6)))];
+const MEM_WORDS = new WeakMap(); // ab 2.37: Wortliste je Eintrag, solange er unverändert ist
+function memWordsOf(m) {
+  let c = MEM_WORDS.get(m);
+  if (!c || c.u !== m.updatedAt || c.l !== (m.text || "").length || c.t !== m.title) MEM_WORDS.set(m, (c = { u: m.updatedAt, l: (m.text || "").length, t: m.title, w: memWords(m.title + " " + m.text + " " + m.cat + " " + (m.reason || "") + " " + (m.result || "")) }));
+  return c.w;
+}
 function memScore(m, words) {
   if (!words.length) return 0;
-  const hay = memWords(m.title + " " + m.text + " " + m.cat + " " + (m.reason || "") + " " + (m.result || ""));
+  const hay = memWordsOf(m);
   const hit = words.filter((w) => hay.includes(w)).length;
   if (!hit) return 0;
   const art = memArt(m);
@@ -225,10 +231,81 @@ function memIncomplete(m) {
   if (w.length >= 3 && /^[a-zäöüß]+$/.test(w[w.length - 1])) return false;
   return true;
 }
+/* ab 2.37: mögliche Widersprüche = sehr ähnliche Überschrift (gleiche Art), aber andere Zahl, anderer Tag oder Verneinung.
+   Gleichlautende Paare bleiben Dubletten (Gedächtnis pflegen). Einträge ohne Inhalt zählen nicht. */
+let MEM_WID_CACHE = { T: null, key: "", out: [] };
+function memWidersprueche(T = S) {
+  // gleiches Thema = gleiche Art und gleiche (normalisierte) Überschrift – ein Durchlauf statt Paarvergleich; Überschriften mit
+  // anderer Zahl („Eintrag 1“/„Eintrag 2“) sind verschiedene Themen, kein Widerspruch
+  const L = memLive(T);
+  let sum = 0;
+  for (const m of L) sum += (m.updatedAt || 0) + (m.title || "").length + (m.text || "").length;
+  const key = L.length + ":" + sum;
+  if (MEM_WID_CACHE.T === T && MEM_WID_CACHE.key === key) return MEM_WID_CACHE.out;
+  const G = new Map();
+  for (const m of L) {
+    if (memIncomplete(m)) continue;
+    const k = memArt(m) + "|" + normTitle(m.title);
+    (G.get(k) || G.set(k, []).get(k)).push(m);
+  }
+  const out = [];
+  for (const g of G.values()) {
+    if (g.length < 2) continue;
+    const sig = g.map((m) => memSig(m.title + " " + (m.text || "")));
+    for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) if (sig[i] !== sig[j]) out.push([g[i], g[j]]);
+  }
+  MEM_WID_CACHE = { T, key, out };
+  return out;
+}
+const memNeuer = (a, b) => ((a.date || "") + String(a.createdAt || 0).padStart(15, "0") >= (b.date || "") + String(b.createdAt || 0).padStart(15, "0") ? [a, b] : [b, a]);
+/* Verwandte Einträge (gemeinsame Begriffe), einmal je Datenstand berechnet: id → [Eintrag, …] (höchstens 3) */
+let MEM_LINK_CACHE = { key: null, map: null };
+function memLinks(T = S) {
+  const L = memLive(T);
+  let sum = 0;
+  for (const m of L) sum += (m.updatedAt || 0) + (m.title || "").length;
+  const key = L.length + ":" + sum;
+  if (MEM_LINK_CACHE.key === key && MEM_LINK_CACHE.T === T) return MEM_LINK_CACHE.map;
+  const W = new Map(),
+    idx = new Map();
+  for (const m of L) {
+    const w = memWordsOf(m);
+    W.set(m, w);
+    for (const x of w) (idx.get(x) || idx.set(x, []).get(x)).push(m);
+  }
+  const map = new Map();
+  for (const m of L) {
+    const n = new Map();
+    for (const x of W.get(m)) {
+      const hits = idx.get(x);
+      if (hits.length > 12) continue; // zu allgemeiner Begriff
+      for (const o of hits) if (o !== m) n.set(o, (n.get(o) || 0) + 1);
+    }
+    const r = [...n].filter(([, c]) => c >= 2).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([o]) => o);
+    if (r.length) map.set(m.id, r);
+  }
+  MEM_LINK_CACHE = { key, T, map };
+  return map;
+}
 function memFindings(add) {
+  const W = memWidersprueche();
+  if (W.length)
+    add(
+      "g-wid",
+      "memory",
+      W.some(([a, b]) => a.status === "confirmed" && b.status === "confirmed") ? 2 : 1,
+      "fakt",
+      pl(W.length, "möglicher Widerspruch", "mögliche Widersprüche") + " im Gedächtnis",
+      "Prüfe, welche Angabe gilt. Die KI nutzt sonst beide.",
+      W.slice(0, 4).map(([a, b]) => {
+        const [n, o] = memNeuer(a, b);
+        return "„" + n.title + "“ (" + fmt(n.date) + ") ↔ „" + o.title + "“ (" + fmt(o.date) + ")";
+      }),
+      "memory",
+    );
   const L = memLive().filter(memIncomplete);
   if (!L.length) return;
-  add("g-leer", "memory", 2, "fakt", L.length + " Gedächtniseintrag/-einträge ohne Inhalt", "Ergänze den Inhalt unter „Ändern“ oder lösche den Eintrag. Die KI kennt sonst nur die Überschrift – sie ergänzt nichts selbst.", L.slice(0, 5).map((m) => "„" + m.title + "“ (" + MEM_ART[memArt(m)] + " · " + m.cat + ")"), "memory");
+  add("g-leer", "memory", 2, "fakt", pl(L.length, "Gedächtniseintrag", "Gedächtniseinträge") + " ohne Inhalt", "Ergänze den Inhalt unter „Ändern“ oder lösche den Eintrag. Die KI kennt sonst nur die Überschrift – sie ergänzt nichts selbst.", L.slice(0, 5).map((m) => "„" + m.title + "“ (" + MEM_ART[memArt(m)] + " · " + m.cat + ")"), "memory");
 }
 /* Abgleich mit vorhandenem Wissen: Dublette (nicht vorschlagen) oder möglicher Widerspruch/Aktualisierung */
 function memMatch(c, T = S) {
@@ -247,12 +324,15 @@ function memMatch(c, T = S) {
   return conflict ? { conflict: conflict[0] } : {};
 }
 /* Unterscheiden sich zwei Aussagen in Zahlen, Wochentagen oder Verneinung? (Hinweis auf Widerspruch/Aktualisierung) */
+/* Merkmale eines Textes für den Vergleich: Zahlen und Tage als Mengen (dieselbe Zahl bzw. derselbe Tag in Titel und Inhalt
+   ist kein Unterschied, ab 2.22) und Verneinung */
+function memSig(x) {
+  const nums = [...new Set(x.match(/\d+(?:[.,]\d+)?/g) || [])].sort().join("|");
+  const days = [...new Set(x.toLowerCase().match(/montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|wöchentlich|monatlich|täglich/g) || [])].sort().join("|");
+  return nums + "#" + days + "#" + (/\b(nicht|kein|keine|keinen|nie)\b/i.test(x) ? 1 : 0);
+}
 function memDiffers(a, b) {
-  // als Mengen: dieselbe Zahl bzw. derselbe Tag in Titel und Inhalt ist kein Unterschied (ab 2.22)
-  const nums = (x) => [...new Set(x.match(/\d+(?:[.,]\d+)?/g) || [])].sort().join("|");
-  const days = (x) => [...new Set(x.toLowerCase().match(/montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|wöchentlich|monatlich|täglich/g) || [])].sort().join("|");
-  const neg = (x) => /\b(nicht|kein|keine|keinen|nie)\b/i.test(x);
-  return nums(a) !== nums(b) || days(a) !== days(b) || neg(a) !== neg(b);
+  return memSig(a) !== memSig(b);
 }
 /* Vorschläge für die Antwort im Chat (als Auftrag „memory.add“ mit Status „vorschlag“ – Speichern nur durch Tippen) */
 function memSuggestions(text, via) {

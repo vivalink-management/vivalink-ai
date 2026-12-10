@@ -94,7 +94,7 @@ async function cycleOnce(reason, T) {
   const d = autoDrafts(T).length
     ? await act("studio.autoDraft", "auto", () => {
         const made = runAutomations(T);
-        return { ok: true, made, detail: made.length + " Entwurf/Entwürfe" };
+        return { ok: true, made, detail: pl(made.length, "Entwurf", "Entwürfe") };
       })
     : { made: [] };
   step("entwuerfe", (d.made || []).length, (d.made || []).map((p) => p.title).join(", ") || "keine neuen Anlässe");

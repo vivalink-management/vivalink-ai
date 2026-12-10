@@ -111,6 +111,61 @@ for (const small of [false, 375, 320]) {
       expect(g.errors).toEqual([]);
     });
 
+    test("Ab 2.37.0: Hinweis mit vorbereiteter Lösung und Lösungsweg, Agent-Vorgänge mit sechs Fragen und Belegen, Lernstand", async ({ page }) => {
+      const g = await guard(page);
+      await seed(page, { state: rich() });
+      await fill(page);
+      const found = {};
+      const chk = async (name, sel) => {
+        await page.waitForTimeout(150);
+        const i = await issues(page, sel);
+        if (i.length) found[name] = i;
+      };
+      await page.evaluate(() => {
+        const d = (n) => addDays(today(), n);
+        S.tasks.push(
+          { id: "lo1", title: "Überfällige Aufgabe mit einem langen Titel zur Prüfung der Darstellung", prio: "hoch", area: "Meetup", due: d(-4), done: false, updatedAt: Date.now() },
+          { id: "lo2", title: "Zweite überfällige Aufgabe", prio: "mittel", area: "Marketing", due: d(-2), done: false, updatedAt: Date.now() },
+        );
+        S.memory.push(
+          { id: "lw1", cat: "Meetup", title: "Teilnahmebeitrag", text: "10 Euro pro Person", status: "confirmed", date: d(-30), active: true, createdAt: 1, updatedAt: 1 },
+          { id: "lw2", cat: "Meetup", title: "Teilnahmebeitrag", text: "15 Euro pro Person", status: "confirmed", date: d(-1), active: true, createdAt: 2, updatedAt: 2 },
+        );
+        return save().then(() => render());
+      });
+      await page.click('button[data-a="all"]').catch(() => {});
+      await page.evaluate(() => document.querySelectorAll("#app .card.rec details").forEach((x) => (x.open = true)));
+      await expect(page.locator("#app .lsg").first()).toBeVisible();
+      await chk("Startseite/Lösungsweg", "#app");
+      await nav(page, "memory");
+      await chk("Gedächtnis/Widerspruch", "#app");
+      await nav(page, "more");
+      await page.click('button[data-a="lern"]');
+      await chk("Lernstand", "#sheet");
+      await page.evaluate(() => {
+        close();
+        window.VL_AGENT_URL = "http://127.0.0.1:9/agent";
+        const now = Date.now();
+        AGENT.status = { einstellungen: { notaus: false, levels: { technik: 2 } }, bereiche: { technik: { name: "Technik", max: 4 }, email: { name: "E-Mail", max: 2 } }, stufen: ["Aus", "Beobachten", "Vorbereiten", "Ausführen nach Freigabe", "Selbstständig"], stufenGrenze: 3, letzterLauf: now - 6e4, gesundheit: { ok: true, checks: [] }, kontingent: { req: 1, writes: 1, runs: 1, exec: 0, grenzen: { anfragen: 2000, schreiben: 500, kostenlos: 100000 } }, aktionen: { hinweis: { area: null, klasse: "vorbereiten", titel: "Hinweis" } }, ueberwachung: { ziele: [{ key: "w", name: "Webseite", ok: true, anbieter: "Squarespace" }] } };
+        AGENT.items = [
+          { id: "s1", status: "offen", sev: 1, titel: "Sicherheit der Webseite verbessern: Webseite (4)", detail: "Kein Rahmenschutz\nVorbereitete Lösung (Cloudflare, statische Webseite): Datei „_headers“", created: now, area: "technik", action: { type: "hinweis" } },
+          { id: "r1", status: "offen", sev: 1, titel: "Rechnung: „Rechnung mit einem sehr langen Betreff zur Prüfung 2026-12“", detail: "E-Mail von beispiel-anbieter.invalid. Inhalt nur in Gmail.", created: now, area: "email", extern: true, quelle: "email" },
+          { id: "r2", status: "offen", sev: 2, titel: "Mahnung: „Zahlungserinnerung Rechnung 2026-12“", detail: "E-Mail von beispiel-anbieter.invalid. Inhalt nur in Gmail.", created: now, area: "email", extern: true, quelle: "email" },
+          { id: "k1", status: "offen", sev: 3, titel: "Datenbank nicht erreichbar", detail: "Fehler 503 seit 10 Minuten. Der Agent wiederholt mit Wartezeit.", created: now, area: "technik" },
+        ];
+        AGENT.recent = [];
+        AGENT.at = now;
+        agentPaint("", false);
+        document.querySelectorAll("#sheet details").forEach((x) => (x.open = true));
+      });
+      await expect(page.locator('#sheet [data-ag="s1"] .agw')).toBeVisible();
+      await chk("Agent/Erklärungen", "#sheet");
+      await page.locator("#sheet > div").evaluate((d) => (d.scrollTop = d.scrollHeight));
+      await chk("Agent/Erklärungen unten", "#sheet");
+      expect(found).toEqual({});
+      expect(g.errors).toEqual([]);
+    });
+
     test("Ab 2.36.1: Kennzahlen-Raster und „Alle Kennzahlen“, lange Aufgabenliste, Agent-Fenster mit mitlaufender Schließen-Leiste", async ({ page }) => {
       const g = await guard(page);
       await seed(page, { state: rich() });

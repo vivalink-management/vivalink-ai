@@ -64,7 +64,7 @@ function wochenplanText(p) {
   for (const g of p.tage.filter((x) => x.L.length)) {
     const eig = g.L.filter((x) => !x.privat),
       priv = g.L.length - eig.length;
-    L.push(`- ${WD[new Date(g.d + "T12:00").getDay()]} ${fmt(g.d)} (${wpStd(g.min)}): ${eig.map((x) => x.title).join("; ")}${priv ? (eig.length ? "; " : "") + priv + " Eintrag/Einträge aus Agent-Eingang/Belegen" : ""}`);
+    L.push(`- ${WD[new Date(g.d + "T12:00").getDay()]} ${fmt(g.d)} (${wpStd(g.min)}): ${eig.map((x) => x.title).join("; ")}${priv ? (eig.length ? "; " : "") + pl(priv, "Eintrag", "Einträge") + " aus Agent-Eingang/Belegen" : ""}`);
   }
   if (p.ohne.length) L.push("- ohne Frist, Vorschlag: " + p.ohne.map((x) => x.title).join("; "));
   if (p.volleTage.length) L.push("- volle Tage (über " + wpStd(WP_TAG_WARN) + "): " + p.volleTage.map(fmt).join(", "));

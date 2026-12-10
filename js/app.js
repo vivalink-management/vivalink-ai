@@ -169,6 +169,14 @@ document.addEventListener("click", async (e) => {
     await save();
     render();
     toast("Aufgabe angelegt (Frist " + fmt(due) + ")");
+  } else if (a === "lsgApply") {
+    // ab 2.37: vorbereitete Lösung übernehmen (nur durch dich; Rückgängig-Punkt und Aktionsprotokoll)
+    const r = await lsgApply(id);
+    if (!r || r.ok === false) return toast((r && r.error) || "Nicht möglich");
+    LSG_LAST = { at: Date.now(), text: (r.weg ? "Erledigt: " : "Übernommen: ") + pl(r.n, "Änderung", "Änderungen") };
+    await save();
+    render();
+    toast(LSG_LAST.text);
   } else if (a === "later" || a === "nope") {
     S.suggest = S.suggest || {};
     const f = findings().find((x) => x.id === id),
@@ -526,6 +534,7 @@ document.addEventListener("click", async (e) => {
   else if (a === "fin" || a.startsWith("fin")) finAction(a, id, b);
   else if (a === "dec" || a.startsWith("dec")) decAction(a, id, b);
   else if (a === "lage" || a === "lageGo") lageAction(a, id);
+  else if (a === "lern") sheet(`<h1>Lernstand</h1>${lernstandHtml()}<button data-a="close">Schließen</button>`);
   else if (/^(mab|bel)/.test(a)) monatAction(a, id);
   else if (/^dat/.test(a)) datenAction(a, id);
   else if (a === "wp" || a === "wpWoche" || a === "wpKapSave") wpAction(a, id);
@@ -666,7 +675,7 @@ document.addEventListener("change", (e) => {
   try {
     const cyc = await runCycle("start");
     const n = (k) => (cyc.steps.find((s) => s.k === k) || {}).n || 0;
-    if (n("entwuerfe")) (ch = true), logEvent("info", "studio.auto", n("entwuerfe") + " Entwurf/Entwürfe automatisch erstellt");
+    if (n("entwuerfe")) (ch = true), logEvent("info", "studio.auto", pl(n("entwuerfe"), "Entwurf", "Entwürfe") + " automatisch erstellt");
     if (n("freigaben")) ch = true;
   } catch (e) {
     logEvent("error", "cycle", (e && e.message) || "Zyklus fehlgeschlagen");

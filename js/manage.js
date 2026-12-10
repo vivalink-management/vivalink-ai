@@ -104,12 +104,18 @@ function todayList(T = S) {
       add(90, "Veröffentlichen: " + p.title, p.date < t ? `Seit ${fmt(p.date)} fällig – Verzögerung kostet Reichweite.` : `Heute geplant (${p.time} Uhr).`, "stOpenNext", p.id);
     const soon = P.filter((x) => x.status === "entwurf" && x.date && x.date >= t && x.date <= addDays(t, 3));
     if (soon.length > 2) add(80, soon.length + " Beiträge bis " + fmt(addDays(t, 3)) + " freigeben", "Ohne Freigabe wird nichts veröffentlicht; der Rhythmus bricht sonst ab.", "tab", "studio");
-    else for (const p of soon) add(80 - (p.date > t ? 1 : 0), "Prüfen und freigeben: " + p.title, `Geplant für ${WD[new Date(p.date + "T12:00").getDay()]} ${fmt(p.date)}${p.warnings && p.warnings.length ? " · " + p.warnings.length + " Prüfhinweis(e)" : ""}.`, "stOpenNext", p.id);
+    else for (const p of soon) add(80 - (p.date > t ? 1 : 0), "Prüfen und freigeben: " + p.title, `Geplant für ${WD[new Date(p.date + "T12:00").getDay()]} ${fmt(p.date)}${p.warnings && p.warnings.length ? " · " + pl(p.warnings.length, "Prüfhinweis", "Prüfhinweise") : ""}.`, "stOpenNext", p.id);
   }
   const open = orderTasks(liveTasks(T).filter((x) => !x.done && !blockedBy(x, T)), T);
   const due = open.filter((x) => x.due && x.due <= t);
   for (const x of due.slice(0, 4))
     add(x.due < t ? 70 : 60, x.title, (x.due < t ? `Frist ${fmt(x.due)} überschritten` : "Frist heute") + ` · Priorität ${x.prio}${T.tasks.some((y) => y.after === x.id && !y.done) ? " · andere Aufgaben warten darauf" : ""}.`, "editTask", x.id, { src: "task", over: x.due < t });
+  // ab 2.37: Lösung für Überfälliges direkt hier (ein Tipp, mit Rückgängig) statt als zusätzliche Empfehlung weiter unten
+  if (T === S && due.some((x) => x.due < t) && typeof lsgVorbereitet === "function") {
+    const f = findings().find((y) => y.id === "t-od"),
+      vb = f && lsgVorbereitet(f);
+    if (vb && vb.apply) add(71, "Lösung vorbereitet: " + vb.label, (vb.kurz || vb.t) + ". Ein Tipp übernimmt – rückgängig möglich.", "lsgApply", "t-od", { src: "lsg" });
+  }
   // ab 2.36: weitere fällige Aufgaben nur als Zusammenfassung (keine lange Liste auf der Startseite)
   if (due.length > 4) add(59, "Weitere " + pl(due.length - 4, "fällige Aufgabe", "fällige Aufgaben"), "In der Aufgabenliste nach Dringlichkeit geordnet.", "tab", "tasks", { src: "task", over: due.slice(4).some((x) => x.due < t) });
   for (const x of liveTasks(T).filter((y) => y.measure && !y.measure.outcome && y.measure.checkAt <= t).slice(0, 2)) add(50, "Maßnahme auswerten: " + x.title, "Prüftermin erreicht – kurz festhalten, ob es aus deiner Sicht gewirkt hat.", "tab", "tasks");

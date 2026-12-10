@@ -75,15 +75,33 @@ function enrich(f) {
 /* ab 2.36: Hauptaktion klar getrennt von den übrigen Optionen; keine doppelte Aufgabe zu bestehenden Aufgaben */
 function recTask(f) {
   if (typeof similarTitle !== "function") return null;
+  // ab 2.37.0: je Darstellung einmal je Empfehlung (Lösungsweg und Aktionen fragen beide)
+  if (FIND_MEMO) {
+    const M = FIND_MEMO.rt || (FIND_MEMO.rt = new Map()),
+      k = f.title + "\n" + f.action;
+    if (!M.has(k)) M.set(k, recTaskCalc(f));
+    return M.get(k);
+  }
+  return recTaskCalc(f);
+}
+function recTaskCalc(f) {
   return S.tasks.find((x) => !x.done && (similarTitle(x.title, f.title) || similarTitle(x.title, f.title + ": " + f.action))) || null;
 }
 function recActions(f) {
   const id = esc(f.id),
     ms = /^ms-/.test(f.id),
-    ex = !ms && f.g !== "task" ? recTask(f) : null;
+    ex = !ms && f.g !== "task" ? recTask(f) : null,
+    // ab 2.37: Ist eine Lösung vorbereitet, führt die Hauptaktion direkt dorthin (statt eine weitere Aufgabe anzulegen)
+    vb = f.vb !== undefined ? f.vb : typeof lsgVorbereitet === "function" ? lsgVorbereitet(f) : null;
   let main = "",
-    tabSec = !!f.tab;
-  if (ms) main = "";
+    tabSec = !!f.tab,
+    pre = "";
+  if (vb && vb.apply && !ms) {
+    main = `<button class="s p" data-a="lsgApply" data-id="${id}">${esc(vb.label)}</button>`;
+    if (f.g === "task") pre = `<button class="s" data-a="tab" data-id="tasks">Aufgaben öffnen</button>`;
+    else if (ex) pre = `<button class="s" data-a="editTask" data-id="${esc(ex.id)}" title="${esc(ex.title)}">Vorhandene Aufgabe öffnen</button>`;
+    if (f.tab === "tasks") tabSec = false;
+  } else if (ms) main = "";
   else if (f.g === "task") {
     // Befund über bestehende Aufgaben: keine Aufgabe über Aufgaben anlegen, sondern die Aufgaben öffnen
     main = `<button class="s p" data-a="tab" data-id="tasks">Aufgaben öffnen</button>`;
@@ -91,15 +109,18 @@ function recActions(f) {
   } else if (ex) main = `<button class="s p" data-a="editTask" data-id="${esc(ex.id)}" title="${esc(ex.title)}">Vorhandene Aufgabe öffnen</button>`;
   else main = `<button class="s p" data-a="mk" data-id="${id}">Als Aufgabe anlegen</button>`;
   const sec =
+    pre +
     (tabSec ? `<button class="s" data-a="tab" data-id="${esc(f.tab)}">${f.tab === "ai" ? "Tiefenanalyse" : "Öffnen"}</button>` : "") +
     (typeof KI_ON !== "undefined" && KI_ON ? `<button class="s" data-a="chatBefund" data-id="${id}">Lösung mit KI</button>` : "") +
     `<button class="s" data-a="later" data-id="${id}">Später</button><button class="s" data-a="nope" data-id="${id}">Nicht relevant</button>`;
   return (main ? `<div class="row recmain">${main}</div>` : "") + `<div class="row recsec">${sec}</div>`;
 }
 const fCard = (f0) => {
-  const f = enrich(f0);
-  return `<div class="card rec ${f.sev >= 3 ? "bad" : f.sev === 2 ? "warn" : ""}"><div class="row sp"><b>${esc(f.title)}</b><span class="chip">${f.art && f.art !== "annahme" ? REC_ART[f.art] + " · " : ""}${f.kind === "fakt" ? "Fakt" : "Annahme"}</span></div><div>${esc(f.action)}</div>${f.wait ? `<div class="mut rwait">⏸ Zurückgestellt: ${esc(f.wait)}</div>` : ""}${f.stale ? `<div class="mut">Seit ${f.stale} Tagen unverändert – erledigen, als Aufgabe planen oder „Nicht relevant“ wählen.</div>` : ""}${f.merged ? `<div class="mut">Zusammengefasst mit: ${f.merged.map(esc).join(" · ")}</div>` : ""}
-<details><summary class="mut">Details und Maßnahmen</summary>
+  const f = enrich(f0),
+    P = typeof lsgPlan === "function" ? lsgPlan(f) : null;
+  if (P) f.vb = P.vb;
+  return `<div class="card rec ${f.sev >= 3 ? "bad" : f.sev === 2 ? "warn" : ""}" data-fid="${esc(f.id)}"><div class="row sp"><b>${esc(f.title)}</b><span class="rchips"><span class="chip">${f.art && f.art !== "annahme" ? REC_ART[f.art] + " · " : ""}${f.kind === "fakt" ? "Fakt" : "Annahme"}</span>${f.klasse === "dringend" && f.sev < 3 ? '<span class="chip kl kl-d">Dringend</span>' : f.klasse === "langfristig" ? '<span class="chip kl">Langfristig</span>' : ""}</span></div><div>${esc(f.action)}</div>${P ? lsgKopf(f, P) : ""}${f.wait ? `<div class="mut rwait">⏸ Zurückgestellt: ${esc(f.wait)}</div>` : ""}${f.stale ? `<div class="mut">Seit ${f.stale} Tagen unverändert – erledigen, als Aufgabe planen oder „Nicht relevant“ wählen.</div>` : ""}${f.merged ? `<div class="mut">Zusammengefasst mit: ${f.merged.map(esc).join(" · ")}</div>` : ""}
+<details><summary class="mut">Lösungsweg und Details</summary>${P ? lsgDetail(f, P) : ""}
 <div class="mut" style="margin-top:6px"><b>Fakten</b></div>${f.why.map((w) => `<div class="mut">• ${esc(w)}</div>`).join("")}
 ${f.mean ? `<div class="mut" style="margin-top:6px"><b>Bedeutung</b></div><div class="mut">${esc(f.mean)}</div>` : ""}
 ${f.causes.length ? `<div class="mut" style="margin-top:6px"><b>Mögliche Ursachen</b> <span class="chip">Annahme</span></div>${f.causes.map((c) => `<div class="mut">• ${esc(c)}</div>`).join("")}` : ""}

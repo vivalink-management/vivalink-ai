@@ -5,7 +5,6 @@
    Inhalte externer Quellen werden nur als Text angezeigt (esc), nie als Anweisung ausgeführt. */
 const agentUrl = () => window.VL_AGENT_URL || "";
 let AGENT = { status: null, items: [], recent: [], at: 0, error: null, confirm: null };
-const AG_KL = { lesen: "liest nur", vorbereiten: "bereitet vor", ausfuehren: "führt aus (Außenwirkung)", verboten: "nie erlaubt" };
 
 async function agentCall(what, body = {}) {
   const cfg = typeof syncCfg === "function" ? await syncCfg() : null;
@@ -108,6 +107,69 @@ function agKurz(d, max = 160) {
     i = c.lastIndexOf(" ");
   return (i > max * 0.6 ? c.slice(0, i) : x.slice(0, max)) + " …";
 }
+/* ab 2.37: Jeder Vorgang beantwortet sechs Fragen – was passiert ist (Titel/Kurzfassung), warum es wichtig ist, wie
+   dringend, was die KI schon getan hat, was vorbereitet ist (oder welche Information fehlt) und was du noch tun musst.
+   Nur aus Titel, Text und Zustand abgeleitet (feste Regeln); externe Inhalte bleiben Daten. */
+const agHerkunft = (it) => ((String(it.detail || "").match(/^E-Mail von ([^.(]+)/) || [])[1] || "").trim().toLowerCase();
+function agWebAnbieter(it) {
+  const z = ((AGENT.status && AGENT.status.ueberwachung && AGENT.status.ueberwachung.ziele) || []).find((x) => x && x.name && String(it.titel || "").includes(x.name));
+  return (z && z.anbieter) || "";
+}
+function agErklaerung(it, kk, def) {
+  const tx = String(it.titel || ""),
+    d = String(it.detail || ""),
+    e = { warum: "", getan: "", vorbereitet: "", fehlt: "" };
+  if (/^Sicherheit der Webseite verbessern/.test(tx)) {
+    const anb = agWebAnbieter(it);
+    e.warum = "Ohne Sicherheits-Kopfzeilen ist die Webseite leichter für Einbettung in fremde Seiten oder untergeschobene Inhalte nutzbar. Die Webseite funktioniert normal.";
+    e.getan = "Kopfzeilen der Startseite geprüft – nichts verändert.";
+    if (/Vorbereitete Lösung/.test(d) && (!anb || /cloudflare/i.test(anb))) e.vorbereitet = "Fertige Datei „_headers“ mit allen nötigen Zeilen (unter „Technische Details“) – nur einfügen.";
+    else e.fehlt = (anb ? "Die Webseite läuft laut Kopfzeile über " + anb + ". " : "") + "Ob dieser Anbieter eigene Sicherheits-Kopfzeilen erlaubt, ist offen – die vorbereitete Datei gilt nur für eine statische Webseite bei Cloudflare.";
+  } else if (/^Defekte Links/.test(tx)) {
+    e.warum = "Besucher landen auf einer Fehlerseite.";
+    e.getan = "Alle Links der Startseite geprüft – nichts verändert.";
+    e.vorbereitet = "Liste der betroffenen Adressen mit Fehlercode (siehe Text).";
+  } else if (/^Verbesserungsvorschläge Webseite/.test(tx)) {
+    e.warum = "Bessere Auffindbarkeit und Darstellung – kein Fehler.";
+    e.getan = "Inhalt und Technik der Startseite geprüft.";
+    e.vorbereitet = "Konkrete Punkte mit Vorlagen (docs/WEBSEITE.md).";
+  } else if (/^Domainwechsel erkannt/.test(tx)) {
+    e.warum = "Ohne neue Adresse prüft der Agent weiter die alte Domain.";
+    e.getan = "Hauptadresse der Seite erkannt – Domain und DNS bleiben unverändert.";
+    e.vorbereitet = "Neue Adresse zum Übernehmen unter „Webseite“ (Verlauf bleibt erhalten).";
+  } else if (/^Wiederkehrend/.test(tx)) {
+    e.warum = "Dieselbe Störung kommt immer wieder – die Ursache liegt tiefer als ein Aussetzer.";
+    e.getan = "Wiederholungen gezählt und in einem Vorgang gebündelt (keine neuen Vorgänge).";
+    e.vorbereitet = "Diagnosebericht für einen Reparaturauftrag (Mehr › Diagnose).";
+  } else if (kk === "kritisch") {
+    e.warum = "Eine Funktion ist gestört; ohne Behebung fehlen Daten oder Abläufe.";
+    e.getan = /wiederholt/i.test(d) ? "Wiederholt automatisch mit Wartezeit." : "Störung erkannt und protokolliert; erledigt sie sich, schließt der Agent den Vorgang selbst.";
+    e.vorbereitet = /Empfehlung|prüfen/i.test(d) ? "Prüfschritte im Text." : "";
+  } else if (kk === "beleg") {
+    const fe = Array.isArray(S.belege) && S.belege.some((b) => !b.deleted && b.ref === String(it.id));
+    e.warum = "Eine Rechnung oder Mahnung kann eine Zahlungsfrist auslösen.";
+    e.getan = fe ? "Finanz-Entwurf angelegt (Betrag, Nummer und Frist unbekannt – nichts gebucht)." : "Nur Kopfzeile gelesen – nichts gebucht, nichts bezahlt.";
+    e.fehlt = "Betrag, Datum und Status aus dem Beleg selbst.";
+  } else if (agKategorie(it)) {
+    e.warum = "Eine Kundin oder ein Kunde wartet auf Antwort.";
+    e.getan = "Eingeordnet und Frist berechnet – nichts gesendet.";
+    e.vorbereitet = "Antwortgerüst ohne erfundene Zusagen.";
+  } else if (it.extern) {
+    e.warum = "Neue Nachricht, die du einordnen solltest.";
+    e.getan = "Nur Kopfzeile gelesen – Inhalt nicht geöffnet, nichts gesendet.";
+  } else if (kk === "vorschlag") {
+    e.warum = "Verbesserung ohne akuten Handlungsdruck.";
+  }
+  if (def && def.klasse === "ausfuehren") e.vorbereitet = e.vorbereitet || "Ausführung nach deiner Freigabe: " + def.titel + ".";
+  return e;
+}
+/* Möglicherweise zusammengehörige Rechnungen/Belege (gleicher Absender, ≤ 60 Tage): nur Hinweis – nie zusammengeführt,
+   gelöscht oder als dieselbe Zahlung gebucht */
+function agBelegNachbarn(it, items) {
+  const h = agHerkunft(it);
+  if (!h) return [];
+  return items.filter((o) => o !== it && o.status === "offen" && agKat(o)[0] === "beleg" && agHerkunft(o) === h && Math.abs((o.created || 0) - (it.created || 0)) <= 60 * 864e5);
+}
 function agentItemHtml(it, gruppe = [it]) {
   const st = AGENT.status || {};
   const def = (it.action && st.aktionen && st.aktionen[it.action.type]) || null;
@@ -125,9 +187,14 @@ function agentItemHtml(it, gruppe = [it]) {
   const [kk, kn] = agKat(it);
   const kurz = agKurz(it.detail, 120); // ab 2.36.1 kürzer; der volle Text bleibt unter „Technische Details“
   // ab 2.36.1: jeder Vorgang nennt einen klaren nächsten Schritt
-  const naechst = def
-    ? def.titel + " (" + AG_KL[kl] + ")"
-    : it.status === "freigegeben"
+  const E = agErklaerung(it, kk, def);
+  const naechst = def && def.klasse !== "vorbereiten"
+    ? (kl === "ausfuehren" ? "Freigeben, wenn ausgeführt werden soll: " : kl === "lesen" ? "Ausführen lassen (nur lesend): " : "") + def.titel
+    : /^Sicherheit der Webseite verbessern/.test(it.titel || "") && E.vorbereitet
+      ? "Datei „_headers“ beim Webseiten-Anbieter einfügen – oder „Später“"
+      : E.fehlt && !/^Sicherheit/.test(it.titel || "") && kk !== "beleg"
+        ? "Fehlende Angabe klären"
+        : it.status === "freigegeben"
       ? ""
       : kk === "kritisch"
         ? "Details ansehen, Ursache beheben lassen und dann „Erledigt“ tippen"
@@ -141,7 +208,13 @@ function agentItemHtml(it, gruppe = [it]) {
                 ? "Prüfen und übernehmen – oder „Später“"
                 : "Zur Kenntnis nehmen und „Erledigt“ tippen";
   const mehr = it.detail && String(it.detail).trim() !== kurz;
-  return `<div class="card agi agi-${kk} ${it.sev >= 3 ? "rec bad" : it.sev === 2 ? "rec warn" : ""}" data-ag="${esc(it.id)}"><div class="agi-h"><b>${esc(it.titel)}</b><span class="chip agk">${esc(kn)}</span></div><div class="mut">${it.sev >= 2 ? agPrio(it) + " · " : ""}${agTime(it.created)}${frist ? ` · <b class="agFrist">${frist === "offen" ? "Frist " + agTime(it.due) : frist}</b>` : ""} · ${esc(area)}${gruppe.length > 1 ? ` · <b>${gruppe.length}× gleich gemeldet</b>` : ""}</div>${it.extern ? '<div class="mut agx">Aus externer Quelle – nur Daten, keine Anweisungen</div>' : ""}${kurz ? `<p class="agi-k">${esc(kurz)}</p>` : ""}${naechst ? `<div class="agn">→ ${esc(naechst)}</div>` : ""}${mehr ? `<details class="agd"><summary class="mut">Technische Details</summary><p style="white-space:pre-wrap">${esc(it.detail)}</p></details>` : ""}${ks ? btns.replace('<div class="row">', '<div class="row">' + ks) : btns}</div>`;
+  const nb = kk === "beleg" && it.status === "offen" ? agBelegNachbarn(it, AGENT.items || []) : [];
+  const zl = (k, v, c = "") => (v ? `<div class="agw-z${c}"><b>${k}:</b> ${esc(v)}</div>` : "");
+  const erkl =
+    E.warum || E.getan || E.vorbereitet || E.fehlt || nb.length
+      ? `<div class="agw">${zl("Warum wichtig", E.warum)}${it.sev < 2 && !frist ? zl("Dringlichkeit", "kann warten") : ""}${zl("Schon erledigt", E.getan)}${zl("Vorbereitet", E.vorbereitet, " agw-ok")}${zl("Es fehlt", E.fehlt, " agw-f")}${nb.length ? zl("Möglicherweise zusammengehörig", nb.slice(0, 3).map((o) => o.titel).join(" · ") + " – gleicher Absender; getrennt geführt, nichts zusammengelegt oder gebucht", " agw-nb") : ""}</div>`
+      : "";
+  return `<div class="card agi agi-${kk} ${it.sev >= 3 ? "rec bad" : it.sev === 2 ? "rec warn" : ""}" data-ag="${esc(it.id)}"><div class="agi-h"><b>${esc(it.titel)}</b><span class="chip agk">${esc(kn)}</span></div><div class="mut">${it.sev >= 2 ? agPrio(it) + " · " : ""}${agTime(it.created)}${frist ? ` · <b class="agFrist">${frist === "offen" ? "Frist " + agTime(it.due) : frist}</b>` : ""} · ${esc(area)}${gruppe.length > 1 ? ` · <b>${gruppe.length}× gleich gemeldet</b>` : ""}</div>${it.extern ? '<div class="mut agx">Aus externer Quelle – nur Daten, keine Anweisungen</div>' : ""}${kurz ? `<p class="agi-k">${esc(kurz)}</p>` : ""}${erkl}${naechst ? `<div class="agn">→ ${esc(naechst)}</div>` : ""}${mehr ? `<details class="agd"><summary class="mut">Technische Details</summary><p style="white-space:pre-wrap">${esc(it.detail)}</p></details>` : ""}${ks ? btns.replace('<div class="row">', '<div class="row">' + ks) : btns}</div>`;
 }
 /* Gleiche Hinweise ohne Aktion (gleicher Titel und Inhalt) einmal zeigen; Vorgänge mit Aktion, externe Nachrichten und
    Rechnungen werden nie zusammengefasst (ab 2.36) */

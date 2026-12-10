@@ -55,7 +55,8 @@ test("Tagesfortschritt, „Auf einen Blick“ und Systeme zeigen echte Daten (ge
   // heute erledigt: 1; heute fällig oder überfällig offen: 3 → 1 von 4 = 25 %
   await expect(page.locator("#dayProg")).toContainText("25 %");
   await expect(page.locator("#dayProg")).toContainText("1 von 4 heute fälligen Aufgaben erledigt");
-  await expect(page.locator("#dayProg")).toContainText("1 überfällig");
+  // ab 2.37: „überfällig“ oben nur einmal – in der Kachel, nicht zusätzlich im Tagesfortschritt
+  await expect(page.locator("#dayProg")).not.toContainText("überfällig");
   // ab 2.36: keine Navigationskacheln mehr; Zahlen kompakt unter „Auf einen Blick“, Zustand unter „Systeme“
   await expect(page.locator(".stats6 .stat", { hasText: "offen" }).first().locator("b")).toHaveText("4");
   await expect(page.locator(".stats6 .stat", { hasText: "überfällig" }).locator("b")).toHaveText("1");
