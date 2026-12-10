@@ -197,7 +197,7 @@ test("Oberfläche: wiederkehrende Aufgabe anlegen und abhaken, Lage und Fristen 
   await page.click('[data-a="saveTask"]');
   const x = await page.evaluate(() => S.tasks.find((y) => y.title === "Wochenplanung"));
   expect(x.rep).toBe("woche");
-  await expect(page.locator("text=🔁 wöchentlich").first()).toBeVisible();
+  await expect(page.locator(".tcard", { hasText: "Wochenplanung" }).first()).toContainText("wöchentlich");
   await page.click(`[data-a="toggle"][data-id="${x.id}"]`);
   await expectToast(page, "nächste Fälligkeit am");
   const nach = await page.evaluate(() => S.tasks.filter((y) => y.title === "Wochenplanung" && !y.deleted).map((y) => [y.done, y.due, y.rep]));
@@ -209,8 +209,8 @@ test("Oberfläche: wiederkehrende Aufgabe anlegen und abhaken, Lage und Fristen 
   // gespeichert (nach Neuladen vorhanden)
   await page.reload();
   await page.waitForFunction(() => typeof S !== "undefined" && S.tasks.some((y) => y.title === "Wochenplanung" && !y.done));
-  // Lage und Fristen von der Startseite, Sprung zur Aufgabe
-  await page.click('nav button[data-id="home"]');
+  // Lage und Fristen (ab 2.36 nur unter „Mehr“), Sprung zur Aufgabe
+  await page.click('nav button[data-id="more"]');
   await page.click('button[data-a="lage"]');
   await expect(page.locator("#lageBild")).toBeVisible();
   await expect(page.locator("#lageBild")).toContainText("Hintergrund-Agent");
@@ -218,7 +218,7 @@ test("Oberfläche: wiederkehrende Aufgabe anlegen und abhaken, Lage und Fristen 
   await page.locator('#sheet .lageitem', { hasText: "Wochenplanung" }).first().click();
   await expect(page.locator("#t-rep")).toHaveValue("woche");
   await page.click('[data-a="close"]');
-  // auch über „Mehr“ erreichbar; Bereich „Aufgaben“ springt in den Reiter
+  // Bereich „Aufgaben“ springt in den Reiter
   await page.click('nav button[data-id="more"]');
   await page.click('button[data-a="lage"]');
   await page.click('#lageBild [data-id="tab:tasks"]');

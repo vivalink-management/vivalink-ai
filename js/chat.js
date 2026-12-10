@@ -213,25 +213,60 @@ function voEndCard() {
   return `<div class="card rec warn" id="voEnd" role="status"><b>Sprachmodus beendet: ${esc(e.reason)}</b>${e.detail ? `<div class="mut">${esc(e.detail)}</div>` : ""}<div class="row"><button class="p" data-a="voiceStart">🎙️ Erneut starten</button><button data-a="voiceEndOk">OK</button></div></div>`;
 }
 function engineLine() {
-  return `<div class="mut" id="kiEngine">${KI_ON ? "KI-Modell eingeschaltet (Workers AI) – Datenfreigaben in den Einstellungen." : "Lokaler Assistent (ohne KI-Modell): versteht feste Anliegen zu deinen Vivalink-Daten, keine freie Unterhaltung."} <button class="s" data-a="kiSettings">KI-Einstellungen</button></div>`;
+  return `<div class="mut" id="kiEngine">${KI_ON ? "KI-Modell eingeschaltet (Workers AI) · Datenfreigaben unter KI-Einstellungen" : "Lokaler Assistent (ohne KI-Modell) · versteht feste Anliegen zu deinen Vivalink-Daten"}</div>`;
 }
+/* ab 2.36: Vorschau an einer Wortgrenze kürzen (nie mitten im Wort) */
+function chatPreview(t, max = 110) {
+  const x = String(t || "").replace(/\s+/g, " ").trim();
+  if (x.length <= max) return x;
+  const cut = x.slice(0, max + 1);
+  const i = cut.lastIndexOf(" ");
+  return (i > max * 0.6 ? cut.slice(0, i) : x.slice(0, max)).replace(/[\s,;:–-]+$/, "") + " …";
+}
+/* Datum in der Chatübersicht: heute Uhrzeit, gestern, diese Woche Wochentag, sonst Datum */
+function chatWhen(ts, now = Date.now()) {
+  if (!ts) return "";
+  const d = new Date(ts),
+    t0 = new Date(now);
+  t0.setHours(0, 0, 0, 0);
+  if (ts >= t0.getTime()) return d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+  if (ts >= t0.getTime() - 864e5) return "Gestern";
+  if (ts >= t0.getTime() - 6 * 864e5) return d.toLocaleDateString("de-DE", { weekday: "short" });
+  return d.toLocaleDateString("de-DE", { day: "numeric", month: "numeric", year: d.getFullYear() === t0.getFullYear() ? undefined : "2-digit" });
+}
+/* Nachrichten, die beim Öffnen eines langen Chats sofort gezeigt werden; ältere auf Tippen (ab 2.36) */
+const CHAT_PAGE = 60;
+let chatShow = { id: null, n: CHAT_PAGE };
 function vChat() {
   const c = chatOpen && chatById(chatOpen);
   if (!c) {
     chatOpen = null;
     const L = chatList();
-    return `<div class="row sp"><h1>KI-Chat</h1><button class="p" data-a="chatNew">Neuer Chat</button></div>${engineLine()}${voEndCard()}<div class="row" style="margin:8px 0"><button class="p voicebtn" data-a="voiceStart">🎙️ Sprachmodus starten</button></div>${
+    // letzte Nachricht je Chat in EINEM Durchlauf (vorher je Chat alle Nachrichten gefiltert und sortiert)
+    const last = {},
+      cnt = {};
+    for (const m of S.chatMsgs || []) {
+      if (m.deleted) continue;
+      cnt[m.chat] = (cnt[m.chat] || 0) + 1;
+      const l = last[m.chat];
+      if (!l || m.at > l.at || (m.at === l.at && String(m.id) > String(l.id))) last[m.chat] = m;
+    }
+    return `<div class="pghead"><h1>KI-Chat</h1><div class="row" style="margin:0;flex-wrap:nowrap"><button class="s ibtn" data-a="kiSettings" aria-label="KI-Einstellungen">${ic("cpu")}</button><button class="p" data-a="chatNew">${ic("plus")}Neu</button></div></div>${engineLine()}${voEndCard()}<button class="voicebtn wide" data-a="voiceStart">${icBox("pulse", "mint")}<div><b>Sprachmodus</b><span class="mut">Sprechen statt tippen</span></div></button>${
       L.length
-        ? L.map((x) => {
-            const M = chatMsgs(x.id),
-              last = M[M.length - 1];
-            return `<div class="card" data-a="chatOpen" data-id="${esc(x.id)}"><div class="row sp"><b>${esc(x.title)}</b><span class="mut">${new Date(x.updatedAt).toLocaleDateString("de-DE")}</span></div><div class="mut">${last ? esc(last.text.replace(/\s+/g, " ").slice(0, 90)) : "noch leer"}</div></div>`;
-          }).join("")
+        ? `<div class="lgrp" id="chatListe">` +
+          L.map((x) => {
+            const m = last[x.id];
+            return `<div class="crow" data-a="chatOpen" data-id="${esc(x.id)}" role="button" tabindex="0"><div class="crow-t"><b>${esc(x.title)}</b><span class="mut">${esc(chatWhen(x.updatedAt))}</span></div><div class="mut crow-p">${m ? (m.role === "user" ? "Du: " : "") + esc(chatPreview(m.text)) : "noch leer"}</div>${cnt[x.id] ? `<div class="mut crow-n">${cnt[x.id]} Nachricht${cnt[x.id] === 1 ? "" : "en"}</div>` : ""}</div>`;
+          }).join("") +
+          "</div>"
         : '<p class="mut">Noch keine Unterhaltungen. Starte einen neuen Chat oder den Sprachmodus.</p>'
     }`;
   }
   const M = chatMsgs(c.id);
-  return `<div class="row sp chathead"><button class="s" data-a="chatBack">‹ Chats</button><b class="ctitle" data-a="chatRename" data-id="${esc(c.id)}">${esc(c.title)}</b><button class="s" data-a="chatMenu" data-id="${esc(c.id)}" aria-label="Chat-Menü">…</button></div>${c.summary ? `<details class="card mut"><summary>Zusammenfassung früherer Nachrichten</summary>${mdLite(c.summary)}</details>` : ""}<div id="chatLog">${M.length ? M.map(msgHtml).join("") : '<p class="mut">Schreib eine Nachricht oder starte den Sprachmodus.</p>'}${chatBusy ? '<div class="msg ai"><div class="bub mut" id="chatTyping">… denkt nach</div></div>' : ""}<div id="chatEnd"></div></div>${voEndCard()}<div class="composer"><textarea id="chatIn" rows="1" placeholder="Nachricht an deine Management AI" enterkeyhint="send">${esc(chatDraft)}</textarea><div class="row"><button class="p" data-a="chatSend" ${chatBusy ? "disabled" : ""}>Senden</button><button class="voicebtn" data-a="voiceStart" aria-label="Sprachmodus starten">🎙️ Sprechen</button></div></div>`;
+  if (chatShow.id !== c.id) chatShow = { id: c.id, n: CHAT_PAGE };
+  const V = M.length > chatShow.n ? M.slice(-chatShow.n) : M;
+  const more = M.length - V.length;
+  return `<div class="row sp chathead"><button class="s" data-a="chatBack">‹ Chats</button><b class="ctitle" data-a="chatRename" data-id="${esc(c.id)}">${esc(c.title)}</b><button class="s" data-a="chatMenu" data-id="${esc(c.id)}" aria-label="Chat-Menü">…</button></div>${c.summary ? `<details class="card mut"><summary>Zusammenfassung früherer Nachrichten</summary>${mdLite(c.summary)}</details>` : ""}<div id="chatLog">${more ? `<button class="s" id="chatMore" data-a="chatMore" style="width:100%">Frühere Nachrichten anzeigen (${more})</button>` : ""}${M.length ? V.map(msgHtml).join("") : '<p class="mut">Schreib eine Nachricht oder starte den Sprachmodus.</p>'}${chatBusy ? '<div class="msg ai"><div class="bub mut" id="chatTyping">… denkt nach</div></div>' : ""}<div id="chatEnd"></div></div>${voEndCard()}<div class="composer"><textarea id="chatIn" rows="1" placeholder="Nachricht an deine Management AI" enterkeyhint="send">${esc(chatDraft)}</textarea><div class="row"><button class="p" data-a="chatSend" ${chatBusy ? "disabled" : ""}>Senden</button><button class="voicebtn" data-a="voiceStart" aria-label="Sprachmodus starten">🎙️ Sprechen</button></div></div>`;
 }
 function vKi() {
   return `<div class="seg"><button class="${kiTab === "chat" ? "on" : ""}" data-a="kiTab" data-id="chat">Chat</button><button class="${kiTab === "auftraege" ? "on" : ""}" data-a="kiTab" data-id="auftraege">Aufträge an ChatGPT/Claude</button></div>${kiTab === "auftraege" ? vAi() : vChat()}`;
@@ -275,6 +310,14 @@ async function chatAction(a, id, b) {
     return true;
   }
   if (a === "chatOpen") return (chatOpen = id), render(), chatScroll(), true;
+  if (a === "chatMore") {
+    // ältere Nachrichten nachladen, Leseposition beibehalten
+    const h = document.documentElement.scrollHeight - scrollY;
+    chatShow.n += 100;
+    render();
+    scrollTo(0, document.documentElement.scrollHeight - h);
+    return true;
+  }
   if (a === "chatBack") return (chatOpen = null), render(), true;
   if (a === "chatSend") {
     const el = $("#chatIn");

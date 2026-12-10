@@ -121,9 +121,9 @@ test("Langzeit-Trend: schleichender Rückgang über 60–120 Tage wird erkannt; 
   expect(ids2).not.toContain("m-lt-reg_week");
 });
 
-test("Monatsrückblick über die Startseite; Vormonat; leere Monate ehrlich als leer", async ({ page }) => {
+test("Monatsrückblick (ab 2.36 unter „Mehr“); Vormonat; leere Monate ehrlich als leer", async ({ page }) => {
   await setupVoice(page, { ki: false });
-  await page.click('nav button[data-id="home"]');
+  await page.click('nav button[data-id="more"]');
   await page.click('button[data-a="monthRv"]');
   await expect(page.locator("#sheet h1")).toContainText("Monatsrückblick");
   // Testdaten enthalten Entscheidungen im Januar 2026 → dort nicht leer; Dezember 2025 ist leer

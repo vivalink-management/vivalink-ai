@@ -359,8 +359,23 @@ const same = (a, b, ignore = []) => {
 };
 /* Liefert: "same" | "keep" (lokal neuer) | "take" (Import neuer, reine Weiterentwicklung)
    | "conflict-local" / "conflict-take" (beide unabhängig geändert; Gewinner = neuerer Stand). */
+/* Gleicher Inhalt mit unterschiedlichem Stand (z. B. beide Geräte haben dasselbe Meetup-Datum unabhängig aus der
+   Verwaltung übernommen): beide Stände als Vorgänger merken. Sonst gilt eine spätere, ganz normale Änderung auf einem
+   Gerät für das andere als „unabhängig geändert“ und erscheint fälschlich als Konflikt (behoben in 2.36.0). */
+function absorbRevs(loc, inc) {
+  const lu = loc.updatedAt || 0,
+    iu = inc.updatedAt || 0;
+  if (lu === iu) return false;
+  const hi = Math.max(lu, iu);
+  loc.revs = [...new Set([...(loc.revs || []), ...(inc.revs || []), lu, iu].filter((x) => x && x !== hi))].sort((x, y) => x - y).slice(-30);
+  loc.updatedAt = hi;
+  return true;
+}
 function compareRec(loc, inc, ignore = []) {
-  if (same(loc, inc, ignore)) return "same";
+  if (same(loc, inc, ignore)) {
+    absorbRevs(loc, inc);
+    return "same";
+  }
   const lu = loc.updatedAt || 0,
     iu = inc.updatedAt || 0;
   const incNewer = iu > lu;
@@ -541,6 +556,10 @@ function mergeInto(T, inc) {
     const lg = { goal: m.goal, updatedAt: m.goalAt || (m.goal !== "" && m.goal != null ? m.updatedAt || 0 : 0), revs: m.goalRevs },
       ig = { goal: r.goal, updatedAt: r.goalAt || (r.goal !== "" && r.goal != null ? r.updatedAt || 0 : 0), revs: r.goalRevs };
     const res = compareRec(lg, ig);
+    if (res === "same" && lg.updatedAt && lg.updatedAt !== (m.goalAt || 0)) {
+      m.goalAt = lg.updatedAt;
+      m.goalRevs = lg.revs;
+    }
     if (res === "take" || res === "conflict-take") {
       if (res === "conflict-take") addConflict(T, rep, { kind: "record", coll: "metric-goal", ref: m.id, kept: { goal: ig.goal, updatedAt: ig.updatedAt }, other: { goal: lg.goal, updatedAt: lg.updatedAt } });
       m.goal = ig.goal;
@@ -651,6 +670,29 @@ function resolveConflict(id, choice) {
     } else if (c.coll === "meetup") S.meetup = lift(o);
     else if (c.coll === "brand" || c.coll === "settings") S.studio[c.coll] = lift(o);
   } else if (choice !== "keep") return false;
+  else if (c.kind === "record") {
+    // „Behalten“: der aktuelle Stand kennt die verworfene Version als Vorgänger. So übernimmt das andere Gerät ihn
+    // als normale Weiterentwicklung, und derselbe Konflikt erscheint dort nicht erneut (ab 2.36.0).
+    const ou = c.other && c.other.updatedAt;
+    let x = null;
+    if (["tasks", "memory", "posts", "grants", "fin", "dec", "belege", "chats", "chatMsgs"].includes(c.coll)) x = (c.coll === "posts" ? (S.studio && S.studio.posts) || [] : S[c.coll] || []).find((y) => y.id === c.ref);
+    else if (c.coll === "metric-entry") {
+      const m = S.metrics.find((y) => y.id === c.mid);
+      x = m && m.entries.find((y) => y.id === c.ref);
+    } else if (c.coll === "meetup") x = S.meetup;
+    else if ((c.coll === "brand" || c.coll === "settings") && S.studio) x = S.studio[c.coll];
+    else if (c.coll === "metric-goal") {
+      const m = S.metrics.find((y) => y.id === c.ref);
+      if (m && ou) {
+        m.goalRevs = [...new Set([...(m.goalRevs || []), m.goalAt, ou].filter(Boolean))].slice(-30);
+        m.goalAt = Math.max(Date.now(), (m.goalAt || 0) + 1);
+      }
+    }
+    if (x && ou) {
+      x.revs = [...new Set([...(x.revs || []), ou].filter(Boolean))].slice(-30);
+      touch(x);
+    }
+  }
   c.resolved = true;
   c.choice = choice;
   c.resolvedAt = Date.now();

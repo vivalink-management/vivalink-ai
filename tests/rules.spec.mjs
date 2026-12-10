@@ -43,20 +43,65 @@ test("Erwartete Befunde werden erkannt und richtig als Fakt bzw. Annahme gekennz
   // Sortierung: schwerste zuerst, bei Gleichstand Fakt vor Annahme
   expect(F[0].id).toBe("t-od");
   // Startseite zeigt höchstens 3 Hinweise, maximal 2 je Bereich
-  await expect(page.locator('#app .card:has(button[data-a="mk"])')).toHaveCount(3);
+  await expect(page.locator('#app .card.rec:has(button[data-a="later"])')).toHaveCount(3);
+  // ab 2.36: überfällige Aufgaben stehen schon ausführlich unter „Heute zu tun“ → nicht zusätzlich als Empfehlung
+  await expect(page.locator('#today [data-a="editTask"]').first()).toBeVisible();
+  await expect(page.locator('#app .card.rec [data-id="t-od"]')).toHaveCount(0);
   expect(g.errors).toEqual([]);
 });
 
 test("Befund mit offener Aufgabe oder Ausblendung erscheint nicht erneut", async ({ page }) => {
   await seed(page, { state: scenario() });
-  await page.locator('button[data-a="mk"][data-id="t-od"]').click();
-  await expect(page.locator('button[data-a="mk"][data-id="t-od"]')).toHaveCount(0);
-  const t = (await state(page)).tasks.find((x) => x.fid === "t-od");
-  expect(t).toMatchObject({ prio: "hoch", due: day(3), src: "regelmotor" });
-  await page.locator('button[data-a="nope"]').first().click();
+  const btn = page.locator('#app .card.rec button[data-a="mk"]').first();
+  const fid = await btn.getAttribute("data-id");
+  await btn.click();
+  await expect(page.locator(`button[data-a="mk"][data-id="${fid}"]`)).toHaveCount(0);
+  const t = (await state(page)).tasks.find((x) => x.fid === fid);
+  expect(t).toMatchObject({ src: "regelmotor" });
+  expect(await page.evaluate((id) => findings().some((f) => f.id === id), fid)).toBe(false);
+  await page.locator('#app .card.rec button[data-a="nope"]').first().click();
   const ids = await page.evaluate(() => findings().map((f) => f.id));
   const sup = Object.keys((await state(page)).suggest);
   for (const s of sup) expect(ids).not.toContain(s);
+});
+
+test("Ab 2.36: Empfehlung zu bestehenden Aufgaben legt keine weitere Aufgabe an – Hauptaktion öffnet die vorhandene", async ({ page }) => {
+  await seed(page, { state: scenario() });
+  const r = await page.evaluate(() => {
+    const F = findings(),
+      od = F.find((f) => f.id === "t-od");
+    const a = recActions(od);
+    // Befund ohne Aufgabenbezug, zu dem es schon eine gleichnamige offene Aufgabe gibt
+    const g = F.find((f) => f.g !== "task" && !/^ms-/.test(f.id));
+    const vorher = recActions(g);
+    S.tasks.push({ id: "dup1", title: g.title, prio: "mittel", area: "Ziele", due: "", done: false });
+    const nachher = recActions(g);
+    S.tasks.pop();
+    return { a, vorher, nachher, gid: g.id };
+  });
+  // überfällige Aufgaben: Hauptaktion „Aufgaben öffnen“, keine Aufgabe über Aufgaben
+  expect(r.a).toContain('data-a="tab" data-id="tasks">Aufgaben öffnen');
+  expect(r.a).not.toContain('data-a="mk"');
+  // ohne vorhandene Aufgabe: „Als Aufgabe anlegen“ als Hauptaktion, getrennt von den übrigen Optionen
+  expect(r.vorher).toMatch(/class="row recmain"><button class="s p" data-a="mk"/);
+  expect(r.vorher).toMatch(/class="row recsec">.*data-a="later".*data-a="nope"/);
+  // mit gleichnamiger offener Aufgabe: diese öffnen statt eine zweite anzulegen
+  expect(r.nachher).toContain('data-a="editTask" data-id="dup1"');
+  expect(r.nachher).not.toContain('data-a="mk"');
+  // Klick auf „Vorhandene Aufgabe öffnen“ öffnet das Formular der bestehenden Aufgabe, ohne neue anzulegen
+  const n0 = (await state(page)).tasks.length;
+  await page.evaluate((gid) => {
+    S.tasks.push({ id: "dup1", title: findings().find((f) => f.id === gid).title, prio: "mittel", area: "Ziele", due: "", done: false, updatedAt: Date.now() });
+    render();
+  }, r.gid);
+  if (await page.locator('#app button[data-a="all"]').count()) await page.click('#app button[data-a="all"]'); // alle Hinweise zeigen
+  const b = page.locator('#app .card.rec button[data-a="editTask"][data-id="dup1"]');
+  await expect(b).toHaveCount(1);
+  await expect(page.locator(`#app .card.rec button[data-a="mk"][data-id="${r.gid}"]`)).toHaveCount(0);
+  await b.click();
+  await expect(page.locator("#sheet h1")).toHaveText("Aufgabe bearbeiten");
+  await expect(page.locator("#t-t")).toHaveValue(/.+/);
+  expect(await page.evaluate(() => S.tasks.length)).toBe(n0 + 1);
 });
 
 test("Ohne Auffälligkeiten: „Aktuell kein Handlungsbedarf erkannt“", async ({ page }) => {

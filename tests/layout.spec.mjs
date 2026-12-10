@@ -8,7 +8,7 @@
 // Läuft in allen Projekten (Desktop, iPhone, iPad; in GitHub Actions zusätzlich WebKit) und zusätzlich auf einem kleinen iPhone (375 px).
 // Grenze: Echte Geräte (Schriftgrößen-Einstellung, Safari-Leisten, Tastatur) können abweichen.
 import { test, expect } from "@playwright/test";
-import { seed, nav, guard, openAuftraege, mehrGruppe } from "./helpers.mjs";
+import { seed, nav, guard, openAuftraege, mehrGruppe, agentAktuell } from "./helpers.mjs";
 import { v2State } from "./fixtures.mjs";
 import { setupVoice, msgCount } from "./voice-fakes.mjs";
 
@@ -198,7 +198,7 @@ for (const small of [false, 375, 320]) {
       await expect(page.locator("#mlOut")).toBeVisible();
       await check("E-Mail-Antwort (Entwurf mit Hinweisen)");
       await page.click('#sheet button[data-a="mailClose"]');
-      await nav(page, "home");
+      await nav(page, "more"); // ab 2.36: Werkzeuge nur unter „Mehr“
       await page.click('button[data-a="report"]');
       await check("Wochenbericht");
       await page.click('#sheet button[data-a="close"]');
@@ -422,13 +422,19 @@ for (const small of [false, 375, 320]) {
       };
       await nav(page, "more");
       await page.click('button[data-a="agent"]');
+      await agentAktuell(page);
       await expect(page.locator("#agState")).toBeVisible();
       await expect(page.locator("#agLimitedUse")).toBeVisible(); // Offenlegung (ab 2.29.1), Zustand „nicht eingerichtet“
       await check("Hintergrund-Agent");
+      // ab 2.36: alle Bereiche (Überwachung, E-Mail, Stufen, Kontingente, Protokoll) und technische Details aufgeklappt
+      await page.evaluate(() => document.querySelectorAll("#sheet details").forEach((d) => (d.open = true)));
+      await check("Hintergrund-Agent/alle Bereiche aufgeklappt");
+      await page.evaluate(() => document.querySelectorAll("#sheet details").forEach((d) => (d.open = false)));
       // Zustand „nicht verbunden“: Offenlegung und Knopf „Google verbinden“ (ab 2.29.1)
       await page.evaluate(() => fetch("/__agent-google"));
       await page.click('#sheet button[data-a="close"]');
       await page.click('button[data-a="agent"]');
+      await agentAktuell(page);
       await expect(page.locator('[data-a="agGoogle"]')).toBeVisible();
       await page.locator("#agLimitedUse").scrollIntoViewIfNeeded();
       await check("Hintergrund-Agent/E-Mail mit Datenschutzhinweis");
@@ -446,6 +452,7 @@ for (const small of [false, 375, 320]) {
         });
         await page.click('#sheet button[data-a="close"]');
         await page.click('button[data-a="agent"]');
+        await agentAktuell(page);
         await expect(page.locator(sel)).toBeVisible();
         await page.locator("#agMail").scrollIntoViewIfNeeded();
         await check("Hintergrund-Agent/E-Mail " + name);
@@ -459,15 +466,19 @@ for (const small of [false, 375, 320]) {
       });
       await page.click('#sheet button[data-a="close"]');
       await page.click('button[data-a="agent"]');
+      await agentAktuell(page);
+      await mehrGruppe(page, "agUeb");
       await expect(page.locator("#agWebPruef")).toBeVisible();
       await page.locator("#agWebseite").scrollIntoViewIfNeeded();
       await check("Hintergrund-Agent/Webseite");
       await page.unroute("**/agent/v1/agent/status");
+      await mehrGruppe(page, "agStufen");
       await page.selectOption("#agLv-technik", "3"); // Außenbereiche seit der Richtlinie höchstens Stufe 2
       await page.click('button[data-a="agLevels"]');
       await expect(page.locator("#agConfirm")).toBeVisible();
       await check("Hintergrund-Agent/Bestätigung");
       await page.click('button[data-a="agCancel"]');
+      await mehrGruppe(page, "agProt");
       await page.click('button[data-a="agLog"]');
       await expect(page.locator("#agLogBox")).not.toBeEmpty();
       await check("Hintergrund-Agent/Protokoll");
@@ -547,7 +558,7 @@ for (const small of [false, 375, 320]) {
         const i = await issues(page, "#sheet");
         if (i.length) found[name] = i;
       };
-      await nav(page, "home");
+      await nav(page, "more"); // ab 2.36: Werkzeuge nur unter „Mehr“
       await page.click('button[data-a="lage"]');
       await expect(page.locator("#lageBild")).toBeVisible();
       await expect(page.locator("#lage-ueber")).toBeVisible();
@@ -596,7 +607,7 @@ for (const small of [false, 375, 320]) {
       await page.click('#sheet button[data-a="belege"]');
       await page.click('#sheet button[data-a="fin"]');
       await page.click('#sheet button[data-a="close"]');
-      await nav(page, "home");
+      await nav(page, "more"); // ab 2.36: Werkzeuge nur unter „Mehr“
       await page.click('button[data-a="wp"]');
       await expect(page.locator("#wpKopf")).toBeVisible();
       await check("Wochenplan");

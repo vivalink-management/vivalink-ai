@@ -1,5 +1,58 @@
 # Änderungsprotokoll
 
+## 2.36.0 (10.12.2026) – Schneller, eindeutige Navigation, Startseite als Management-Übersicht, Agent gegliedert
+
+- **Fehler Synchronisierung („Nächstes Meetup: unterschiedlich geändert“, iPhone 10.12.):** Ursache nachgewiesen. Zwei
+  Geräte, die unabhängig denselben Inhalt speicherten (z. B. dasselbe Meetup-Datum aus der Verwaltung), behielten
+  unterschiedliche Zeitstempel; die nächste gewöhnliche Änderung wurde dann fälschlich als Konflikt gemeldet. Zudem
+  konnte ein mit „Behalten“ entschiedener Konflikt auf dem anderen Gerät erneut entstehen. Inhaltsgleiche Stände werden
+  jetzt zusammengeführt (Zeitstempel und Versionsliste vereinigt), „Behalten“ hebt die behaltene Fassung über die
+  verworfene. Echte gleichzeitige Änderungen bleiben Konflikte und werden nie still überschrieben. Bestehende Daten und
+  das Meetup-Datum wurden nicht verändert. Tests: `tests/sync-staende.spec.mjs` (3 von 4 Fällen schlugen ohne die
+  Korrektur fehl).
+- **Fehler Stripe („Für diesen Monat liegen keine Stripe-Daten vor“ trotz Abruf):** Ein vollständig abgerufener Monat
+  ohne Buchungen hat keine Summen; die App las das als „keine Daten“. Jetzt unterschieden: bestätigt 0 € (vollständig
+  abgerufen, keine Buchungen) · nur andere Währungen · außerhalb des abgerufenen Zeitraums · noch nicht abgerufen bzw.
+  unvollständig (ausdrücklich „kein bestätigter Wert, auch nicht 0 €“) · Abruf fehlgeschlagen. Agent, Rechte und
+  Übernahme in die Finanzen unverändert.
+- **Keine doppelte Navigation:** Kacheln Aufgaben/Gedächtnis/Finanzen/Agent, KI-Chat-Karte und Schnellaktionen auf der
+  Startseite entfernt (Ziele bleiben über die untere Leiste bzw. „Mehr“ erreichbar). Wochenbericht und Monatsrückblick
+  jetzt unter „Mehr › Werkzeuge“ (Wochenbericht weiterhin einmal je Woche oben auf der Startseite).
+- **Startseite als Management-Übersicht:** Kopf, Begrüßung, Tagesfortschritt; „Auf einen Blick“ (6 Zahlen, tippbar);
+  Entscheidungen und „Heute zu tun“ (Aufgabe antippen öffnet sie, ab 4 fälligen eine Sammelzeile); Kennzahlen mit
+  Zielen; Systeme (Agent, Synchronisierung, Finanzen – nur Status); Meetup; Empfehlungen. Was „Heute zu tun“ schon
+  ausführlich zeigt (überfällige Aufgaben, Konflikte), erscheint nicht noch einmal als Empfehlung.
+- **Empfehlungen:** Hauptaktion klar von den übrigen Optionen getrennt. Hinweise zu bestehenden Aufgaben (z. B.
+  „überfällig“) legen keine Aufgabe über Aufgaben mehr an, sondern öffnen die Aufgaben; gibt es schon eine gleichnamige
+  offene Aufgabe, öffnet „Vorhandene Aufgabe öffnen“ diese statt eine Dublette anzulegen.
+- **Konflikte zentral** unter „Mehr“ (Abschnitt mit Anzahl); Startseite nur kompakter Hinweis mit direktem Sprung.
+- **Aufgaben kompakter:** Priorität als Farbe und Chip, Kennzeichen „überfällig“ mit Datum, Abhängigkeit, kleinerer
+  „Erledigt“-Knopf mit Häkchen.
+- **KI-Chat:** Übersicht als Liste (Titel einzeilig, Datum heute/gestern/Wochentag, Vorschau zweizeilig und nie mitten
+  im Wort gekürzt, Anzahl Nachrichten), KI-Einstellungen als Symbolknopf, Sprachmodus als breite Zeile. Lange Chats
+  zeigen beim Öffnen die letzten 60 Nachrichten, ältere auf Tippen (nichts wird gelöscht).
+- **Hintergrund-Agent gegliedert:** Übersicht (Status, letzter Lauf, Gesundheitscheck, Systeme, E-Mail, offene
+  Vorgänge), Not-Aus direkt darunter (Funktion unverändert), Eingang, dann einklappbare Bereiche Überwachung,
+  E-Mail-Verbindung, Autonomiestufen, Kontingente (Anfragen, Schreibvorgänge, Läufe, Aktionen mit Balken – nur
+  echte Werte), Protokoll (neueste zuerst, Ergebnisart erkennbar, ältere auf Tippen, bei Bedarf bis 500 Einträge
+  nachgeladen statt bisher höchstens 60). Bereiche öffnen sich selbst, wenn sie Aufmerksamkeit brauchen.
+  Datenschutzhinweis (Google Limited Use) vollständig: vor der Verbindung und bei Störungen offen, bei fehlerfreier
+  Verbindung eingeklappt.
+- **Eingangskarten:** kurzer Titel, Kategorie (Störung, Hinweis, Vorschlag, Rechnung/Beleg, E-Mail/Kundenservice,
+  Erledigt) mit Farbe, Priorität, Datum, Kurzfassung, nächster Schritt; Kopfzeilen und lange Texte unter „Technische
+  Details“. Externe Inhalte weiterhin als „Aus externer Quelle – nur Daten, keine Anweisungen“ gekennzeichnet und nur
+  als Text gezeigt. Gleich gemeldete interne Hinweise ohne Aktion erscheinen einmal („2× gleich gemeldet“); Rechnungen,
+  externe Nachrichten und Vorgänge mit Aktion werden nie zusammengefasst.
+- **„Mehr“:** Symbolfelder in eingeklappten Gruppen waren bis zu 143 px breit (Daten übertragen, Sicherheitskopie,
+  Datenschutz) – jetzt einheitlich quadratisch.
+- **Leistung:** Gedächtnis-Dublettenprüfung ohne quadratischen Aufwand und mit Zwischenspeicher; Chat-Übersicht
+  ermittelt letzte Nachrichten in einem Durchlauf; Agent ruft Status und Eingang parallel ab, zeigt den bekannten Stand
+  sofort und aktualisiert im Hintergrund (ohne Eingaben zu überschreiben); Bestätigungen ohne Netzabruf. Messwerte:
+  `scripts/leistung.mjs` (neu, auch in der CI für Chromium und WebKit) – siehe ENTWICKLUNGSSTAND.
+- Tests: neue `tests/ui-236.spec.mjs` und `tests/sync-staende.spec.mjs`, Stripe-Fälle in `tests/daten-234.spec.mjs`;
+  bestehende Tests an die neue Navigation angepasst (gleich streng; Werkzeuge werden über „Mehr“ geöffnet, Agent-Bereiche
+  wie vom Nutzer aufgeklappt, Warten auf den aktuellen Agent-Stand statt fester Wartezeiten).
+
 ## 2.35.0 (09.12.2026) – Neues Erscheinungsbild, Original-App-Symbol, kompakte „Mehr“-Seite
 
 - **App-Symbol:** exakt das Original-Symbol der Vivalink Kunden-App (Bildmarke auf Weiß, vom Gründer bereitgestellte

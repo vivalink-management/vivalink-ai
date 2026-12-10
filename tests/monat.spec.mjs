@@ -220,10 +220,10 @@ test("Oberfläche: Monatsabschluss festhalten, Beleg prüfen und übernehmen, Wo
   const s = await page.evaluate(() => ({ b: S.belege.map((e) => [e.zustand, e.betrag, e.status, !!e.finId]), f: S.fin.filter((x) => x.plan).map((x) => [x.betrag, x.art]) }));
   expect(s.b).toEqual([["uebernommen", 59.9, "offen", true]]);
   expect(s.f).toEqual([[59.9, "ausgabe"]]);
-  // Wochenplan über die Startseite; Kapazität speichern
+  // Wochenplan (ab 2.36 unter „Mehr“); Kapazität speichern
   await page.click('#sheet [data-a="fin"]');
   await page.click('#sheet button[data-a="close"]');
-  await page.click('nav button[data-id="home"]');
+  await page.click('nav button[data-id="more"]');
   await page.click('button[data-a="wp"]');
   await expect(page.locator("#wpKopf")).toContainText("Kapazität nicht festgelegt");
   await expect(page.locator("#sheet")).toContainText("Angebot schreiben");

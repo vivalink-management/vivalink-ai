@@ -67,6 +67,16 @@ jobs:
           WORKER_URL: http://127.0.0.1:8787
           AGENT_URL: http://127.0.0.1:8788
           VL_REQUIRE_VERWALTUNG: "1"
+      # ab 2.36: Oberflächen-Leistung von Chromium und WebKit im Vergleich zum Stand in main (große künstliche Daten,
+      # Median aus 5 Läufen). Nur Bericht in der Zusammenfassung; nach bestandenen Tests, ändert das Prüfergebnis nicht.
+      - name: Leistungsmessung (Vergleich mit main, Chromium und WebKit; nur Bericht)
+        if: success()
+        continue-on-error: true
+        timeout-minutes: 12
+        run: |
+          mkdir -p /tmp/vl-alt && git fetch --depth=1 origin main && git archive FETCH_HEAD | tar -x -C /tmp/vl-alt
+          node scripts/leistung.mjs /tmp/vl-alt . chromium,webkit | tee leistung.txt
+          { echo '### Leistung (ms, Median; alt = main, neu = dieser Stand)'; echo '```'; cat leistung.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       # auch bei Abbruch (Zeitgrenze), damit die Ursache nachvollziehbar bleibt
       - name: Testbericht bei Fehlern (7 Tage, nur künstliche Testdaten)
         if: failure() || cancelled()

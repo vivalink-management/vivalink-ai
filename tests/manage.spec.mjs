@@ -84,22 +84,22 @@ test("Aufgaben: bearbeiten, Abhängigkeit („erst nach“), keine Kreise, lösc
 
 test("Hinweise wiederholen sich seltener: „Später“ verdoppelt den Abstand, „Nicht relevant“ nur bei Verschärfung", async ({ page }) => {
   await seed(page, { state: scen() });
-  const r = await page.evaluate(() => {
-    const id = findings().find((f) => f.id === "t-od").id;
-    return id;
-  });
-  expect(r).toBe("t-od");
-  const card = () => page.locator(".card.rec", { hasText: "überfällig" }).first();
+  // ab 2.36 steht „überfällig“ schon unter „Heute zu tun“; geprüft wird der erste Hinweis, den die Startseite zeigt
+  const first = page.locator('#app .card.rec button[data-a="later"]').first();
+  const fid = await first.getAttribute("data-id");
+  expect(fid).toBeTruthy();
+  const card = () => page.locator(`#app .card.rec:has(button[data-a="later"][data-id="${fid}"])`);
   await card().locator('button[data-a="later"]').click();
   await expectToast(page, "Für 7 Tage ausgeblendet");
-  let s = (await state(page)).suggest["t-od"];
+  await expect(card()).toHaveCount(0);
+  let s = (await state(page)).suggest[fid];
   expect(s).toMatchObject({ mode: "later", n: 1, until: day(7) });
   // Nach Ablauf erneut „Später“ → 14 Tage
-  await page.evaluate(() => (S.suggest["t-od"].until = today()));
+  await page.evaluate((id) => (S.suggest[id].until = today()), fid);
   await page.evaluate(() => render());
   await card().locator('button[data-a="later"]').click();
   await expectToast(page, "Für 14 Tage ausgeblendet");
-  // „Nicht relevant“: bleibt aus, solange die Dringlichkeit nicht steigt
+  // „Nicht relevant“: bleibt aus, solange die Dringlichkeit nicht steigt (am Beispiel „überfällig“, Dringlichkeit 3)
   const v = await page.evaluate(() => {
     S.suggest = { "t-od": { until: addDays(today(), -1), mode: "nope", at: 1, sev: 3, n: 1 } };
     const a = findings().some((f) => f.id === "t-od");

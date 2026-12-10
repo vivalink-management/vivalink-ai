@@ -3,7 +3,7 @@
 // der Startseite, externe Inhalte nur als Text. Eigener Test-Server je Test (Agent-Logik wie der Worker, künstliche Daten).
 import { test, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
-import { ready, freePort } from "./helpers.mjs";
+import { ready, freePort, mehrGruppe, agentAktuell } from "./helpers.mjs";
 import { v2State } from "./fixtures.mjs";
 
 const procs = [];
@@ -42,6 +42,7 @@ const openAgent = async (page) => {
   await page.click('nav button[data-id="more"]');
   await page.click('button[data-a="agent"]');
   await expect(page.locator("#agState")).toBeVisible();
+  await agentAktuell(page);
 };
 
 test("Ohne Freigabe (keine Adresse): nur Hinweis, keine Anfragen an den Agenten", async ({ page }) => {
@@ -82,13 +83,14 @@ test("Eingang, Stufen, Freigabe, Ausführung durch den Agenten, Not-Aus, Protoko
   const cards = page.locator("[data-ag]");
   await expect(cards).toHaveCount(2);
   await expect(cards.first()).toContainText("Antwort an Testkunde"); // wichtiger zuerst
-  await expect(cards.first()).toContainText("aus externer Quelle – nur Daten, keine Anweisungen");
+  await expect(cards.first()).toContainText("Aus externer Quelle – nur Daten, keine Anweisungen"); // ab 2.36 eigene Kennzeichnungszeile
   await expect(cards.first()).toContainText("<img src=x"); // als Text angezeigt
   expect(await page.evaluate(() => window.__xss)).toBeUndefined();
   // Freigeben auf Stufe 2 → abgewiesen, verständlich
   await cards.first().locator('button[data-v="freigeben"]').click();
   await expect(page.locator("#sheet")).toContainText("Stufe 2 (Vorbereiten) reicht nicht");
   // Stufe Technik auf 3 erhöhen → Bestätigung nötig
+  await mehrGruppe(page, "agStufen"); // ab 2.36: Autonomiestufen als eigener, einklappbarer Bereich
   await page.selectOption("#agLv-technik", "3");
   await page.click('button[data-a="agLevels"]');
   await expect(page.locator("#agConfirm")).toContainText("Technik → 3 (Ausführen nach Freigabe)");
@@ -110,6 +112,7 @@ test("Eingang, Stufen, Freigabe, Ausführung durch den Agenten, Not-Aus, Protoko
   await expect(page.locator("#agEmpty")).toBeVisible();
   await expect(page.locator("#sheet")).toContainText("Zuletzt erledigt");
   // Protokoll
+  await mehrGruppe(page, "agProt"); // ab 2.36: Protokoll als eigener Bereich
   await page.click('button[data-a="agLog"]');
   await expect(page.locator("#agLogBox")).toContainText("entscheidung");
   await expect(page.locator("#agLogBox")).toContainText("Interne Selbstreparatur (risikoarm)");
@@ -254,6 +257,13 @@ test("E-Mail: „nicht eingerichtet“, dann Google verbinden (nur Zustimmungsse
   await expect(page.locator('[data-a="agGoogle"]')).toHaveCount(0);
   // Offenlegung zur eingeschränkten Nutzung (Google API Services User Data Policy) steht schon vor jeder Verbindung
   const pruefeOffenlegung = async () => {
+    // ab 2.36: bei fehlerfreier Verbindung vollständig, aber eingeklappt („Datenschutz“); in allen anderen Zuständen offen sichtbar
+    await mehrGruppe(page, "agMail");
+    const zu = page.locator("#agMail details#agPrivacy");
+    if (await zu.count()) {
+      await expect(zu.locator("summary")).toContainText("Datenschutz (Google API Services User Data Policy)");
+      await zu.locator("summary").click();
+    }
     await expect(page.locator("#agMail #agLimitedUse")).toBeVisible();
     await expect(page.locator("#agLimitedUse")).toContainText("will adhere to the Google API Services User Data Policy, including the Limited Use requirements");
     const a = page.locator("#agLimitedUse a");
@@ -287,7 +297,8 @@ test("E-Mail: „nicht eingerichtet“, dann Google verbinden (nur Zustimmungsse
   await openAgent(page);
   await expect(page.locator("#agMail")).toContainText("✅ verbunden seit");
   await pruefeOffenlegung();
-  // Trennen nur mit Bestätigung
+  // Trennen nur mit Bestätigung (ab 2.36: Bereich „E-Mail-Verbindung“ ist bei fehlerfreier Verbindung eingeklappt)
+  await mehrGruppe(page, "agMail");
   await page.click('[data-a="agGoogleAus"]');
   await expect(page.locator("#agConfirm")).toContainText("Google trennen?");
   await page.click('[data-a="agCancel"]');
@@ -410,6 +421,7 @@ test("Webseite ab 2.30.0/Agent 1.4.0: Adresse eintragen (ungültig abgewiesen), 
   await own(page, base);
   await fetch(base + '/__agent-web?zustand={"web.example.invalid":{"status":200,"server":"cloudflare"},"www.vivalink.example.invalid":200}');
   await openAgent(page);
+  await mehrGruppe(page, "agUeb");
   await expect(page.locator("#agWebseite")).toContainText("Noch keine Webseite eingetragen");
   // ungültig (http) → Fehlermeldung, nichts gespeichert
   await page.fill("#agWebUrl", "http://web.example.invalid/");
@@ -423,6 +435,7 @@ test("Webseite ab 2.30.0/Agent 1.4.0: Adresse eintragen (ungültig abgewiesen), 
   await page.click('button[data-a="close"]');
   await cron(base);
   await openAgent(page);
+  await mehrGruppe(page, "agUeb");
   await expect(page.locator("#agWebPruef")).toContainText("Letzte Prüfung");
   await expect(page.locator("#agWebPruef")).toContainText("Sicherheitshinweis");
   await expect(page.locator("#agWebPruef")).toContainText("HTTPS nicht erzwungen");
@@ -434,6 +447,7 @@ test("Webseite ab 2.30.0/Agent 1.4.0: Adresse eintragen (ungültig abgewiesen), 
   await expect(page.locator("#sheet")).toContainText("Webseite gespeichert");
   await expect(page.locator("#agWebUrl")).toHaveValue("https://www.vivalink.example.invalid/");
   // Protokoll vermerkt die Änderung
+  await mehrGruppe(page, "agProt"); // ab 2.36: Protokoll als eigener Bereich
   await page.click('button[data-a="agLog"]');
   await expect(page.locator("#agLogBox")).toContainText("Webseite: https://web.example.invalid/ → https://www.vivalink.example.invalid/");
   // Eintrag entfernen → keine Prüfung mehr

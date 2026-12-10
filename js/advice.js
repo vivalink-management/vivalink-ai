@@ -72,6 +72,30 @@ function enrich(f) {
 }
 
 /* ---------- Darstellung eines Befunds ---------- */
+/* ab 2.36: Hauptaktion klar getrennt von den übrigen Optionen; keine doppelte Aufgabe zu bestehenden Aufgaben */
+function recTask(f) {
+  if (typeof similarTitle !== "function") return null;
+  return S.tasks.find((x) => !x.done && (similarTitle(x.title, f.title) || similarTitle(x.title, f.title + ": " + f.action))) || null;
+}
+function recActions(f) {
+  const id = esc(f.id),
+    ms = /^ms-/.test(f.id),
+    ex = !ms && f.g !== "task" ? recTask(f) : null;
+  let main = "",
+    tabSec = !!f.tab;
+  if (ms) main = "";
+  else if (f.g === "task") {
+    // Befund über bestehende Aufgaben: keine Aufgabe über Aufgaben anlegen, sondern die Aufgaben öffnen
+    main = `<button class="s p" data-a="tab" data-id="tasks">Aufgaben öffnen</button>`;
+    if (f.tab === "tasks") tabSec = false;
+  } else if (ex) main = `<button class="s p" data-a="editTask" data-id="${esc(ex.id)}" title="${esc(ex.title)}">Vorhandene Aufgabe öffnen</button>`;
+  else main = `<button class="s p" data-a="mk" data-id="${id}">Als Aufgabe anlegen</button>`;
+  const sec =
+    (tabSec ? `<button class="s" data-a="tab" data-id="${esc(f.tab)}">${f.tab === "ai" ? "Tiefenanalyse" : "Öffnen"}</button>` : "") +
+    (typeof KI_ON !== "undefined" && KI_ON ? `<button class="s" data-a="chatBefund" data-id="${id}">Lösung mit KI</button>` : "") +
+    `<button class="s" data-a="later" data-id="${id}">Später</button><button class="s" data-a="nope" data-id="${id}">Nicht relevant</button>`;
+  return (main ? `<div class="row recmain">${main}</div>` : "") + `<div class="row recsec">${sec}</div>`;
+}
 const fCard = (f0) => {
   const f = enrich(f0);
   return `<div class="card rec ${f.sev >= 3 ? "bad" : f.sev === 2 ? "warn" : ""}"><div class="row sp"><b>${esc(f.title)}</b><span class="chip">${f.kind === "fakt" ? "Fakt" : "Annahme"}</span></div><div>${esc(f.action)}</div>
@@ -85,7 +109,7 @@ ${f.causes.length ? `<div class="mut" style="margin-top:6px"><b>Mögliche Ursach
         `<div class="card" style="margin:6px 0;padding:8px 10px"><div><b>${i + 1}.</b> ${esc(m.t)}</div><div class="mut">Priorität ${m.prio} · Nutzen ${LV[m.n]} · Dringlichkeit ${LV[m.d]} · Aufwand ${LV[m.a]}${m.studio ? " · bereitet einen Instagram-Entwurf vor" : ""}</div><div class="mut">Risiko: ${esc(measureRisk(m))}</div><button class="s" data-a="msr" data-id="${esc(f.id)}" data-v="${i}" style="margin-top:4px">Maßnahme freigeben</button></div>`,
     )
     .join("")}
-</details>${f.tab ? `<button class="s" data-a="tab" data-id="${esc(f.tab)}" style="margin-top:6px">${f.tab === "ai" ? "Tiefenanalyse" : "Öffnen"}</button>` : ""}${/^ms-/.test(f.id) ? `<div class="row" style="margin-top:6px"><span class="mut">Hat es gewirkt?</span>${[["wirksam", "Ja"], ["unklar", "Unklar"], ["nicht-wirksam", "Nein"]].map(([v, l]) => `<button class="s" data-a="msrOut" data-id="${esc(f.id.slice(3))}" data-v="${v}">${l}</button>`).join("")}</div>` : ""}<div class="row" style="margin-top:6px">${/^ms-/.test(f.id) ? "" : `<button class="s p" data-a="mk" data-id="${esc(f.id)}">Als Aufgabe anlegen</button>`}${typeof KI_ON !== "undefined" && KI_ON ? `<button class="s" data-a="chatBefund" data-id="${esc(f.id)}">💬 Lösung mit KI</button>` : ""}<button class="s" data-a="later" data-id="${esc(f.id)}">Später</button><button class="s" data-a="nope" data-id="${esc(f.id)}">Nicht relevant</button></div></div>`;
+</details>${/^ms-/.test(f.id) ? `<div class="row" style="margin-top:6px"><span class="mut">Hat es gewirkt?</span>${[["wirksam", "Ja"], ["unklar", "Unklar"], ["nicht-wirksam", "Nein"]].map(([v, l]) => `<button class="s" data-a="msrOut" data-id="${esc(f.id.slice(3))}" data-v="${v}">${l}</button>`).join("")}</div>` : ""}${recActions(f)}</div>`;
 };
 
 /* ---------- Maßnahme freigeben ---------- */
@@ -198,21 +222,27 @@ function finishMeasure(id, outcome, T = S) {
 }
 
 /* ---------- Bausteine der Management-Übersicht ---------- */
-function goalsHtml() {
+function goalsHtml(inline = false) {
   const L = S.metrics.filter((m) => m.goal !== "" && m.goal != null && Number(m.goal) > 0 && cur(m));
   if (!L.length) return "";
-  return `<h2>Ziele</h2>${L.map((m) => {
+  return `${inline ? '<h3 class="sec">Ziele</h3>' : "<h2>Ziele</h2>"}${L.map((m) => {
     const c = cur(m),
       g = Number(m.goal),
       pct = Math.max(0, Math.min(100, Math.round((c.value / g) * 100)));
-    return `<div class="card" data-a="met" data-id="${esc(m.id)}"><div class="row sp"><b>${esc(m.name)}</b><span>${num(c.value)} / ${num(g)}</span></div><div class="bar"><span style="width:${pct}%"></span></div></div>`;
+    return `<div class="card" data-a="met" data-id="${esc(m.id)}"><div class="row sp"><b>${esc(m.name)}</b><span>${num(c.value)} / ${num(g)}</span></div><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><span style="width:${pct}%"></span></div></div>`;
   }).join("")}`;
 }
-function statusHtml() {
+/* „Auf einen Blick“: eine Zeile kurzer Kennzahlen (ab 2.36 zusammengeführt; vorher zwei Reihen mit Überschneidungen) */
+function statusHtml(openN, over, act) {
   const t = today();
+  if (openN == null) {
+    const o = liveTasks().filter((x) => !x.done);
+    openN = o.length;
+    over = o.filter((x) => x.due && x.due < t).length;
+    act = S.memory.filter((m) => m.active);
+  }
   const appr = S.studio ? livePosts().filter((p) => p.status === "entwurf" && p.date && p.date >= t && p.date <= addDays(t, 14)).length : 0;
-  const ms = S.tasks.filter((x) => x.measure && !x.deleted && !x.measure.outcome).length;
   const tech = openConflicts().length + LOG.filter((e) => e.level === "error" && Date.now() - e.at < 7 * 864e5).length;
-  const cell = (n, l, tabId, bad) => `<div class="stat" data-a="tab" data-id="${tabId}"><b ${bad ? 'style="color:var(--bad)"' : ""}>${n}</b><span>${l}</span></div>`;
-  return `<div class="stats">${cell(appr, "Freigaben", "studio")}${cell(ms, "Maßnahmen", "tasks")}${cell(tech ? tech : "OK", "Technik", "more", tech > 0)}${cell(S.metrics.filter((m) => cur(m)).length, "Kennzahlen", "home")}</div>`;
+  const cell = (n, l, a, id, bad) => `<button class="stat" data-a="${a}" data-id="${id}"><b ${bad ? 'style="color:var(--bad)"' : ""}>${n}</b><span>${l}</span></button>`;
+  return `<h2>Auf einen Blick</h2><div class="stats stats6">${cell(openN, "offen", "tab", "tasks")}${cell(over, "überfällig", "tab", "tasks", over > 0)}${cell(act.filter((m) => m.cat === "Entscheidung").length, "Entscheidungen", "tab", "memory")}${cell(appr, "Freigaben", "tab", "studio")}${cell(tech ? tech : "OK", "Technik", tech && openConflicts().length ? "konflikte" : "tab", "more", tech > 0)}${cell(act.length, "Wissen", "tab", "memory")}</div>`;
 }
