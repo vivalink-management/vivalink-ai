@@ -324,7 +324,7 @@ test("Darstellung prüfen: misst Gerät, Zoom und Lage des Titels; Bericht ohne 
   expect(r.D.titel).toMatch(/^x \d/);
   expect(r.D.seitenzoom).toBe(1);
   expect(r.D.ebenen).toEqual([]); // Titel ohne eigene Grafikebene
-  expect(r.txt).toMatch(/Darstellung:\n- Gerät: /);
+  expect(r.txt).toMatch(/Darstellung:\n- Gemessen: ja, Startseite/); // ab 2.40: Messung ausdrücklich ausgewiesen
   expect(r.fa).toMatch(/Vollständig selbstständig/);
   expect(r.fa).toMatch(/Bewusst ausgeschlossen/);
   expect(g.errors).toEqual([]);

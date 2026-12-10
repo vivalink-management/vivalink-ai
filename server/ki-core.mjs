@@ -21,6 +21,11 @@ export const KI_MODEL = KI_MODELS[0];
 export const STT_MODEL = "@cf/openai/whisper-large-v3-turbo";
 export const BUDGET = 8000; // Neurons je Tag (kostenlos: 10.000; 2.000 Sicherheitsabstand für Schätzfehler)
 export const MAX_TOKENS = 800;
+// ab 2.40 (vorbereitet, wirkt erst nach Bereitstellung des KI-Workers): Antwortlänge je Anfrage. Die App sendet „kurz“
+// für einfache Fragen und „lang“ für Pläne und Analysen; ohne Angabe bleibt es bei 800 (ältere Apps unverändert).
+// 1.200 Ausgabe-Token kosten laut Preisliste rund 245 Neurons – das Tagesbudget (8.000) wird wie bisher vorab reserviert.
+export const LAENGE = { kurz: 400, normal: MAX_TOKENS, lang: 1200 };
+export const maxTokens = (l) => LAENGE[l] || MAX_TOKENS;
 export const PER_HOUR = 120;
 export const AUTH_FAILS = 30; // Fehlversuche je Absender in 10 Minuten
 // Neurons je Token laut Preisliste Workers AI (Stand 11/2026). Für Modelle ohne bekannte Werte wird vorsichtig
@@ -38,10 +43,10 @@ async function sha256hex(s) {
 const json = (status, body) => ({ status, headers: { "content-type": "application/json", "cache-control": "no-store" }, body: JSON.stringify(body) });
 const day = (now) => new Date(now).toISOString().slice(0, 10);
 
-export function estimateChat(messages, tools, model = KI_MODEL) {
+export function estimateChat(messages, tools, model = KI_MODEL, maxOut = MAX_TOKENS) {
   const chars = JSON.stringify(messages).length + JSON.stringify(tools || []).length;
   const [ni, no] = rate(model);
-  return Math.ceil((chars / 3) * ni + MAX_TOKENS * no); // ~3 Zeichen je Token (Deutsch, eher zu viel geschätzt)
+  return Math.ceil((chars / 3) * ni + maxOut * no); // ~3 Zeichen je Token (Deutsch, eher zu viel geschätzt)
 }
 export const estimateStt = (b64len) => Math.ceil(Math.max(0.1, (b64len * 0.75) / 4000 / 60) * N_STT_MIN); // ~32 kbit/s, aufgerundet
 
@@ -175,14 +180,15 @@ export async function handleKi({ method, path, auth, body, client = "", now = Da
     // aufzurufen (Live-Diagnose 27.11.2026: mit angebotenen Werkzeugen rief Llama sie sonst erneut auf)
     if (cm[cm.length - 1].role === "tool") tools = [];
     // Schätzung mit dem teuersten möglichen Modell der Liste (falls auf das nächste ausgewichen wird)
-    const est = Math.max(...models.map((m) => estimateChat(messages, tools, m)));
+    const mt = maxTokens(b.laenge);
+    const est = Math.max(...models.map((m) => estimateChat(messages, tools, m, mt)));
     const r = await reserve(store, b.vault, est, now);
     if (!r.ok) return json(429, { error: r.why, remaining: r.remaining });
     let out = null,
       model = null;
     for (const m of models) {
       try {
-        out = await ai.run(m, { messages, ...(tools.length ? { tools } : {}), max_tokens: MAX_TOKENS, temperature: 0.3 });
+        out = await ai.run(m, { messages, ...(tools.length ? { tools } : {}), max_tokens: mt, temperature: 0.3 });
         model = m;
         break;
       } catch (e) {

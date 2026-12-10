@@ -506,17 +506,11 @@ function sameIntent(a, b) {
   return n >= 2 && n / Math.max(A.size, B.size) >= 0.75;
 }
 /* Kunden-App veröffentlicht? true/false aus Agent-Überwachung (App Store gefunden) oder bestätigtem Gedächtniseintrag; sonst null */
+/* ab 2.40: eine Quelle für den Stand der Kunden-App (kxAppStand mit Belegen); true = mindestens technisch im Store */
 function kundenAppLive() {
-  const z = typeof AGENT !== "undefined" && AGENT && AGENT.status && AGENT.status.ueberwachung && AGENT.status.ueberwachung.ziele;
-  if (Array.isArray(z) && z.some((x) => /app ?store|kunden-?app/i.test(x.name || "") && x.ok === true)) return true;
-  const m = S.memory
-    .filter((x) => x.active && !x.deleted && x.status === "confirmed" && /kunden-?app/i.test(x.title + " " + x.text))
-    .sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.updatedAt || 0) - (a.updatedAt || 0))[0];
-  if (!m) return null;
-  const tx = (m.title + " " + m.text).toLowerCase();
-  if (/(noch )?nicht (mehr )?(veröffentlicht|live|im app ?store|freigegeben)|unveröffentlicht|in (der )?(app-?store-?)?prüfung|noch in entwicklung/.test(tx)) return false;
-  if (/veröffentlicht|ist live|im app ?store (verfügbar|erhältlich)/.test(tx)) return true;
-  return null;
+  if (typeof kxAppStand !== "function") return null;
+  const A = kxAppStand(S);
+  return A.stufe === "unbekannt" ? null : KX_APP_STUFEN[A.stufe].r >= 4;
 }
 const REC_ART = { problem: "Problem", info: "Fehlende Info", annahme: "Annahme", vorschlag: "Vorschlag" };
 let FSEEN = null;

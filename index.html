@@ -32,7 +32,7 @@ textarea{min-height:90px}label{font-size:14px;color:var(--mut);font-weight:600}
 .chathead{position:sticky;top:0;background:var(--bg);z-index:2;padding:4px 0}.ctitle{flex:1;min-width:0;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;padding:12px 4px}
 #chatLog{display:flex;flex-direction:column;gap:2px;padding-bottom:6px}.msg{display:flex;flex-direction:column;max-width:92%}.msg.me{align-self:flex-end;align-items:flex-end}.msg.ai{align-self:flex-start}
 .bub{border:1px solid var(--cbd);background:var(--card);border-radius:20px 20px 20px 6px;padding:11px 14px;overflow-wrap:anywhere;line-height:1.45;border-bottom-color:var(--lift)}.msg.me .bub{background:var(--mebub);color:var(--tx);border-color:transparent;border-radius:20px 20px 6px 20px;box-shadow:none}
-.cb{margin:3px 0}.cb-h{font-weight:700;margin:8px 0 2px}.cb-l{font-size:11px;padding:0 6px;vertical-align:1px}.cb-test .cb-l{border-color:var(--warn);color:var(--warn)}.cb-empfehlung .cb-l{border-color:var(--ac);color:var(--actx)}.cb-fakt .cb-l{border-color:var(--ok);color:var(--ok)}
+.cb{margin:3px 0}.cb-vorlage{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;background:var(--inp);border:1px solid var(--bd);border-radius:10px;padding:8px 10px;user-select:text;-webkit-user-select:text}.cb-h{font-weight:700;margin:8px 0 2px}.cb-l{font-size:11px;padding:0 6px;vertical-align:1px}.cb-test .cb-l{border-color:var(--warn);color:var(--warn)}.cb-empfehlung .cb-l{border-color:var(--ac);color:var(--actx)}.cb-fakt .cb-l{border-color:var(--ok);color:var(--ok)}
 .mmeta{font-size:12px;color:var(--mut);margin:2px 4px 8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}.mbtn{min-height:44px;font-size:12px;padding:4px 10px}.ca{margin:8px 0 2px}
 .composer{position:sticky;bottom:calc(62px + env(safe-area-inset-bottom,0px));background:var(--bg);padding:6px 0 4px;z-index:3}.composer textarea{min-height:46px;max-height:160px;margin:0 0 6px;border-radius:22px;background:var(--card);padding:12px 16px;border-bottom-color:var(--lift)}.composer .row button{flex:1}
 .voicebtn{border-color:var(--ac);color:var(--actx);font-weight:700}
@@ -138,45 +138,45 @@ details.agd>summary{cursor:pointer;min-height:44px;display:flex;align-items:cent
 <nav id="nav"></nav>
 <div class="sheet" id="sheet" hidden></div>
 <div id="toast"></div>
-<script src="js/config.js?v=2.39.0"></script>
-<script src="js/core.js?v=2.39.0"></script>
-<script src="js/data.js?v=2.39.0"></script>
-<script src="js/metrics.js?v=2.39.0"></script>
-<script src="js/quality.js?v=2.39.0"></script>
-<script src="js/actions.js?v=2.39.0"></script>
-<script src="js/rules.js?v=2.39.0"></script>
-<script src="js/studio.js?v=2.39.0"></script>
-<script src="js/advice.js?v=2.39.0"></script>
-<script src="js/manage.js?v=2.39.0"></script>
-<script src="js/render.js?v=2.39.0"></script>
-<script src="js/prompts.js?v=2.39.0"></script>
-<script src="js/aitest.js?v=2.39.0"></script>
-<script src="js/icons.js?v=2.39.0"></script>
-<script src="js/views.js?v=2.39.0"></script>
-<script src="js/studio-view.js?v=2.39.0"></script>
-<script src="js/diag.js?v=2.39.0"></script>
-<script src="js/sync.js?v=2.39.0"></script>
-<script src="js/autonomy.js?v=2.39.0"></script>
-<script src="js/kpi.js?v=2.39.0"></script>
-<script src="js/finance.js?v=2.39.0"></script>
-<script src="js/decide.js?v=2.39.0"></script>
-<script src="js/lage.js?v=2.39.0"></script>
-<script src="js/monat.js?v=2.39.0"></script>
-<script src="js/woche.js?v=2.39.0"></script>
-<script src="js/playbook.js?v=2.39.0"></script>
-<script src="js/profile.js?v=2.39.0"></script>
-<script src="js/kontext.js?v=2.39.0"></script><script src="js/faehig.js?v=2.39.0"></script>
-<script src="js/assistant.js?v=2.39.0"></script>
-<script src="js/memory.js?v=2.39.0"></script>
-<script src="js/insights.js?v=2.39.0"></script>
-<script src="js/ursachen.js?v=2.39.0"></script>
-<script src="js/loesung.js?v=2.39.0"></script><script src="js/lauf.js?v=2.39.0"></script>
-<script src="js/incident.js?v=2.39.0"></script>
-<script src="js/agent.js?v=2.39.0"></script>
-<script src="js/daten.js?v=2.39.0"></script>
-<script src="js/chat.js?v=2.39.0"></script>
-<script src="js/voice.js?v=2.39.0"></script>
-<script src="js/maildraft.js?v=2.39.0"></script>
-<script src="js/app.js?v=2.39.0"></script>
+<script src="js/config.js?v=2.40.0"></script>
+<script src="js/core.js?v=2.40.0"></script>
+<script src="js/data.js?v=2.40.0"></script>
+<script src="js/metrics.js?v=2.40.0"></script>
+<script src="js/quality.js?v=2.40.0"></script>
+<script src="js/actions.js?v=2.40.0"></script>
+<script src="js/rules.js?v=2.40.0"></script>
+<script src="js/studio.js?v=2.40.0"></script>
+<script src="js/advice.js?v=2.40.0"></script>
+<script src="js/manage.js?v=2.40.0"></script>
+<script src="js/render.js?v=2.40.0"></script>
+<script src="js/prompts.js?v=2.40.0"></script>
+<script src="js/aitest.js?v=2.40.0"></script>
+<script src="js/icons.js?v=2.40.0"></script>
+<script src="js/views.js?v=2.40.0"></script>
+<script src="js/studio-view.js?v=2.40.0"></script>
+<script src="js/diag.js?v=2.40.0"></script>
+<script src="js/sync.js?v=2.40.0"></script>
+<script src="js/autonomy.js?v=2.40.0"></script>
+<script src="js/kpi.js?v=2.40.0"></script>
+<script src="js/finance.js?v=2.40.0"></script>
+<script src="js/decide.js?v=2.40.0"></script>
+<script src="js/lage.js?v=2.40.0"></script>
+<script src="js/monat.js?v=2.40.0"></script>
+<script src="js/woche.js?v=2.40.0"></script>
+<script src="js/playbook.js?v=2.40.0"></script>
+<script src="js/profile.js?v=2.40.0"></script>
+<script src="js/kontext.js?v=2.40.0"></script><script src="js/faehig.js?v=2.40.0"></script>
+<script src="js/assistant.js?v=2.40.0"></script>
+<script src="js/memory.js?v=2.40.0"></script>
+<script src="js/insights.js?v=2.40.0"></script>
+<script src="js/ursachen.js?v=2.40.0"></script>
+<script src="js/loesung.js?v=2.40.0"></script><script src="js/strategie.js?v=2.40.0"></script><script src="js/lauf.js?v=2.40.0"></script>
+<script src="js/incident.js?v=2.40.0"></script>
+<script src="js/agent.js?v=2.40.0"></script>
+<script src="js/daten.js?v=2.40.0"></script>
+<script src="js/chat.js?v=2.40.0"></script>
+<script src="js/voice.js?v=2.40.0"></script>
+<script src="js/maildraft.js?v=2.40.0"></script>
+<script src="js/app.js?v=2.40.0"></script>
 </body>
 </html>

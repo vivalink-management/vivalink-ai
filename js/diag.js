@@ -188,7 +188,39 @@ const DL = { app: "App-Version", schema: "Datenversion", mode: "Anzeige", online
    sicherer Bereich, genaue Lage des Titels (Bruchteile von Bildpunkten) und Eigenschaften aller umgebenden Elemente,
    die eine eigene Grafikebene erzwingen (Transformation, Filter, Transparenz, feste Position). Keine Inhalte. */
 const DS_NATIV = [640, 750, 828, 1080, 1125, 1170, 1179, 1206, 1242, 1284, 1290, 1320, 1536, 1620, 1640, 1668, 1488, 2048, 2064];
-function darstellung(doc = document, win = window) {
+/* ab 2.40: Ursache der Meldung „Titel nicht gefunden“ (Praxistest 2.39): Die Diagnose wird unter „Mehr“ geöffnet – dort ist
+   die Startseite gar nicht dargestellt, der Titel fehlt also im Dokument. Jetzt wird die Startseite für die Messung kurz
+   unter dem Fenster dargestellt (gleiche Lage wie beim normalen Öffnen: oben, nicht gescrollt) und danach die vorherige
+   Ansicht wiederhergestellt. Ohne gefundenen Titel gibt es KEINE Aussage „keine Ursache“, sondern „Messung nicht möglich“. */
+function dsTitel(doc) {
+  return doc.querySelector("#app .hdr h1");
+}
+function darstellung(doc = document, win = window, opt = {}) {
+  let h = dsTitel(doc),
+    vorher = null,
+    sy = win.scrollY || 0;
+  if (!h && opt.startseite !== false && typeof render === "function" && typeof tab !== "undefined") {
+    vorher = tab;
+    try {
+      tab = "home";
+      render();
+      win.scrollTo(0, 0);
+      h = dsTitel(doc);
+    } catch {
+      h = null;
+    }
+  }
+  try {
+    return darstellungMessen(doc, win, h, vorher ? "Startseite (für die Messung kurz dargestellt, nicht gescrollt)" : "Startseite" + (sy ? " (gescrollt um " + sy + " Punkte)" : ""));
+  } finally {
+    if (vorher && vorher !== "home") {
+      tab = vorher;
+      render();
+      win.scrollTo(0, sy);
+    }
+  }
+}
+function darstellungMessen(doc, win, h, ort) {
   const dpr = win.devicePixelRatio || 1,
     sw = win.screen ? win.screen.width : 0,
     sh = win.screen ? win.screen.height : 0;
@@ -199,47 +231,83 @@ function darstellung(doc = document, win = window) {
   doc.body.appendChild(probe);
   const safe = parseFloat(getComputedStyle(probe).paddingTop) || 0;
   probe.remove();
-  const h = doc.querySelector(".hdr h1");
   const r = h ? h.getBoundingClientRect() : null;
   const bruch = (v) => Math.abs(v * dpr - Math.round(v * dpr)) > 0.01;
-  const ebenen = [];
+  const ebenen = [],
+    stil = [];
   for (let e = h; e && e !== doc.documentElement; e = e.parentElement) {
     const c = getComputedStyle(e);
-    const z = [c.transform !== "none" && "Transformation", c.filter !== "none" && "Filter", c.backdropFilter && c.backdropFilter !== "none" && "Hintergrundfilter", c.webkitBackdropFilter && c.webkitBackdropFilter !== "none" && "Hintergrundfilter", c.willChange !== "auto" && "will-change", Number(c.opacity) < 1 && "Transparenz", /fixed|sticky/.test(c.position) && "feste Position"].filter(Boolean);
-    if (z.length) ebenen.push((e.tagName || "").toLowerCase() + (e.className ? "." + String(e.className).split(" ")[0] : "") + ": " + [...new Set(z)].join(", "));
+    const z = [c.transform !== "none" && "Transformation", c.filter !== "none" && "Filter", c.backdropFilter && c.backdropFilter !== "none" && "Hintergrundfilter", c.webkitBackdropFilter && c.webkitBackdropFilter !== "none" && "Hintergrundfilter", c.willChange !== "auto" && "will-change", Number(c.opacity) < 1 && "Transparenz", /fixed|sticky/.test(c.position) && "feste Position", c.mixBlendMode && c.mixBlendMode !== "normal" && "Mischmodus", c.clipPath && c.clipPath !== "none" && "Beschnitt", c.mask && c.mask !== "none" && c.mask !== "" && "Maske", c.webkitBackgroundClip === "text" && "Text-Hintergrund", c.contain && /paint|strict|content/.test(c.contain) && "contain"].filter(Boolean);
+    if (z.length) ebenen.push((e.tagName || "").toLowerCase() + (e.id ? "#" + e.id : e.className ? "." + String(e.className).split(" ")[0] : "") + ": " + [...new Set(z)].join(", "));
+  }
+  // Überlagerungen: Was liegt tatsächlich über der Titelmitte? (z. B. halbtransparente Leisten)
+  let ueber = "";
+  if (r && r.width && doc.elementFromPoint) {
+    const top = doc.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    if (top && top !== h && !h.contains(top)) ueber = (top.tagName || "").toLowerCase() + (top.id ? "#" + top.id : top.className ? "." + String(top.className).split(" ")[0] : "");
   }
   const cs = h ? getComputedStyle(h) : null;
+  if (cs) {
+    if (cs.webkitFontSmoothing && cs.webkitFontSmoothing !== "auto") stil.push("Schriftglättung " + cs.webkitFontSmoothing);
+    if (cs.textRendering && cs.textRendering !== "auto") stil.push("text-rendering " + cs.textRendering);
+    if (cs.textShadow && cs.textShadow !== "none") stil.push("Textschatten");
+    if (cs.webkitTextStrokeWidth && parseFloat(cs.webkitTextStrokeWidth) > 0) stil.push("Textkontur");
+    if (cs.fontSynthesis && cs.fontSynthesis !== "none" && !/^(weight style|style weight)/.test(cs.fontSynthesis)) stil.push("font-synthesis " + cs.fontSynthesis);
+  }
   const zoomIos = dpr > 1 && sw > 0 && !DS_NATIV.includes(Math.round(sw * dpr)) && !DS_NATIV.includes(Math.round(sh * dpr));
   const D = {
+    gemessen: !!(h && r && r.width > 0),
+    ort,
     geraet: sw + "×" + sh + " Punkte, Skalierung " + dpr + (zoomIos ? " (nicht nativ)" : ""),
     fenster: win.innerWidth + "×" + win.innerHeight,
     seitenzoom: vv ? Math.round(vv.scale * 1000) / 1000 : 1,
     modus: standalone ? "Home-Bildschirm-App" : "Browser",
     sicher: safe,
-    titel: r ? "x " + r.left.toFixed(2) + ", y " + r.top.toFixed(2) + ", " + r.width.toFixed(2) + "×" + r.height.toFixed(2) : "nicht gefunden",
+    titel: r && r.width ? "x " + r.left.toFixed(2) + ", y " + r.top.toFixed(2) + ", " + r.width.toFixed(2) + "×" + r.height.toFixed(2) : "nicht gefunden",
     schrift: cs ? cs.fontWeight + " " + cs.fontSize + " / " + cs.lineHeight + " · " + cs.fontFamily.split(",")[0] : "",
+    stil,
+    ueber,
     ebenen,
   };
   const U = [];
+  if (!D.gemessen) U.push({ k: "bad", t: "Messung nicht möglich: Der Titel der Startseite wurde nicht gefunden. Daher keine Aussage über die Ursache. Bitte „Vergleich auf der Startseite“ verwenden." });
   if (zoomIos) U.push({ k: "bad", t: "Anzeigezoom von iOS aktiv („Vergrößert“): Das Bild wird nicht in ganzen Bildpunkten dargestellt – alles wirkt leicht weich, besonders fette Schrift. Abhilfe nur in iOS: Einstellungen › Anzeige & Helligkeit › Anzeigezoom › „Standard“ (oder „Mehr Platz“)." });
   if (vv && Math.abs(vv.scale - 1) > 0.001) U.push({ k: "bad", t: "Die Seite ist gezoomt (Faktor " + D.seitenzoom + "). Mit zwei Fingern zurück auf 100 % zoomen." });
-  if (r && (bruch(r.left) || bruch(r.top))) U.push({ k: "warn", t: "Titel liegt zwischen zwei Bildpunkten (y " + r.top.toFixed(2) + " bei Skalierung " + dpr + ") – kann Schrift weicher wirken lassen." });
+  if (r && r.width && (bruch(r.left) || bruch(r.top))) U.push({ k: "warn", t: "Titel liegt zwischen zwei Bildpunkten (y " + r.top.toFixed(2) + " bei Skalierung " + dpr + ") – kann Schrift weicher wirken lassen." });
   if (bruch(safe)) U.push({ k: "warn", t: "Sicherer Bereich oben ist kein ganzer Bildpunkt (" + safe + ")." });
   if (ebenen.length) U.push({ k: "warn", t: "Titel liegt in einer eigenen Grafikebene: " + ebenen.join("; ") + "." });
-  if (!U.length) U.push({ k: "ok", t: "Keine technische Ursache für Unschärfe messbar: ganzzahlige Lage, kein Zoom, keine Grafikebene. Wirkt der Titel trotzdem unscharf, bitte die Vergleichszeilen unten ansehen und melden, welche schärfer ist." });
+  if (ueber) U.push({ k: "warn", t: "Über dem Titel liegt ein anderes Element (" + ueber + ") – eine Überlagerung kann Text weicher wirken lassen." });
+  if (D.gemessen && !U.length)
+    U.push({ k: "ok", t: "Für diesen Zeitpunkt keine technische Ursache messbar: Titel gefunden, ganzzahlige Lage, kein Zoom, keine Grafikebene, keine Überlagerung. Das schließt Effekte beim Scrollen oder nach dem Zurückkehren in die App nicht aus – dafür den Vergleich auf der Startseite verwenden." });
   D.ursachen = U;
   return D;
 }
-const darstellungText = (D) => ["Darstellung:", "- Gerät: " + D.geraet, "- Fenster: " + D.fenster, "- Seitenzoom: " + D.seitenzoom, "- Modus: " + D.modus, "- Sicherer Bereich oben: " + D.sicher, "- Titel: " + D.titel, "- Schrift: " + D.schrift, "- Grafikebenen: " + (D.ebenen.join("; ") || "keine"), ...D.ursachen.map((u) => "- Befund: " + u.t)];
+const darstellungText = (D) => ["Darstellung:", "- Gemessen: " + (D.gemessen ? "ja, " + D.ort : "nein – keine Aussage zur Ursache"), "- Gerät: " + D.geraet, "- Fenster: " + D.fenster, "- Seitenzoom: " + D.seitenzoom, "- Modus: " + D.modus, "- Sicherer Bereich oben: " + D.sicher, "- Titel: " + D.titel, "- Schrift: " + D.schrift, "- Grafikebenen: " + (D.ebenen.join("; ") || "keine"), "- Stil: " + ((D.stil || []).join(", ") || "Standard"), "- Überlagerung: " + (D.ueber || "keine"), ...D.ursachen.map((u) => "- Befund: " + u.t)];
 function darstellungHtml(D) {
-  const V = [
-    ["A – wie jetzt", ""],
-    ["B – Schriftstärke 700", "font-weight:700"],
-    ["C – eigene Grafikebene", "transform:translateZ(0)"],
-    ["D – Schriftglättung Standard", "-webkit-font-smoothing:auto"],
-  ];
   return `<h2>Darstellung prüfen</h2><div class="card" id="darstellung">${D.ursachen.map((u) => `<div class="rec ${u.k}" style="margin:4px 0">${esc(u.t)}</div>`).join("")}<div class="mut" style="margin-top:6px">Gerät ${esc(D.geraet)} · ${esc(D.modus)} · Seitenzoom ${esc(D.seitenzoom)} · Titel ${esc(D.titel)}</div>
-<div class="lsh">Vergleich (bitte auf dem iPhone ansehen)</div>${V.map(([n, st]) => `<div style="margin:6px 0"><div class="mut" style="font-size:12px">${n}</div><div style="font-size:17px;font-weight:800;line-height:22px;${st}">Vivalink Management AI</div></div>`).join("")}</div>`;
+<div class="mut" style="margin-top:6px">Die Vergleichszeilen hier liegen in diesem Fenster (eigene Ebene) – sie können schärfer wirken als der Titel, ohne etwas zu beweisen. Aussagekräftig ist nur der Vergleich direkt auf der Startseite unter dem echten Titel.</div><button class="p" data-a="dsVergleich" style="margin-top:8px">Vergleich auf der Startseite</button></div>`;
+}
+/* Vergleich im selben Zusammenhang wie der echte Titel: Zeilen direkt unter dem Titel in der Startseite (gleiche Ebene,
+   gleicher Fluss), nur bis zum nächsten Neuaufbau sichtbar. Ändert keine Einstellungen. */
+const DS_VARIANTEN = [
+  ["A – wie der Titel", ""],
+  ["B – Schriftstärke 700", "font-weight:700"],
+  ["C – eigene Grafikebene", "transform:translateZ(0)"],
+  ["D – Schriftglättung Standard", "-webkit-font-smoothing:auto"],
+  ["E – Schriftstärke 600", "font-weight:600"],
+];
+function dsVergleich(doc = document) {
+  const h = dsTitel(doc);
+  if (!h) return false;
+  const box = doc.createElement("div");
+  box.id = "dsVergleich";
+  box.className = "card";
+  box.innerHTML =
+    '<div class="mut" style="font-size:12px">Vergleich unter dem echten Titel (gleiche Ebene). Welche Zeile wirkt so unscharf wie der Titel oben, welche schärfer? Auch einmal kurz scrollen und erneut ansehen.</div>' +
+    DS_VARIANTEN.map(([n, st]) => `<div style="margin:6px 0"><div class="mut" style="font-size:12px">${n}</div><div class="dsv" style="font-size:17px;font-weight:800;line-height:22px;${st}">Vivalink Management AI</div></div>`).join("") +
+    '<button data-a="dsEnde">Vergleich beenden</button>';
+  h.closest(".hdr").after(box);
+  return true;
 }
 function diagText(c) {
   const lines = ["Vivalink Management AI – Diagnosebericht (ohne Inhalte)", "Erstellt: " + new Date().toISOString(), ""];

@@ -560,6 +560,13 @@ document.addEventListener("click", async (e) => {
   }
   else if (a === "snapRestore") snapRestore(id);
   else if (a === "diag") diagSheet();
+  else if (a === "dsVergleich") {
+    close();
+    tab = "home";
+    render();
+    scrollTo(0, 0);
+    if (!dsVergleich()) toast("Titel der Startseite nicht gefunden – Vergleich nicht möglich.");
+  } else if (a === "dsEnde") render();
   else if (a === "cpDiag") {
     const t = $("#diagTxt");
     try {
