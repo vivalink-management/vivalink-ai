@@ -367,7 +367,8 @@ function findingsCalc() {
     const SP = livePosts(),
       nm = nextMonth(t.slice(0, 7)),
       in7 = addDays(t, 7);
-    const miss = brandMissing();
+    // ab 2.39: fehlende Region nicht doppelt melden, wenn sie aus bestätigtem Wissen übernommen werden kann (Hinweis kx-region)
+    const miss = brandMissing().filter((x) => !(x === "Region" && typeof kxRegion === "function" && kxRegion()));
     if (miss.length) add("ig-brand", "studio", 1, "fakt", "Markenprofil für Instagram unvollständig", "Ergänze im Studio: " + miss.join(", ") + ".", ["Ohne diese Angaben verweisen Beiträge nur auf die Website."], "studio");
     if (Number(t.slice(8)) >= 20 && !SP.some((p) => (p.date || "").startsWith(nm)))
       add("ig-plan", "studio", 1, "fakt", "Instagram-Plan für " + new Date(nm + "-15T12:00").toLocaleDateString("de-DE", { month: "long" }) + " fehlt", "Erstelle im Studio den Monatsplan.", ["Für den nächsten Monat ist noch kein Beitrag geplant."], "studio");

@@ -103,6 +103,7 @@ const belegNorm = (s) =>
     .replace(/(rechnung|invoice|ihre|your|zahlungserinnerung|mahnung|reminder|beleg|nr\.?|no\.?|#|:)/g, " ")
     .replace(/[^a-z0-9äöüß]+/g, " ")
     .trim();
+const BELEG_ZAHLUNG_RE = /zahlungsbest[äa]tigung|zahlung (erhalten|eingegangen|bestätigt)|payment (received|confirmation|successful)|quittung|receipt|erfolgreich bezahlt/i;
 function belegHinweise(e, T = S) {
   const H = [];
   const nr = belegNummerHinweis(e);
@@ -116,6 +117,13 @@ function belegHinweise(e, T = S) {
     const re = andere.filter((x) => x.von === e.von && x.kategorie === "rechnung" && (!x.datum || !e.datum || x.datum <= e.datum)).sort((a, b) => String(b.datum).localeCompare(String(a.datum)))[0];
     if (re) H.push({ k: "bezug", id: re.id, text: "Gehört vermutlich zur Rechnung vom " + (re.datum ? fmt(re.datum) : UNBEKANNT) + " (" + (re.zustand === "uebernommen" ? "übernommen" : "Entwurf") + ") – gleicher Absender, Bezug unbestätigt" });
   }
+  // ab 2.39: Zahlungsbestätigung ↔ Rechnung (gleicher Absender) – keine zweite Ausgabe
+  if (BELEG_ZAHLUNG_RE.test(e.titel || "")) {
+    const re = andere.filter((x) => (!e.von || x.von === e.von) && !BELEG_ZAHLUNG_RE.test(x.titel || "") && x.kategorie !== "mahnung" && (!x.datum || !e.datum || x.datum <= e.datum)).sort((a, b) => String(b.datum).localeCompare(String(a.datum)))[0];
+    H.push({ k: "zahlung", id: re ? re.id : null, text: "Sieht nach einer Zahlungsbestätigung aus" + (re ? " – gehört vermutlich zur Rechnung vom " + (re.datum ? fmt(re.datum) : UNBEKANNT) + " (gleicher Absender, Bezug unbestätigt)" : "") + ". Nicht als zweite Ausgabe erfassen; bei der Rechnung den Status „bezahlt“ setzen." });
+  }
+  // ab 2.39: Empfangsdatum der E-Mail ist keine Zahlungsfrist
+  if (e.frist && e.datum && e.frist === e.datum && e.quelle === "email") H.push({ k: "frist", text: "Zahlungsfrist ist gleich dem Eingangsdatum der E-Mail – vermutlich nicht die echte Frist; bitte im Beleg prüfen." });
   if (e.von && e.kategorie !== "mahnung") {
     const mon = new Set(belegLive(T).filter((x) => x.von === e.von && x.kategorie === "rechnung" && x.datum).map((x) => x.datum.slice(0, 7)));
     const fix = finLive(T).some((f) => f.rhythmus && f.art === "ausgabe" && String(f.text || "").toLowerCase().includes(e.von.split(".").slice(-2, -1)[0] || "§"));

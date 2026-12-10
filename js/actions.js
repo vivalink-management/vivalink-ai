@@ -61,6 +61,10 @@ const POLICY = {
   "memory.delete": { lvl: 2, n: "Gedächtniseintrag löschen" },
   // ab 2.37: vorbereitete Lösung (neue Fristen, Prioritäten, Ergänzung aus bestätigtem Wissen) – nur durch dich, mit Rückgängig-Punkt
   "plan.apply": { lvl: 2, n: "Vorbereitete Lösung übernehmen (interne Daten, mit Rückgängig-Punkt)" },
+  // ab 2.39: Management-Lauf (js/lauf.js) – analysiert und führt nur Stufe 0/1 aus; Fähigkeitenkatalog js/faehig.js
+  "lauf.run": { lvl: 0, n: "Management-Lauf: Lage erfassen, analysieren, erlaubte Arbeiten erledigen, Rest vorbereiten, Ergebnis prüfen" },
+  "studio.check": { lvl: 1, n: "Unbelegte oder veraltete Instagram-Entwürfe zur Prüfung markieren (nichts wird gelöscht)" },
+  "plan.link": { lvl: 1, n: "Hinweise mit passenden vorhandenen Aufgaben verknüpfen" },
 };
 const LVL = ["automatisch", "automatisch mit Rückgängig-Punkt", "nur nach deiner Freigabe", "nie automatisch"];
 let ACTIONS = [];

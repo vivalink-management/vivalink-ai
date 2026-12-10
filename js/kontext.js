@@ -45,17 +45,38 @@ function kxRegion(T = S) {
   if (p) Q.push({ text: p, quelle: "Unternehmensprofil (freigegeben)" });
   for (const m of T.memory || []) if (kxMemOk(m)) Q.push({ text: m.title + " " + (m.text || ""), quelle: "Gedächtnis: „" + str(m.title, 60) + "“" });
   const hit = {};
-  const re = /(?:Schwerpunkt|Region|Raum|Stadt|in|aus|für)\s+(?:der\s+Stadt\s+|der\s+Region\s+)?([A-ZÄÖÜ][a-zäöüß]{3,}(?:-[A-ZÄÖÜ][a-zäöüß]+)?)/g;
+  const re = /(?:Schwerpunkt|Region|Raum|Stadt|Standort|Sitz|in|aus|für|ab)\s+(?:der\s+Stadt\s+|der\s+Region\s+)?([A-ZÄÖÜ][a-zäöüß]{3,}(?:-[A-ZÄÖÜ][a-zäöüß]+)?)/g;
   for (const q of Q)
     for (const m of q.text.matchAll(re)) {
       const o = m[1];
-      if (KX_ORT_STOP.test(o) || !/(Schwerpunkt|Region|Raum|Stadt|Umgebung|lokal|vor Ort|Ausgangs|Start)/i.test(q.text)) continue;
+      if (KX_ORT_STOP.test(o) || !/(Schwerpunkt|Region|Raum|Stadt|Umgebung|lokal|vor Ort|Ausgangs|Start|Standort|Sitz|beginn|zuerst)/i.test(q.text)) continue;
       (hit[o] = hit[o] || { ort: o, quellen: [] }).quellen.push(q.quelle);
     }
   const L = Object.values(hit).sort((a, b) => b.quellen.length - a.quellen.length);
   // eindeutig: genau ein Ort oder einer klar häufiger genannt
   if (!L.length || (L[1] && L[1].quellen.length === L[0].quellen.length)) return null;
   return { ort: L[0].ort, quellen: [...new Set(L[0].quellen)].slice(0, 2) };
+}
+
+/* ab 2.39: Prüfliste zur Veröffentlichungsreife – nur aus bestätigten Einträgen und dem Agenten; Unbekanntes bleibt offen */
+function kxStartreife(T = S) {
+  const M = (T.memory || []).filter(kxMemOk).map((m) => (m.title + " " + (m.text || "")).toLowerCase());
+  const hat = (re) => M.some((x) => re.test(x));
+  const st = typeof AGENT !== "undefined" && AGENT && AGENT.status ? AGENT.status : null;
+  const P = [
+    ["Starttermin", /starttermin|veröffentlich\w* (am|im|ab)|start (am|im|ab) \d|launch/],
+    ["App-Store-Freigabe", /app ?store.{0,30}(freigegeben|eingereicht|prüfung|genehmigt)|testflight/],
+    ["Anmeldeweg der neuen App", /anmeldeweg|registrierung (über|per|in der app)|einladungscode/],
+    ["Startregion", null],
+    ["erstes Meetup mit App-Nutzern", /erstes? meetup.{0,40}(app|start)|start-?meetup/],
+  ];
+  const belegt = [],
+    offen = [];
+  for (const [n, re] of P) {
+    const ok = n === "Startregion" ? !!kxRegion(T) : n === "App-Store-Freigabe" && st && st.appstore && st.appstore.gefunden ? true : hat(re);
+    (ok ? belegt : offen).push(n === "Startregion" && ok ? "Startregion " + kxRegion(T).ort : n);
+  }
+  return { belegt, offen };
 }
 
 /* Unternehmensphase aus Belegen. Jede Stufe braucht einen bestätigten Beleg; ohne Beleg bleibt sie unbekannt. */
@@ -91,7 +112,11 @@ function kxPhase(T = S) {
 }
 
 /* Wer kann handeln? Aus der Richtlinie, nie großzügiger */
-const KX_WER = { selbst: "erledige ich selbst", tipp: "bereite ich vollständig vor – du bestätigst mit einem Tipp", du: "nur du (Außenwirkung oder Geschäftsentscheidung)", fehlt: "braucht zuerst eine Angabe von dir", nie: "nicht erlaubt (Richtlinie)" };
+const KX_WER = { selbst: "erledige ich selbst", auftrag: "erledige ich auf deinen Auftrag im Chat (nur Entwürfe, mit Rückgängig) – nicht ohne dich", tipp: "bereite ich vollständig vor – du bestätigst mit einem Tipp", du: "nur du (Außenwirkung oder Geschäftsentscheidung)", fehlt: "braucht zuerst eine Angabe von dir", nie: "nicht erlaubt (Richtlinie)" };
+/* ab 2.39: Datenlücke = es fehlt eine Angabe des Gründers (kein Berechtigungsproblem) */
+const KX_LUECKE = /fehlt|ohne (wert|inhalt|beleg)|kein(e|en)? (nächste|aktuelle)|unvollständig|leer\b|unbekannt|in der vergangenheit/i;
+/* ab 2.39: Meetup-Bezug zum Bündeln mehrerer Aufgaben zu einer Maßnahme */
+const KX_MEETUP_RE = /meetup|treffen|spieleabend|spielabend|raum|location|veranstaltung/i;
 function kxFaehigkeiten() {
   const P = typeof POLICY !== "undefined" ? POLICY : {};
   const pick = (f) =>
@@ -128,7 +153,10 @@ function kxMassnahmen(T = S, n = 8) {
     const P = typeof lsgPlan === "function" ? lsgPlan(f, T) : null;
     const vb = P && P.vb;
     const aussen = f.g === "studio" || /instagram|e-mail|veröffentlich|webseite|squarespace/i.test(f.action);
-    const wer = vb && vb.apply ? "tipp" : vb && vb.fehlt ? "fehlt" : f.wait ? "fehlt" : aussen ? "du" : f.g === "task" ? "du" : "tipp";
+    const wer = vb && vb.apply ? "tipp" : vb && vb.fehlt ? "fehlt" : f.wait ? "fehlt" : KX_LUECKE.test(f.title) ? "fehlt" : aussen ? "du" : f.g === "task" ? "du" : "tipp";
+    // ab 2.39: strategische Gewichtung nach Phase (vor dem Start: Startvorbereitung vor Reichweite)
+    const mk = /instagram|beitr|reichweite|follower|registrier|einladung|marketing/i.test(f.title + " " + f.action);
+    const phw = ph.id === "vor_start" ? (mk ? -12 : /app|start|veröffentlich/i.test(f.title) ? 10 : 0) : 0;
     add({
       titel: f.title,
       warum: (f.why && f.why[0]) || f.action,
@@ -138,30 +166,59 @@ function kxMassnahmen(T = S, n = 8) {
       wer,
       ki: vb && vb.apply ? vb.t : vb && vb.fehlt ? "Lösungsweg vorbereitet; es fehlt: " + vb.fehlt : f.wait ? "wartet: " + f.wait : "Lösungsweg und Optionen unter „Empfehlungen“",
       fid: f.id,
-      score: 40 + f.sev * 12 + (f.unlocks ? 8 : 0) + (f.klasse === "dringend" ? 10 : f.klasse === "langfristig" ? -10 : 0) + (f.lern ? f.lern.delta : 0),
+      score: 40 + phw + f.sev * 12 + (f.unlocks ? 8 : 0) + (f.klasse === "dringend" ? 10 : f.klasse === "langfristig" ? -10 : 0) + (f.lern ? f.lern.delta : 0),
     });
   }
   // 2. Vorhandene Aufgaben in Rangfolge (Frist, Priorität, Abhängigkeit, Zielbezug)
-  if (typeof taskRank === "function")
-    for (const r of taskRank(T).slice(0, 6))
+  // ab 2.39: mehrere Meetup-Aufgaben = eine Maßnahme (gemeinsames Ziel: das nächste Meetup), Einzelaufgaben bleiben erhalten
+  const TR = typeof taskRank === "function" ? taskRank(T) : [];
+  const mt = TR.filter((r) => KX_MEETUP_RE.test(r.x.title + " " + (r.x.area || "")));
+  if (mt.length >= 2) {
+    const ziel = T.meetup && T.meetup.date && T.meetup.date >= t ? "Meetup am " + fmt(T.meetup.date) + (T.meetup.place ? " in " + T.meetup.place : "") : "nächstes Meetup";
+    add({ titel: ziel.charAt(0).toUpperCase() + ziel.slice(1) + " vorbereiten (" + mt.length + " Aufgaben gebündelt)", warum: "Zusammengehörig: " + mt.slice(0, 4).map((r) => "„" + str(r.x.title, 40) + "“").join(", ") + (mt.length > 4 ? " und " + (mt.length - 4) + " weitere" : "") + ". Wichtigste zuerst: " + mt[0].why.slice(0, 2).join(", ") + ".", basis: "Fakt", art: "vorhanden", quelle: "Aufgaben (gebündelt)", wer: "du", ki: "Reihenfolge und Fristen plane ich; Ankündigungs-Entwürfe lege ich an, sobald Datum und Ort bestätigt sind", aufgabe: mt[0].x.id, aufgaben: mt.map((r) => r.x.id), score: 20 + Math.min(60, Math.max(...mt.map((r) => r.sc)) / 2) + 6 });
+  }
+  const gebuendelt = mt.length >= 2 ? new Set(mt.map((r) => r.x.id)) : new Set();
+  // ab 2.39: Aufgaben, die ein Aufgaben-Hinweis schon nennt (überfällig, wichtig ohne Frist), nicht ein zweites Mal aufführen
+  const fids = new Set(M.map((m) => m.fid));
+  for (const x of lsgOpen(T)) if ((fids.has("t-od") && x.due && x.due < t) || (fids.has("t-hn") && x.prio === "hoch" && !x.due)) gebuendelt.add(x.id);
+  for (const r of TR.filter((r) => !gebuendelt.has(r.x.id)).slice(0, 6))
       add({ titel: r.x.title, warum: r.why.slice(0, 3).join(", "), basis: "Fakt", art: "vorhanden", quelle: "Aufgabe", wer: r.blocked ? "fehlt" : "du", ki: r.blocked ? "wartet auf eine vorherige Aufgabe" : "Frist und Reihenfolge plane ich; die Aufgabe selbst erledigst du", aufgabe: r.x.id, score: 20 + Math.min(60, r.sc / 2) });
   // 3. Neu abgeleitet aus dem Zusammenhang (nur mit Beleg)
   if (ph.id === "vor_start") {
     const posts = T.studio && typeof livePosts === "function" ? livePosts(T).filter((p) => !p.demo && p.date && p.date >= t && p.date <= addDays(t, 21)) : [];
     if (!posts.length)
-      add({ titel: "Startkommunikation für die Kunden-App vorbereiten (Instagram-Entwürfe)", warum: "Phase: " + ph.name + ". In den nächsten 3 Wochen ist nichts geplant; Entwürfe vorab sparen Zeit zum Start. Kein Starttermin wird erfunden – die Entwürfe nennen keinen Termin.", basis: "Empfehlung", art: "neu", quelle: "Phase + Instagram-Planung", wer: "selbst", ki: "Entwürfe lege ich auf deinen Auftrag im Chat an (nur Entwürfe, Freigabe und Veröffentlichung nur durch dich)", score: 46 });
+      add({ titel: "Startkommunikation für die Kunden-App vorbereiten (Instagram-Entwürfe)", warum: "Phase: " + ph.name + ". In den nächsten 3 Wochen ist nichts geplant; Entwürfe vorab sparen Zeit zum Start. Kein Starttermin wird erfunden – die Entwürfe nennen keinen Termin.", basis: "Empfehlung", art: "neu", quelle: "Phase + Instagram-Planung", wer: "auftrag", ki: "Entwürfe lege ich auf deinen Auftrag im Chat an (nur Entwürfe, Freigabe und Veröffentlichung nur durch dich)", score: 46 });
     add({ titel: "Startvorbereitung vor Marketing priorisieren", warum: "Vor der Veröffentlichung sind fehlende Registrierungen kein Marketingproblem; Einladungsrunden warten auf den Start.", basis: "Empfehlung", art: "neu", quelle: "Phasenlogik", wer: "selbst", ki: "Empfehlungen zu Einladungsrunden stelle ich bis zum Start automatisch zurück", score: 30 });
+  }
+  // ab 2.39: Veröffentlichungsreife der neuen Kunden-App ist vor dem Start die strategisch wichtigste Frage
+  if (ph.id === "vor_start" || ph.id === "unbekannt") {
+    const R = kxStartreife(T);
+    add({ titel: "Veröffentlichungsreife der Kunden-App klären", warum: "Vor dem Start hängt alles Weitere (Einladungen, Marketing, Meetups mit App-Nutzern) an der Veröffentlichung. " + (R.offen.length ? "Offen: " + R.offen.join(", ") + "." : "Alle bekannten Punkte sind bestätigt.") + (R.belegt.length ? " Bestätigt: " + R.belegt.join(", ") + "." : ""), basis: R.belegt.length ? "Fakt" : "Annahme", art: "neu", quelle: "Phase + Gedächtnis + Agent", wer: R.offen.length ? "fehlt" : "du", ki: "Prüfliste vorbereitet; Starttermin, App-Store-Freigabe und Anmeldeweg entscheidest bzw. kennst nur du – nichts davon wird erfunden", score: ph.id === "vor_start" ? 82 : 50 });
   }
   if (ph.id === "unbekannt") add({ titel: "Stand der Kunden-App bestätigen (veröffentlicht oder nicht)", warum: "Ohne diese Angabe kann ich Registrierungen, Einladungen und Marketing nicht richtig einordnen.", basis: "Fakt", art: "neu", quelle: "Phasenlogik", wer: "fehlt", ki: "Danach ordne ich alle Empfehlungen der Phase zu", score: 55 });
   // Meetup mit Datum, aber ohne belegte Durchführung bzw. Ort: nicht als stattfindend behandeln
   const u = T.meetup || {};
-  if (u.date && u.date < t && !ph.meetupsBelegt) add({ titel: "Meetup vom " + fmt(u.date) + ": Durchführung bestätigen oder austragen", warum: "Ein eingetragenes Datum belegt nicht, dass das Meetup stattgefunden hat. Ohne Beleg bereite ich keinen Rückblick vor.", basis: "Fakt", art: "neu", quelle: "Meetup-Karte", wer: "fehlt", ki: "Rückblick-Entwürfe erst nach deiner Bestätigung", score: 44 });
+  if (u.date && u.date < t && !ph.meetupsBelegt && !M.some((m) => m.fid === "mt-past")) add({ titel: "Meetup vom " + fmt(u.date) + ": Durchführung bestätigen oder austragen", warum: "Ein eingetragenes Datum belegt nicht, dass das Meetup stattgefunden hat. Ohne Beleg bereite ich keinen Rückblick vor.", basis: "Fakt", art: "neu", quelle: "Meetup-Karte", wer: "fehlt", ki: "Rückblick-Entwürfe erst nach deiner Bestätigung", score: 44 });
   // Agent-Eingang: nur Anzahl und Art, keine Inhalte
   const AI = typeof AGENT !== "undefined" && AGENT && Array.isArray(AGENT.items) ? AGENT.items.filter((i) => i.status === "offen") : [];
   const web = AI.filter((i) => /^Sicherheit der Webseite/.test(i.titel || ""));
   if (web.length) add({ titel: "Sicherheitseinstellungen der Webseite umsetzen", warum: pl(web.length, "Hinweis", "Hinweise") + " des Hintergrund-Agenten zur Webseite.", basis: "Fakt", art: "neu", quelle: "Agent-Eingang", wer: "du", ki: "Lösung je nach Anbieter vorbereitet (Agent-Eingang); Änderungen an der Webseite machst nur du", score: 34 });
   const fe = typeof belegOffen === "function" ? belegOffen(T).length : 0;
   if (fe) add({ titel: pl(fe, "Finanz-Entwurf", "Finanz-Entwürfe") + " vervollständigen", warum: "Betrag, Datum und Status stehen nur im Beleg; ohne sie fehlen Ausgaben in der Finanzübersicht.", basis: "Fakt", art: "neu", quelle: "Belege aus E-Mail-Kopfzeilen", wer: "fehlt", ki: "Zusammengehörige Belege und mögliche Doppelungen markiere ich", score: 30 + Math.min(10, fe * 2) });
+  // ab 2.39: gleiche Ursache = eine Maßnahme. Unbelegtes vergangenes Meetup (Ursache) und Rückblick-Entwurf ohne Beleg (Folge)
+  const mp = M.find((m) => m.fid === "mt-past"),
+    rb = M.find((m) => m.fid === "kx-rb");
+  if (mp && u.date && !ph.meetupsBelegt) {
+    mp.titel = "Meetup vom " + fmt(u.date) + ": Durchführung bestätigen oder austragen";
+    mp.warum = "Ein eingetragenes Datum belegt nicht, dass das Meetup stattgefunden hat. Ohne Beleg bereite ich keinen Rückblick vor.";
+  }
+  if (mp && rb) {
+    mp.titel = "Meetup vom " + fmt(u.date) + ": Durchführung bestätigen oder austragen";
+    mp.warum = "Ursache: Ein eingetragenes Datum belegt nicht, dass das Meetup stattgefunden hat. Folge: Der Rückblick-Entwurf darf ohne Beleg nicht erscheinen – archivieren ist vorbereitet.";
+    mp.score = Math.max(mp.score, rb.score) + 4;
+    mp.ki = "Rückblick-Entwurf ist markiert und das Archivieren vorbereitet; Durchführung kennst nur du";
+    M.splice(M.indexOf(rb), 1);
+  }
   // 4. Lernen: abgelehnte bzw. mehrfach zurückgestellte Maßnahmen nach hinten (nicht verwerfen)
   return M.sort((a, c) => c.score - a.score).slice(0, n);
 }
@@ -172,6 +229,8 @@ function kxText(T = S, n = 8) {
   const L = ["UNTERNEHMENSPHASE: " + ph.name + (ph.belege.length ? " – belegt durch: " + ph.belege.join("; ") : "") + (ph.unbekannt.length ? ". Unbekannt: " + ph.unbekannt.join(", ") : "") + "."];
   if (ph.region) L.push("[Fakt] Ausgangsregion: " + ph.region.ort + " (Quelle: " + ph.region.quellen.join(", ") + "). Erst dort erfolgreich werden, dann weitere Städte.");
   for (const r of ph.regeln || []) L.push("[Hinweis] " + r);
+  const ms = kxMeetupStatus(T);
+  L.push("[Fakt] Meetup-Status: " + ms.n + (ms.date ? " (Termin " + fmt(ms.date) + (ms.place ? ", " + ms.place : "") + ")" : "") + ". Das Datum eines Instagram-Beitrags ist nicht der Meetup-Termin; ein Entwurf über ein Treffen belegt nicht, dass es stattgefunden hat.");
   L.push("", "MASSNAHMEN (bereichsübergreifend, Rangfolge der App; „vorhanden“ = bestehende Aufgabe, „neu“ = aus dem Zusammenhang abgeleitet):");
   kxMassnahmen(T, n).forEach((m, i) => L.push("[" + (m.basis === "Fakt" ? "Fakt" : m.basis === "Annahme" ? "Annahme" : "Empfehlung") + "] " + (i + 1) + ". " + m.titel + " (" + m.art + "; Quelle: " + m.quelle + ") – Warum: " + m.warum + " – Wer: " + KX_WER[m.wer] + ". Was ich tue: " + m.ki));
   const Fa = kxFaehigkeiten();
@@ -193,6 +252,8 @@ function kxBloecke(T = S, n = 5) {
   const selbst = M.filter((m) => m.wer === "selbst"),
     tipp = M.filter((m) => m.wer === "tipp");
   B.push({ k: "fakt", t: selbst.length ? "Vollständig selbst: " + selbst.map((m) => "„" + m.titel + "“").join(", ") + "." : "Keine der Maßnahmen kann ich vollständig ohne dich erledigen." });
+  const auf = M.filter((m) => m.wer === "auftrag");
+  if (auf.length) B.push({ k: "fakt", t: "Auf deinen Auftrag im Chat (nicht ohne dich): " + auf.map((m) => "„" + m.titel + "“").join(", ") + "." });
   if (tipp.length) B.push({ k: "fakt", t: "Vollständig vorbereitet, du bestätigst mit einem Tipp: " + tipp.map((m) => "„" + m.titel + "“").join(", ") + "." });
   B.push({ k: "hinweis", t: "Nie selbst: E-Mails senden, Instagram veröffentlichen, Zahlungen, Verträge, externe Konten oder Webseite ändern." });
   return B;
@@ -211,6 +272,12 @@ function kxAnzahl(text) {
 function kxFindings(add, T = S) {
   const b = T.studio && T.studio.brand;
   if (!b) return;
+  // ab 2.39: Rückblick-Entwürfe ohne Beleg der Durchführung
+  const rb = typeof laufRueckblickUnbelegt === "function" ? (T.studio.posts || []).filter(laufRueckblickUnbelegt) : [];
+  if (rb.length) {
+    const ms = kxMeetupStatus(T);
+    add("kx-rb", "studio", 2, "fakt", pl(rb.length, "Rückblick-Entwurf ohne Beleg", "Rückblick-Entwürfe ohne Beleg"), "Archivieren oder erst nach bestätigter Durchführung freigeben." + (ms.id === "geplant" ? " Für das Meetup am " + fmt(ms.date) + " ist eine Ankündigung sinnvoller." : ""), ["Entwurf: " + rb.slice(0, 2).map((p) => "„" + str(p.title, 40) + "“").join(", ") + ".", "Meetup-Status: " + ms.n + ".", "Ein Entwurf über ein Treffen ist kein Beleg, dass es stattgefunden hat."], "studio");
+  }
   if (!String(b.region || "").trim()) {
     const r = kxRegion(T);
     if (r) add("kx-region", "studio", 1, "fakt", "Region im Instagram-Markenprofil fehlt", "Ergänze „" + r.ort + "“ als Region – so steht es in deinem bestätigten Wissen.", ["Markenprofil: keine Region eingetragen.", "Quelle für „" + r.ort + "“: " + r.quellen.join(", ") + "."], "studio");
@@ -225,6 +292,24 @@ function kxVorbereitet(f, T = S) {
     const r = kxRegion(T);
     if (!r) return null;
     return { t: "Region „" + r.ort + "“ im Markenprofil eintragen (Quelle: " + r.quellen[0] + ").", label: "Region übernehmen", apply: (T2) => (T2.studio && T2.studio.brand && !String(T2.studio.brand.region || "").trim() ? ((T2.studio.brand.region = r.ort), touch(T2.studio.brand), 1) : 0) };
+  }
+  if (f.id === "kx-rb") {
+    const ids = (T.studio.posts || []).filter((p) => typeof laufRueckblickUnbelegt === "function" && laufRueckblickUnbelegt(p) && p.status === "entwurf").map((p) => p.id);
+    if (!ids.length) return { fehlt: "Ob das Meetup stattgefunden hat (Teilnehmerzahl oder kurze Bestätigung im Gedächtnis) – dann bleibt der Rückblick gültig." };
+    const ms = kxMeetupStatus(T);
+    return {
+      t: pl(ids.length, "unbelegter Rückblick-Entwurf wird", "unbelegte Rückblick-Entwürfe werden") + " archiviert (Status „abgelehnt“, Inhalt bleibt erhalten)." + (ms.id === "geplant" ? " Die Ankündigung für das Meetup am " + fmt(ms.date) + " legt die App automatisch als Entwurf an." : " Sobald du die Durchführung bestätigst, kannst du ihn wiederherstellen."),
+      label: "Unbelegte Rückblicke archivieren",
+      apply: (T2) =>
+        ids.reduce((n, id) => {
+          const q = (T2.studio.posts || []).find((y) => y.id === id);
+          if (!q || q.status !== "entwurf") return n;
+          q.status = "abgelehnt";
+          q.archiv = "Rückblick ohne Beleg der Durchführung – archiviert (wiederherstellbar)";
+          touch(q);
+          return n + 1;
+        }, 0),
+    };
   }
   if (f.id === "kx-signup") return { fehlt: "Der gültige Anmeldeweg der neuen Kunden-App ab ihrer Veröffentlichung – nur du kennst ihn." };
   return null;
@@ -277,6 +362,20 @@ function kxMeetupBelegt(datum, T = S) {
     d2 = typeof fmt === "function" ? fmt(datum) : datum;
   return (T.memory || []).some((x) => kxMemOk(x) && /(fand statt|stattgefunden|durchgeführt|teilgenommen|teilnehmer(innen)?:? \d)/i.test(x.title + " " + x.text) && ((x.date && x.date >= d1) || String(x.title + " " + x.text).includes(d2)));
 }
+/* ab 2.39: Meetup-Status – Beitragsdatum ≠ Meetup-Termin; ein Datum allein belegt keine Durchführung.
+   geplant (Datum in der Zukunft mit Ort) · unvollstaendig (Zukunft ohne Ort) · abgesagt (bestätigter Eintrag) ·
+   durchgefuehrt (Teilnehmerzahl oder bestätigter Eintrag) · unbelegt (Datum vorbei, ohne Beleg) · keins */
+const KX_MT_STATUS = { geplant: "geplant", unvollstaendig: "geplant, Ort fehlt", abgesagt: "abgesagt", durchgefuehrt: "durchgeführt (belegt)", unbelegt: "Datum vorbei, Durchführung nicht belegt", keins: "kein Meetup eingetragen" };
+function kxMeetupStatus(T = S) {
+  const u = T.meetup || {},
+    t = today();
+  if (!u.date) return { id: "keins", n: KX_MT_STATUS.keins };
+  const d2 = typeof fmt === "function" ? fmt(u.date) : u.date;
+  const abg = (T.memory || []).some((x) => kxMemOk(x) && /(abgesagt|ausgefallen|verschoben)/i.test(x.title + " " + x.text) && /meetup|treffen|spieleabend/i.test(x.title + " " + x.text) && (String(x.title + " " + x.text).includes(d2) || (x.date && x.date >= u.date)));
+  const id = abg ? "abgesagt" : u.date >= t ? (u.place ? "geplant" : "unvollstaendig") : kxMeetupBelegt(u.date, T) ? "durchgefuehrt" : "unbelegt";
+  return { id, n: KX_MT_STATUS[id], date: u.date, place: u.place || "" };
+}
+
 /* ab 2.38: Handlungsaufforderung passend zur Phase – vor der Veröffentlichung der Kunden-App kein Registrierungs- oder
    Download-Aufruf über einen unbestätigten Weg, sondern der Hinweis auf die Webseite. */
 const KX_CTA_APP_RE = /registrier|app ?store|download|herunterlad|in der app/i;

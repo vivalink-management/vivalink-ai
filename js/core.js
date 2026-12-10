@@ -1,5 +1,5 @@
 /* Grundlagen: Konstanten, Hilfsfunktionen, Speicher, technisches Protokoll */
-const APP_VERSION = "2.38.0";
+const APP_VERSION = "2.39.0";
 const IS_TEST = window.VL_CHANNEL === "test";
 const SCHEMA = 8; // Datenversion: 1 = GitHub-Version, 2 = Artefakt (Kennzahlen), 3 = Konflikterkennung, 4 = Instagram-Studio, 5 = KI-Chat, 6 = Finanzen, 7 = Entscheidungen, 8 = Finanz-Entwürfe aus Belegen
 const CATS = [
@@ -58,10 +58,21 @@ const esc = (s) =>
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
   );
 const stl = (s) => STL[s] || STL.unknown;
-const today = () => new Date().toLocaleDateString("sv-SE");
+/* ab 2.39: ohne toLocaleDateString (erzeugt je Aufruf ein Formatierungsobjekt; bei langen Listen über die Hälfte der Darstellungszeit).
+   Gleiches Ergebnis: lokales Datum JJJJ-MM-TT bzw. T.M.JJJJ */
+const p2 = (n) => (n < 10 ? "0" : "") + n;
+const today = () => {
+  const d = new Date();
+  return d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate());
+};
 /* ab 2.36.1: Einzahl/Mehrzahl statt „(e)“/„(n)“ – pl(1, "Aufgabe", "Aufgaben") → „1 Aufgabe“ */
 const pl = (n, one, many) => n + " " + (n === 1 ? one : many);
-const fmt = (d) => (d ? new Date(d + "T12:00").toLocaleDateString("de-DE") : "");
+const FMT_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const fmt = (d) => {
+  if (!d) return "";
+  const m = FMT_RE.exec(d);
+  return m ? +m[3] + "." + +m[2] + "." + m[1] : new Date(d + "T12:00").toLocaleDateString("de-DE");
+};
 const ago = (d) => Math.floor((new Date(today()) - new Date(d)) / 864e5);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const clone = (o) => JSON.parse(JSON.stringify(o));

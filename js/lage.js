@@ -33,7 +33,7 @@ function lageItems(T = S, t = today(), tage = LAGE_TAGE) {
     }
   }
   if (typeof belegOffen === "function")
-    for (const e of belegOffen(T)) add(e.frist || e.datum || t, "beleg", "Finanz-Entwurf prüfen: " + e.titel, "Angaben unbekannt: " + belegFehlt(e).join(", ") + (typeof belegHinweise === "function" ? belegHinweise(e, T).filter((h) => h.k === "dup" || h.k === "bezug").map((h) => " · " + (h.k === "dup" ? "möglicherweise doppelt" : "gehört vermutlich zu einer Rechnung")).join("") : ""), "belEdit", e.id, e.kategorie === "mahnung" ? 2 : 1);
+    for (const e of belegOffen(T)) add(e.frist || e.datum || t, "beleg", "Finanz-Entwurf prüfen: " + e.titel, "Angaben unbekannt: " + belegFehlt(e).join(", ") + (typeof belegHinweise === "function" ? belegHinweise(e, T).filter((h) => /^(dup|bezug|zahlung|frist)$/.test(h.k)).map((h) => " · " + (h.k === "dup" ? "möglicherweise doppelt" : h.k === "zahlung" ? "Zahlungsbestätigung – keine zweite Ausgabe" : h.k === "frist" ? "Frist = Eingangsdatum (prüfen)" : "gehört vermutlich zu einer Rechnung")).join("") : ""), "belEdit", e.id, e.kategorie === "mahnung" ? 2 : 1);
   if (typeof decLive === "function")
     for (const d of decLive(T)) {
       if (d.status === "entschieden" && d.pruefAm && !d.ergebnis) add(d.pruefAm, "dec", "Entscheidung auswerten: " + d.titel, "Ist die Erwartung eingetreten?", "decOpen", d.id, 1);
