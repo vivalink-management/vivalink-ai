@@ -63,7 +63,7 @@ test("Testversion: Hinweis, eigener Name, eigener Speicher, Demodaten, Übernahm
   await mehrGruppe(page, "daten");
   await page.click('button[data-a="imp"]');
   await page.click('button[data-a="impGo"]');
-  await expect(page.locator("#toast")).toContainText("1 Konflikt(e)");
+  await expect(page.locator("#toast")).toContainText("1 Konflikt zu entscheiden");
   await page.locator('button[data-a="cfx"][data-v="other"]').click();
   s = await state(page);
   expect(s.tasks.find((t) => t.id === "d-t2").title).toBe("Demo: Wichtige Aufgabe ohne Frist");

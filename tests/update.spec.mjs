@@ -180,7 +180,7 @@ test("Backups aus Version 1, erzeugt mit dem originalen Code, lassen sich auf ei
   await mehrGruppe(b, "daten");
   await b.click('button[data-a="imp"]');
   await b.click('button[data-a="impGo"]');
-  await expect(b.locator("#toast")).toContainText("1 Einträge übernommen");
+  await expect(b.locator("#toast")).toContainText("1 Eintrag übernommen");
   expect((await state(b)).tasks.map((t) => t.title)).toEqual(["Aufgabe von Gerät A"]);
 });
 

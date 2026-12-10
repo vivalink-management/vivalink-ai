@@ -212,6 +212,7 @@ test("Alte Schnittstelle (v1): Werte gespeichert, aber nirgends verwendet – au
   expect(r.report).toContain("Geschäftskennzahlen noch nicht geprüft – keine strategischen Empfehlungen");
   expect(r.report).not.toContain("321");
   await p.click('nav button[data-id="home"]');
+  await p.click('button[data-a="allMet"]'); // ab 2.36.1 einzelne Kennzahl-Karten unter „Alle Kennzahlen“
   await expect(p.locator("body")).toContainText("Nur ungeprüfter Wert der alten Verwaltungs-Schnittstelle – nicht verwendet");
   await p.click('nav button[data-id="more"]');
   await p.click('button[data-a="kpi"]');

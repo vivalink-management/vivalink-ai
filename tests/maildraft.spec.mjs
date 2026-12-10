@@ -142,7 +142,7 @@ test("Mit KI (Attrappe der eigenen Gegenstelle): nur Platzhalter übermittelt, S
   await page.fill("#mlText", MAIL);
   await page.click('#sheet button[data-a="mailGen"]');
   await expect(page.locator("#mlQuelle")).toContainText("Entwurf der KI");
-  await expect(page.locator("#mlQuelle")).toContainText("4 Angabe(n)");
+  await expect(page.locator("#mlQuelle")).toContainText("4 Angaben");
   const out = await page.inputValue("#mlOut");
   expect(out).not.toMatch(/^Betreff/); // Betreffzeile entfernt
   expect(out.startsWith("Guten Tag,")).toBe(true);

@@ -420,7 +420,7 @@ document.addEventListener("click", async (e) => {
     close();
     if (!res.ok) return toast(res.error);
     render();
-    toast(res.n + " Einträge übernommen" + (res.conflicts ? " · " + pl(res.conflicts, "Konflikt", "Konflikte") + " zu entscheiden" : "") + (res.skipped ? " · " + res.skipped + " ungültig übersprungen" : ""));
+    toast(pl(res.n, "Eintrag", "Einträge") + " übernommen" + (res.conflicts ? " · " + pl(res.conflicts, "Konflikt", "Konflikte") + " zu entscheiden" : "") + (res.skipped ? " · " + res.skipped + " ungültig übersprungen" : ""));
   } else if (a === "undoImp") {
     if (!PREIMP) return;
     if (!window._ru) {

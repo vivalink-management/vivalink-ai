@@ -162,7 +162,7 @@ test("Echter Widerspruch: Chat auf beiden Geräten unterschiedlich umbenannt →
   await expect(card).toContainText("Planung Sommer");
   await expect(card).toContainText("Planung Frühling");
   await expect(card).toContainText("Name von dir");
-  await expect(card).toContainText("1 Nachricht(en)");
+  await expect(card).toContainText("1 Nachricht");
   await expect(card).toContainText("geändert");
   await expect(card.locator(".cf-diff")).toContainText("Titel:");
   // andere Version übernehmen: wirkt tatsächlich (bis 2.17 blieb der Chat unverändert)

@@ -111,7 +111,7 @@ test("Reine Weiterentwicklung auf dem anderen Gerät ist kein Konflikt", async (
   // B hat den Stand von A übernommen und t1 zweimal geändert
   b.tasks[0] = { ...b.tasks[0], title: "Zweimal geändert", updatedAt: T0 + 200, revs: [T0, T0 + 100] };
   await importText(page, b);
-  await expectToast(page, "1 Einträge übernommen");
+  await expectToast(page, "1 Eintrag übernommen");
   const s = await state(page);
   expect(s.conflicts).toEqual([]);
   expect(s.tasks.find((t) => t.id === "t1").title).toBe("Zweimal geändert");

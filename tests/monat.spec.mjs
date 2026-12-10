@@ -140,7 +140,7 @@ test("Datenschutz: Betreff und Absender der Entwürfe nie in KI-Werkzeugen, Woch
     expect(x).not.toContain("lieferant.example.com");
   }
   expect(r[3]).toContain("Finanz-Entwürfe aus Belegen: 1 zu prüfen (Inhalte nur in der App)");
-  expect(r[9]).toContain("Finanz-Entwurf/Entwürfe aus Belegen offen");
+  expect(r[9]).toContain("1 Finanz-Entwurf aus Belegen offen");
 });
 
 test("Wochenplan: Fristen nach Tagen, eigener Zeitbedarf vor Richtwert, Überfälliges heute, Kapazität und volle Tage, ohne Frist als Vorschlag", async ({ page }) => {
