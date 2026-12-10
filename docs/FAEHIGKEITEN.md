@@ -90,3 +90,31 @@ Das kostenlose Sprachmodell bleibt unverändert. Gelernt wird über gespeicherte
 - zu spät erkannt
 
 Die Erkenntnisse entstehen nur aus echten Daten. Ohne Daten gibt es keine Aussage.
+
+## Ab 2.40: Stufen der Erledigung (ehrlich getrennt)
+
+Der Management-Lauf und seine Berichte unterscheiden:
+
+1. **Problem erkannt:** Befund
+2. **Angefordert:** z. B. die Webseiten-Prüfung beim Agenten, solange kein Ergebnis vorliegt. Zählt nicht als erledigt.
+3. **Lösung entwickelt:** z. B. Entscheidungsvorlage, Prüfliste oder Zielvorschlag. Entschieden wird bei dir.
+4. **Vorbereitet:** übernehmbar mit einem Tipp
+5. **Ausgeführt und Ergebnis geprüft:** nur mit Ergebnis, z. B. das Prüfergebnis des Agenten
+6. **Wirkung nachgewiesen:** nur durch deine Auswertung einer Maßnahme („wirksam“) – nie durch Ausführen allein
+
+## Ab 2.40: Bei ausgeschalteten Geräten – vorbereitete Erweiterung (aus)
+
+Siehe `docs/AGENT-ZUSAMMENFASSUNG.md`: Eine datensparsame, freigegebene Zusammenfassung würde Fristen- und
+Meetup-Hinweise auch ohne geöffnete App ermöglichen. Entwickelt und getestet, **nicht aktiviert**. Es gibt keine
+Übertragung, keine neue Berechtigung und keine Bereitstellung.
+
+## Ab 2.40: Antwortlänge
+
+- Die App wählt je Frage eine Länge:
+  - „kurz“ für Sprachmodus und einfache Fragen
+  - „lang“ für Pläne, Analysen und mehrere Teilfragen
+  - sonst „normal“
+- Der KI-Worker kennt die Stufen 400 / 800 / 1200 Token. Das Tagesbudget wird weiterhin vorab reserviert.
+- **Wirksam erst nach Bereitstellung des KI-Workers.** Mit dem vorhandenen Zugang ist sie nicht möglich. Bis dahin
+  ignoriert der laufende Worker das Feld und bleibt bei 800.
+- Die Erkennung abgeschnittener Antworten mit einmaliger Fortsetzung bleibt aktiv.

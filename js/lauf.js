@@ -27,8 +27,14 @@ function laufFrage(text) {
   return LAUF_RE.some((re) => re.test(t));
 }
 
+/* ab 2.40: Stufen der Arbeit – nie eine höhere Stufe melden, als belegt ist:
+   erkannt → Lösung entwickelt → vorbereitet (freigabebereit) → ausgeführt → Ergebnis geprüft → Wirkung nachgewiesen */
+const LAUF_STUFEN = { erkannt: "Problem erkannt", entwickelt: "Lösung entwickelt", vorbereitet: "Lösung vorbereitet", ausgefuehrt: "ausgeführt", geprueft: "ausgeführt, Ergebnis geprüft", wirksam: "Wirkung nachgewiesen" };
 const LAUF_GRUPPEN = {
-  erledigt: "Tatsächlich erledigt",
+  erledigt: "Tatsächlich erledigt (ausgeführt, Ergebnis geprüft)",
+  angefordert: "Angefordert, Ergebnis steht aus",
+  entwickelt: "Lösungen entwickelt (Entscheidung bei dir)",
+  wirksam: "Wirkung nachgewiesen",
   vorbereitet: "Vorbereitet und freigabebereit",
   wartet: "Wartet auf Informationen von dir",
   technisch: "Technisch nicht möglich",
@@ -66,7 +72,7 @@ async function managementLauf(opt = {}, T = S) {
 async function laufOnce(opt, T) {
   const now = Date.now(),
     t = today();
-  const R = { at: now, erledigt: [], vorbereitet: [], wartet: [], technisch: [], nichtErlaubt: [], unnoetig: [], pruefung: [], notaus: false, wiederholt: false };
+  const R = { at: now, erledigt: [], angefordert: [], entwickelt: [], vorbereitet: [], wartet: [], technisch: [], nichtErlaubt: [], unnoetig: [], pruefung: [], wirksam: [], notaus: false, wiederholt: false };
   const stand0 = laufStand(T);
   const last = (await kvGet("lauf-last").catch(() => null)) || null;
   if (!opt.force && last && last.stand === stand0 && now - last.at < LAUF_ABSTAND) {
@@ -135,9 +141,13 @@ async function laufOnce(opt, T) {
       const lw = (await kvGet("lauf-web").catch(() => 0)) || 0;
       if (now - lw > 12 * 3600e3) {
         try {
-          await agentCall("ausfuehren", { job: "webpruefung" });
+          // ab 2.40: erst mit Ergebnis als ausgeführt melden – eine Anforderung allein ist keine erledigte Prüfung
+          const res = await agentCall("ausfuehren", { job: "webpruefung" });
           await kvPut("lauf-web", now);
-          R.erledigt.push({ t: "Webseite durch den Hintergrund-Agenten erneut geprüft", d: "Nur lesend. Das Ergebnis aktualisiert die " + pl(AI.length, "Meldung", "Meldungen") + " im Agent-Eingang.", pruef: () => "Ergebnis kommt vom Agenten (Agent-Eingang)" });
+          const jb = res && Array.isArray(res.jobs) ? res.jobs.find((j) => j.name === "webpruefung") : null;
+          if (jb && jb.ok) R.erledigt.push({ t: "Webseite durch den Hintergrund-Agenten erneut geprüft", d: "Nur lesend. Ergebnis: " + str(jb.text || "ohne Text", 160) + ".", stufe: "geprueft", pruef: () => "geprüft: Ergebnis des Agenten liegt vor" });
+          else if (jb) R.technisch.push({ t: "Webseiten-Prüfung durch den Agenten", d: "angefordert, aber ohne Ergebnis abgebrochen" + (jb.art ? " (" + jb.art + ")" : "") + " – nicht als erledigt gezählt." });
+          else R.angefordert.push({ t: "Webseiten-Prüfung durch den Agenten", d: (res && res.why ? res.why + " – " : "") + "angefordert; ein Ergebnis liegt noch nicht vor (erscheint im Agent-Eingang). Nicht als erledigt gezählt." });
         } catch (e) {
           R.technisch.push({ t: "Nachprüfung der Webseite durch den Agenten", d: "nicht möglich: " + e.message });
         }
@@ -176,6 +186,17 @@ async function laufOnce(opt, T) {
   }
   // Strategisch fehlende Angaben (Phase, Ziel) als „wartet“, aber nur einmal
   if (ph.id === "unbekannt" && !R.wartet.some((x) => /Kunden-App/.test(x.t))) R.wartet.push({ t: "Stand der Kunden-App", d: "Ist sie veröffentlicht? Davon hängt die Einordnung von Registrierungen und Marketing ab." });
+  // ab 2.40: Lösungen für die wichtigsten Schwerpunkte entwickeln (Vorarbeit statt nur „es fehlt“)
+  // nur für den Bericht im Chat nötig – der stille Lauf beim Öffnen (by: "auto") spart sich die Berechnung
+  if (typeof kxSchwerpunkte === "function" && opt.by !== "auto") {
+    for (const h of kxSchwerpunkte(T, 5).liste) {
+      const v = h.vorarbeit.filter((x) => !/^vorbereitete Lösung/.test(x));
+      if (v.length) R.entwickelt.push({ t: h.titel, d: v.join("; ") + "." });
+    }
+    if (typeof spOrtFehlt === "function" && spOrtFehlt(T) && T.meetup && T.meetup.date) R.recherche = spRecherche("ort", T);
+  }
+  // Wirkung nur aus ausgewerteten Maßnahmen (deine Auswertung „wirksam“) – nie aus einer Ausführung allein
+  for (const x of liveTasks(T).filter((x) => x.measure && x.measure.outcome === "wirksam" && x.measure.checkAt && x.measure.checkAt >= addDays(t, -60)).slice(0, 4)) R.wirksam.push({ t: x.title, d: "von dir als wirksam ausgewertet (" + fmt(x.measure.checkAt) + ")" });
   // Technische Grenzen, die diesen Lauf betreffen
   if (F1.some((f) => /^(m-nv|m-st-ig|ig-rate)/.test(f.id) || /follower|reichweite/i.test(f.title))) R.technisch.push({ t: "Instagram-Werte automatisch abrufen", d: "keine Verbindung zu Instagram – Werte bitte unter Kennzahlen eintragen" });
   R.technisch.push({ t: "Diese Arbeit bei ausgeschalteten Geräten erledigen", d: "Deine Daten sind Ende-zu-Ende-verschlüsselt; der Server kann sie nicht auswerten. Der Lauf startet deshalb beim Öffnen der App; der Hintergrund-Agent überwacht in der Zwischenzeit." });
@@ -201,7 +222,7 @@ function laufBloecke(R) {
   const B = [];
   const n = R.erledigt.length;
   B.push({ k: "h", t: "Management-Lauf " + new Date(R.at).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) });
-  B.push({ k: "fakt", t: (R.notaus ? "Not-Aus aktiv: nur analysiert. " : "") + pl(n, "Arbeit", "Arbeiten") + " erledigt, " + pl(R.vorbereitet.length, "Lösung", "Lösungen") + " freigabebereit, " + R.wartet.length + " " + (R.wartet.length === 1 ? "Punkt wartet" : "Punkte warten") + " auf Angaben von dir." });
+  B.push({ k: "fakt", t: (R.notaus ? "Not-Aus aktiv: nur analysiert. " : "") + pl(n, "Arbeit", "Arbeiten") + " ausgeführt und geprüft, " + (R.angefordert.length ? R.angefordert.length + " angefordert (Ergebnis steht aus), " : "") + pl(R.entwickelt.length, "Lösung", "Lösungen") + " entwickelt, " + pl(R.vorbereitet.length, "Lösung", "Lösungen") + " freigabebereit, " + R.wartet.length + " " + (R.wartet.length === 1 ? "Punkt wartet" : "Punkte warten") + " auf Angaben von dir." });
   const grp = (k, L, f) => {
     if (!L.length) return;
     B.push({ k: "h", t: LAUF_GRUPPEN[k] });
@@ -209,12 +230,17 @@ function laufBloecke(R) {
     if (L.length > 8) B.push({ k: "hinweis", t: "… und " + (L.length - 8) + " weitere." });
   };
   grp("erledigt", R.erledigt, (x) => x.t + (x.d ? ": " + x.d : "") + (x.ergebnis ? " (" + x.ergebnis + ")" : ""));
+  grp("angefordert", R.angefordert, (x) => x.t + " – " + x.d);
+  grp("entwickelt", R.entwickelt, (x) => x.t + " – " + x.d);
+  if (R.recherche) B.push({ k: "hinweis", t: "Rechercheauftrag für den Meetup-Ort (ich habe keinen Internetzugang zur Recherche und erfinde keine Orte – zum Kopieren für Claude oder ChatGPT):" }, { k: "vorlage", t: R.recherche });
   grp("vorbereitet", R.vorbereitet, (x) => x.t + " – " + x.d);
   grp("wartet", R.wartet, (x) => x.t + " – " + x.d);
   grp("nichtErlaubt", R.nichtErlaubt, (x) => x.t + " – " + x.d);
   grp("technisch", R.technisch, (x) => x.t + " – " + x.d);
   grp("unnoetig", R.unnoetig, (x) => x.t + " – " + x.d);
   if (R.pruefung.length) B.push({ k: "h", t: "Ergebnisprüfung" }, ...R.pruefung.map((t) => ({ k: "fakt", t })));
+  grp("wirksam", R.wirksam, (x) => x.t + " – " + x.d);
+  if (!R.wirksam.length) B.push({ k: "hinweis", t: "Wirkung nachgewiesen: noch keine – Ausführen und Prüfen belegt keine Wirkung; dafür braucht es deine Auswertung einer Maßnahme." });
   if (R.vorbereitet.length) B.push({ k: "hinweis", t: "Mit „Alle übernehmen“ unten übernimmst du die vorbereiteten Lösungen mit einem Tipp (Rückgängig-Punkt wird vorher angelegt)." });
   return B;
 }

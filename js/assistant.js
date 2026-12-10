@@ -73,7 +73,12 @@ function goalLevels(T = S) {
 }
 function kiZiele(T = S) {
   const g = goalLevels(T);
-  const line = (m) => m.title + (m.text ? " – " + redact(m.text).replace(/\s+/g, " ").slice(0, 300) : memIncomplete(m) ? " – INHALT FEHLT (nichts ergänzen, den Gründer fragen)" : "") + (m.date ? " (festgehalten " + fmt(m.date) + ")" : "");
+  // ab 2.40: bei fehlendem Inhalt den begründeten, unbestätigten Vorschlag der App mitgeben (statt nur „fehlt“) – ohne erfundene Zahlen
+  const vorschlag = (m) => {
+    const e = typeof memErgaenzung === "function" ? memErgaenzung(m, T) : null;
+    return e && e.text ? " – INHALT FEHLT. Vorschlag der App (UNBESTÄTIGT, " + (e.vorschlag ? "abgeleitet aus " + e.quelle : "aus dem bestätigten Eintrag „" + str(e.quelle, 60) + "“") + "): " + str(e.text, 300) + " – als Vorschlag nennen, Zielwert und Frist legt der Gründer fest" : " – INHALT FEHLT (nichts erfinden, den Gründer fragen)";
+  };
+  const line = (m) => m.title + (m.text ? " – " + redact(m.text).replace(/\s+/g, " ").slice(0, 300) : memIncomplete(m) ? vorschlag(m) : "") + (m.date ? " (festgehalten " + fmt(m.date) + ")" : "");
   const B = [];
   if (g.aktuell.length) {
     B.push({ k: g.aktuell[0].status === "confirmed" ? "fakt" : "annahme", t: "WICHTIGSTES AKTUELLES (OPERATIVES) ZIEL: " + line(g.aktuell[0]) });
@@ -85,8 +90,9 @@ function kiZiele(T = S) {
   if (g.zweck) B.push({ k: "fakt", t: "Unternehmenszweck (dauerhaft – KEIN aktuelles Ziel): " + str(g.zweck, 240) });
   // ab 2.22.1: Einträge ohne Inhalt, deren Überschrift ein Ziel benennt, aber anders eingeordnet sind (Fehler bis 2.21)
   if (typeof memIncomplete === "function" && typeof MEM_ZIEL_RE !== "undefined")
-    for (const m of (T.memory || []).filter((x) => memIncomplete(x) && !x.private && MEM_ZIEL_RE.test(x.title || "") && memArt(x) !== "ziel").slice(0, 2))
-      B.push({ k: "hinweis", t: "Eintrag „" + str(m.title, 120) + "“ benennt ein Ziel, aber der INHALT FEHLT (nichts ergänzen, den Gründer danach fragen; ggf. als Ziel neu festhalten)." });
+    // ab 2.40: auch leere Ziel-Einträge, die nicht als aktuelles Ziel zählen, bekommen den begründeten Vorschlag (unbestätigt)
+    for (const m of (T.memory || []).filter((x) => memIncomplete(x) && !x.private && MEM_ZIEL_RE.test(x.title || "") && !g.aktuell.includes(x)).slice(0, 2))
+      B.push({ k: "hinweis", t: "Eintrag „" + str(m.title, 120) + "“ benennt ein Ziel, aber der INHALT FEHLT" + (/Vorschlag der App/.test(vorschlag(m)) ? vorschlag(m).replace(/^ – INHALT FEHLT/, "") + "." : " (nichts ergänzen, den Gründer danach fragen; ggf. als Ziel neu festhalten).") });
   return B;
 }
 /* Rangfolge offener Aufgaben: Frist, Priorität, Abhängigkeiten, laufende Maßnahme, Bezug zu aktuellen Zielen */
@@ -885,6 +891,15 @@ async function kiStatus() {
 /* Zeitgrenzen: jede Anfrage höchstens KI_T.call, eine ganze Antwort (bis zu drei Schritte) höchstens KI_T.total –
    danach antwortet der lokale Assistent, und die App bleibt bedienbar. */
 const KI_T = { call: 45000, total: 60000 };
+/* ab 2.40: gewünschte Antwortlänge je Frage (wirkt erst, wenn der KI-Worker mit 2.40-Stand bereitgestellt ist; ältere
+   Worker ignorieren das Feld). Kurz: Sprachmodus und einfache Fragen; lang: Pläne, Analysen, mehrere Teilfragen. */
+function kiLaenge(text, parts = [], voice = false) {
+  if (voice) return "kurz";
+  const t = String(text || "");
+  if (parts.length >= 3 || /\b(plan|strategie|konzept|analys|entwickle|ausführlich|schritt für schritt|vergleich)/i.test(t)) return "lang";
+  if (t.length < 60 && !/\b(warum|wie|plan)\b/i.test(t)) return "kurz";
+  return "normal";
+}
 async function kiCall(path, body, ms = KI_T.call) {
   const sc = await kvGet("sync-config");
   const ac = typeof AbortController === "function" ? new AbortController() : null;
@@ -1168,7 +1183,7 @@ async function kiAnswer(chat, text, history, opt = {}) {
     const last = round === ROUNDS - 1;
     const left = until - Date.now();
     if (left < 1500) throw Object.assign(new Error("Zeitüberschreitung – KI hat nicht rechtzeitig geantwortet"), { timeout: true });
-    const j = await kiCall("/v1/ki/chat", { messages: msgs, ...(last ? {} : { tools: kiToolSpecs(intent) }) }, Math.min(KI_T.call, left));
+    const j = await kiCall("/v1/ki/chat", { messages: msgs, laenge: kiLaenge(text, parts, voice), ...(last ? {} : { tools: kiToolSpecs(intent) }) }, Math.min(KI_T.call, left));
     let calls = last || !Array.isArray(j.tool_calls) ? [] : j.tool_calls.slice(0, 6);
     // Antworttext + nur Auftragsvorschläge (keine Datenabfrage): Text ist die Antwort, Vorschläge prüft die App
     const ACT_TOOLS = ["aufgabe_anlegen", "merken_vorschlagen"];
@@ -1386,6 +1401,8 @@ async function assistantAnswer(chat, text, history, opt = {}) {
     return { blocks: laufBloecke(R), actions: [], fertig: laufAktionen(R), topic: "lauf", engine: "lauf", mode: "analyse" };
   }
   if (!isMemo && faehigFrage(text)) return { blocks: faehigBloecke(text), actions: [], topic: "faehig", engine: "katalog", mode: "analyse" };
+  // ab 2.40: Plan für die ersten echten Nutzer – Gerüst aus Phase, Region, Budget und Planung (App), KI nur als geprüfte Ergänzung
+  if (!isMemo && typeof nutzerPlanFrage === "function" && nutzerPlanFrage(text)) return nutzerPlanAntwort(text, opt);
   if (!isMemo && kiFocus(text).massnahmen) return massnahmenAntwort(chat, text, history, opt);
   if (await kiReady()) {
     try {
@@ -1424,6 +1441,34 @@ async function massnahmenAntwort(chat, text, history, opt = {}) {
   }
   blocks.push({ k: "hinweis", t: "Liste, Reihenfolge und Zuständigkeit berechnet die App aus deinen Daten und deiner Richtlinie – nicht das Sprachmodell. „Erledige alles, was du selbst kannst“ startet den Management-Lauf." });
   return { blocks, actions: [], topic: "kxTop", engine, used: engine === "ki" ? ["lagebild"] : [], mode: "analyse" };
+}
+/* ab 2.40: KI-Ergänzung nur, wenn sie keine neuen Zahlen, Beträge, Orte oder Fähigkeiten erfindet */
+function kiErgaenzungOk(t, basis) {
+  if (!t || t.length > 1400) return false;
+  const zahlen = (t.match(/\d+([.,]\d+)?/g) || []).filter((z) => !String(basis).includes(z));
+  if (zahlen.length || /€|euro|prozent|%/i.test(t)) return false;
+  if (typeof faehigUebertreibung === "function" && faehigUebertreibung(t).length) return false;
+  return !/\b(ich habe|habe ich)\b[^.]{0,60}\b(gesendet|veröffentlicht|gebucht|kontaktiert|recherchiert)/i.test(t);
+}
+async function nutzerPlanAntwort(text, opt = {}) {
+  const blocks = kxNutzerPlan(S);
+  let engine = "lokal";
+  if (opt.via !== "voice" && (await kiReady())) {
+    try {
+      const basis = blocksText(blocks) + "\n" + kxText(S, 5);
+      const u = "Die App hat aus den Daten von Vivalink diesen Plan erstellt:\n" + basis.slice(0, 6000) + "\n\nErgänze in höchstens vier Sätzen, was in dieser Phase und Region am wichtigsten ist, in welcher Reihenfolge und welches Risiko besteht. Keine Zahlen, keine Beträge, keine Namen von Orten oder Organisationen, keine erfundenen Fakten, wiederhole den Plan nicht. Frage: " + text.slice(0, 400);
+      const j = await kiCall("/v1/ki/chat", { messages: [{ role: "system", content: (KI_SYSTEM.split("\n")[0] + "\n" + faehigText()).slice(0, SYS_MAX) }, { role: "user", content: u }] }, KI_T.call);
+      const t = String((j && j.text) || "").replace(/\[(Fakt|Annahme|Empfehlung)\]\s*/g, "").trim();
+      if (kiErgaenzungOk(t, basis)) {
+        blocks.splice(4, 0, { k: "ki", t: "Einordnung: " + t });
+        engine = "ki";
+      }
+    } catch (e) {
+      logEvent("warn", "ki.nutzerplan", e.message);
+    }
+  }
+  blocks.push({ k: "hinweis", t: "Plan, Schritte und Zuständigkeiten berechnet die App aus deinen Daten; nichts davon wurde nach außen gesendet oder veröffentlicht." });
+  return { blocks, actions: [], topic: "nutzerplan", engine, used: ["lagebild"], mode: "analyse" };
 }
 /* Klartext (für Sprachausgabe und Kopieren) */
 function blocksText(blocks) {

@@ -51,3 +51,39 @@ Fälle:
 - Ist der Anzeigezoom von iOS aktiv, liegt die Abhilfe in den iOS-Einstellungen, nicht in der App.
 - Zeigt die Messung Bruchteile oder eine Grafikebene, wird gezielt dort korrigiert.
 - Wirkt nur der fette Titel weich, entscheidet der Vergleich B, ob eine geringere Stärke hilft.
+
+## 2.40: Ursache der Meldung „Titel nicht gefunden“ und Vergleich im echten Zusammenhang
+
+Gerätebericht des Gründers:
+
+- 393×852 Punkte, Skalierung 3, Home-Bildschirm-App, Zoom 1
+- Meldung „Titel nicht gefunden“
+- trotzdem „keine Ursache“ gemeldet
+- Vergleichszeilen A–D wirkten scharf
+
+**Ursache des Messfehlers (im Code nachgewiesen):**
+
+- Die Diagnose öffnet sich aus „Mehr“. Dort ist die Startseite nicht aufgebaut, der Titel `#app .hdr h1` existiert also
+  nicht.
+- Die Prüfung meldete trotzdem „keine technische Ursache“. Damit war sie eine Erfolgsmeldung ohne Messung.
+- Die Vergleichszeilen lagen im Diagnosefenster, also in einer eigenen Ebene. Dass sie scharf wirkten, beweist deshalb
+  nichts über den Titel.
+
+**Korrektur:**
+
+- Fehlt der Titel, baut die Diagnose die Startseite kurz auf, misst den echten Titel und stellt die vorherige Ansicht
+  wieder her.
+- Bericht: „Gemessen: ja, Startseite (für die Messung kurz dargestellt, nicht gescrollt)“.
+- Wird der Titel trotzdem nicht gefunden, lautet der Befund „Messung nicht möglich … keine Aussage über die Ursache“.
+  Eine Erfolgsmeldung gibt es nur mit Messung.
+- Zusätzlich gemessen werden:
+  - Schriftglättung, `text-rendering`, Textschatten, Kontur und `font-synthesis`
+  - Überlagerung (`elementFromPoint` über der Titelmitte)
+  - weitere Ebenen-Auslöser: Mischmodus, Beschnitt, Maske, Text-Hintergrund, `contain`
+- Neu: **„Vergleich auf der Startseite“**. Fünf Zeilen (A wie Titel, B 700, C eigene Ebene, D Standard-Glättung,
+  E 600) stehen direkt unter dem echten Titel, in derselben Ebene und im selben Fluss. Erst dieser Vergleich sagt etwas
+  aus. „Vergleich beenden“ entfernt sie wieder; Einstellungen ändern sich nicht.
+
+**Keine vermutete Korrektur am Titel:** Eine Ursache ist im Browser weiterhin nicht messbar (Chromium in iPhone- und
+iPad-Größe: ganzzahlige Lage, keine Ebene, keine Überlagerung). Der Gründer prüft auf dem Gerät mit dem neuen
+Vergleich, ob Zeile A so weich wirkt wie der Titel und ob B, D oder E schärfer sind. Daraus folgt die gezielte Änderung.

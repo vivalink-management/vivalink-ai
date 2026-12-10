@@ -1,5 +1,48 @@
 # Änderungsprotokoll
 
+## 2.40.0 (10.12.2026) – Handlungsschwerpunkte, belegte Phasen, Lösungsentwicklung, Statusstufen
+
+- **Handlungsschwerpunkte statt Einzelbefunde** (`js/strategie.js`, neu):
+  - Befunde, Aufgaben und abgeleitete Maßnahmen werden zu Vorhaben gebündelt: Start, erstes Meetup, erste Nutzer,
+    Grundlagen, Technik, Finanzen.
+  - Jeder Teil wird eingeordnet: fehlende Angabe / Arbeitsschritt / technisches Problem / Verwaltung / Symptom /
+    Maßnahme.
+  - Die Bewertung berücksichtigt Phase, Dringlichkeit, Abhängigkeiten, Nutzerbeitrag, Liquidität und Erfahrung. Ein
+    technischer Hinweis ohne Datenverlust steht nicht vor der Nutzergewinnung.
+  - Je Schwerpunkt: Warum, Umfasst, Selbstständigkeit (nie großzügiger als die Teile) und „Bereits von mir erarbeitet“.
+- **Phasen mit konkreten Belegen:**
+  - Neue Stufen der Kunden-App: Entwicklung, interner Test, externer Test, Store, Markteinführung.
+  - Neue Phasen „im Store – Markteinführung nicht bestätigt“ und „Wachstum“.
+  - Belege nennen Quelle, Zeitpunkt, Plattform und Bedeutung. Widersprüche werden genannt; die neuere Verneinung gilt.
+  - Eine Store-Veröffentlichung ist keine Markteinführung. Ein Meetup-Datum belegt keine Durchführung, ein Meetup keine
+    Expansion.
+- **Lösungsentwicklung statt „Angabe fehlt“:**
+  - Fehlt der Meetup-Ort, legt die vorbereitete Lösung eine Entscheidungsvorlage an. Sie enthält Kriterien, Ortsarten
+    (keine erfundenen Orte, Preise oder Öffnungszeiten), Risiken, Empfehlung und einen Rechercheauftrag für
+    Claude/ChatGPT zum Kopieren.
+  - Leeres operatives Ziel: begründeter, unbestätigter Zielvorschlag auch im KI-Kontext.
+- **Plan „erste echte Nutzer“:**
+  - beginnt bei null; frühere Formularanmeldungen und Testkonten sind ausdrücklich ausgeschlossen
+  - ohne bestätigtes Budget nur kostenlose Wege
+  - drei Schritte mit „Ich / Du / Kosten“, Messung ohne erfundene Zielwerte, Rechercheauftrag
+- **Statusstufen im Management-Lauf:** angefordert / Lösung entwickelt / vorbereitet / ausgeführt und geprüft /
+  Wirkung nachgewiesen. Die Webseiten-Prüfung des Agenten zählt erst mit Ergebnis als erledigt.
+- **Instagram:**
+  - Veraltete zeitlose Entwürfe werden vor dem Neu-Einplanen geprüft: Belege (Faktenprüfung), Phase (App-Werbung vor der
+    Markteinführung), Inhalt, Alter, Wiederholung.
+  - Nahezu gleiche werden archiviert, die übrigen mit Grund und Vorschlag zur Überarbeitung markiert statt verschoben.
+- **Lernen:** bewährte Maßnahmen (deine Auswertung), wiederkehrende Probleme je Bereich, lange liegengebliebene
+  Aufgaben – nur aus vorhandenen Daten, ausdrücklich kein Modelltraining.
+- **Darstellungsdiagnose:**
+  - Ursache für „Titel nicht gefunden“ behoben: Die Diagnose aus „Mehr“ fand die Startseite nicht.
+  - Ohne Messung gibt es keine Erfolgsmeldung mehr.
+  - Neue Messwerte (Stil, Überlagerung, weitere Ebenen) und „Vergleich auf der Startseite“ unter dem echten Titel.
+- **Vorbereitet, nicht aktiv:**
+  - Datensparsame, freigegebene Zusammenfassung für den Hintergrund-Agenten (`server/zusammenfassung.mjs`,
+    `docs/AGENT-ZUSAMMENFASSUNG.md`).
+  - Antwortlänge je Frage (KI-Worker 400/800/1200 Token, wirkt erst nach Bereitstellung des Workers).
+- Kein neues Datenformat, keine neuen Rechte, keine Kosten, keine Außenwirkung.
+
 ## 2.39.0 (10.12.2026) – Fähigkeitenkatalog, handelnder Chat (Management-Lauf), strategische Maßnahmen
 
 - **Fähigkeitenkatalog** (`js/faehig.js`, neu): eine gemeinsame Grundlage für Berechtigungsprüfung, KI-Kontext,

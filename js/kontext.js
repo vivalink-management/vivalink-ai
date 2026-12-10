@@ -16,8 +16,11 @@ const KX_PHASEN = {
   vor_start: { n: "Kunden-App vor der Veröffentlichung (Neustart)", rang: 1 },
   start: { n: "Kunden-App veröffentlicht – lokale Markteinführung in der Startregion", rang: 2 },
   kunden: { n: "Erste echte Nutzer – Kundengewinnung", rang: 3 },
-  meetups: { n: "Regelmäßige Meetups im Aufbau", rang: 4 },
+  meetups: { n: "Lokale Community im Aufbau (regelmäßige Meetups)", rang: 4 },
   umsatz: { n: "Monetarisierung (erste Einnahmen)", rang: 5 },
+  // ab 2.40: technische Veröffentlichung ≠ Markteinführung; Wachstum erst nach belegter Community
+  store: { n: "Kunden-App technisch im Store – öffentliche Markteinführung nicht bestätigt", rang: 1.5 },
+  wachstum: { n: "Wachstum und Expansion", rang: 6 },
 };
 /* Was in der jeweiligen Phase gilt (Regeln für Schlussfolgerungen; sie verhindern Fehlschlüsse wie „keine Registrierungen
    = schlechtes Marketing“ vor dem Start) */
@@ -29,9 +32,15 @@ const KX_PHASE_REGELN = {
     "Entwicklungs- und Startvorbereitung hat Vorrang vor laufendem Kundenmarketing.",
     "Historische Formularanmeldungen gehören zum früheren Angebot – keine Registrierungen oder Interessenten der neuen App.",
   ],
+  store: [
+    "Dass die App im Store auffindbar ist, belegt nur die technische Veröffentlichung – nicht die öffentliche Markteinführung und keine echten Nutzer.",
+    "Den Zeitpunkt der Markteinführung entscheidet nur der Gründer; bis dahin: Markteinführung in der Startregion vorbereiten.",
+    "Historische Formularanmeldungen zählen nicht als Registrierungen, Interessenten oder Kundenbasis der neuen App; Testkonten zählen nicht als Nutzer.",
+  ],
+  wachstum: ["Expansion nur auf Grundlage belegter Erfolge in der Startregion; ein einzelnes erfolgreiches Meetup ist kein Nachweis der Expansionsreife."],
   start: ["Erste Registrierungen in der Startregion sind das wichtigste Signal; Expansion in andere Städte erst nach Erfolg in der Startregion.", "Historische Formularanmeldungen zählen nicht als Registrierungen der neuen App."],
   kunden: ["Aktivierung und erstes Meetup-Erlebnis der neuen Nutzer stehen vor Reichweite.", "Expansion erst nach Erfolg in der Startregion."],
-  meetups: ["Regelmäßigkeit und Wiederkommen der Teilnehmenden sind wichtiger als einzelne große Termine."],
+  meetups: ["Ein einzelnes erfolgreiches Meetup ist noch kein Nachweis für Expansionsreife.", "Regelmäßigkeit und Wiederkommen der Teilnehmenden sind wichtiger als einzelne große Termine."],
   umsatz: ["Einnahmen nur aus bestätigten Zahlungen (Stripe nur lesend) bewerten; Preise entscheidet nur der Gründer."],
 };
 const kxMemOk = (m) => m && m.active !== false && !m.deleted && !m.kind && !m.private && m.status === "confirmed";
@@ -80,21 +89,108 @@ function kxStartreife(T = S) {
 }
 
 /* Unternehmensphase aus Belegen. Jede Stufe braucht einen bestätigten Beleg; ohne Beleg bleibt sie unbekannt. */
+/* ab 2.40: Stand der Kunden-App mit konkreten Belegen statt „Agent-Überwachung oder bestätigtes Gedächtnis“.
+   Je Beleg: Quelle, Zeitpunkt, Plattform und genaue Bedeutung. Stufen: Entwicklung → interner Test → externer Test →
+   im Store (technisch veröffentlicht) → öffentliche Markteinführung. Widersprüche werden ausgewiesen, nicht aufgelöst. */
+const KX_APP_STUFEN = {
+  unbekannt: { r: 0, n: "Stand unbekannt" },
+  entwicklung: { r: 1, n: "in Entwicklung" },
+  test_intern: { r: 2, n: "interne Testphase" },
+  test_extern: { r: 3, n: "externe Testphase" },
+  store: { r: 4, n: "im Store veröffentlicht (technisch)" },
+  markt: { r: 5, n: "öffentliche Markteinführung erfolgt" },
+};
+const KX_APP_BEZUG = /kunden-?app|neue(n|r)? app|vivalink-?app|\bapp\b.{0,20}(store|test|veröffentlich|start|launch)|app ?store|testflight|google play|play ?store/i;
+const KX_APP_REGELN = [
+  ["markt", /markteinführung[^.;]{0,60}\b(erfolgt|abgeschlossen|durchgeführt|gestartet|vollzogen)|offizielle?r? (start|launch)[^.;]{0,20}\b(erfolgt|war|am)|offiziell (gestartet|gelauncht)|öffentlich gestartet|gelauncht|launch (ist )?erfolgt/, /(noch )?(nicht|kein(e|en)?)\s+(\w+\s+)?(markteinführung|gestartet|gelauncht|launch|start)|markteinführung[^.;]{0,30}\b(noch )?(nicht|aus|offen|geplant|steht)\b|vor der markteinführung/],
+  ["store", /(im|in den|im apple)\s+(app ?store|play ?store|google play)\b.{0,40}(veröffentlicht|verfügbar|erhältlich|live|freigegeben)|(veröffentlicht|verfügbar|erhältlich|live) im (app ?store|play ?store)|app ?store.{0,20}freigegeben|ist live|veröffentlicht/, /(noch )?nicht (mehr )?(veröffentlicht|live|im app ?store|freigegeben|verfügbar)|unveröffentlicht|in (der )?(app-?store-?)?prüfung|ready for review|eingereicht/],
+  ["test_extern", /testflight|externe?[nr]? (test|beta)|beta-?test|öffentliche beta/, null],
+  ["test_intern", /interne?[nr]? test|testphase intern|intern getestet/, null],
+  ["entwicklung", /in entwicklung|wird (noch )?entwickelt|entwicklung der (kunden-)?app|noch nicht veröffentlicht|unveröffentlicht/, null],
+];
+function kxPlattform(tx) {
+  const ios = /ios|iphone|app ?store|apple|testflight/i.test(tx),
+    and = /android|google play|play ?store/i.test(tx);
+  return ios && and ? "iOS und Android" : ios ? "iOS" : and ? "Android" : "Plattform nicht genannt";
+}
+function kxAppStand(T = S) {
+  const B = [],
+    W = [];
+  const st = typeof AGENT !== "undefined" && AGENT && AGENT.status ? AGENT.status : null;
+  const a = st && st.appstore;
+  const zeit = (ms) => (ms ? new Date(ms).toLocaleDateString("de-DE") : "Zeitpunkt unbekannt");
+  if (a && a.abfrage === "ok" && a.at) {
+    if (a.gefunden) B.push({ stufe: "store", quelle: "Hintergrund-Agent: öffentliche App-Store-Abfrage (Apple, Land DE)", zeit: zeit(a.at), at: a.at, plattform: "iOS", bedeutung: "Die iOS-App ist im App Store öffentlich auffindbar" + (a.version ? " (Version " + a.version + (a.versionDatum ? " vom " + fmt(String(a.versionDatum).slice(0, 10)) : "") + ")" : "") + ". Das belegt die technische Veröffentlichung – nicht die öffentliche Markteinführung und keine echten Nutzer." });
+    else B.push({ stufe: "nicht_store", quelle: "Hintergrund-Agent: öffentliche App-Store-Abfrage (Apple, Land DE)", zeit: zeit(a.at), at: a.at, plattform: "iOS", bedeutung: "Die iOS-App ist im App Store nicht auffindbar" + (a.jeGefunden ? " (früher schon einmal gefunden)" : "") + ". Belegt nicht, dass sie nicht in Prüfung oder im Test ist." });
+  }
+  const ziele = st && st.ueberwachung && Array.isArray(st.ueberwachung.ziele) ? st.ueberwachung.ziele : [];
+  for (const z of ziele.filter((z) => /app ?store|play ?store|google play/i.test(z.name || "") && z.ok === true && !(a && a.abfrage === "ok")))
+    B.push({ stufe: "store", quelle: "Hintergrund-Agent: Überwachung der Store-Seite „" + str(z.name, 40) + "“", zeit: zeit(st.ueberwachung.at), at: st.ueberwachung.at || 0, plattform: kxPlattform(z.name), bedeutung: "Die Store-Seite ist erreichbar – technische Veröffentlichung; nicht die Markteinführung und keine Nutzer." });
+  if (a && a.abfrage && a.abfrage !== "ok") W.push("App-Store-Abfrage des Agenten zuletzt nicht möglich (" + a.abfrage + ") – kein aktueller Beleg aus dem Store.");
+  for (const m of T.memory || []) {
+    if (!kxMemOk(m)) continue;
+    const tx = (m.title + " " + (m.text || "")).toLowerCase();
+    if (!KX_APP_BEZUG.test(tx)) continue;
+    const q = "Gedächtnis: „" + str(m.title, 60) + "“ (bestätigt" + (m.date ? ", Stand " + fmt(m.date) : "") + ")";
+    const at = m.date ? new Date(m.date + "T12:00").getTime() : m.updatedAt || 0;
+    for (const [k, pos, neg] of KX_APP_REGELN) {
+      if (neg && neg.test(tx)) {
+        B.push({ stufe: "nicht_" + k, quelle: q, zeit: m.date ? fmt(m.date) : zeit(m.updatedAt), at, plattform: kxPlattform(tx), bedeutung: k === "markt" ? "Markteinführung laut Eintrag noch nicht erfolgt." : k === "store" ? "Laut Eintrag noch nicht im Store veröffentlicht." : "verneinend" });
+        continue;
+      }
+      if (pos.test(tx)) {
+        B.push({ stufe: k, quelle: q, zeit: m.date ? fmt(m.date) : zeit(m.updatedAt), at, plattform: kxPlattform(tx), bedeutung: { markt: "Öffentliche Markteinführung laut bestätigtem Eintrag erfolgt.", store: "Laut Eintrag im Store veröffentlicht (technische Veröffentlichung; sagt nichts über Markteinführung oder Nutzer).", test_extern: "Externe Testphase laut Eintrag.", test_intern: "Interne Testphase laut Eintrag.", entwicklung: "Laut Eintrag noch in Entwicklung." }[k] });
+      }
+    }
+  }
+  // Höchste belegte Stufe; ein neuerer verneinender Beleg derselben Stufe hebt einen älteren positiven auf
+  const rang = (k) => (KX_APP_STUFEN[k] ? KX_APP_STUFEN[k].r : 0);
+  let stufe = "unbekannt";
+  for (const b of B) {
+    if (b.stufe.startsWith("nicht_")) continue;
+    const neg = B.find((x) => x.stufe === "nicht_" + b.stufe && x.at > b.at && !/Agent/.test(b.quelle));
+    if (neg) {
+      W.push(b.quelle + " sagt „" + KX_APP_STUFEN[b.stufe].n + "“, der neuere Beleg " + neg.quelle + " widerspricht.");
+      continue;
+    }
+    if (rang(b.stufe) > rang(stufe)) stufe = b.stufe;
+  }
+  // Agent findet die App, ein bestätigter Eintrag sagt „nicht veröffentlicht“ → Widerspruch ausweisen (Agent ist aktueller Messwert)
+  const agentStore = B.find((b) => b.stufe === "store" && /Agent/.test(b.quelle)),
+    memNein = B.find((b) => b.stufe === "nicht_store" && !/Agent/.test(b.quelle));
+  if (agentStore && memNein) W.push("Der Agent findet die App im App Store (" + agentStore.zeit + "), der Eintrag " + memNein.quelle + " sagt „nicht veröffentlicht“ – der Eintrag ist vermutlich veraltet. Bitte aktualisieren.");
+  if (stufe === "unbekannt" && B.some((b) => b.stufe === "nicht_store")) stufe = "entwicklung";
+  const fehlt = [];
+  if (rang(stufe) < 5) fehlt.push(rang(stufe) >= 4 ? "ob und wann die öffentliche Markteinführung erfolgt (nur du)" : "Stand der Kunden-App (Entwicklung, Test, Store, Markteinführung)");
+  if (!B.some((b) => /Android/.test(b.plattform)) && rang(stufe) >= 4) fehlt.push("Stand der Android-Version (Google Play) – nicht geprüft");
+  return { stufe, name: KX_APP_STUFEN[stufe].n, belege: B, widerspruch: W, fehlt };
+}
+const kxBelegText = (b) => b.quelle + ", " + b.zeit + ", " + b.plattform + ": " + b.bedeutung;
 function kxPhase(T = S) {
   const belege = [],
     unbekannt = [];
-  const app = typeof kundenAppLive === "function" ? kundenAppLive() : null;
-  if (app === true) belege.push("Kunden-App veröffentlicht (Agent-Überwachung oder bestätigtes Gedächtnis)");
-  else if (app === false) belege.push("Kunden-App laut bestätigtem Gedächtnis noch nicht veröffentlicht");
-  else unbekannt.push("ob die Kunden-App veröffentlicht ist");
+  const A = kxAppStand(T);
+  // nur Belege, die zur ermittelten Stufe beitragen oder sie begrenzen (keine Rauschliste)
+  // gleiche Quelle nur einmal nennen, Bedeutungen zusammenfassen (ab 2.40)
+  const nachQuelle = new Map();
+  for (const b of A.belege.filter((b) => b.stufe === A.stufe || b.stufe === "nicht_markt" || (b.stufe === "nicht_store" && A.stufe !== "store"))) {
+    const k = b.quelle + "|" + b.zeit + "|" + b.plattform;
+    if (nachQuelle.has(k)) nachQuelle.get(k).bedeutung += " " + b.bedeutung;
+    else nachQuelle.set(k, { ...b });
+  }
+  for (const b of nachQuelle.values()) belege.push(kxBelegText(b).replace(/\.$/, ""));
+  if (A.stufe === "unbekannt") unbekannt.push("Stand der Kunden-App (Entwicklung, Test, Store, Markteinführung)");
+  else if (KX_APP_STUFEN[A.stufe].r === 4) unbekannt.push("ob die öffentliche Markteinführung erfolgt ist");
+  const app = KX_APP_STUFEN[A.stufe].r >= 4 ? true : A.stufe === "unbekannt" ? null : false;
   const metric = (k) => (T.metrics || []).find((m) => m.key === k);
   const val = (k) => {
     const m = metric(k),
       c = m && typeof cur === "function" ? cur(m) : null;
     return c && c.status === "confirmed" ? c : null;
   };
+  // Nur echte Registrierungen der NEUEN App (Kennzahl, bestätigt) – keine Formularanmeldungen, keine Testkonten
   const reg = val("reg_total") || val("reg_week");
-  if (reg) belege.push("Registrierungen der neuen App: " + num(reg.value) + " (Stand " + fmt(reg.date) + ")");
+  if (reg) belege.push("Registrierungen der neuen App (Kennzahl, bestätigt): " + num(reg.value) + " (Stand " + fmt(reg.date) + ")");
   else unbekannt.push("bestätigte Registrierungen der neuen App");
   // Meetup gilt nur als durchgeführt, wenn das belegt ist (Teilnehmerzahl oder bestätigter Eintrag) – ein Datum genügt nicht
   const att = val("attend");
@@ -104,12 +200,17 @@ function kxPhase(T = S) {
   const ein = val("inc");
   const umsatz = (ein && ein.value > 0) || (typeof finLive === "function" && finLive(T).some((f) => f.art === "einnahme" && !f.plan && Number(f.betrag) > 0));
   if (umsatz) belege.push("bestätigte Einnahmen vorhanden");
+  const expansion = (T.memory || []).some((m) => kxMemOk(m) && /expansion (läuft|gestartet|begonnen)|(zweite|weitere) stadt (gestartet|aktiv)|in weiteren städten (gestartet|aktiv)/i.test(m.title + " " + m.text));
   let id = "unbekannt";
-  if (app === false) id = "vor_start";
-  else if (app === true) id = umsatz && meetups >= 2 ? "umsatz" : meetups >= 2 ? "meetups" : reg && reg.value > 0 ? "kunden" : "start";
+  if (A.stufe === "store") id = "store";
+  else if (app === false) id = "vor_start";
+  else if (A.stufe === "markt") id = expansion && meetups >= 2 ? "wachstum" : umsatz && meetups >= 2 ? "umsatz" : meetups >= 2 ? "meetups" : reg && reg.value > 0 ? "kunden" : "start";
+  const name = id === "vor_start" ? KX_PHASEN.vor_start.n + " – " + A.name : KX_PHASEN[id].n;
   const region = kxRegion(T);
-  return { id, name: KX_PHASEN[id].n, belege, unbekannt, regeln: KX_PHASE_REGELN[id], region, app, meetupsBelegt: meetups };
+  return { id, name, belege, unbekannt, regeln: KX_PHASE_REGELN[id], region, app, appStand: A, widerspruch: A.widerspruch, meetupsBelegt: meetups, reg: reg ? reg.value : null };
 }
+/* Vor der Markteinführung (inkl. technisch im Store): Startvorbereitung hat Vorrang */
+const kxVorMarkt = (ph) => ph.id === "vor_start" || ph.id === "store" || ph.id === "unbekannt";
 
 /* Wer kann handeln? Aus der Richtlinie, nie großzügiger */
 const KX_WER = { selbst: "erledige ich selbst", auftrag: "erledige ich auf deinen Auftrag im Chat (nur Entwürfe, mit Rückgängig) – nicht ohne dich", tipp: "bereite ich vollständig vor – du bestätigst mit einem Tipp", du: "nur du (Außenwirkung oder Geschäftsentscheidung)", fehlt: "braucht zuerst eine Angabe von dir", nie: "nicht erlaubt (Richtlinie)" };
@@ -153,10 +254,11 @@ function kxMassnahmen(T = S, n = 8) {
     const P = typeof lsgPlan === "function" ? lsgPlan(f, T) : null;
     const vb = P && P.vb;
     const aussen = f.g === "studio" || /instagram|e-mail|veröffentlich|webseite|squarespace/i.test(f.action);
-    const wer = vb && vb.apply ? "tipp" : vb && vb.fehlt ? "fehlt" : f.wait ? "fehlt" : KX_LUECKE.test(f.title) ? "fehlt" : aussen ? "du" : f.g === "task" ? "du" : "tipp";
+      // ab 2.40: „tipp“ nur mit tatsächlich vorbereiteter Lösung; sonst entscheidest du (vorher stand hier „tipp“ ohne Vorbereitung)
+    const wer = vb && vb.apply ? "tipp" : vb && vb.fehlt ? "fehlt" : f.wait ? "fehlt" : KX_LUECKE.test(f.title) ? "fehlt" : "du";
     // ab 2.39: strategische Gewichtung nach Phase (vor dem Start: Startvorbereitung vor Reichweite)
     const mk = /instagram|beitr|reichweite|follower|registrier|einladung|marketing/i.test(f.title + " " + f.action);
-    const phw = ph.id === "vor_start" ? (mk ? -12 : /app|start|veröffentlich/i.test(f.title) ? 10 : 0) : 0;
+    const phw = ph.id === "vor_start" ? (mk ? -12 : /app|start|veröffentlich/i.test(f.title) ? 10 : 0) : ph.id === "store" ? (/app|start|markteinführung|veröffentlich/i.test(f.title) ? 10 : 0) : 0;
     add({
       titel: f.title,
       warum: (f.why && f.why[0]) || f.action,
@@ -191,6 +293,11 @@ function kxMassnahmen(T = S, n = 8) {
     add({ titel: "Startvorbereitung vor Marketing priorisieren", warum: "Vor der Veröffentlichung sind fehlende Registrierungen kein Marketingproblem; Einladungsrunden warten auf den Start.", basis: "Empfehlung", art: "neu", quelle: "Phasenlogik", wer: "selbst", ki: "Empfehlungen zu Einladungsrunden stelle ich bis zum Start automatisch zurück", score: 30 });
   }
   // ab 2.39: Veröffentlichungsreife der neuen Kunden-App ist vor dem Start die strategisch wichtigste Frage
+  if (ph.id === "store") {
+    const R = kxStartreife(T),
+      ort = ph.region ? ph.region.ort : "der Startregion";
+    add({ titel: "Öffentliche Markteinführung in " + ort + " vorbereiten", warum: "Die App ist technisch im Store, die Markteinführung ist nicht bestätigt. Ohne sie gibt es keine echten Nutzer, Einladungen und Meetups mit App-Nutzern. " + (R.offen.length ? "Offen: " + R.offen.join(", ") + "." : "") + (R.belegt.length ? " Bestätigt: " + R.belegt.join(", ") + "." : ""), basis: "Fakt", art: "neu", quelle: "Phase (App-Stand mit Belegen) + Gedächtnis", wer: "fehlt", ki: "Prüfliste, Startkommunikation und Plan für die ersten Nutzer bereite ich vor; den Termin entscheidest nur du", score: 84 });
+  }
   if (ph.id === "vor_start" || ph.id === "unbekannt") {
     const R = kxStartreife(T);
     add({ titel: "Veröffentlichungsreife der Kunden-App klären", warum: "Vor dem Start hängt alles Weitere (Einladungen, Marketing, Meetups mit App-Nutzern) an der Veröffentlichung. " + (R.offen.length ? "Offen: " + R.offen.join(", ") + "." : "Alle bekannten Punkte sind bestätigt.") + (R.belegt.length ? " Bestätigt: " + R.belegt.join(", ") + "." : ""), basis: R.belegt.length ? "Fakt" : "Annahme", art: "neu", quelle: "Phase + Gedächtnis + Agent", wer: R.offen.length ? "fehlt" : "du", ki: "Prüfliste vorbereitet; Starttermin, App-Store-Freigabe und Anmeldeweg entscheidest bzw. kennst nur du – nichts davon wird erfunden", score: ph.id === "vor_start" ? 82 : 50 });
@@ -226,13 +333,17 @@ function kxMassnahmen(T = S, n = 8) {
 /* Text für das Modell (Datenlage). Grundlage in Worten statt [Fakt]-Klammern; die App kennzeichnet beim Anzeigen. */
 function kxText(T = S, n = 8) {
   const ph = kxPhase(T);
-  const L = ["UNTERNEHMENSPHASE: " + ph.name + (ph.belege.length ? " – belegt durch: " + ph.belege.join("; ") : "") + (ph.unbekannt.length ? ". Unbekannt: " + ph.unbekannt.join(", ") : "") + "."];
+  const L = ["UNTERNEHMENSPHASE: " + ph.name + (ph.belege.length ? " – belegt durch: " + ph.belege.join("; ") : "") + (ph.unbekannt.length ? ". Unbekannt: " + ph.unbekannt.join(", ") : "") + "." + ((ph.widerspruch || []).length ? " Widersprüche: " + ph.widerspruch.join(" ") : "")];
   if (ph.region) L.push("[Fakt] Ausgangsregion: " + ph.region.ort + " (Quelle: " + ph.region.quellen.join(", ") + "). Erst dort erfolgreich werden, dann weitere Städte.");
   for (const r of ph.regeln || []) L.push("[Hinweis] " + r);
   const ms = kxMeetupStatus(T);
   L.push("[Fakt] Meetup-Status: " + ms.n + (ms.date ? " (Termin " + fmt(ms.date) + (ms.place ? ", " + ms.place : "") + ")" : "") + ". Das Datum eines Instagram-Beitrags ist nicht der Meetup-Termin; ein Entwurf über ein Treffen belegt nicht, dass es stattgefunden hat.");
   L.push("", "MASSNAHMEN (bereichsübergreifend, Rangfolge der App; „vorhanden“ = bestehende Aufgabe, „neu“ = aus dem Zusammenhang abgeleitet):");
   kxMassnahmen(T, n).forEach((m, i) => L.push("[" + (m.basis === "Fakt" ? "Fakt" : m.basis === "Annahme" ? "Annahme" : "Empfehlung") + "] " + (i + 1) + ". " + m.titel + " (" + m.art + "; Quelle: " + m.quelle + ") – Warum: " + m.warum + " – Wer: " + KX_WER[m.wer] + ". Was ich tue: " + m.ki));
+  if (typeof kxSchwerpunkte === "function") {
+    L.push("", "HANDLUNGSSCHWERPUNKTE (die App bündelt zusammengehörige Punkte; Rangfolge nach Phase, Dringlichkeit, Abhängigkeiten, Umfang, Erfahrung):");
+    kxSchwerpunkte(T, 5).liste.forEach((h, i) => L.push(i + 1 + ". " + h.titel + " – " + h.gruende.slice(0, 3).join("; ") + " – umfasst " + h.teile.map((p) => str(p.m.titel, 50)).slice(0, 4).join(" | ")));
+  }
   const Fa = kxFaehigkeiten();
   L.push("", "EIGENE FÄHIGKEITEN (aus der Richtlinie des Gründers):", "[Fakt] Selbstständig (ohne Rückfrage, mit Rückgängig-Punkt): " + Fa.selbst.slice(0, 8).join("; ") + ".", "[Fakt] Vorbereitet, mit einem Tipp von dir: " + Fa.tipp.filter((x) => /Lösung|Aufgaben|Maßnahme|Gedächtnis|Entwürfe|freigeben/i.test(x)).slice(0, 6).join("; ") + ".", "[Fakt] Nie (dauerhaft untersagt): " + Fa.nie.slice(0, 8).join("; ") + ".");
   return L.join("\n");
@@ -240,10 +351,13 @@ function kxText(T = S, n = 8) {
 
 /* Blöcke für den lokalen Assistenten (ohne Sprachmodell) und für die Startseite */
 function kxBloecke(T = S, n = 5) {
+  // ab 2.40: Handlungsschwerpunkte statt Einzelbefunde (js/strategie.js)
+  if (typeof spBloecke === "function") return spBloecke(T, n);
   const ph = kxPhase(T);
   const B = [{ k: "h", t: "Lage: " + ph.name }];
-  B.push({ k: ph.id === "unbekannt" ? "hinweis" : "fakt", t: ph.belege.length ? "Belegt: " + ph.belege.join("; ") + "." : "Keine bestätigten Angaben zur Phase." });
+  B.push({ k: ph.id === "unbekannt" ? "hinweis" : "fakt", t: ph.belege.length ? "Belegt: " + ph.belege.join("; ").replace(/\.?$/, ".") : "Keine bestätigten Angaben zur Phase." });
   if (ph.unbekannt.length) B.push({ k: "hinweis", t: "Unbekannt: " + ph.unbekannt.join(", ") + "." });
+  for (const w of ph.widerspruch || []) B.push({ k: "hinweis", t: "Widerspruch: " + w });
   B.push({ k: "h", t: "Die " + n + " wichtigsten Maßnahmen" });
   const M = kxMassnahmen(T, n);
   M.forEach((m, i) => B.push({ k: m.basis === "Fakt" ? "fakt" : m.basis === "Annahme" ? "annahme" : "empfehlung", t: i + 1 + ". " + m.titel + " – " + m.warum + " (" + (m.art === "vorhanden" ? "vorhandene Aufgabe" : "neu abgeleitet") + "; " + KX_WER[m.wer] + ")" }));
@@ -260,7 +374,7 @@ function kxBloecke(T = S, n = 5) {
 }
 
 /* Erkennung der Frage („die fünf wichtigsten Maßnahmen“, „was kannst du selbst erledigen“) und gewünschte Anzahl */
-const KX_FRAGE_RE = /((wichtigst|größt|dringendst|top)\w*\s+(\d+|zwei|drei|vier|fünf|sechs|sieben|acht|zehn)?\s*(maßnahm|massnahm|hebel|prioritä|baustell|handlungsfeld)|(welche|was)\b.{0,50}\b(kannst|könntest|wirst) du\b.{0,40}\b(selbst|alleine?|eigenständig|selbstständig|ohne mich|für mich erledigen|übernehmen))/i;
+const KX_FRAGE_RE = /((wichtigst|größt|dringendst|top)\w*\s+(\d+|zwei|drei|vier|fünf|sechs|sieben|acht|zehn)?\s*(maßnahm|massnahm|hebel|prioritä|baustell|handlungsfeld|handlungsschwerpunkt|schwerpunkt|schritte\b|themen\b)|(welche|was)\b.{0,50}\b(kannst|könntest|wirst) du\b.{0,40}\b(selbst|alleine?|eigenständig|selbstständig|ohne mich|für mich erledigen|übernehmen))/i;
 const KX_ZAHL = { zwei: 2, drei: 3, vier: 4, fünf: 5, sechs: 6, sieben: 7, acht: 8, zehn: 10 };
 function kxAnzahl(text) {
   const m = String(text || "").match(/\b(\d{1,2}|zwei|drei|vier|fünf|sechs|sieben|acht|zehn)\s+(wichtigst|größt|dringendst|top|maßnahm|massnahm)/i) || String(text || "").match(/(wichtigst|größt|top)\w*\s+(\d{1,2}|zwei|drei|vier|fünf|sechs|sieben|acht|zehn)/i);

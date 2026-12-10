@@ -96,6 +96,9 @@ const LSG_MEM_FEHLT = {
 /* ab 2.39: begründeter Zielvorschlag aus Phase und bestätigter Region – ohne erfundene Zahlen oder Termine.
    Er wird nur als Einschätzung (nicht „bestätigt“) übernommen; Zielwert und Frist legt der Gründer fest. */
 const LSG_ZIEL = {
+  unbekannt: (o) => "Stand der Kunden-App klären und die Markteinführung " + o + " vorbereiten",
+  store: (o) => "Öffentliche Markteinführung " + o + " vorbereiten und durchführen; danach die ersten echten Registrierungen gewinnen",
+  wachstum: (o) => "Erfolg " + o + " absichern, bevor weitere Städte folgen",
   vor_start: (o) => "Kunden-App veröffentlichen und " + o + " das erste Meetup mit Nutzern der neuen App durchführen",
   start: (o) => o + " die ersten Registrierungen der neuen App gewinnen und das erste Meetup mit App-Nutzern durchführen",
   kunden: (o) => "Neue Nutzer " + o + " zur ersten Meetup-Teilnahme führen",
@@ -105,6 +108,8 @@ const LSG_ZIEL = {
 function lsgZielVorschlag(T = S) {
   const ph = typeof kxPhase === "function" ? kxPhase(T) : null;
   if (!ph || !LSG_ZIEL[ph.id]) return null;
+  // Phase unbekannt und keine bestätigte Startregion: zu wenig bestätigtes Wissen für einen begründeten Vorschlag
+  if (ph.id === "unbekannt" && !ph.region) return null;
   const o = ph.region ? "in " + ph.region.ort : "in der Startregion";
   return {
     text: "Vorschlag: " + LSG_ZIEL[ph.id](o) + ". Zielwert und Frist legst du fest. Begründung: Phase „" + ph.name + "“" + (ph.region ? ", Startregion " + ph.region.ort + " (" + ph.region.quellen[0] + ")" : "") + ".",
@@ -124,7 +129,7 @@ function memErgaenzung(m, T = S) {
       if (hit / w.length >= 0.5 && hit > bs) (best = x), (bs = hit);
     }
   if (best) return { text: String(best.text).trim().slice(0, 600), quelle: best.title, id: best.id };
-  if (memArt(m) === "ziel") {
+  if (memArt(m) === "ziel" || (typeof MEM_ZIEL_RE !== "undefined" && MEM_ZIEL_RE.test(m.title || ""))) {
     const z = lsgZielVorschlag(T);
     if (z) return { text: z.text, quelle: z.quelle, vorschlag: true };
   }
@@ -221,18 +226,33 @@ function lsgVorbereitet(f, T = S) {
     const A = T.studio.posts.filter((p) => !p.deleted && !p.demo && p.status === "entwurf" && p.date && p.date < t);
     const zeit = (p) => p.pillar === "meetup" || p.pillar === "rueckblick" || !!p.meetupDate || /ankuendigung|erinnerung|rueckblick/.test(String(p.kind || "") + String(p.auto || ""));
     const arch = A.filter(zeit),
-      neu = A.filter((p) => !zeit(p));
+      alle = A.filter((p) => !zeit(p) && !p.pruefen);
+    // ab 2.40: vor dem Neu-Einplanen den Inhalt prüfen (Relevanz, Phase, Belege, Individualität, Wiederholung, Ziel)
+    const PR = alle.map((p) => ({ p, g: lsgPostPruefung(p, T) }));
+    const dop = PR.filter((x) => x.g.dop),
+      pruef = PR.filter((x) => !x.g.dop && x.g.L.length),
+      neu = PR.filter((x) => !x.g.L.length).map((x) => x.p);
     const frei = lsgPostTage(T, neu.length);
     const plan = neu.slice(0, frei.length).map((p, i) => ({ p, d: frei[i] }));
-    if (!arch.length && !plan.length) return null;
+    if (!arch.length && !plan.length && !dop.length && !pruef.length) return null;
     return {
-      t: [arch.length ? pl(arch.length, "zeitgebundener Entwurf wird", "zeitgebundene Entwürfe werden") + " archiviert (Status „abgelehnt“, Inhalt bleibt erhalten)" : "", plan.length ? pl(plan.length, "zeitloser Entwurf kommt", "zeitlose Entwürfe kommen") + " auf freie Termine: " + plan.slice(0, 3).map((x) => "„" + str(x.p.title, 30) + "“ → " + fmt(x.d)).join(", ") + " (weiterhin nur Entwurf, Freigabe durch dich)" : "", neu.length > plan.length ? neu.length - plan.length + " ohne freien Termin in 60 Tagen – bleiben unverändert" : ""].filter(Boolean).join(" · "),
+      t: [arch.length ? pl(arch.length, "zeitgebundener Entwurf wird", "zeitgebundene Entwürfe werden") + " archiviert (Status „abgelehnt“, Inhalt bleibt erhalten)" : "",
+        dop.length ? pl(dop.length, "Entwurf wiederholt", "Entwürfe wiederholen") + " einen vorhandenen Beitrag und wird archiviert: " + dop.slice(0, 2).map((x) => "„" + str(x.p.title, 30) + "“ (" + x.g.dop + ")").join(", ") : "",
+        pruef.length ? pl(pruef.length, "Entwurf wird", "Entwürfe werden") + " nicht verschoben, sondern zur Überarbeitung markiert: " + pruef.slice(0, 2).map((x) => "„" + str(x.p.title, 30) + "“ – " + x.g.L.slice(0, 2).join("; ") + (x.g.alt ? " → Vorschlag: " + x.g.alt : "")).join(" · ") : "", plan.length ? pl(plan.length, "zeitloser Entwurf kommt", "zeitlose Entwürfe kommen") + " auf freie Termine: " + plan.slice(0, 3).map((x) => "„" + str(x.p.title, 30) + "“ → " + fmt(x.d)).join(", ") + " (weiterhin nur Entwurf, Freigabe durch dich)" : "", neu.length > plan.length ? neu.length - plan.length + " ohne freien Termin in 60 Tagen – bleiben unverändert" : ""].filter(Boolean).join(" · "),
       label: "Entwürfe aufräumen",
       apply: (T2) => {
         let n = 0;
         for (const p of arch) {
           const q = T2.studio.posts.find((y) => y.id === p.id);
           if (q && q.status === "entwurf") (q.status = "abgelehnt"), (q.archiv = "Termin " + fmt(p.date) + " vorbei – archiviert"), touch(q), n++;
+        }
+        for (const x of dop) {
+          const q = T2.studio.posts.find((y) => y.id === x.p.id);
+          if (q && q.status === "entwurf") (q.status = "abgelehnt"), (q.archiv = "Wiederholt „" + str(x.g.dop, 60) + "“ – archiviert"), touch(q), n++;
+        }
+        for (const x of pruef) {
+          const q = T2.studio.posts.find((y) => y.id === x.p.id);
+          if (q && q.status === "entwurf") (q.pruefen = str("Vor neuem Termin überarbeiten: " + x.g.L.join("; ") + (x.g.alt ? ". Vorschlag: " + x.g.alt : "") + ".", 400)), touch(q), n++;
         }
         for (const x of plan) {
           const q = T2.studio.posts.find((y) => y.id === x.p.id);
@@ -243,6 +263,21 @@ function lsgVorbereitet(f, T = S) {
     };
   }
   if (f.id === "mt-past" && T.meetup && T.meetup.date) return { fehlt: "Hat das Meetup am " + fmt(T.meetup.date) + " stattgefunden? Wenn ja: Teilnehmerzahl unter Kennzahlen; wenn nein: kurz im Gedächtnis „abgesagt“ vermerken – danach Datum und Ort des nächsten Meetups." };
+  // ab 2.40: fehlender Ort → Entscheidungsvorlage (Kriterien, Optionen, Empfehlung, Rechercheauftrag) statt nur „fehlt“
+  if (f.id === "mt-ms" && /Ort/.test(f.title) && typeof spVorlageOrt === "function" && spOrtFehlt(T)) {
+    const v = spVorlageOrt(T);
+    if (!spDecOffen(v.titel, T))
+      return {
+        t: "Entscheidungsvorlage „" + v.titel + "“ anlegen: " + v.kriterien.length + " Kriterien, " + v.optionen.length + " Optionen" + (v.bekannt.length ? " (davon " + v.bekannt.length + " aus deinem Gedächtnis)" : "") + ", Risiken und Empfehlung; Rechercheauftrag für Claude/ChatGPT liegt bei. Den Ort wählst du.",
+        label: "Vorlage anlegen",
+        apply: (T2) => {
+          if (spDecOffen(v.titel, T2)) return 0;
+          (T2.dec = Array.isArray(T2.dec) ? T2.dec : []).push(spDecAusVorlage(v));
+          return 1;
+        },
+      };
+    return { fehlt: "Ort des Meetups – die Entscheidungsvorlage „" + v.titel + "“ liegt unter „Mehr › Entscheidungen“ bereit" };
+  }
   if (f.id === "mt-ms") return { fehlt: f.why[0].replace(/^Fehlt: /, "").replace(/\.\s*$/, "") + " des nächsten Meetups – nur du kennst diese Angaben." };
   return null;
 }
@@ -267,6 +302,41 @@ function lsgTriage(L, T = S) {
 }
 const lsgTriageText = (Tr) => Tr.pruefen.slice(0, 3).map((p) => "„" + str(p.x.title, 40) + "“ " + p.grund).join(" · ") + (Tr.pruefen.length > 3 ? " und " + (Tr.pruefen.length - 3) + " weitere" : "");
 /* Nächste freie Veröffentlichungstage laut Studio-Rhythmus (ohne vorhandene Beiträge), höchstens 60 Tage voraus */
+/* ab 2.40: Inhaltsprüfung eines zeitlosen Entwurfs vor dem Neu-Einplanen.
+   Liefert { L: Gründe gegen ein Verschieben, dop: Titel eines nahezu gleichen Beitrags, alt: begründeter Alternativvorschlag }.
+   Nur regelbasiert aus vorhandenen Daten – es wird nichts erfunden und nichts veröffentlicht. */
+function lsgPostPruefung(p, T = S) {
+  const L = [];
+  let alt = "";
+  const txt = [p.title, p.hook, p.caption, ...(p.slides || []).flatMap((s) => [s.title, s.text])].filter(Boolean).join(" ");
+  const live = T.studio.posts.filter((q) => q.id !== p.id && !q.deleted && q.status !== "abgelehnt");
+  const d = live.find((q) => similar(q.hook, p.hook) >= 0.8 || similar(q.title, p.title) >= 0.9 || (txt.length > 80 && similar([q.title, q.hook, q.caption].join(" "), txt) >= 0.75));
+  // Belege und Behauptungen: vorhandene Faktenprüfung wiederverwenden (ohne den Dublettenhinweis, der hier eigens geprüft wird)
+  const fc = typeof factCheck === "function" ? factCheck(p, T).filter((w) => !/^Ähnlich wie/.test(w)) : [];
+  for (const w of fc.slice(0, 2)) L.push("unbestätigt: " + w.replace(/\s*\(.*$/, ""));
+  // Phase: vor der bestätigten Markteinführung keine App-Werbung als Hauptbotschaft
+  const ph = typeof kxPhase === "function" ? kxPhase(T) : null;
+  if (ph && typeof kxVorMarkt === "function" && kxVorMarkt(ph) && /\bapp\b|herunterladen|download|registrier/i.test(txt) && !L.some((x) => /App-Download/.test(x))) {
+    L.push("passt nicht zur Phase „" + str(ph.name, 60) + "“ (wirbt für die App, Markteinführung nicht bestätigt)");
+    alt = "Botschaft auf lokale Begegnung und das nächste Treffen statt App-Download umstellen";
+  }
+  // Individualität: zu wenig eigener Inhalt
+  const cap = String(p.caption || "").trim();
+  if (cap.length < 60 && !(p.slides || []).some((s) => String(s.text || "").length > 40)) {
+    L.push("zu wenig eigener Inhalt (Text unter 60 Zeichen)");
+    alt = alt || "konkreten lokalen Bezug ergänzen (Ort, Anlass, Frage an die Community)";
+  }
+  // Relevanz: sehr alter Entwurf
+  const alter = p.date ? Math.round((new Date(today() + "T12:00") - new Date(p.date + "T12:00")) / 864e5) : 0;
+  if (alter > 90) L.push("seit " + alter + " Tagen liegen geblieben – noch relevant?");
+  // Zielbezug und Wiederholung derselben Rubrik in den nächsten 14 Tagen
+  const bald = live.filter((q) => q.date && q.date >= today() && q.date <= addDays(today(), 14) && q.pillar === p.pillar).length;
+  if (bald >= 2) {
+    L.push(bald + " Beiträge derselben Rubrik in den nächsten 14 Tagen – Wiederholung");
+    alt = alt || "Rubrik wechseln, z. B. eine Frage an die Community oder ein Ort vor Ort";
+  }
+  return { L, dop: d ? d.title || "Beitrag" : "", alt };
+}
 function lsgPostTage(T, n) {
   const st = T.studio,
     days = (st.settings && st.settings.days) || [];
@@ -480,6 +550,23 @@ function lernErkenntnisse(T = S, now = Date.now()) {
   const ms = (T.tasks || []).filter((x) => !x.deleted && x.measure && x.measure.outcome);
   const nw = ms.filter((x) => x.measure.outcome === "nicht-wirksam");
   if (nw.length) E.push({ k: "annahme", t: "Falsche Annahme erkannt: " + nw.slice(0, 2).map((x) => "„" + str(x.title, 50) + "“").join(", ") + " hat nach deiner Auswertung nicht gewirkt – ähnliche Maßnahmen werden nicht erneut als vielversprechend empfohlen." });
+  // ab 2.40: bestätigte Annahmen und bewährte Ansätze (nur aus deiner Auswertung „wirksam“)
+  const wk = ms.filter((x) => x.measure.outcome === "wirksam");
+  if (wk.length) E.push({ k: "bewaehrt", t: "Bewährt (deine Auswertung): " + wk.slice(0, 2).map((x) => "„" + str(x.title, 50) + "“").join(", ") + " – ähnliche Maßnahmen im selben Bereich werden höher eingestuft (gespeicherte Erfahrung, kein Modelltraining)." });
+  // ab 2.40: wiederkehrende Probleme nach Bereich bündeln – Ursache statt Einzelhinweis
+  if (typeof spThema === "function") {
+    const th = {};
+    for (const f of F.filter((f) => f.rueckfall || (f.stale && f.sev >= 2))) {
+      const g = spThema({ titel: f.title || "", warum: f.text || "" }, f);
+      if (g) (th[g] = th[g] || []).push(f);
+    }
+    const top = Object.entries(th).filter(([, L]) => L.length >= 2).sort((a, b) => b[1].length - a[1].length)[0];
+    if (top) E.push({ k: "ursache", t: "Wiederkehrend im Bereich „" + ({ start: "Start und Veröffentlichung", meetup: "Meetups", nutzer: "Nutzergewinnung und Instagram", grundlagen: "Ziele und Grundlagen", technik: "Technik", finanzen: "Finanzen", aufgaben: "Aufgaben" }[top[0]] || top[0]) + "“: " + top[1].slice(0, 3).map((f) => "„" + str(f.title, 40) + "“").join(", ") + " – gemeinsame Ursache vermutet; der Bereich wird als Handlungsschwerpunkt gebündelt." });
+  }
+  // ab 2.40: lange liegengebliebene Aufgaben (Verschiebungen selbst werden nicht gespeichert – daher nur die Überfälligkeit)
+  const lt = addDays(today(), -21);
+  const oft = (T.tasks || []).filter((x) => !x.deleted && !x.done && x.due && x.due < lt);
+  if (oft.length) E.push({ k: "liegen", t: pl(oft.length, "Aufgabe ist", "Aufgaben sind") + " seit über 21 Tagen überfällig (z. B. „" + str(oft[0].title, 50) + "“) – zu groß, blockiert oder nicht wichtig? Aufteilen oder bewusst streichen." });
   const ersetzt = memLive(T).filter((m) => m.supersedes && /widerspruch|ersetzt/i.test(m.changeReason || "")).length;
   if (ersetzt) E.push({ k: "annahme", t: pl(ersetzt, "Widerspruch im Gedächtnis wurde", "Widersprüche im Gedächtnis wurden") + " geklärt – die neuere Angabe gilt, die ältere bleibt im Verlauf." });
   const spaet = F.filter((f) => f.stale && f.sev >= 2).length;

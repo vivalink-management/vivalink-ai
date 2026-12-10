@@ -107,7 +107,8 @@ test("Originalfrage 1: genau fünf Maßnahmen, Veröffentlichungsreife vorn, Mee
   for (const m of r.M) if (/fehlt Wissen|Veröffentlichungsreife|Durchführung/.test(m.titel)) expect(m.wer).toBe("fehlt");
   expect(r.M.find((m) => /ohne Inhalt/.test(m.titel)).wer).toBe("tipp");
   expect(r.M.some((m) => m.wer === "selbst")).toBe(false);
-  expect(r.t).toMatch(/Keine der Maßnahmen kann ich vollständig ohne dich erledigen|Vollständig selbst:/);
+  // ab 2.40 (Auftrag §3): Antwort als Handlungsschwerpunkte – gleiche Aussage, neue Formulierung zugelassen
+  expect(r.t).toMatch(/Keine der Maßnahmen kann ich vollständig ohne dich erledigen|Vollständig selbst:|Keinen der Schwerpunkte vollständig/);
   expect(g.errors).toEqual([]);
 });
 
@@ -324,7 +325,7 @@ test("Darstellung prüfen: misst Gerät, Zoom und Lage des Titels; Bericht ohne 
   expect(r.D.titel).toMatch(/^x \d/);
   expect(r.D.seitenzoom).toBe(1);
   expect(r.D.ebenen).toEqual([]); // Titel ohne eigene Grafikebene
-  expect(r.txt).toMatch(/Darstellung:\n- Gerät: /);
+  expect(r.txt).toMatch(/Darstellung:\n- Gemessen: ja, Startseite/); // ab 2.40: Messung ausdrücklich ausgewiesen
   expect(r.fa).toMatch(/Vollständig selbstständig/);
   expect(r.fa).toMatch(/Bewusst ausgeschlossen/);
   expect(g.errors).toEqual([]);

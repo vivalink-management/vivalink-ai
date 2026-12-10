@@ -776,6 +776,56 @@ for (const small of [false, 375, 320]) {
       expect(g.external).toEqual([]);
     });
 
+    test("Ab 2.40: Darstellungsvergleich auf der Startseite, Chat mit Handlungsschwerpunkten, Nutzerplan mit Rechercheauftrag, Ort-Vorlage", async ({ page }, info) => {
+      const g = await guard(page);
+      await seed(page, { state: rich() });
+      await fill(page);
+      const found = {};
+      const chk = async (name, sel) => {
+        await page.waitForTimeout(150);
+        const i = await issues(page, sel);
+        if (i.length) found[name] = i;
+      };
+      await page.evaluate(() => {
+        S.meetup = { date: addDays(today(), 9), place: "", goal: "" };
+        S.memory.push({ id: "l40", cat: "Strategie", title: "Startregion", text: "Vivalink startet zuerst in Musterstadt (Testangabe).", status: "confirmed", date: today(), active: true, createdAt: 1, updatedAt: 1 });
+        FIND_MEMO = null;
+        return save().then(() => render());
+      });
+      // Vergleichszeilen unter dem echten Titel
+      await nav(page, "home");
+      await page.evaluate(() => dsVergleich(document));
+      await expect(page.locator("#dsVergleich .dsv")).toHaveCount(5);
+      await chk("Startseite/Darstellungsvergleich", "#app");
+      await page.click('[data-a="dsEnde"]');
+      // Lange lokale Antworten mit Vorlage-Block (Rechercheauftrag) im Chat
+      await nav(page, "ai");
+      await page.click('button[data-a="chatNew"]');
+      for (const q of ["Was sind aktuell die fünf wichtigsten Maßnahmen für Vivalink, warum sind sie wichtig und welche davon kannst du vollständig selbstständig erledigen?", "Wie kann Vivalink die ersten echten Nutzer in Musterstadt gewinnen? Entwickle einen konkreten Plan mit begrenztem Budget."]) {
+        await page.fill("#chatIn", q);
+        await page.click('button[data-a="chatSend"]');
+        await page.waitForTimeout(400);
+      }
+      await expect(page.locator(".cb-vorlage").first()).toBeVisible();
+      await chk("Chat/Schwerpunkte und Nutzerplan", "#app");
+      if (!(await bottomClear(page))) found["Chat/Aktionsleiste"] = ["letzter Inhalt unter der Navigationsleiste"];
+      await page.screenshot({ path: info.outputPath("chat-2400.png"), fullPage: false });
+      // Entscheidungsvorlage „Meetup-Ort“ (aus der vorbereiteten Lösung)
+      await page.evaluate(() => {
+        S.dec = S.dec || [];
+        S.dec.push(cleanDec(spDecAusVorlage(spVorlageOrt(S))));
+        return save();
+      });
+      await nav(page, "more");
+      await page.click('button[data-a="dec"]');
+      await page.click('button[data-a="decOpen"]');
+      await expect(page.locator("#decEmpf")).toBeVisible();
+      await chk("Entscheidungen/Ort-Vorlage", "#sheet");
+      await page.screenshot({ path: info.outputPath("ort-2400.png"), fullPage: false });
+      expect(found).toEqual({});
+      expect(g.errors).toEqual([]);
+    });
+
     test("Gedächtnis-Vorschlag (ab 2.22): Vorschau mit langem Inhalt, Bearbeiten-Fenster, Hinweis bei fehlendem Inhalt", async ({ page }) => {
       const lang = "Bis Ende März 40 zahlende Teilnehmer pro Meetup in Berlin gewinnen, Veranstaltungsraumvermietungsgesellschaft und Kooperationspartnerschaftsvereinbarung eingeschlossen";
       const { errors } = await setupVoice(page, { freigaben: { aufgaben: true, kennzahlen: true, gedaechtnis: true }, chat: () => (input) => (input.tools ? { response: "Soll ich das festhalten?", tool_calls: [{ name: "merken_vorschlagen", arguments: { titel: "Aktuelles operatives Unternehmensziel mit sehr langem Titel zur Prüfung", inhalt: /ohne/.test(input.messages.at(-1).content) ? "" : lang, art: "ziel" } }] } : { response: "ok" }) });
