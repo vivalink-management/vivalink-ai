@@ -93,6 +93,46 @@ test.describe("Stripe und Besucherzahlen (2.34)", () => {
     await guard(page);
   });
 
+  test("Stripe (ab 2.36): vollständig abgerufen ohne Buchungen = bestätigt 0 €; noch nicht abgerufen oder außerhalb des Zeitraums ≠ 0 €", async ({ page }) => {
+    await open(page);
+    const m = await baue(page, { web: false });
+    // aktueller Monat: Abruf erfolgreich, Stripe meldet keine einzige Buchung (summen leer)
+    const r = await page.evaluate((m) => {
+      AGD.d.stripe.monate[0] = { monat: m.cur, at: Date.now() - 3600e3, final: false, vollstaendig: true, test: false, summen: {} };
+      const leer = stripeMonatInfo(m.cur);
+      const html = stripeMabHtml(m.cur);
+      // abgeschlossener Monat ohne Buchungen: keine Übernahme, Checkliste ok
+      AGD.d.stripe.monate[1] = { monat: m.prev, at: Date.now() - 3600e3, final: true, vollstaendig: true, test: false, summen: {} };
+      const imp = stripeImportPruefung(m.prev);
+      const chk = stripeCheck(m.prev);
+      const ana = stripeAnalyse(m.prev).map((x) => x.text).join(" ");
+      // Monat vor dem ältesten abgefragten Monat und ein nie abgerufener Monat innerhalb des Zeitraums
+      const alt = stripeMabHtml(ymAdd(m.vv, -3));
+      AGD.d.stripe.monate.splice(1, 1);
+      const fehlt = stripeMonatInfo(m.prev);
+      const fehltHtml = stripeMabHtml(m.prev);
+      return { leer: leer.leer, eur: leer.eur.eingaenge, html, imp, chk, ana, alt, fehlt: { leer: fehlt.leer, eur: fehlt.eur }, fehltHtml };
+    }, m);
+    expect(r.leer).toBe(true);
+    expect(r.eur).toBe(0);
+    expect(r.html).toContain("Keine Buchungen");
+    expect(r.html).not.toContain("keine Stripe-Daten");
+    expect(r.imp).toEqual({ ok: false, why: "Keine Buchungen in diesem Monat – nichts zu übernehmen" });
+    expect(r.chk.ok).toBe(true);
+    expect(r.ana).toContain("keine Buchungen");
+    expect(r.alt).toContain("außerhalb des abgefragten Zeitraums");
+    expect(r.fehlt).toEqual({ leer: false, eur: null });
+    expect(r.fehltHtml).toContain("noch nichts abgerufen");
+    expect(r.fehltHtml).toContain("auch nicht 0 €");
+    // unvollständiger Abruf ohne Summen ist KEIN bestätigter Nullwert
+    const u = await page.evaluate((m) => {
+      AGD.d.stripe.monate[0] = { monat: m.cur, at: Date.now(), final: false, vollstaendig: false, test: false, summen: {} };
+      return { leer: stripeMonatInfo(m.cur).leer, eur: stripeMonatInfo(m.cur).eur };
+    }, m);
+    expect(u).toEqual({ leer: false, eur: null });
+    await guard(page);
+  });
+
   test("Stripe: Monatsabschluss zeigt getrennte Größen und Vergleich, übernimmt nichts automatisch; Analyse mit Gebührenquote und Vormonat", async ({ page }) => {
     await open(page);
     const m = await baue(page);

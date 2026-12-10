@@ -153,6 +153,13 @@ export async function abgeschottet(ctx, port) {
 export async function mehrGruppe(page, id) {
   const d = page.locator(`details#mg-${id}`);
   if (!(await d.count())) return;
-  if (!(await d.evaluate((e) => e.open))) await d.locator("summary").click();
+  if (!(await d.evaluate((e) => e.open))) await d.locator(":scope > summary").click();
   await expect(d).toHaveAttribute("open", "");
+}
+
+/* Hintergrund-Agent: die Ansicht zeigt zuerst den bekannten Stand und zeichnet nach dem Abruf neu (ab 2.36).
+   Wartet, bis der aktuelle Stand gezeichnet ist (kein „wird aktualisiert …“ mehr). */
+export async function agentAktuell(page) {
+  await expect(page.locator("#agStand")).toBeVisible();
+  await expect(page.locator("#agStand")).not.toContainText("wird aktualisiert");
 }

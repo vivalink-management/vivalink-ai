@@ -413,8 +413,9 @@ function pickTop(F) {
   return o;
 }
 /* fCard (Darstellung eines Befunds) liegt in js/advice.js */
-function topHtml() {
-  const F = findings(),
+function topHtml(skip) {
+  // ab 2.36: Befunde, die die Startseite schon an anderer Stelle im Detail zeigt (z. B. überfällige Aufgaben), nicht doppelt
+  const F = skip && skip.size ? findings().filter((f) => !skip.has(f.id)) : findings(),
     top = pickTop(F);
   return (
     (top.length

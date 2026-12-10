@@ -73,6 +73,7 @@ test("Wochenbericht: aus den Daten, ohne Ursachenbehauptung, wöchentlich abgele
   expect(r.text).toContain("· Erledigte Testaufgabe");
   expect(r.text).toContain("keine Ursachen");
   expect((await kv(page, "reports"))[0].text).toContain("Wochenbericht");
+  await page.click('nav button[data-id="more"]'); // ab 2.36: Werkzeuge unter „Mehr“ (keine doppelte Navigation auf der Startseite)
   await page.click('button[data-a="report"]');
   await expect(page.locator("#wr")).toHaveValue(/ERLEDIGT/);
   await page.click('button[data-a="wrSave"]');

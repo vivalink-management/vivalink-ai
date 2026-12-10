@@ -48,15 +48,21 @@ function stripeMonatInfo(m, d = AGD.d, now = Date.now()) {
   const x = finde(m),
     p = finde(ymAdd(m, -1));
   const e = (o) => (o && o.summen && o.summen.eur ? o.summen.eur : null);
+  // ab 2.36: erfolgreicher, vollständiger Abruf ohne jede Buchung = bestätigt 0 € (Stripe liefert dann keine Summen);
+  // Monate außerhalb des abgefragten Zeitraums oder noch nicht abgerufene Monate gelten NICHT als 0 €.
+  const leer = !!(x && x.vollstaendig !== false && (!x.summen || !Object.keys(x.summen).length));
+  const ab = (s.monate || []).map((y) => y.monat).sort();
   return {
     monat: m,
     vorhanden: !!x,
+    leer,
+    ausserhalb: !x && !!ab.length && m < ab[0],
     test: !!(x ? x.test : s.test),
     final: !!(x && x.final),
     vollstaendig: x ? x.vollstaendig !== false : null,
     at: x ? x.at : null,
     veraltet: !!(x && !x.final && now - x.at > STRIPE_VERALTET_MS),
-    eur: e(x),
+    eur: leer ? { eingaenge: 0, gebuehren: 0, erstattungen: 0, auszahlungen: 0, sonstiges: 0, netto: 0, anzahl: 0 } : e(x),
     prev: e(p),
     andere: x && x.summen ? Object.keys(x.summen).filter((c) => c !== "eur") : [],
     guthaben: s.guthaben || null,
@@ -81,6 +87,7 @@ function einnahmenErfasst(m, T = S) {
 function stripeImportPruefung(m, T = S, d = AGD.d) {
   const i = stripeMonatInfo(m, d);
   if (!i || !i.vorhanden || !i.eur) return { ok: false, why: "Keine Stripe-Daten für diesen Monat" };
+  if (i.leer) return { ok: false, why: "Keine Buchungen in diesem Monat – nichts zu übernehmen" };
   if (i.test) return { ok: false, why: "Testmodus – keine echten Umsätze, Übernahme nicht möglich" };
   if (!i.final) return { ok: false, why: "Monat noch nicht abgeschlossen" };
   if (!i.vollstaendig) return { ok: false, why: "Daten unvollständig (zu viele Buchungen für einen Abruf)" };
@@ -105,7 +112,7 @@ function stripeMabHtml(m) {
   const st = i.at ? new Date(i.at).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : null;
   const kopf = `<h2>Stripe (nur lesend)</h2>`;
   if (!i.vorhanden || !i.eur)
-    return kopf + `<div class="card" id="mabStripe"><p class="mut" id="stripeHinweis">${i.gesperrt ? "Abruf gesperrt: " + esc(i.fehler || "Zugangsdaten prüfen") + "." : i.fehler ? "Letzter Abruf gestört: " + esc(i.fehler) + "." : i.wartet ? (i.pruefung && i.pruefung.ok ? "Schlüssel hinterlegt und geprüft: Leserecht vorhanden" + (i.pruefung.test ? " (Testmodus)" : "") + ". Buchungen werden erst nach der Aktivierung abgerufen." : "Schlüssel hinterlegt – die Berechtigungsprüfung folgt mit dem nächsten Lauf des Agenten (höchstens 15 Minuten).") : i.ersterAbruf ? "Abruf aktiviert – die ersten Monatssummen folgen mit dem nächsten Lauf des Agenten (höchstens 15 Minuten). Übernahme in die Finanzen nur auf deinen Knopfdruck." : "Für diesen Monat liegen keine Stripe-Daten vor."}</p></div>`;
+    return kopf + `<div class="card" id="mabStripe"><p class="mut" id="stripeHinweis">${i.gesperrt ? "Abruf gesperrt: " + esc(i.fehler || "Zugangsdaten prüfen") + "." : i.fehler ? "Letzter Abruf gestört: " + esc(i.fehler) + "." : i.wartet ? (i.pruefung && i.pruefung.ok ? "Schlüssel hinterlegt und geprüft: Leserecht vorhanden" + (i.pruefung.test ? " (Testmodus)" : "") + ". Buchungen werden erst nach der Aktivierung abgerufen." : "Schlüssel hinterlegt – die Berechtigungsprüfung folgt mit dem nächsten Lauf des Agenten (höchstens 15 Minuten).") : i.ersterAbruf ? "Abruf aktiviert – die ersten Monatssummen folgen mit dem nächsten Lauf des Agenten (höchstens 15 Minuten). Übernahme in die Finanzen nur auf deinen Knopfdruck." : i.vorhanden && i.andere.length ? "Abgerufen" + (st ? " am " + esc(st) : "") + ": keine Buchungen in Euro, nur in " + esc(i.andere.join(", ").toUpperCase()) + " (nicht umgerechnet)." : i.ausserhalb ? "Dieser Monat liegt außerhalb des abgefragten Zeitraums (aktueller Monat und 3 Vormonate) – keine Aussage über Umsätze." : "Für diesen Monat wurde noch nichts abgerufen – kein bestätigter Wert (auch nicht 0 €). Der Agent ruft alle 6 Stunden ab."}</p></div>`;
   const e = i.eur,
     p = i.prev;
   const zeile = (n, k, neg) => `<div class="row sp" style="flex-wrap:nowrap"><span>${n}</span><b class="${neg ? "neg" : ""}" style="white-space:nowrap">${z(e[k])}</b></div>${p ? `<div class="mut">Vormonat ${z(p[k])}${agdPctTxt(agdPct(e[k], p[k]))}</div>` : ""}`;
@@ -114,7 +121,7 @@ function stripeMabHtml(m) {
   const erf = einnahmenErfasst(m);
   return (
     kopf +
-    `<div class="card" id="mabStripe">${i.test ? '<p class="rec warn" id="stripeTest"><b>Testmodus</b> – Testdaten, keine echten Umsätze.</p>' : ""}${i.veraltet ? '<p class="rec warn">Stand veraltet (' + esc(st) + ") – der Agent ruft normalerweise alle 6 Stunden ab.</p>" : ""}${!i.vollstaendig ? '<p class="rec warn">Unvollständig: mehr Buchungen als ein Abruf erfasst.</p>' : ""}${i.final ? "" : '<p class="mut">Monat noch nicht abgeschlossen – Werte ändern sich noch.</p>'}
+    `<div class="card" id="mabStripe">${i.test ? '<p class="rec warn" id="stripeTest"><b>Testmodus</b> – Testdaten, keine echten Umsätze.</p>' : ""}${i.veraltet ? '<p class="rec warn">Stand veraltet (' + esc(st) + ") – der Agent ruft normalerweise alle 6 Stunden ab.</p>" : ""}${!i.vollstaendig ? '<p class="rec warn">Unvollständig: mehr Buchungen als ein Abruf erfasst.</p>' : ""}${i.leer ? `<p class="rec" id="stripeLeer"><b>Keine Buchungen</b> – Stripe hat für ${esc(ymName(m))} vollständig abgerufen (${esc(st || "–")}) und keine einzige Buchung gemeldet. Die Summen sind deshalb bestätigt 0 €.</p>` : ""}${i.final ? "" : '<p class="mut">Monat noch nicht abgeschlossen – Werte ändern sich noch.</p>'}
 ${zeile("Umsätze (brutto)", "eingaenge")}${zeile("Gebühren", "gebuehren", true)}${zeile("Erstattungen", "erstattungen", true)}${zeile("Netto", "netto")}<div class="mut">Netto = Umsätze − Gebühren − Erstattungen</div>
 <div class="row sp" style="flex-wrap:nowrap"><span>Auszahlungen aufs Bankkonto</span><b>${z(e.auszahlungen)}</b></div><div class="mut">Umbuchung, kein zusätzlicher Ertrag · ${e.anzahl} Buchung(en)</div>
 ${g ? `<div class="row sp" style="flex-wrap:nowrap"><span>Guthaben verfügbar</span><b>${z(g.verfuegbar.eur)}</b></div><div class="row sp" style="flex-wrap:nowrap"><span>Guthaben ausstehend</span><b>${z(g.ausstehend && g.ausstehend.eur)}</b></div><div class="mut">Guthaben: Stand ${esc(new Date(g.at).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }))} (aktuell, nicht monatsbezogen)</div>` : ""}
@@ -127,6 +134,7 @@ ${chk.ok ? `<button data-a="datStripeImport" data-id="${esc(m)}">Als Finanzposte
 function stripeCheck(m, T = S) {
   const i = stripeMonatInfo(m);
   if (!i || !i.vorhanden || !i.eur || i.test || !i.final) return null;
+  if (i.leer) return { k: "stripe", ok: true, t: "Stripe: keine Buchungen im Monat (vollständig abgerufen)" };
   const erf = einnahmenErfasst(m, T);
   const ok = stripeImportiert(m, T) || erf >= i.eur.eingaenge - i.eur.erstattungen - 0.005;
   return { k: "stripe", ok, t: stripeImportiert(m, T) ? "Stripe-Summen übernommen" : ok ? "Stripe-Umsätze durch erfasste Einnahmen abgedeckt (" + eur(erf) + ")" : "Stripe-Umsätze " + eur(i.eur.eingaenge) + " mit erfassten Einnahmen (" + eur(erf) + ") abgleichen" };
@@ -137,6 +145,7 @@ function stripeAnalyse(m) {
   if (!i || !i.eur || i.test) return [];
   const e = i.eur;
   const q = e.eingaenge > 0 ? Math.round((e.gebuehren / e.eingaenge) * 1000) / 10 : null;
+  if (i.leer) return [{ k: "stripe", art: "fakt", text: "Stripe im " + ymName(m) + (i.final ? "" : " (bisher)") + ": keine Buchungen (vollständig abgerufen)." }];
   const out = [{ k: "stripe", art: "fakt", text: "Stripe im " + ymName(m) + (i.final ? "" : " (bisher)") + ": Umsätze " + eur(e.eingaenge) + ", Gebühren " + eur(e.gebuehren) + (q != null ? " (" + String(q).replace(".", ",") + " %)" : "") + ", Erstattungen " + eur(e.erstattungen) + ", netto " + eur(e.netto) + "." }];
   if (i.prev && i.final) out.push({ k: "stripe-vm", art: "fakt", text: "Stripe netto gegenüber Vormonat: " + eur(e.netto) + " zu " + eur(i.prev.netto) + agdPctTxt(agdPct(e.netto, i.prev.netto)) + "." });
   if (e.eingaenge > 0 && e.erstattungen / e.eingaenge >= 0.1) out.push({ k: "stripe-ers", art: "fakt", text: "Erstattungsquote Stripe im " + ymName(m) + ": " + Math.round((e.erstattungen / e.eingaenge) * 100) + " % der Umsätze." });
@@ -231,7 +240,8 @@ function datenBerichtZeilen(T = S, end = today()) {
   } else if (w) L.push("- Webseite: noch keine Besucherdaten" + (w.fehler ? " (Abruf gestört)" : w.ohneMessung ? " (Cloudflare meldet keine Messwerte – Einrichtung prüfen)" : ""));
   const m = ym(end);
   const i = stripeMonatInfo(m);
-  if (i && i.eur && !i.test) L.push("- Stripe " + ymName(m) + " bisher: Umsätze " + eur(i.eur.eingaenge) + ", netto " + eur(i.eur.netto) + (i.veraltet ? " – Stand veraltet" : ""));
+  if (i && i.leer && !i.test) L.push("- Stripe " + ymName(m) + " bisher: keine Buchungen (vollständig abgerufen)");
+  else if (i && i.eur && !i.test) L.push("- Stripe " + ymName(m) + " bisher: Umsätze " + eur(i.eur.eingaenge) + ", netto " + eur(i.eur.netto) + (i.veraltet ? " – Stand veraltet" : ""));
   else if (i && i.test) L.push("- Stripe: Testmodus (keine echten Umsätze)");
   return L;
 }

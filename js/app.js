@@ -135,6 +135,12 @@ document.addEventListener("click", async (e) => {
   else if (a === "cat") {
     mf.cat = id;
     render();
+  } else if (a === "konflikte") {
+    // ab 2.36: ein zentraler Bereich für Konflikte (Mehr), die Startseite verweist nur darauf
+    tab = "more";
+    render();
+    const k = document.getElementById("konflikte");
+    if (k) k.scrollIntoView({ block: "start" });
   } else if (a === "all") {
     showAll = !showAll;
     render();
@@ -553,6 +559,14 @@ document.addEventListener("click", async (e) => {
     await kvPut("log", LOG);
     diagSheet();
     toast("Protokoll geleert");
+  }
+});
+// ab 2.36: Zeilen mit role="button" (Heute zu tun) auch per Tastatur bedienbar
+document.addEventListener("keydown", (e) => {
+  const t = e.target;
+  if ((e.key === "Enter" || e.key === " ") && t && t.getAttribute && t.getAttribute("role") === "button" && t.dataset && t.dataset.a) {
+    e.preventDefault();
+    t.click();
   }
 });
 document.addEventListener("input", (e) => {

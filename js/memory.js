@@ -37,10 +37,41 @@ function memCheck(m) {
   return out;
 }
 /* Doppelte Einträge (gleiche Art, sehr ähnlicher Titel) */
+/* ab 2.36: Titel nur einmal je Eintrag aufbereitet, Vergleich nur innerhalb derselben Art und Ergebnis zwischengespeichert,
+   solange sich kein Eintrag ändert (vorher wurde bei 500 Einträgen jede Ansicht ~125 000-mal neu aufbereitet).
+   Gleiche Regel wie similarTitle(): gleich, enthalten oder ≥ 60 % gemeinsame Wörter. */
+let MEM_DUP_CACHE = { T: null, key: "", out: [] };
 function memDupes(T = S) {
-  const L = memLive(T),
-    out = [];
-  for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) if (memArt(L[i]) === memArt(L[j]) && similarTitle(L[i].title, L[j].title)) out.push([L[i], L[j]]);
+  const L = memLive(T);
+  let sum = 0;
+  for (const m of L) sum += (m.updatedAt || 0) + (m.title || "").length;
+  const key = L.length + ":" + sum + ":" + (L[0] ? L[0].id : "") + ":" + (L.length ? L[L.length - 1].id : "");
+  if (MEM_DUP_CACHE.T === T && MEM_DUP_CACHE.key === key) return MEM_DUP_CACHE.out;
+  const byArt = {};
+  for (const m of L) {
+    const A = normTitle(m.title);
+    (byArt[memArt(m)] = byArt[memArt(m)] || []).push({ m, A, W: new Set(A.split(" ")) });
+  }
+  const out = [];
+  for (const G of Object.values(byArt))
+    for (let i = 0; i < G.length; i++)
+      for (let j = i + 1; j < G.length; j++) {
+        const a = G[i],
+          b = G[j];
+        let hit;
+        if (!a.A || !b.A) hit = a.A === b.A;
+        else if (a.A === b.A || a.A.includes(b.A) || b.A.includes(a.A)) hit = true;
+        else {
+          let n = 0;
+          for (const w of a.W) if (b.W.has(w)) n++;
+          hit = n / Math.max(a.W.size, b.W.size) >= 0.6;
+        }
+        if (hit) out.push([a.m, b.m]);
+      }
+  // Reihenfolge wie bisher (nach Position in der Liste)
+  const pos = new Map(L.map((m, i) => [m, i]));
+  out.sort((x, y) => pos.get(x[0]) - pos.get(y[0]) || pos.get(x[1]) - pos.get(y[1]));
+  MEM_DUP_CACHE = { T, key, out };
   return out;
 }
 /* ---------- Auswahl relevanter Erinnerungen (lokal) ---------- */

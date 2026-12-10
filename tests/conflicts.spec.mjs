@@ -45,8 +45,12 @@ test("Verzweigung im Gedächtnis: wird erkannt, angezeigt, als Befund gemeldet u
   const c = s.conflicts.find((x) => x.kind === "fork");
   expect(c.options.sort()).toHaveLength(2);
   await nav(page, "home");
-  await expect(page.locator(".card.rec.bad", { hasText: "Datenkonflikt" })).toBeVisible();
-  await nav(page, "more");
+  // ab 2.36: Startseite nur kompakter Hinweis (einmal) mit direktem Sprung in den zentralen Bereich unter „Mehr“
+  const hint = page.locator('#today [data-a="konflikte"]');
+  await expect(hint).toContainText("1 Datenkonflikt(e) entscheiden");
+  await expect(page.locator(".card.rec", { hasText: "Datenkonflikt" })).toHaveCount(0);
+  await hint.click();
+  await expect(page.locator("#konflikte")).toBeInViewport();
   const card = page.locator(`[data-conflict="${c.id}"]`);
   await expect(card).toContainText("Testziel Beta (Gerät A)");
   await expect(card).toContainText("Testziel Beta (Gerät B)");

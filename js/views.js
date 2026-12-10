@@ -35,30 +35,37 @@ function agentTile() {
   const aktiv = st.letzterLauf && Date.now() - st.letzterLauf <= 2 * 3600e3;
   return (aktiv ? "Aktiv" : "Keine Rückmeldung") + (open ? " · " + open + " im Eingang" : "");
 }
+/* Startseite als Management-Übersicht (ab 2.36): keine Navigationskacheln mehr (Aufgaben, Gedächtnis und KI-Chat sind
+   in der unteren Leiste, Finanzen und Agent unter „Mehr“). Reihenfolge: Dringendes und Entscheidungen, heute zu tun,
+   Kennzahlen, Status der Systeme, nächstes Meetup, wichtigste Empfehlungen. Jede Sache erscheint nur einmal ausführlich. */
 function vHome() {
-  const open = S.tasks.filter((x) => !x.done),
+  const open = liveTasks().filter((x) => !x.done),
     act = S.memory.filter((m) => m.active),
     t = today(),
     dp = dayProgress(t);
   const withVal = S.metrics.filter((m) => cur(m) || oldE(m) || m.entries.some((e) => !e.deleted && !verified(e)));
   const mets = showAllMet ? S.metrics : withVal;
-  const done7 = liveTasks().filter((x) => x.done && x.doneAt && Date.now() - x.doneAt < 7 * 864e5).length;
   const over = open.filter((x) => x.due && x.due < t).length;
   const progText = dp.total ? `${dp.done} von ${dp.total} heute fälligen Aufgaben erledigt` : dp.open ? `Heute ist nichts fällig · ${dp.open} offen insgesamt` : "Keine offenen Aufgaben";
+  const L = todayList();
+  // Was „Heute zu tun“ schon ausführlich zeigt, erscheint nicht noch einmal als Empfehlung
+  const skip = new Set();
+  if (L.some((x) => x.a === "konflikte")) skip.add("sys-cf");
+  if (L.some((x) => x.src === "task" && x.over)) skip.add("t-od");
   return (
     `<header class="hdr"><img src="icon-180.png" alt="" width="40" height="40"><div><h1>Vivalink Management AI</h1><div class="mut">${new Date().toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}</div></div></header>
-<section class="hero"><h2>${greeting()}! 👋</h2><p>Hier ist dein Überblick für heute.</p>${HERO_DEKO}</section>
+<section class="hero"><h2>${greeting()}!</h2><p>Hier ist dein Überblick für heute.</p>${HERO_DEKO}</section>
 <button class="prog" data-a="tab" data-id="tasks" id="dayProg">${ringSvg(dp.pct)}<div><b>Tagesfortschritt</b><span class="mut">${progText}</span>${over ? `<span class="mut" style="color:var(--warn)">${over} überfällig</span>` : ""}</div><span class="chev">${ic("chevron")}</span></button>
-<div class="tiles"><button class="tile" data-a="tab" data-id="tasks">${icBox("tasks", "mint")}<b>Aufgaben</b><span class="mut">${open.length} offen · ${done7} erledigt (7 Tage)</span></button><button class="tile" data-a="tab" data-id="memory">${icBox("memory", "violett")}<b>Gedächtnis</b><span class="mut">${act.length} Einträge · ${act.filter((m) => m.cat === "Entscheidung").length} Entscheidungen</span></button><button class="tile" data-a="fin">${icBox("finance", "gold")}<b>Finanzen</b><span class="mut">${esc(finTile())}</span></button><button class="tile" data-a="agent">${icBox("agent", "tuerkis")}<b>Hintergrund-Agent</b><span class="mut">${esc(agentTile())}</span></button></div>
-<button class="wide" data-a="tab" data-id="ai">${icBox("chat", "mint")}<div><b>KI-Chat</b><span class="mut">Fragen, planen, analysieren – mit deiner KI</span></div><span class="chev">${ic("chevron")}</span></button>${weeklyCardHtml()}
-<h2>Auf einen Blick</h2><div class="stats"><div class="stat"><b>${open.length}</b><span>offen</span></div><div class="stat"><b>${over}</b><span>überfällig</span></div><div class="stat"><b>${act.length}</b><span>Wissen</span></div><div class="stat"><b>${act.filter((m) => m.cat === "Entscheidung").length}</b><span>Entscheidungen</span></div></div>
-${statusHtml()}${manageHtml()}<h2>Empfehlungen</h2>` +
-    topHtml() +
-    `${goalsHtml()}${meetupHtml()}${studioHomeCard()}<h2>Kennzahlen</h2>${mets.length ? mets.map(mCardHtml).join("") : '<p class="mut">Noch keine Werte. Sie kommen automatisch aus der Verwaltung, sobald sie gekoppelt ist (Mehr › Kennzahlen aus der Verwaltung), oder du trägst sie ein.</p>'}<div class="row"><button class="s" data-a="allMet">${showAllMet ? "Nur Kennzahlen mit Werten" : "Alle Kennzahlen (" + S.metrics.length + ")"}</button></div>
-<h2>Als Nächstes</h2><div class="qa"><button class="p" data-a="newMem">${ic("memory")}Wissen eintragen</button><button data-a="newTask">${ic("plus")}Aufgabe anlegen</button><button data-a="tab" data-id="ai">${ic("sparkle")}Arbeitsauftrag</button></div>`
+${weeklyCardHtml()}${statusHtml(open.length, over, act)}${manageHtml(L)}
+<h2>Kennzahlen</h2>${goalsHtml(true)}${mets.length ? mets.map(mCardHtml).join("") : '<p class="mut">Noch keine Werte. Sie kommen automatisch aus der Verwaltung, sobald sie gekoppelt ist (Mehr › Kennzahlen aus der Verwaltung), oder du trägst sie ein.</p>'}<div class="row"><button class="s" data-a="allMet">${showAllMet ? "Nur Kennzahlen mit Werten" : "Alle Kennzahlen (" + S.metrics.length + ")"}</button></div>
+${systemHtml()}${meetupHtml()}${studioHomeCard()}<h2>Empfehlungen</h2>` + topHtml(skip)
   );
 }
-
+/* Status der Management AI und angebundenen Systeme – nur Zustand, Tippen öffnet die Details */
+function systemHtml() {
+  const z = (a, icon, ton, name, txt) => `<button class="lrow" data-a="${a}">${icBox(icon, ton)}<div><b>${name}</b><span class="mut">${esc(txt)}</span></div><span class="chev">${ic("chevron")}</span></button>`;
+  return `<h2>Systeme</h2><div class="lgrp" id="systeme">${z("agent", "agent", "tuerkis", "Hintergrund-Agent", agentTile())}${z("sync", "sync", "blau", "Synchronisierung", syncLine())}${z("fin", "finance", "gold", "Finanzen", finTile())}</div>`;
+}
 function studioHomeCard() {
   if (!S.studio) return "";
   const t = today(),
@@ -79,10 +86,15 @@ function vTasks() {
               : ""
         }`
       : "";
+  const t0 = today(),
+    icCheck = ic("check"); // einmal je Liste statt je Karte
   const card = (x) => {
     const blk = !x.done && blockedBy(x),
       pre = x.after && S.tasks.find((y) => y.id === x.after);
-    return `<div class="card row sp" ${blk ? 'style="opacity:.75"' : ""}><div style="flex:1;min-width:0" data-a="editTask" data-id="${esc(x.id)}"><div class="${x.done ? "done" : ""}">${esc(x.title)}</div><div class="mut">${esc(x.prio)} · ${esc(x.area)}${x.due ? " · Frist " + fmt(x.due) : ""}${x.due && !x.done && x.due < today() ? " · überfällig" : ""}${x.rep ? " · 🔁 " + TASK_REP[x.rep] : ""}${x.min ? " · ⏱ " + wpStd(x.min) : ""}</div>${blk ? `<div class="mut">⏳ wartet auf: ${esc(blk.title)}</div>` : pre && !x.done ? `<div class="mut">nach: ${esc(pre.title)} ✓</div>` : ""}${msr(x)}</div><button class="s" data-a="toggle" data-id="${esc(x.id)}">${x.done ? "Wieder öffnen" : "Erledigt"}</button></div>`;
+    // ab 2.36: kompakte Karte – Priorität als Farbe/Chip, Überfällig-Kennzeichen, Abhängigkeit, kleinerer Erledigt-Knopf
+    const od = x.due && !x.done && x.due < t0,
+      pr = ["hoch", "mittel", "niedrig"].includes(x.prio) ? x.prio : "mittel";
+    return `<div class="card tcard tp-${pr}${od ? " tod" : ""}${blk ? " tblk" : ""}"><div class="tmain" data-a="editTask" data-id="${esc(x.id)}"><div class="ttl${x.done ? " done" : ""}">${esc(x.title)}</div><div class="tmeta"><span class="chip tpr">${esc(x.prio)}</span>${od ? `<span class="chip tbad">überfällig · ${fmt(x.due)}</span>` : x.due ? `<span class="mut">Frist ${fmt(x.due)}</span>` : ""}<span class="mut">${esc(x.area)}${x.rep ? " · " + TASK_REP[x.rep] : ""}${x.min ? " · " + wpStd(x.min) : ""}</span></div>${blk ? `<div class="mut">wartet auf: ${esc(blk.title)}</div>` : pre && !x.done ? `<div class="mut">nach: ${esc(pre.title)} ✓</div>` : ""}${msr(x)}</div><button class="s tdone" data-a="toggle" data-id="${esc(x.id)}">${x.done ? "Wieder öffnen" : icCheck + "Erledigt"}</button></div>`;
   };
   return (
     `<div class="pghead"><h1>Aufgaben</h1><button class="p" data-a="newTask">${ic("plus")}Neu</button></div>` +
@@ -174,10 +186,10 @@ function vMore() {
     oc = openConflicts(),
     th = themeGet();
   return `<h1>Mehr</h1><p class="mut" style="margin:0 2px 4px">Werkzeuge, Geräte und Einstellungen.</p>
-${IS_TEST && typeof demoCard === "function" ? demoCard() : ""}<div class="sec">Werkzeuge</div><div class="lgrp">${lrow("fin", "finance", "gold", "Finanzen", "Einnahmen, laufende Kosten, Liquidität und Prognose – nur auf deinen Geräten")}${lrow("dat", "stripe", "blau", "Stripe und Besucherzahlen", "Monatssummen aus Stripe und Besuche der Webseite, nur lesend abgerufen")}${lrow("lage", "compass", "tuerkis", "Lage und Fristen", "Alle Bereiche und Fristen der nächsten 30 Tage")}${lrow("wp", "calendar", "mint", "Wochenplan", "Aufgaben und Zeitbedarf der Woche planen")}${lrow("dec", "decide", "violett", "Entscheidungen", "Optionen bewerten, Szenarien, Prüftermin – du entscheidest")}${lrow("kpi", "chart", "orange", "Kennzahlen aus der Verwaltung", "Zusammengefasste Kennzahlen automatisch übernehmen")}${lrow("mail", "mail", "rosa", "E-Mail-Antwort entwerfen", "Text einfügen, Entwurf kopieren, selbst in Gmail senden")}</div>
+${IS_TEST && typeof demoCard === "function" ? demoCard() : ""}<div class="sec">Werkzeuge</div><div class="lgrp">${lrow("fin", "finance", "gold", "Finanzen", "Einnahmen, laufende Kosten, Liquidität und Prognose – nur auf deinen Geräten")}${lrow("dat", "stripe", "blau", "Stripe und Besucherzahlen", "Monatssummen aus Stripe und Besuche der Webseite, nur lesend abgerufen")}${lrow("lage", "compass", "tuerkis", "Lage und Fristen", "Alle Bereiche und Fristen der nächsten 30 Tage")}${lrow("wp", "calendar", "mint", "Wochenplan", "Aufgaben und Zeitbedarf der Woche planen")}${lrow("dec", "decide", "violett", "Entscheidungen", "Optionen bewerten, Szenarien, Prüftermin – du entscheidest")}${lrow("report", "chart", "mint", "Wochenbericht", "Automatisch aus deinen Daten – ohne KI")}${lrow("monthRv", "calendar", "gold", "Monatsrückblick", "Monatsabschluss und Rückblick")}${lrow("kpi", "chart", "orange", "Kennzahlen aus der Verwaltung", "Zusammengefasste Kennzahlen automatisch übernehmen")}${lrow("mail", "mail", "rosa", "E-Mail-Antwort entwerfen", "Text einfügen, Entwurf kopieren, selbst in Gmail senden")}</div>
 <div class="sec">Automatik und Geräte</div><div class="lgrp">${lrow("agent", "agent", "tuerkis", "Hintergrund-Agent", agentUrl() ? esc(agentTile()) + " · Eingang, Not-Aus, Protokoll" : "Vorbereitet, noch nicht freigegeben")}${lrow("sync", "sync", "blau", "Synchronisierung iPhone ↔ iPad", esc(syncLine()))}${lrow("auto", "shield", "mint", "Autonomie und Berechtigungen", "Ablauf, Stufen und widerrufbare Berechtigungen")}${lrow("snaps", "backup", "grau", "Automatische Sicherung", "Täglicher Sicherungspunkt der letzten 7 Tage – manuelle Backups sind nicht nötig")}</div>
-${oc.length ? `<h2>Datenkonflikte</h2><p class="mut">Derselbe Eintrag wurde auf zwei Geräten unterschiedlich geändert. Bis zu deiner Entscheidung gilt die neuere Version. Nichts wurde gelöscht.</p>` + oc.map(conflictHtml).join("") : ""}
-<div class="sec">Technik</div><div class="lgrp">${lrow("diag", "pulse", "rosa", "Diagnose", "Zustand, Speichertest, Integritätsprüfung, Fehlerprotokoll – ohne Inhalte")}${lrow("aiTest", "cpu", "violett", "KI-Test auf diesem Gerät", "WebGPU: " + (gpu ? "verfügbar" : "nicht verfügbar") + " · lokales Modell testen, Daten bleiben unverändert")}<div class="lrow">${icBox("conflict", oc.length ? "orange" : "grau")}<div><b>Datenkonflikte</b><span class="mut">${oc.length ? oc.length + " offen – siehe oben" : "Keine offenen Konflikte."}</span></div></div></div>
+${oc.length ? `<h2 id="konflikte">Datenkonflikte (${oc.length})</h2><p class="mut">Derselbe Eintrag wurde auf zwei Geräten unterschiedlich geändert. Bis zu deiner Entscheidung gilt die neuere Version. Nichts wurde gelöscht.</p>` + oc.map(conflictHtml).join("") : ""}
+<div class="sec">Technik</div><div class="lgrp">${lrow("diag", "pulse", "rosa", "Diagnose", "Zustand, Speichertest, Integritätsprüfung, Fehlerprotokoll – ohne Inhalte")}${lrow("aiTest", "cpu", "violett", "KI-Test auf diesem Gerät", "WebGPU: " + (gpu ? "verfügbar" : "nicht verfügbar") + " · lokales Modell testen, Daten bleiben unverändert")}${oc.length ? "" : `<div class="lrow">${icBox("conflict", "grau")}<div><b>Datenkonflikte</b><span class="mut">Keine offenen Konflikte.</span></div></div>`}</div>
 <div class="sec">Darstellung</div><div class="card"><label>Erscheinungsbild</label><div class="seg" role="group" aria-label="Erscheinungsbild">${Object.entries(THEMES)
     .map(([k, n]) => `<button class="${th === k ? "on" : ""}" data-a="theme" data-id="${k}"${th === k ? ' aria-pressed="true"' : ' aria-pressed="false"'}>${n}</button>`)
     .join("")}</div><label for="ac">Akzentfarbe der App</label><input type="color" id="ac" value="${esc(S.accent || "#0f766e")}" style="height:48px;padding:4px"></div>

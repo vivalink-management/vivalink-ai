@@ -49,17 +49,19 @@ test("Standard ist hell – auch wenn das Gerät auf dunkel steht; dunkel und �
   expect(JSON.stringify(await state(page))).not.toContain("vl-theme");
 });
 
-test("Tagesfortschritt und Kacheln zeigen echte Daten (gelöschte Aufgaben zählen nicht)", async ({ page }) => {
+test("Tagesfortschritt, „Auf einen Blick“ und Systeme zeigen echte Daten (gelöschte Aufgaben zählen nicht)", async ({ page }) => {
   await page.clock.setFixedTime(NOW);
   await seed(page, { state: tasksState() });
   // heute erledigt: 1; heute fällig oder überfällig offen: 3 → 1 von 4 = 25 %
   await expect(page.locator("#dayProg")).toContainText("25 %");
   await expect(page.locator("#dayProg")).toContainText("1 von 4 heute fälligen Aufgaben erledigt");
   await expect(page.locator("#dayProg")).toContainText("1 überfällig");
-  await expect(page.locator(".tile", { hasText: "Aufgaben" })).toContainText("4 offen · 1 erledigt (7 Tage)");
-  await expect(page.locator(".tile", { hasText: "Gedächtnis" })).toContainText("Einträge");
-  await expect(page.locator(".tile", { hasText: "Finanzen" })).toContainText("Noch keine Einträge");
-  await expect(page.locator(".tile", { hasText: "Hintergrund-Agent" })).toContainText("Nicht eingerichtet");
+  // ab 2.36: keine Navigationskacheln mehr; Zahlen kompakt unter „Auf einen Blick“, Zustand unter „Systeme“
+  await expect(page.locator(".stats6 .stat", { hasText: "offen" }).first().locator("b")).toHaveText("4");
+  await expect(page.locator(".stats6 .stat", { hasText: "überfällig" }).locator("b")).toHaveText("1");
+  await expect(page.locator(".stats6 .stat", { hasText: "Wissen" }).locator("b")).toHaveText(/^\d+$/);
+  await expect(page.locator("#systeme .lrow", { hasText: "Finanzen" })).toContainText("Noch keine Einträge");
+  await expect(page.locator("#systeme .lrow", { hasText: "Hintergrund-Agent" })).toContainText("Nicht eingerichtet");
   // Aufgaben: Tagesziel-Balken mit demselben Wert
   await nav(page, "tasks");
   await expect(page.locator("#taskGoal")).toContainText("1 von 4 erledigt");
@@ -82,20 +84,28 @@ test("Ohne fällige Aufgaben: kein erfundener Fortschritt", async ({ page }) => 
   await expect(page.locator("#taskGoal")).toHaveCount(0);
 });
 
-test("Kacheln, KI-Chat-Karte und Navigation führen in die richtigen Bereiche", async ({ page }) => {
+test("Keine doppelte Navigation: Startseite ohne Bereichskacheln/KI-Chat-Karte; Kennzahlen und Systeme führen in die richtigen Bereiche", async ({ page }) => {
   await open(page);
-  await page.click('.tile[data-id="tasks"]');
+  // ab 2.36: Aufgaben, Gedächtnis, KI-Chat nur noch über die untere Leiste; Finanzen/Agent eindeutig unter „Mehr“ (+ Status unter „Systeme“)
+  await expect(page.locator("#app .tile")).toHaveCount(0);
+  await expect(page.locator('#app .wide[data-id="ai"]')).toHaveCount(0);
+  await expect(page.locator('#app [data-a="tab"][data-id="memory"].tile, #app [data-a="tab"][data-id="ai"]')).toHaveCount(0);
+  await page.locator(".stats6 .stat", { hasText: "offen" }).first().click();
   await expect(page.locator("#app h1")).toHaveText("Aufgaben");
   await expect(page.locator('nav button[data-id="tasks"]')).toHaveAttribute("aria-current", "page");
   await nav(page, "home");
-  await page.click('.tile[data-id="memory"]');
+  await page.locator(".stats6 .stat", { hasText: "Wissen" }).click();
   await expect(page.locator("#app h1")).toHaveText("Gedächtnis");
   await nav(page, "home");
-  await page.click('.tile[data-a="fin"]');
+  await page.click('#systeme [data-a="fin"]');
   await expect(page.locator("#sheet")).toBeVisible();
   await expect(page.locator("#sheet")).toContainText("Finanzen");
   await page.click('#sheet button[data-a="close"]');
-  await page.click('.wide[data-id="ai"]');
+  // Finanzen und Hintergrund-Agent bleiben unter „Mehr“ erreichbar (je genau ein Eintrag)
+  await nav(page, "more");
+  await expect(page.locator('#app .lrow[data-a="fin"]')).toHaveCount(1);
+  await expect(page.locator('#app .lrow[data-a="agent"]')).toHaveCount(1);
+  await nav(page, "ai");
   await expect(page.locator('nav button[data-id="ai"]')).toHaveClass(/on/);
   // jede Schaltfläche der Navigation: Symbol und Beschriftung
   for (const [id, l] of [["home", "Start"], ["tasks", "Aufgaben"], ["memory", "Gedächtnis"], ["studio", "Studio"], ["ai", "KI-Chat"], ["more", "Mehr"]]) {
