@@ -48,6 +48,8 @@
   - Neue Prüfung unter Mehr › Diagnose › Darstellung prüfen. Sie misst auf dem Gerät Anzeigezoom von iOS, Seitenzoom,
     Lage in Bruchteilen von Bildpunkten und Grafikebenen, mit Vergleichszeilen.
   - Bewusst keine weitere vermutete Korrektur (`docs/DARSTELLUNG.md`).
+- **Leistung:** `today()` und `fmt()` ohne `toLocaleDateString` (je Aufruf ein neues Formatierungsobjekt) – gleiches
+  Ergebnis; Gedächtnis-Tab mit 500 Einträgen 149 → 70 ms (Chromium, Median aus 5 Runden).
 
 ## 2.38.0 (10.12.2026) – bereichsübergreifendes Lagebild, Phasenlogik, Lernen aus Rückmeldungen, ehrlichere Finanzen
 
