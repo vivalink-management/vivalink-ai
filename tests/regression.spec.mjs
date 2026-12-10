@@ -20,9 +20,16 @@ test("Start: Übersicht, Empfehlungen, Meetup, Kennzahlen, Navigation", async ({
   for (const t of ["offen", "überfällig", "Wissen", "Entscheidungen"]) await expect(page.locator(".stat span", { hasText: t })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Empfehlungen" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Nächstes Meetup" })).toBeVisible();
-  await expect(page.locator('[data-a="met"]')).toHaveCount(0); // ohne Werte eingeklappt
+  // ab 2.36.1: standardmäßig nur das 2×2-Raster der vier zentralen Kennzahlen, alles Weitere unter „Alle Kennzahlen“
+  await expect(page.locator('#kpis [data-a="met"]')).toHaveCount(4);
+  await expect(page.locator('#kpis')).toContainText("Registrierungen");
+  await expect(page.locator('#kpis')).toContainText("Aktive Nutzer");
+  await expect(page.locator('#kpis')).toContainText("Meetup-Anmeldungen");
+  await expect(page.locator('#kpis')).toContainText("Umsatz");
+  await expect(page.locator('.card[data-a="met"]')).toHaveCount(0);
   await page.click('button[data-a="allMet"]');
-  await expect(page.locator('[data-a="met"]')).toHaveCount(METRICS);
+  await expect(page.locator('.card[data-a="met"]')).toHaveCount(METRICS);
+  await expect(page.locator('button[data-a="allMet"]')).toHaveText("Weniger anzeigen");
   for (const id of ["tasks", "memory", "ai", "more", "home"]) {
     await nav(page, id);
     await expect(page.locator(`nav button[data-id="${id}"]`)).toHaveClass(/on/);
@@ -157,7 +164,9 @@ test("Arbeitsaufträge: alle 7 Vorlagen, Vertrauliches ausgeschlossen, Optionen,
 
 test("Kennzahlen: Wert, Ziel, Vergleich, Entfernen, früherer Stand", async ({ page }) => {
   await seed(page, { state: v2State() });
-  await expect(page.locator('[data-a="met"][data-id="m_reg_total"]')).toContainText("Früherer Stand");
+  await expect(page.locator('#kpis [data-a="met"][data-id="m_reg_total"]')).toContainText("früherer Stand"); // 2×2-Raster
+  await page.click('button[data-a="allMet"]');
+  await expect(page.locator('.card[data-a="met"][data-id="m_reg_total"]')).toContainText("Früherer Stand");
   await page.click('[data-a="met"][data-id="m_reg_week"]');
   await expect(page.locator("#sheet")).toContainText("7 Tage: +2 (+29 %)");
   await page.fill("#v-v", "abc");

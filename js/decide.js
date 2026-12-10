@@ -181,9 +181,9 @@ function decFindings(add, T = S, t = today()) {
     return !!(x && !x.offen);
   };
   const faellig = L.filter((d) => d.status === "entschieden" && d.pruefAm && d.pruefAm <= t && !d.ergebnis && !gemessen(d));
-  if (faellig.length) add("dec-pruef", "dec", 2, "fakt", faellig.length + " Entscheidung(en) auswerten", "Prüftermin erreicht: festhalten, ob die Erwartung eingetreten ist (Mehr › Entscheidungen).", faellig.slice(0, 3).map((d) => d.titel + ": Prüftermin " + fmt(d.pruefAm)), "more");
+  if (faellig.length) add("dec-pruef", "dec", 2, "fakt", pl(faellig.length, "Entscheidung", "Entscheidungen") + " auswerten", "Prüftermin erreicht: festhalten, ob die Erwartung eingetreten ist (Mehr › Entscheidungen).", faellig.slice(0, 3).map((d) => d.titel + ": Prüftermin " + fmt(d.pruefAm)), "more");
   const alt = L.filter((d) => d.status === "offen" && ago(d.erstellt) > 14);
-  if (alt.length) add("dec-offen", "dec", 1, "fakt", alt.length + " Entscheidung(en) seit über 2 Wochen offen", "Entscheiden, verwerfen oder fehlende Angaben ergänzen (Mehr › Entscheidungen).", alt.slice(0, 3).map((d) => d.titel + " (seit " + fmt(d.erstellt) + ")"), "more");
+  if (alt.length) add("dec-offen", "dec", 1, "fakt", pl(alt.length, "Entscheidung", "Entscheidungen") + " seit über 2 Wochen offen", "Entscheiden, verwerfen oder fehlende Angaben ergänzen (Mehr › Entscheidungen).", alt.slice(0, 3).map((d) => d.titel + " (seit " + fmt(d.erstellt) + ")"), "more");
   const q = decTrefferquote(T, t);
   if (q.n >= 3 && q.quote < 50) add("dec-quote", "dec", 2, "einschaetzung", "Trefferquote deiner Prognosen: " + q.quote + " %", "Erwartungen vorsichtiger ansetzen oder kleiner testen, bevor du dich festlegst.", [q.n + " ausgewertete Entscheidungen."], "more");
 }

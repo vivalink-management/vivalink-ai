@@ -1,5 +1,32 @@
 # Änderungsprotokoll
 
+## 2.36.1 (10.12.2026) – Schneller, kompaktere Startseite, klügere Empfehlungen, klarere Sprache
+
+- **Leistung:** Die Aufgabenliste zeichnet lange Listen seitenweise (40 Karten, dann „Weitere … anzeigen“; ebenso die
+  erledigten) und ohne Symbolgrafik je Karte – behebt den in WebKit gemessenen Rückschritt des Aufgaben-Tabs aus 2.36.0.
+  Hinweise (Regelmotor) werden während einer Darstellung nur einmal berechnet statt mehrfach.
+- **Startseite kompakter:** Kennzahlen als 2×2-Raster mit den vier zentralen Werten (Registrierungen, Aktive Nutzer,
+  Meetup-Anmeldungen, Umsatz = Zahlungen, ersatzweise Einnahmen; die Quelle steht dabei). Historische
+  Formular-Registrierungen zählen nie hinein. Ziele, Entwicklungen und alle Kennzahlen unter „Alle Kennzahlen“
+  (vorher stand „Entwicklungen“ zusätzlich zu den Kennzahlen auf der Startseite). Wochenbericht oben nur noch mit den
+  wichtigsten Entwicklungen (höchstens 3 Zeilen); der ganze Bericht ist einen Tipp entfernt.
+- **Empfehlungen:** Inhaltlich gleiche Hinweise werden auch bei anderem Wortlaut zusammengefasst (Themen statt Wörter).
+  Einladungs- und Erinnerungsrunden warten, solange beim Meetup der Ort fehlt oder die Kunden-App bekanntermaßen noch
+  nicht veröffentlicht ist – die fehlende Voraussetzung rückt nach vorn. Jeder Hinweis zeigt seine Art: Problem,
+  fehlende Info, Annahme oder Vorschlag. Kürzlich (7 Tage) als Aufgabe erledigte Hinweise erscheinen erst wieder, wenn
+  das Problem danach weiter besteht. Über 21 Tage unveränderte Hinweise werden gekennzeichnet und nicht mehr unter den
+  wichtigsten drei geführt (außer bei hoher Dringlichkeit). KI-Vorschläge aus mehreren Wochenanalysen ohne Doppeltes;
+  vorhandene Aufgaben sind markiert. Keine zusätzliche KI-Anfrage.
+- **Hintergrund-Agent:** kompaktere Vorgangskarten, kürzere Zusammenfassung (Details weiter aufklappbar), für jeden
+  Vorgang ein klarer nächster Schritt, Störungen deutlich von Hinweisen und Vorschlägen getrennt. Not-Aus, Stufen und
+  Berechtigungen unverändert.
+- **„Schließen“ immer erreichbar:** lange oder aufklappbare Fenster haben oben eine mitlaufende Schließen-Leiste.
+- **Sprache:** Einzahl/Mehrzahl statt „(e)“, „(n)“ oder „Beitrag/Beiträge“ (z. B. „1 Datenkonflikt lösen“,
+  „3 Instagram-Beiträge warten auf Freigabe“); Stripe: „Die Stripe-Daten für Dezember wurden vollständig abgerufen“.
+- Keine Änderung an Datenformat, Synchronisierung, Agent, Rechten, Kostengrenzen oder Unternehmensdaten.
+- Tests: neu `tests/ui-2361.spec.mjs` (7 Tests), Layoutprüfung ergänzt; angepasste Erwartungen an die neue Startseite
+  und an die korrigierten Texte.
+
 ## 2.36.0 (10.12.2026) – Schneller, eindeutige Navigation, Startseite als Management-Übersicht, Agent gegliedert
 
 - **Fehler Synchronisierung („Nächstes Meetup: unterschiedlich geändert“, iPhone 10.12.):** Ursache nachgewiesen. Zwei

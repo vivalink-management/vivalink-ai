@@ -39,7 +39,7 @@ test("Verzweigung im Gedächtnis: wird erkannt, angezeigt, als Befund gemeldet u
   await seed(page, { state: v1State() });
   await editM2Locally(page);
   await importText(page, deviceBWithEdit());
-  await expectToast(page, "1 Konflikt(e) zu entscheiden");
+  await expectToast(page, "1 Konflikt zu entscheiden");
   let s = await state(page);
   expect(s.memory.filter((m) => m.active && m.supersedes === "m2")).toHaveLength(2);
   const c = s.conflicts.find((x) => x.kind === "fork");
@@ -47,7 +47,7 @@ test("Verzweigung im Gedächtnis: wird erkannt, angezeigt, als Befund gemeldet u
   await nav(page, "home");
   // ab 2.36: Startseite nur kompakter Hinweis (einmal) mit direktem Sprung in den zentralen Bereich unter „Mehr“
   const hint = page.locator('#today [data-a="konflikte"]');
-  await expect(hint).toContainText("1 Datenkonflikt(e) entscheiden");
+  await expect(hint).toContainText("1 Datenkonflikt lösen");
   await expect(page.locator(".card.rec", { hasText: "Datenkonflikt" })).toHaveCount(0);
   await hint.click();
   await expect(page.locator("#konflikte")).toBeInViewport();

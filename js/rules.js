@@ -25,7 +25,15 @@ function ratioFindings(add) {
   if (ir && ir.value < 20)
     add("q-invite", "metric", 1, "annahme", `Annahmequote der Einladungen niedrig (${num(ir.value)} %)`, "Einladungstext, Zeitpunkt und Zielgruppe prüfen; eine Variante testen und in zwei Wochen vergleichen.", ["Richtwert (Annahme): mindestens 20 %."], "ai");
 }
+/* ab 2.36.1: Ergebnis nur während EINER Darstellung wiederverwenden (die Startseite fragt mehrfach). render() setzt
+   FIND_MEMO auf {} und danach wieder auf null – außerhalb davon wird immer neu ausgewertet. */
+let FIND_MEMO = null;
 function findings() {
+  if (!FIND_MEMO) return findingsCalc();
+  if (!FIND_MEMO.F) FIND_MEMO.F = findingsCalc();
+  return FIND_MEMO.F.slice();
+}
+function findingsCalc() {
   const F = [],
     t = today(),
     now = Date.now(),
@@ -41,7 +49,7 @@ function findings() {
       "task",
       3,
       "fakt",
-      od.length + " Aufgabe(n) überfällig",
+      pl(od.length, "Aufgabe", "Aufgaben") + " überfällig",
       "Erledige sie oder setze realistische neue Fristen.",
       od.slice(0, 5).map((x) => `${x.title}: Frist ${fmt(x.due)}, ${ago(x.due)} Tage überschritten`),
       "tasks",
@@ -65,7 +73,7 @@ function findings() {
       "task",
       1,
       "fakt",
-      hn.length + " wichtige Aufgabe(n) ohne Frist",
+      pl(hn.length, "wichtige Aufgabe", "wichtige Aufgaben") + " ohne Frist",
       "Lege Fristen fest.",
       hn.slice(0, 5).map((x) => x.title),
       "tasks",
@@ -77,7 +85,7 @@ function findings() {
       "task",
       1,
       "fakt",
-      st.length + " Aufgabe(n) seit über 14 Tagen offen",
+      pl(st.length, "Aufgabe", "Aufgaben") + " seit über 14 Tagen offen",
       "Erledige, plane oder streiche sie.",
       st.slice(0, 5).map((x) => `${x.title}: ${Math.floor((now - x.updatedAt) / 864e5)} Tage offen`),
       "tasks",
@@ -124,7 +132,7 @@ function findings() {
       "memory",
       2,
       "fakt",
-      nr.length + " Entscheidung(en) ohne Ergebnis",
+      pl(nr.length, "Entscheidung", "Entscheidungen") + " ohne Ergebnis",
       "Trage ein, was daraus geworden ist. So bleibt nachvollziehbar, was gewirkt hat – auch für die KI, die dein Gedächtnis als Grundlage nutzt.",
       nr.slice(0, 5).map((m) => `${m.title}: ${ago(m.date)} Tage ohne Ergebnis`),
       "memory",
@@ -136,7 +144,7 @@ function findings() {
       "memory",
       1,
       "fakt",
-      eo.length + " Einschätzung(en) seit über 60 Tagen ungeprüft",
+      pl(eo.length, "Einschätzung", "Einschätzungen") + " seit über 60 Tagen ungeprüft",
       "Prüfe, ob sie noch stimmen, und bestätige oder ändere sie.",
       eo.slice(0, 5).map((m) => m.title),
       "memory",
@@ -224,7 +232,7 @@ function findings() {
       "metric",
       2,
       "fakt",
-      oo.length + " Kennzahl(en) nur mit früherem Stand",
+      pl(oo.length, "Kennzahl", "Kennzahlen") + " nur mit früherem Stand",
       "Trage den aktuellen Wert ein. Später kommt er automatisch aus der Verwaltung.",
       oo,
       null,
@@ -328,13 +336,13 @@ function findings() {
     if (Number(t.slice(8)) >= 20 && !SP.some((p) => (p.date || "").startsWith(nm)))
       add("ig-plan", "studio", 1, "fakt", "Instagram-Plan für " + new Date(nm + "-15T12:00").toLocaleDateString("de-DE", { month: "long" }) + " fehlt", "Erstelle im Studio den Monatsplan.", ["Für den nächsten Monat ist noch kein Beitrag geplant."], "studio");
     const wait = SP.filter((p) => p.status === "entwurf" && p.date && p.date >= t && p.date <= in7);
-    if (wait.length) add("ig-wait", "studio", 2, "fakt", wait.length + " Instagram-Beitrag/Beiträge warten auf Freigabe", "Prüfe und gib sie im Studio frei.", wait.slice(0, 5).map((p) => `${fmt(p.date)}: ${p.title}`), "studio");
+    if (wait.length) add("ig-wait", "studio", 2, "fakt", (wait.length === 1 ? "1 Instagram-Beitrag wartet" : wait.length + " Instagram-Beiträge warten") + " auf Freigabe", "Prüfe und gib sie im Studio frei.", wait.slice(0, 5).map((p) => `${fmt(p.date)}: ${p.title}`), "studio");
     else if (!SP.some((p) => p.date && p.date >= t && p.date <= in7 && p.status !== "abgelehnt"))
       add("ig-none", "studio", 1, "fakt", "Keine Instagram-Beiträge für die nächsten 7 Tage", "Erstelle Beiträge im Studio.", ["Für die nächsten 7 Tage ist nichts geplant."], "studio");
     const due = SP.filter((p) => p.status === "freigegeben" && p.date && p.date <= t);
-    if (due.length) add("ig-due", "studio", 2, "fakt", due.length + " freigegebene(r) Beitrag/Beiträge zur Veröffentlichung fällig", "Im Studio öffnen → „Teilen (Instagram)“ → danach „Als veröffentlicht markieren“.", due.slice(0, 5).map((p) => `${fmt(p.date)} ${p.time}: ${p.title}`), "studio");
+    if (due.length) add("ig-due", "studio", 2, "fakt", (due.length === 1 ? "1 freigegebener Beitrag ist" : due.length + " freigegebene Beiträge sind") + " zur Veröffentlichung fällig", "Im Studio öffnen → „Teilen (Instagram)“ → danach „Als veröffentlicht markieren“.", due.slice(0, 5).map((p) => `${fmt(p.date)} ${p.time}: ${p.title}`), "studio");
     const unr = SP.filter((p) => p.status === "veroeffentlicht" && !p.metrics && p.publishedAt && now - p.publishedAt > 3 * 864e5);
-    if (unr.length) add("ig-rate", "studio", 1, "fakt", unr.length + " veröffentlichte(r) Beitrag/Beiträge ohne Ergebnisse", "Trage Reichweite und Interaktionen ein – daraus lernt die Planung.", unr.slice(0, 5).map((p) => p.title), "studio");
+    if (unr.length) add("ig-rate", "studio", 1, "fakt", (unr.length === 1 ? "1 veröffentlichter Beitrag" : unr.length + " veröffentlichte Beiträge") + " ohne Ergebnisse", "Trage Reichweite und Interaktionen ein – daraus lernt die Planung.", unr.slice(0, 5).map((p) => p.title), "studio");
   }
   /* Technische Selbstüberwachung: Datenkonflikte und Fehler im technischen Protokoll */
   const oc = openConflicts();
@@ -344,7 +352,7 @@ function findings() {
       "system",
       3,
       "fakt",
-      oc.length + " Datenkonflikt(e) beim Zusammenführen",
+      pl(oc.length, "Datenkonflikt", "Datenkonflikte") + " beim Zusammenführen",
       "Entscheide unter „Mehr › Datenkonflikte“, welche Version gilt. Bis dahin gilt die neuere.",
       ["Derselbe Eintrag wurde auf zwei Geräten unterschiedlich geändert.", "Keine Version wurde gelöscht."],
       "more",
@@ -356,7 +364,7 @@ function findings() {
       "system",
       1,
       "fakt",
-      errs.length + " technische(r) Fehler in den letzten 7 Tagen",
+      errs.length + (errs.length === 1 ? " technischer Fehler" : " technische Fehler") + " in den letzten 7 Tagen",
       "Öffne „Mehr › Diagnose“ und kopiere den Diagnosebericht für einen Reparaturauftrag.",
       errs.slice(-3).map((e) => e.code + ": " + e.msg),
       "more",
@@ -388,19 +396,161 @@ function findings() {
   const md = typeof kpiMeetupFinding === "function" ? kpiMeetupFinding() : null;
   if (md) add("mt-verw", "meetup", 2, "fakt", md.title, md.detail, ["Quelle: Kennzahlen aus der Verwaltung"], null);
   const sg = S.suggest || {},
-    hasT = (id) => S.tasks.some((x) => !x.done && x.fid === id);
-  return F.filter((f) => {
-    const s = sg[f.id];
-    // Ausgeblendet bis zum Datum; „Nicht relevant“ zusätzlich nur bei gleicher oder geringerer Dringlichkeit
-    const hidden = s && (s.until > t || (s.mode === "nope" && s.sev != null && f.sev <= s.sev));
-    return !hidden && !hasT(f.id);
-  }).sort((a, b) => b.score - a.score);
+    hasT = (id) => S.tasks.some((x) => !x.done && !x.deleted && x.fid === id),
+    // ab 2.36.1: vor kurzem (7 Tage) als Aufgabe erledigt → erst wieder zeigen, wenn das Problem danach weiter besteht
+    solved = (f) => f.sev < 3 && S.tasks.some((x) => x.done && !x.deleted && x.fid === f.id && x.doneAt && now - x.doneAt < 7 * 864e5);
+  return recRefine(
+    F.filter((f) => {
+      const s = sg[f.id];
+      // Ausgeblendet bis zum Datum; „Nicht relevant“ zusätzlich nur bei gleicher oder geringerer Dringlichkeit
+      const hidden = s && (s.until > t || (s.mode === "nope" && s.sev != null && f.sev <= s.sev));
+      return !hidden && !hasT(f.id) && !solved(f);
+    }),
+  ).sort((a, b) => b.score - a.score);
+}
+
+/* ---------- ab 2.36.1: Empfehlungen verfeinern (feste Regeln, keine zusätzliche KI-Anfrage) ----------
+   1. Bedeutung statt Wortlaut: Begriffe werden auf Themen abgebildet (z. B. „Einladungsrunde“, „einladen“, „Einladungen“
+      → einladen). Inhaltlich gleiche Hinweise werden zusammengefasst: der dringlichere bleibt, der andere zeigt auf ihn (dupOf).
+   2. Voraussetzungen: Einladungs- und Erinnerungsrunden warten, solange beim anstehenden Meetup der Ort fehlt oder die
+      Kunden-App bekanntermaßen noch nicht veröffentlicht ist (wait). Der Hinweis bleibt sichtbar unter „Alle Hinweise“.
+   3. Art: Problem, fehlende Information, Annahme oder Vorschlag (art) – getrennt von Fakt/Annahme (Beleglage).
+   4. Veraltet: unverändert seit über 21 Tagen sichtbar → gekennzeichnet (stale) und nicht mehr unter den wichtigsten drei,
+      außer bei hoher Dringlichkeit. Verschwindet ein Hinweis, beginnt die Zählung bei seiner Wiederkehr neu. */
+const REC_THEMEN = [
+  [/einlad|invite/, "einladen"],
+  [/erinner|reminder|nachfass/, "erinnern"],
+  [/reaktiv|inaktiv/, "reaktivieren"],
+  [/anmeld|registrier|sign/, "anmelden"],
+  [/meetup|treffen|veranstalt|event/, "meetup"],
+  [/instagram|beitr[aä]g|post|story|reel/, "instagram"],
+  [/frist|fällig|überfällig|termin/, "frist"],
+  [/aufgabe/, "aufgabe"],
+  [/kennzahl|wert|messung/, "kennzahl"],
+  [/einnahm|ausgab|umsatz|zahlung|finanz|kosten|stripe/, "finanzen"],
+  [/absag|nichterschein|no-?show/, "absage"],
+  [/ort\b|location|raum/, "ort"],
+  [/konflikt/, "konflikt"],
+  [/entscheid/, "entscheidung"],
+  [/gedächtnis|wissen|einschätzung/, "wissen"],
+  [/sync|synchron/, "sync"],
+];
+function recThemen(txt) {
+  const w = String(txt || "").toLowerCase(),
+    out = new Set();
+  for (const [re, k] of REC_THEMEN) if (re.test(w)) out.add(k);
+  return out;
+}
+/* gleiche Absicht: gleiche Themen (mindestens zwei, ≥ 75 % Überschneidung) oder sehr ähnlicher Titel */
+function sameIntent(a, b) {
+  if (typeof similarTitle === "function" && similarTitle(a, b)) return true;
+  const A = recThemen(a),
+    B = recThemen(b);
+  if (A.size < 2 || B.size < 2) return false;
+  const n = [...A].filter((x) => B.has(x)).length;
+  return n >= 2 && n / Math.max(A.size, B.size) >= 0.75;
+}
+/* Kunden-App veröffentlicht? true/false aus Agent-Überwachung (App Store gefunden) oder bestätigtem Gedächtniseintrag; sonst null */
+function kundenAppLive() {
+  const z = typeof AGENT !== "undefined" && AGENT && AGENT.status && AGENT.status.ueberwachung && AGENT.status.ueberwachung.ziele;
+  if (Array.isArray(z) && z.some((x) => /app ?store|kunden-?app/i.test(x.name || "") && x.ok === true)) return true;
+  const m = S.memory
+    .filter((x) => x.active && !x.deleted && x.status === "confirmed" && /kunden-?app/i.test(x.title + " " + x.text))
+    .sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+  if (!m) return null;
+  const tx = (m.title + " " + m.text).toLowerCase();
+  if (/(noch )?nicht (mehr )?(veröffentlicht|live|im app ?store|freigegeben)|unveröffentlicht|in (der )?(app-?store-?)?prüfung|noch in entwicklung/.test(tx)) return false;
+  if (/veröffentlicht|ist live|im app ?store (verfügbar|erhältlich)/.test(tx)) return true;
+  return null;
+}
+const REC_ART = { problem: "Problem", info: "Fehlende Info", annahme: "Annahme", vorschlag: "Vorschlag" };
+let FSEEN = null;
+function recRefine(F) {
+  const t = today();
+  // Art
+  for (const f of F) {
+    const tx = f.title + " " + f.action;
+    f.art =
+      f.kind === "annahme"
+        ? "annahme"
+        : /fehl|unbekannt|kein(e|en)? (wert|angabe|nächstes)|ohne (frist|ergebnis|wert|inhalt)|nicht angelegt|noch nicht|unvollständig/i.test(f.title)
+          ? "info"
+          : f.sev >= 2
+            ? "problem"
+            : "vorschlag";
+    f.themen = recThemen(tx);
+  }
+  // Voraussetzungen
+  const u = S.meetup || {},
+    dy = u.date ? Math.round((new Date(u.date + "T12:00") - new Date(t + "T12:00")) / 864e5) : null,
+    ortFehlt = !u.place && (dy == null || dy >= 0),
+    app = kundenAppLive();
+  for (const f of F) {
+    const runde = f.themen.has("einladen") || f.themen.has("erinnern") || f.themen.has("reaktivieren");
+    if (!runde || f.g === "task") continue;
+    if (ortFehlt && (f.g === "meetup" || f.themen.has("meetup"))) f.wait = "Erst den Ort des Meetups festlegen – eine Einladung ohne Ort wirkt nicht.";
+    else if (app === false && f.g !== "meetup") f.wait = "Erst wenn die Kunden-App veröffentlicht ist – vorher erreicht eine Einladungsrunde niemanden in der App.";
+  }
+  // Die Voraussetzung selbst wird wichtiger, wenn andere Hinweise auf sie warten
+  if (F.some((f) => f.wait && /Ort/.test(f.wait))) for (const f of F) if (f.id === "mt-ms" || f.id === "mt-no") (f.score += 5), (f.unlocks = true);
+  // Zusammenfassen (stärkerer zuerst)
+  const by = [...F].sort((a, b) => b.score - a.score);
+  for (let i = 0; i < by.length; i++) {
+    const f = by[i];
+    if (f.dupOf) continue;
+    for (let j = i + 1; j < by.length; j++) {
+      const g = by[j];
+      if (g.dupOf || g.g === "task" || f.g === "task" || /^ms-/.test(g.id)) continue;
+      if (sameIntent(f.title + ": " + f.action, g.title + ": " + g.action)) {
+        g.dupOf = f.id;
+        (f.merged = f.merged || []).push(g.title);
+      }
+    }
+  }
+  // Veraltet (nur Anzeige; lokal auf diesem Gerät gemerkt, nicht synchronisiert)
+  try {
+    if (!FSEEN) FSEEN = JSON.parse(localStorage.getItem("vl-fseen") || "{}") || {};
+    const next = {};
+    for (const f of F) {
+      next[f.id] = FSEEN[f.id] || t;
+      const d = Math.round((new Date(t + "T12:00") - new Date(next[f.id] + "T12:00")) / 864e5);
+      if (d > 21) f.stale = d;
+    }
+    const a = JSON.stringify(next);
+    if (a !== JSON.stringify(FSEEN)) localStorage.setItem("vl-fseen", a);
+    FSEEN = next;
+  } catch (e) {}
+  return F;
+}
+/* KI-Vorschläge aus mehreren Wochenanalysen: inhaltlich gleiche Punkte nur einmal (der neueste bleibt),
+   Punkte, die es schon als offene Aufgabe gibt, werden markiert. Gespeichertes bleibt unverändert. */
+function proposalsDeduped() {
+  if (typeof PROPOSALS === "undefined" || !Array.isArray(PROPOSALS)) return [];
+  const seen = [],
+    open = liveTasks().filter((x) => !x.done);
+  return [...PROPOSALS]
+    .sort((a, b) => b.at - a.at)
+    .map((pr) => ({
+      ...pr,
+      items: pr.items
+        .filter((it) => {
+          if (seen.some((s) => sameIntent(s, it.title))) return false;
+          seen.push(it.title);
+          return true;
+        })
+        .map((it) => {
+          const d = open.find((y) => sameIntent(y.title, it.title));
+          return d ? { ...it, dup: d.title } : it;
+        }),
+    }))
+    .filter((pr) => pr.items.length);
 }
 function pickTop(F) {
   const n = {},
     o = [];
   for (const f of F) {
     if (f.sev < 1) continue; // Hinweise ohne Dringlichkeit nur unter „Alle Hinweise“
+    if (f.dupOf || f.wait || (f.stale && f.sev < 3)) continue; // ab 2.36.1: zusammengefasst, wartet oder veraltet
     if (o.length >= 3) break;
     if ((n[f.g] || 0) < 2) {
       o.push(f);
@@ -415,7 +565,8 @@ function pickTop(F) {
 /* fCard (Darstellung eines Befunds) liegt in js/advice.js */
 function topHtml(skip) {
   // ab 2.36: Befunde, die die Startseite schon an anderer Stelle im Detail zeigt (z. B. überfällige Aufgaben), nicht doppelt
-  const F = skip && skip.size ? findings().filter((f) => !skip.has(f.id)) : findings(),
+  // ab 2.36.1: zusammengefasste Hinweise erscheinen nur noch in ihrem Haupthinweis
+  const F = findings().filter((f) => !f.dupOf && !(skip && skip.size && skip.has(f.id))),
     top = pickTop(F);
   return (
     (top.length

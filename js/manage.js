@@ -97,7 +97,7 @@ function todayList(T = S) {
     L = [];
   const add = (rank, title, why, a, id, extra = {}) => L.push({ rank, title, why, a, id, ...extra });
   const cf = typeof openConflicts === "function" ? openConflicts().length : 0;
-  if (cf) add(100, cf + " Datenkonflikt(e) entscheiden", "Bis zur Entscheidung gilt die neuere Version – die andere bleibt erhalten.", "konflikte", "");
+  if (cf) add(100, pl(cf, "Datenkonflikt", "Datenkonflikte") + " lösen", "Bis zur Entscheidung gilt die neuere Version – die andere bleibt erhalten.", "konflikte", "");
   if (T.studio) {
     const P = livePosts(T);
     for (const p of P.filter((x) => x.status === "freigegeben" && x.date && x.date <= t && !x.demo).slice(0, 3))
@@ -111,14 +111,14 @@ function todayList(T = S) {
   for (const x of due.slice(0, 4))
     add(x.due < t ? 70 : 60, x.title, (x.due < t ? `Frist ${fmt(x.due)} überschritten` : "Frist heute") + ` · Priorität ${x.prio}${T.tasks.some((y) => y.after === x.id && !y.done) ? " · andere Aufgaben warten darauf" : ""}.`, "editTask", x.id, { src: "task", over: x.due < t });
   // ab 2.36: weitere fällige Aufgaben nur als Zusammenfassung (keine lange Liste auf der Startseite)
-  if (due.length > 4) add(59, "Weitere " + (due.length - 4) + " fällige Aufgabe(n)", "In der Aufgabenliste nach Dringlichkeit geordnet.", "tab", "tasks", { src: "task", over: due.slice(4).some((x) => x.due < t) });
+  if (due.length > 4) add(59, "Weitere " + pl(due.length - 4, "fällige Aufgabe", "fällige Aufgaben"), "In der Aufgabenliste nach Dringlichkeit geordnet.", "tab", "tasks", { src: "task", over: due.slice(4).some((x) => x.due < t) });
   for (const x of liveTasks(T).filter((y) => y.measure && !y.measure.outcome && y.measure.checkAt <= t).slice(0, 2)) add(50, "Maßnahme auswerten: " + x.title, "Prüftermin erreicht – kurz festhalten, ob es aus deiner Sicht gewirkt hat.", "tab", "tasks");
   // ab 2.32: Zahlungen der nächsten 3 Tage und Fristen im Agent-Eingang (nur Anzahl – Inhalte stehen im Eingang)
   if (typeof lageItems === "function") {
     const I = lageItems(T, t, 3);
     for (const x of I.filter((y) => y.src === "fin" && y.title !== "Kontostand abgleichen").slice(0, 2)) add(x.d <= t ? 58 : 45, x.title, (x.d === t ? "Heute fällig" : "Fällig am " + fmt(x.d)) + " · " + x.detail + ".", "fin", "");
     const ag = I.filter((y) => y.src === "agent" && y.d <= t);
-    if (ag.length) add(ag.some((y) => y.d < t) ? 75 : 65, "Agent-Eingang: " + ag.length + " Frist(en) " + (ag.some((y) => y.d < t) ? "überfällig" : "heute"), "Kundenanfragen und Hinweise mit Antwortfrist – Details im Eingang.", "agent", "");
+    if (ag.length) add(ag.some((y) => y.d < t) ? 75 : 65, "Agent-Eingang: " + pl(ag.length, "Frist", "Fristen") + " " + (ag.some((y) => y.d < t) ? "überfällig" : "heute"), "Kundenanfragen und Hinweise mit Antwortfrist – Details im Eingang.", "agent", "");
   }
   if (L.length < 3)
     for (const x of open.filter((y) => !y.due || y.due > t).slice(0, 3 - L.length)) add(20, x.title, `Nächste offene Aufgabe (Priorität ${x.prio}${x.due ? ", Frist " + fmt(x.due) : ""}).`, "editTask", x.id, { src: "task" });
@@ -132,7 +132,7 @@ function decisionsList(T = S) {
     for (const p of livePosts(T).filter((x) => x.status === "entwurf" && x.date && x.date >= today() && x.warnings && x.warnings.length).slice(0, 3))
       add("Beitrag mit Prüfhinweis: " + p.title, p.warnings[0], "stOpenNext", p.id);
   for (const m of T.memory.filter((x) => x.active && x.cat === "Entscheidung" && x.status === "unknown").slice(0, 3)) add("Offene Entscheidung: " + m.title, "Im Gedächtnis als „unbekannt“ markiert.", "tab", "memory");
-  if (typeof PROPOSALS !== "undefined") for (const pr of PROPOSALS) add("KI-Vorschläge prüfen: " + pr.items.length + " Aufgabe(n)", "Aus der Wochenanalyse vom " + new Date(pr.at).toLocaleDateString("de-DE") + " – du wählst aus, was angelegt wird.", "propOpen", pr.id);
+  for (const pr of proposalsDeduped()) add("KI-Vorschläge prüfen: " + pl(pr.items.length, "Aufgabe", "Aufgaben"), "Aus der Wochenanalyse vom " + new Date(pr.at).toLocaleDateString("de-DE") + " – Doppeltes aus früheren Analysen ist ausgeblendet, du wählst aus.", "propOpen", pr.id);
   for (const x of liveTasks(T).filter((y) => y.decision && !y.done).slice(0, 3)) add(x.title, x.why || "Geschäftliche Entscheidung – nur durch dich.", "tab", "tasks");
   if (typeof decLive === "function")
     for (const d of decLive(T).filter((y) => y.status === "offen").slice(0, 3)) {
@@ -161,12 +161,17 @@ function developments(T = S) {
 /* Startseite: zuerst Entscheidungen, dann „Heute zu tun“ (nach Dringlichkeit; Konflikte und überfällige Fristen oben),
    Entwicklungen gehören zu den Kennzahlen. Werkzeuge (Lage, Wochenplan, Berichte) stehen unter „Mehr“ (ab 2.36). */
 function manageHtml(L = todayList()) {
-  const D = decisionsList(),
-    E = developments();
+  const D = decisionsList();
   const item = (x) =>
     `<div class="row sp todo${x.rank >= 70 ? " todo-dr" : ""}" data-a="${esc(x.a)}" data-id="${esc(x.id)}" role="button" tabindex="0" style="flex-wrap:nowrap"><div style="min-width:0"><div>${esc(x.title)}</div><div class="mut">${esc(x.why)}</div></div><span class="chev">${ic("chevron")}</span></div>`;
   return `${D.length ? `<h2>Entscheidungen für dich</h2><div class="card" id="decide">${D.map(item).join("")}</div>` : ""}<h2>Heute zu tun</h2><div class="card" id="today">${L.length ? L.map(item).join("") : '<div class="mut">Für heute ist nichts Dringendes offen.</div>'}</div>
-${E.length ? `<h2>Entwicklungen</h2><div class="card" id="devs">${E.map((x) => `<div class="row sp" style="padding:3px 0"><span>${esc(x.name)}</span><span><b>${esc(x.now)}</b> <span style="color:${x.good == null ? "var(--mut)" : x.good ? "var(--ok)" : "var(--bad)"}">${x.d > 0 ? "▲" : "▼"} ${x.p != null ? (x.p > 0 ? "+" : "") + x.p + " %" : (x.d > 0 ? "+" : "") + num(x.d)}</span> <span class="mut">${x.span} T.</span></span></div>`).join("")}<div class="mut" style="font-size:12px;margin-top:4px">Veränderung gegenüber dem Wert vor ${E[0].span} bzw. 30 Tagen. Zeigt Entwicklungen, keine Ursachen.</div></div>` : ""}`;
+`;
+}
+
+/* Entwicklungen gehören zu „Alle Kennzahlen“ (ab 2.36.1 nicht mehr dauerhaft auf der Startseite) */
+function devsHtml() {
+  const E = developments();
+  return `${E.length ? `<h3 class="sec">Entwicklungen</h3><div class="card" id="devs">${E.map((x) => `<div class="row sp" style="padding:3px 0"><span>${esc(x.name)}</span><span><b>${esc(x.now)}</b> <span style="color:${x.good == null ? "var(--mut)" : x.good ? "var(--ok)" : "var(--bad)"}">${x.d > 0 ? "▲" : "▼"} ${x.p != null ? (x.p > 0 ? "+" : "") + x.p + " %" : (x.d > 0 ? "+" : "") + num(x.d)}</span> <span class="mut">${x.span} T.</span></span></div>`).join("")}<div class="mut" style="font-size:12px;margin-top:4px">Veränderung gegenüber dem Wert vor ${E[0].span} bzw. 30 Tagen. Zeigt Entwicklungen, keine Ursachen.</div></div>` : ""}`;
 }
 
 /* ---------- KI-Antwort → Aufgaben (Vorschläge, nur nach Bestätigung angelegt) ---------- */
@@ -365,8 +370,12 @@ async function weeklyAutoMark() {
 }
 function weeklyCardHtml() {
   if (!WR_NEW) return "";
-  const lines = weeklyReport().text.split("\n").filter((l) => l.trim()).slice(0, 8);
-  return `<div class="card rec" id="wrNew"><b>📊 Dein Wochenbericht</b><div class="mut">Neue Woche – erscheint einmal automatisch.</div>${lines.map((l) => `<div class="mut">${esc(l)}</div>`).join("")}<div class="row"><button class="s p" data-a="report">Ganzen Bericht ansehen</button><button class="s" data-a="wrHide">Ausblenden</button></div></div>`;
+  // ab 2.36.1 kompakt: nur die wichtigsten Entwicklungen (höchstens 3 Zeilen); der ganze Bericht bleibt einen Tipp entfernt
+  const all = weeklyReport().text.split("\n"),
+    i = all.findIndex((l) => l.startsWith("WICHTIGE ENTWICKLUNGEN"));
+  const lines = [];
+  for (let k = i + 1; i >= 0 && k < all.length && all[k].trim() && lines.length < 3; k++) lines.push(all[k].replace(/^- /, ""));
+  return `<div class="card rec" id="wrNew"><b>📊 Dein Wochenbericht</b><div class="mut">${esc(all[0].replace(/^Wochenbericht /, ""))} · erscheint einmal je Woche</div>${lines.map((l) => `<div class="wrl">${esc(l)}</div>`).join("")}<div class="row"><button class="s p" data-a="report">Ganzen Bericht ansehen</button><button class="s" data-a="wrHide">Ausblenden</button></div></div>`;
 }
 async function reportSheet() {
   const r = weeklyReport();

@@ -152,7 +152,7 @@ function monthClose(T = S, m, t = today()) {
     { k: "stand", ok: abgleich.length > 0, t: abgleich.length ? "Kontostand zum Monatsende abgeglichen (" + fmt(abgleich[abgleich.length - 1].datum) + ")" : "Kontostand zum Monatsende eintragen (zwischen " + fmt(addDays(bis, -3)) + " und " + fmt(addDays(bis, 10)) + ")" },
     { k: "entwurf", ok: !entw.length, t: entw.length ? entw.length + " Finanz-Entwurf/Entwürfe aus Belegen prüfen und übernehmen oder verwerfen" : "Keine offenen Finanz-Entwürfe für den Monat" },
     { k: "sonst", ok: sonst.length <= 2, t: sonst.length ? sonst.length + " Posten unter „Sonstige“ – genauer zuordnen, falls möglich" : "Alle Posten einer Kategorie zugeordnet" },
-    { k: "geplant", ok: !geplant.length, t: geplant.length ? geplant.length + " geplante(r) Posten im Monat – eingetreten? Dann als gebucht erfassen, sonst Datum anpassen" : "Keine offenen geplanten Posten im Monat" },
+    { k: "geplant", ok: !geplant.length, t: geplant.length ? (geplant.length === 1 ? "1 geplanter Posten" : geplant.length + " geplante Posten") + " im Monat – eingetreten? Dann als gebucht erfassen, sonst Datum anpassen" : "Keine offenen geplanten Posten im Monat" },
   ];
   const sc = typeof stripeCheck === "function" ? stripeCheck(m, T) : null; // ab 2.34: Abgleich mit Stripe (nur mit echten Daten)
   if (sc) check.push(sc);
@@ -192,9 +192,9 @@ function mabFindings(add, T = S, t = today()) {
   const m = ymAdd(ym(t), -1),
     r = monthClose(T, m, t);
   if (r.leer || r.erledigt) return;
-  add("fin-mab", "fin", 1, "fakt", "Monatsabschluss " + ymName(m) + " bereit", "Unter „Mehr › Finanzen › Monatsabschluss“ prüfen und festhalten.", [r.offen ? r.offen + " Punkt(e) der Checkliste offen" : "Checkliste vollständig", "Ergebnis " + eur(r.cur.erg)], "more");
+  add("fin-mab", "fin", 1, "fakt", "Monatsabschluss " + ymName(m) + " bereit", "Unter „Mehr › Finanzen › Monatsabschluss“ prüfen und festhalten.", [r.offen ? pl(r.offen, "Punkt", "Punkte") + " der Checkliste offen" : "Checkliste vollständig", "Ergebnis " + eur(r.cur.erg)], "more");
   const n = belegOffen(T).length;
-  if (n) add("fin-belege", "fin", 1, "fakt", n + " Finanz-Entwurf/Entwürfe aus Belegen offen", "Betrag, Art und Status ergänzen und übernehmen oder verwerfen (Mehr › Finanzen › Belege).", ["Angaben aus E-Mail-Kopfzeilen sind unbekannt, bis du sie ergänzt."], "more");
+  if (n) add("fin-belege", "fin", 1, "fakt", pl(n, "Finanz-Entwurf", "Finanz-Entwürfe") + " aus Belegen offen", "Betrag, Art und Status ergänzen und übernehmen oder verwerfen (Mehr › Finanzen › Belege).", ["Angaben aus E-Mail-Kopfzeilen sind unbekannt, bis du sie ergänzt."], "more");
 }
 
 /* Text (Monatsabschluss kopieren/ablegen) – ohne Entwurfsinhalte, ohne Buchungstexte */

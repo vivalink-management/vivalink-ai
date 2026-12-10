@@ -123,7 +123,7 @@ test("Trefferquote: messbare Prognose an geprüfter Kennzahl (±15 %) und eigene
     decFindings((id, g, sev, kind, title, action, why) => out.push({ id, sev, title, why }), S, t);
     return out;
   }, T);
-  expect(F.find((f) => f.id === "dec-pruef")).toMatchObject({ title: "1 Entscheidung(en) auswerten" });
+  expect(F.find((f) => f.id === "dec-pruef")).toMatchObject({ title: "1 Entscheidung auswerten" });
   expect(F.find((f) => f.id === "dec-offen").why[0]).toContain("Lange offen");
   // KI-Zusammenfassung: nur offene Entscheidungen mit Zahlen, keine Notizen/Begründungen
   const sum = await page.evaluate((t) => decSummary(S, t), T);

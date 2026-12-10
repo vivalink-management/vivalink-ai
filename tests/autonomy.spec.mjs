@@ -154,7 +154,7 @@ test("Geplante Claude-Aufgabe: Auftrag (Instagram + Wochenanalyse) ohne Vertraul
   await nav(page, "home");
   await page.locator("#decide .todo", { hasText: "KI-Vorschläge prüfen: 2" }).click();
   await page.click('button[data-a="ansApply"]');
-  await expectToast(page, "2 Aufgabe(n) angelegt");
+  await expectToast(page, "2 Aufgaben angelegt");
   st = await state(page);
   expect(st.tasks.find((t) => t.title === "Zwei neue Meetup-Orte anfragen")).toBeTruthy();
   expect(st.tasks.find((t) => t.title === "Entscheidung: Teilnahmepreis prüfen")).toMatchObject({ decision: true });

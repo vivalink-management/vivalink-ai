@@ -1,5 +1,5 @@
 /* Grundlagen: Konstanten, Hilfsfunktionen, Speicher, technisches Protokoll */
-const APP_VERSION = "2.36.0";
+const APP_VERSION = "2.36.1";
 const IS_TEST = window.VL_CHANNEL === "test";
 const SCHEMA = 8; // Datenversion: 1 = GitHub-Version, 2 = Artefakt (Kennzahlen), 3 = Konflikterkennung, 4 = Instagram-Studio, 5 = KI-Chat, 6 = Finanzen, 7 = Entscheidungen, 8 = Finanz-Entwürfe aus Belegen
 const CATS = [
@@ -48,7 +48,8 @@ let S,
   tab = "home",
   mf = { cat: "", q: "", hist: false },
   editId = null,
-  showDone = false;
+  showDone = false,
+  taskLimit = 40; // ab 2.36.1: lange Aufgabenlisten seitenweise zeichnen
 const $ = (s) => document.querySelector(s),
   val = (id) => $("#" + id).value;
 const esc = (s) =>
@@ -58,6 +59,8 @@ const esc = (s) =>
   );
 const stl = (s) => STL[s] || STL.unknown;
 const today = () => new Date().toLocaleDateString("sv-SE");
+/* ab 2.36.1: Einzahl/Mehrzahl statt „(e)“/„(n)“ – pl(1, "Aufgabe", "Aufgaben") → „1 Aufgabe“ */
+const pl = (n, one, many) => n + " " + (n === 1 ? one : many);
 const fmt = (d) => (d ? new Date(d + "T12:00").toLocaleDateString("de-DE") : "");
 const ago = (d) => Math.floor((new Date(today()) - new Date(d)) / 864e5);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);

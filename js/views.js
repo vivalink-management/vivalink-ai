@@ -43,8 +43,7 @@ function vHome() {
     act = S.memory.filter((m) => m.active),
     t = today(),
     dp = dayProgress(t);
-  const withVal = S.metrics.filter((m) => cur(m) || oldE(m) || m.entries.some((e) => !e.deleted && !verified(e)));
-  const mets = showAllMet ? S.metrics : withVal;
+  const anyVal = S.metrics.some((m) => cur(m) || oldE(m));
   const over = open.filter((x) => x.due && x.due < t).length;
   const progText = dp.total ? `${dp.done} von ${dp.total} heute fälligen Aufgaben erledigt` : dp.open ? `Heute ist nichts fällig · ${dp.open} offen insgesamt` : "Keine offenen Aufgaben";
   const L = todayList();
@@ -57,7 +56,7 @@ function vHome() {
 <section class="hero"><h2>${greeting()}!</h2><p>Hier ist dein Überblick für heute.</p>${HERO_DEKO}</section>
 <button class="prog" data-a="tab" data-id="tasks" id="dayProg">${ringSvg(dp.pct)}<div><b>Tagesfortschritt</b><span class="mut">${progText}</span>${over ? `<span class="mut" style="color:var(--warn)">${over} überfällig</span>` : ""}</div><span class="chev">${ic("chevron")}</span></button>
 ${weeklyCardHtml()}${statusHtml(open.length, over, act)}${manageHtml(L)}
-<h2>Kennzahlen</h2>${goalsHtml(true)}${mets.length ? mets.map(mCardHtml).join("") : '<p class="mut">Noch keine Werte. Sie kommen automatisch aus der Verwaltung, sobald sie gekoppelt ist (Mehr › Kennzahlen aus der Verwaltung), oder du trägst sie ein.</p>'}<div class="row"><button class="s" data-a="allMet">${showAllMet ? "Nur Kennzahlen mit Werten" : "Alle Kennzahlen (" + S.metrics.length + ")"}</button></div>
+<h2>Kennzahlen</h2>${kpiGridHtml()}${anyVal ? "" : '<p class="mut">Noch keine Werte. Sie kommen automatisch aus der Verwaltung, sobald sie gekoppelt ist (Mehr › Kennzahlen aus der Verwaltung), oder du trägst sie ein.</p>'}${showAllMet ? goalsHtml(true) + devsHtml() + '<h3 class="sec">Alle Kennzahlen</h3>' + S.metrics.map(mCardHtml).join("") : ""}<div class="row"><button class="s" data-a="allMet" aria-expanded="${showAllMet}">${showAllMet ? "Weniger anzeigen" : "Alle Kennzahlen (" + S.metrics.length + ")"}</button></div>
 ${systemHtml()}${meetupHtml()}${studioHomeCard()}<h2>Empfehlungen</h2>` + topHtml(skip)
   );
 }
@@ -86,22 +85,22 @@ function vTasks() {
               : ""
         }`
       : "";
-  const t0 = today(),
-    icCheck = ic("check"); // einmal je Liste statt je Karte
+  const t0 = today(); // einmal je Liste statt je Karte
   const card = (x) => {
     const blk = !x.done && blockedBy(x),
       pre = x.after && S.tasks.find((y) => y.id === x.after);
     // ab 2.36: kompakte Karte – Priorität als Farbe/Chip, Überfällig-Kennzeichen, Abhängigkeit, kleinerer Erledigt-Knopf
     const od = x.due && !x.done && x.due < t0,
       pr = ["hoch", "mittel", "niedrig"].includes(x.prio) ? x.prio : "mittel";
-    return `<div class="card tcard tp-${pr}${od ? " tod" : ""}${blk ? " tblk" : ""}"><div class="tmain" data-a="editTask" data-id="${esc(x.id)}"><div class="ttl${x.done ? " done" : ""}">${esc(x.title)}</div><div class="tmeta"><span class="chip tpr">${esc(x.prio)}</span>${od ? `<span class="chip tbad">überfällig · ${fmt(x.due)}</span>` : x.due ? `<span class="mut">Frist ${fmt(x.due)}</span>` : ""}<span class="mut">${esc(x.area)}${x.rep ? " · " + TASK_REP[x.rep] : ""}${x.min ? " · " + wpStd(x.min) : ""}</span></div>${blk ? `<div class="mut">wartet auf: ${esc(blk.title)}</div>` : pre && !x.done ? `<div class="mut">nach: ${esc(pre.title)} ✓</div>` : ""}${msr(x)}</div><button class="s tdone" data-a="toggle" data-id="${esc(x.id)}">${x.done ? "Wieder öffnen" : icCheck + "Erledigt"}</button></div>`;
+    return `<div class="card tcard tp-${pr}${od ? " tod" : ""}${blk ? " tblk" : ""}"><div class="tmain" data-a="editTask" data-id="${esc(x.id)}"><div class="ttl${x.done ? " done" : ""}">${esc(x.title)}</div><div class="tmeta"><span class="chip tpr">${esc(x.prio)}</span>${od ? `<span class="chip tbad">überfällig · ${fmt(x.due)}</span>` : x.due ? `<span class="mut">Frist ${fmt(x.due)}</span>` : ""}<span class="mut">${esc(x.area)}${x.rep ? " · " + TASK_REP[x.rep] : ""}${x.min ? " · " + wpStd(x.min) : ""}</span></div>${blk ? `<div class="mut">wartet auf: ${esc(blk.title)}</div>` : pre && !x.done ? `<div class="mut">nach: ${esc(pre.title)} ✓</div>` : ""}${msr(x)}</div><button class="s tdone" data-a="toggle" data-id="${esc(x.id)}">${x.done ? "Wieder öffnen" : "✓ Erledigt"}</button></div>`;
   };
   return (
     `<div class="pghead"><h1>Aufgaben</h1><button class="p" data-a="newTask">${ic("plus")}Neu</button></div>` +
     taskGoalCard() +
-    (o.length ? o.map(card).join("") : '<p class="mut">Keine offenen Aufgaben. Lege die erste an.</p>') +
+    (o.length ? o.slice(0, taskLimit).map(card).join("") : '<p class="mut">Keine offenen Aufgaben. Lege die erste an.</p>') +
+    (o.length > taskLimit ? `<div class="row"><button class="s" data-a="taskMore">Weitere ${Math.min(o.length - taskLimit, 40)} von ${o.length - taskLimit} Aufgaben anzeigen</button></div>` : "") +
     `<h2><span data-a="doneToggle">Erledigt (${d.length}) ${showDone ? "▾" : "▸"}</span></h2>` +
-    (showDone ? d.map(card).join("") : "")
+    (showDone ? d.slice(0, taskLimit).map(card).join("") + (d.length > taskLimit ? `<div class="row"><button class="s" data-a="taskMore">Weitere erledigte Aufgaben anzeigen (${d.length - taskLimit})</button></div>` : "") : "")
   );
 }
 
@@ -164,7 +163,7 @@ function memCareCard() {
     unc = L.filter((m) => m.status !== "confirmed").length,
     dup = memDupes().length;
   if (!old && !unc && !dup) return "";
-  return `<div class="card rec" id="memCare"><b>Gedächtnis pflegen</b><div class="mut">${[old ? old + " vielleicht veraltet" : "", unc ? unc + " ungeprüft" : "", dup ? dup + " mögliche Dublette(n)" : ""].filter(Boolean).join(" · ")} – bitte bestätigen, ändern oder löschen. Veraltetes nutzt die KI nur mit Vorbehalt.</div><button class="s" data-a="memChk">${mf.chk ? "Alle Einträge zeigen" : "Nur diese zeigen"}</button></div>`;
+  return `<div class="card rec" id="memCare"><b>Gedächtnis pflegen</b><div class="mut">${[old ? old + " vielleicht veraltet" : "", unc ? unc + " ungeprüft" : "", dup ? pl(dup, "mögliche Dublette", "mögliche Dubletten") : ""].filter(Boolean).join(" · ")} – bitte bestätigen, ändern oder löschen. Veraltetes nutzt die KI nur mit Vorbehalt.</div><button class="s" data-a="memChk">${mf.chk ? "Alle Einträge zeigen" : "Nur diese zeigen"}</button></div>`;
 }
 
 /* „Mehr“: kompakt gegliedert. Häufige Werkzeuge und Technik als Listenzeilen; selten Benötigtes eingeklappt.
@@ -226,7 +225,13 @@ document.addEventListener(
 
 let LAST_ACC = null;
 function render() {
-  const v = { home: vHome, tasks: vTasks, memory: vMem, studio: vStudio, ai: vKi, more: vMore }[tab]();
+  FIND_MEMO = {};
+  let v;
+  try {
+    v = { home: vHome, tasks: vTasks, memory: vMem, studio: vStudio, ai: vKi, more: vMore }[tab]();
+  } finally {
+    FIND_MEMO = null;
+  }
   $("#app").innerHTML = (IS_TEST ? '<div class="testbar">TESTVERSION · nur künstliche Testdaten · getrennt von deiner Vivalink AI</div>' : "") + v;
   const acc = S.accent || "#0f766e";
   if (acc !== LAST_ACC) {
@@ -249,11 +254,17 @@ function render() {
   }
   if (tab === "studio") paintThumbs();
 }
+/* ab 2.36.1: lange oder aufklappbare Fenster bekommen oben eine mitlaufende „Schließen“-Leiste (gleiche Wirkung wie der
+   Knopf unten). Nur bei Fenstern mit normalem Schließen-Knopf – Editoren mit eigener Sicherheitsabfrage bleiben unverändert. */
+const SHEET_BAR = '<div class="shbar"><button class="s" data-a="close">Schließen</button></div>';
 const sheet = (h) => {
   const s = $("#sheet");
   s.className = "sheet";
   s.innerHTML = "<div>" + h + "</div>";
   s.hidden = false;
+  if (!h.includes('data-a="close"') || h.includes('class="ed')) return;
+  const d = s.firstChild;
+  if (h.includes("<details") || d.scrollHeight > d.clientHeight + 40) d.insertAdjacentHTML("afterbegin", SHEET_BAR);
 };
 const close = () => {
   $("#sheet").hidden = true;

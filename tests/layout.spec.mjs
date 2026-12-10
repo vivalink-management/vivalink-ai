@@ -111,6 +111,47 @@ for (const small of [false, 375, 320]) {
       expect(g.errors).toEqual([]);
     });
 
+    test("Ab 2.36.1: Kennzahlen-Raster und „Alle Kennzahlen“, lange Aufgabenliste, Agent-Fenster mit mitlaufender Schließen-Leiste", async ({ page }) => {
+      const g = await guard(page);
+      await seed(page, { state: rich() });
+      await fill(page);
+      const found = {};
+      const chk = async (name, sel) => {
+        await page.waitForTimeout(150);
+        const i = await issues(page, sel);
+        if (i.length) found[name] = i;
+      };
+      await expect(page.locator("#kpis .kpi")).toHaveCount(4);
+      await chk("Startseite/Raster", "#app");
+      await page.click('button[data-a="allMet"]');
+      await chk("Startseite/Alle Kennzahlen", "#app");
+      if (!(await bottomClear(page))) found.alle = ["letzter Inhalt unter der Navigationsleiste"];
+      await page.evaluate(() => {
+        for (let i = 0; i < 60; i++) S.tasks.push({ id: "lp" + i, title: "Lange Liste " + i + " mit einem etwas längeren Titel zur Prüfung", prio: ["hoch", "mittel", "niedrig"][i % 3], area: "App", due: "", done: false, createdAt: 1, updatedAt: 1 });
+        return save();
+      });
+      await nav(page, "tasks");
+      await expect(page.locator('button[data-a="taskMore"]')).toBeVisible();
+      await chk("Aufgaben/seitenweise", "#app");
+      if (!(await bottomClear(page))) found.aufgaben = ["letzter Inhalt unter der Navigationsleiste"];
+      await page.evaluate(() => {
+        window.VL_AGENT_URL = "http://127.0.0.1:9/agent";
+        const now = Date.now();
+        AGENT.status = { einstellungen: { notaus: false, levels: { technik: 2 } }, bereiche: { technik: { name: "Technik", max: 4 } }, stufen: ["Aus", "Beobachten", "Vorbereiten", "Ausführen nach Freigabe", "Selbstständig"], stufenGrenze: 3, letzterLauf: now - 6e4, gesundheit: { ok: true, checks: [] }, kontingent: { req: 1, writes: 1, runs: 1, exec: 0, grenzen: { anfragen: 2000, schreiben: 500, kostenlos: 100000 } }, aktionen: {} };
+        AGENT.items = Array.from({ length: 8 }, (_, i) => ({ id: "x" + i, status: "offen", sev: (i % 3) + 1, titel: "Vorgang mit langem Titel zur Prüfung der Darstellung " + i, detail: "Beschreibung ".repeat(30), created: now - i, area: "technik" }));
+        AGENT.recent = [];
+        AGENT.at = now;
+        agentPaint("", false);
+      });
+      await expect(page.locator("#sheet .shbar")).toHaveCount(1);
+      await chk("Agent/oben", "#sheet");
+      await page.locator("#sheet > div").evaluate((d) => (d.scrollTop = d.scrollHeight));
+      await expect(page.locator("#sheet .shbar button")).toBeInViewport();
+      await chk("Agent/unten", "#sheet");
+      expect(found).toEqual({});
+      expect(g.errors).toEqual([]);
+    });
+
     test("Fenster: Beitrag bearbeiten (alle Bereiche), Markenprofil, Aufgabe, Autonomie, Synchronisierung, Diagnose", async ({ page, context }) => {
       await context.addInitScript(() => (window.VL_SYNC_URL = "http://127.0.0.1:4173"));
       const g = await guard(page);

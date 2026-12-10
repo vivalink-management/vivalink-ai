@@ -98,7 +98,7 @@ function recActions(f) {
 }
 const fCard = (f0) => {
   const f = enrich(f0);
-  return `<div class="card rec ${f.sev >= 3 ? "bad" : f.sev === 2 ? "warn" : ""}"><div class="row sp"><b>${esc(f.title)}</b><span class="chip">${f.kind === "fakt" ? "Fakt" : "Annahme"}</span></div><div>${esc(f.action)}</div>
+  return `<div class="card rec ${f.sev >= 3 ? "bad" : f.sev === 2 ? "warn" : ""}"><div class="row sp"><b>${esc(f.title)}</b><span class="chip">${f.art && f.art !== "annahme" ? REC_ART[f.art] + " · " : ""}${f.kind === "fakt" ? "Fakt" : "Annahme"}</span></div><div>${esc(f.action)}</div>${f.wait ? `<div class="mut rwait">⏸ Zurückgestellt: ${esc(f.wait)}</div>` : ""}${f.stale ? `<div class="mut">Seit ${f.stale} Tagen unverändert – erledigen, als Aufgabe planen oder „Nicht relevant“ wählen.</div>` : ""}${f.merged ? `<div class="mut">Zusammengefasst mit: ${f.merged.map(esc).join(" · ")}</div>` : ""}
 <details><summary class="mut">Details und Maßnahmen</summary>
 <div class="mut" style="margin-top:6px"><b>Fakten</b></div>${f.why.map((w) => `<div class="mut">• ${esc(w)}</div>`).join("")}
 ${f.mean ? `<div class="mut" style="margin-top:6px"><b>Bedeutung</b></div><div class="mut">${esc(f.mean)}</div>` : ""}

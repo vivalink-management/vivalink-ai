@@ -755,7 +755,7 @@ async function syncAction(a) {
       if (s.state === "waiting") return;
       stopPairPoll();
       if (s.state === "done") {
-        toast(s.merged ? `Zusammengeführt: ${s.pulled} Einträge übernommen` + (s.conflicts ? `, ${s.conflicts} Konflikt(e) zur Prüfung` : "") : syncMsg(s));
+        toast(s.merged ? `Zusammengeführt: ${s.pulled} Einträge übernommen` + (s.conflicts ? `, ${pl(s.conflicts, "Konflikt", "Konflikte")} zur Prüfung` : "") : syncMsg(s));
         render();
         syncSheet(s.merged ? `<div class="card" id="syMerged"><b>Beide Geräte nutzen jetzt denselben Datenspeicher.</b> Das andere Gerät übernimmt die vereinten Daten beim nächsten Öffnen automatisch. Der bisherige zweite Speicher wurde gesperrt.</div>` + (s.recovery ? recoveryHtml(s.recovery) + '<p class="mut">Dieser neue Wiederherstellungsschlüssel ersetzt <b>beide</b> bisherigen.</p>' : "") : "");
       } else pairBox(`<div class="card rec bad">${esc(s.error || "Kopplung abgebrochen oder abgelaufen")}</div>`);

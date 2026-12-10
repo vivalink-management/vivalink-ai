@@ -116,7 +116,7 @@ ${m.ks ? `<div class="card rec warn" id="mlKs"><b>Antwortgerüst: ${esc(m.ks)}</
 ${m.err ? `<div class="card rec warn" id="mlErr">${esc(m.err)}</div>` : ""}
 ${
   m.out
-    ? `<h2>Entwurf</h2><p class="mut" id="mlQuelle">${esc(m.quelle)}${m.ersetzt ? " · " + m.ersetzt + " Angabe(n) vor der Übermittlung ersetzt" : ""}</p><textarea id="mlOut" rows="12">${esc(m.out)}</textarea>
+    ? `<h2>Entwurf</h2><p class="mut" id="mlQuelle">${esc(m.quelle)}${m.ersetzt ? " · " + pl(m.ersetzt, "Angabe", "Angaben") + " vor der Übermittlung ersetzt" : ""}</p><textarea id="mlOut" rows="12">${esc(m.out)}</textarea>
 ${m.hinweise.length ? `<div class="card rec warn" id="mlHinweise"><b>Vor dem Versenden prüfen</b>${m.hinweise.map((h) => `<div>• ${esc(h)}</div>`).join("")}</div>` : ""}
 <div class="row"><button class="p" data-a="mailCopy">Entwurf kopieren</button><button data-a="mailClear">Alles leeren</button></div><p class="mut">Versenden: in Gmail die Antwort öffnen, Entwurf einfügen, prüfen und selbst senden.</p>`
     : ""

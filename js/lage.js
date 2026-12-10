@@ -29,7 +29,7 @@ function lageItems(T = S, t = today(), tage = LAGE_TAGE) {
     if (F.length && typeof monthClose === "function") {
       const vm = ymAdd(ym(t), -1),
         r = monthClose(T, vm, t);
-      if (!r.leer && !r.erledigt) add(ym(t) + "-03", "fin", "Monatsabschluss " + ymName(vm), r.offen ? r.offen + " Punkt(e) der Checkliste offen" : "Checkliste vollständig", "mab", "", 1);
+      if (!r.leer && !r.erledigt) add(ym(t) + "-03", "fin", "Monatsabschluss " + ymName(vm), r.offen ? pl(r.offen, "Punkt", "Punkte") + " der Checkliste offen" : "Checkliste vollständig", "mab", "", 1);
     }
   }
   if (typeof belegOffen === "function")
@@ -93,7 +93,7 @@ function lageBereiche(T = S, t = today(), now = Date.now()) {
   if (K && K.revoked) add("kpi", "Kennzahlen", "bad", "Zugang zur Verwaltung widerrufen", "kpi");
   else if (K && K.last) {
     const h = Math.round((now - K.last) / 36e5);
-    add("kpi", "Kennzahlen", K.fails || h > 48 ? "warn" : "ok", "Verwaltung: zuletzt vor " + (h < 1 ? "unter 1 Std." : h < 48 ? h + " Std." : Math.round(h / 24) + " Tagen") + (K.fails ? ", " + K.fails + " Fehlversuch(e)" : ""), "kpi");
+    add("kpi", "Kennzahlen", K.fails || h > 48 ? "warn" : "ok", "Verwaltung: zuletzt vor " + (h < 1 ? "unter 1 Std." : h < 48 ? h + " Std." : Math.round(h / 24) + " Tagen") + (K.fails ? ", " + pl(K.fails, "Fehlversuch", "Fehlversuche") : ""), "kpi");
   } else {
     const last = (T.metrics || []).flatMap((m) => (m.entries || []).filter((e) => !e.deleted).map((e) => e.date)).sort().pop();
     add("kpi", "Kennzahlen", !last ? "leer" : lageAgo(last, t) > 14 ? "warn" : "ok", last ? "letzter eigener Wert vom " + fmt(last) : "noch keine Werte", "tab:metrics");
@@ -102,7 +102,7 @@ function lageBereiche(T = S, t = today(), now = Date.now()) {
   if (T.studio && typeof livePosts === "function") {
     const P = livePosts(T).filter((p) => !p.demo && p.date && p.date >= t && p.date <= addDays(t, 7) && p.status !== "abgelehnt");
     const frei = P.filter((p) => p.status === "freigegeben").length;
-    add("insta", "Instagram", P.length ? (frei < P.length ? "warn" : "ok") : "leer", P.length ? P.length + " Beitrag/Beiträge in 7 Tagen, " + frei + " freigegeben" : "nichts für die nächsten 7 Tage geplant", "tab:studio");
+    add("insta", "Instagram", P.length ? (frei < P.length ? "warn" : "ok") : "leer", P.length ? pl(P.length, "Beitrag", "Beiträge") + " in 7 Tagen, " + frei + " freigegeben" : "nichts für die nächsten 7 Tage geplant", "tab:studio");
   }
   // Hintergrund-Agent, E-Mail, Webseite (nur Zustand, keine Inhalte)
   const au = typeof agentUrl === "function" && agentUrl();

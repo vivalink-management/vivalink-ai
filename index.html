@@ -44,7 +44,7 @@ body.vb-on .composer{display:none}body.vb-on main{padding-bottom:230px}
 .chips button{border-radius:99px}.chips button.on{background:var(--ac);color:var(--act);border-color:var(--ac)}
 nav{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center;background:var(--navbg);border-top:1px solid var(--cbd);padding:0 max(4px,env(safe-area-inset-right,0px)) env(safe-area-inset-bottom,0px) max(4px,env(safe-area-inset-left,0px));z-index:5}
 nav button{flex:1;max-width:110px;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:0;border-radius:0;background:none;box-shadow:none;color:var(--mut);font-size:11px;font-weight:600;letter-spacing:-.15px;padding:6px 0 4px;white-space:nowrap;min-height:58px}nav button .ic{width:24px;height:24px;padding:3px 12px;box-sizing:content-box;border-radius:99px;}nav button.on{color:var(--actx);font-weight:800}nav button.on .ic{background:var(--soft)}@media (max-width:359px){nav button{font-size:10px;letter-spacing:-.3px}nav button .ic{padding:3px 8px}}
-.sheet{position:fixed;inset:0;background:rgba(10,24,28,.42);z-index:20;display:flex;align-items:flex-end;justify-content:center}.sheet[hidden]{display:none}
+.sheet{position:fixed;inset:0;background:rgba(10,24,28,.42);z-index:20;display:flex;align-items:flex-end;justify-content:center}.sheet[hidden]{display:none}.shbar{position:sticky;top:-16px;z-index:4;display:flex;justify-content:flex-end;margin:-16px -16px 6px;padding:8px 16px;background:var(--bg);border-bottom:1px solid var(--bd)}
 .sheet>div{background:var(--bg);width:100%;max-width:640px;max-height:92%;overflow:auto;border-radius:24px 24px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom,0px));box-shadow:var(--sh2)}
 .done{text-decoration:line-through;color:var(--mut)}.old{opacity:.65}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(80px + env(safe-area-inset-bottom,0px));background:var(--tx);color:var(--bg);padding:10px 18px;border-radius:99px;z-index:30;font-size:14px;font-weight:600;box-shadow:var(--sh2);max-width:calc(100% - 32px);display:none}
@@ -93,7 +93,7 @@ details.mgrp>summary>.icb{flex:none}details.mgrp>summary .mut{display:block;font
 .agstat.ok{color:var(--ok)}
 .agstat.bad,.t-bad{color:var(--bad)}
 .t-warn{color:var(--warn)}
-.agi{border-left:4px solid var(--bd)}
+.agi{border-left:4px solid var(--bd);padding:10px 12px}.agn{font-size:14px;font-weight:600;margin:4px 0}
 .agi-kritisch{border-left-color:var(--bad)}
 .agi-beleg{border-left-color:#a76a00}
 .agi-extern{border-left-color:#2f6fd6}
@@ -127,7 +127,7 @@ details.agd>summary{cursor:pointer;min-height:44px;display:flex;align-items:cent
 .voicebtn.wide{margin:8px 0}
 .stats6{grid-template-columns:repeat(3,minmax(0,1fr))}@media (min-width:700px){.stats6{grid-template-columns:repeat(6,minmax(0,1fr))}}
 .todo{cursor:pointer;min-height:44px;align-items:center;padding:6px 0}.todo+.todo{border-top:1px solid var(--bd)}.todo-dr{border-left:3px solid var(--warn);padding-left:8px}
-.tcard{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-left:4px solid var(--bd)}.tcard.tp-hoch{border-left-color:var(--bad)}.tcard.tp-mittel{border-left-color:var(--ac)}.tcard.tblk{opacity:.75}.tmain{flex:1;min-width:0;cursor:pointer}.ttl{font-weight:600;overflow-wrap:anywhere}.tmeta{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin-top:3px;font-size:13px}.tmeta .chip{font-size:12px;padding:1px 8px}.chip.tbad{color:var(--bad);border-color:var(--bad)}.tcard.tod{border-left-color:var(--bad)}.tdone{flex:none;font-size:13px;padding:4px 10px}.tdone .ic{width:16px;height:16px;margin-right:3px}
+.wrl{font-size:14px;margin-top:4px}.kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}.kpi{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;background:var(--card);border:1px solid var(--cbd);border-radius:var(--r);padding:12px 14px;min-height:44px;min-width:0;color:inherit;font:inherit;cursor:pointer}.kpi b{font-size:22px;line-height:1.2;overflow-wrap:anywhere}.kpil{font-size:13px;font-weight:600;color:var(--mut)}.kpi .mut{font-size:12px;overflow-wrap:anywhere}.kpi.old b{color:var(--mut)}.tcard{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-left:4px solid var(--bd)}.tcard.tp-hoch{border-left-color:var(--bad)}.tcard.tp-mittel{border-left-color:var(--ac)}.tcard.tblk{opacity:.75}.tmain{flex:1;min-width:0;cursor:pointer}.ttl{font-weight:600;overflow-wrap:anywhere}.tmeta{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin-top:3px;font-size:13px}.tmeta .chip{font-size:12px;padding:1px 8px}.chip.tbad{color:var(--bad);border-color:var(--bad)}.tcard.tod{border-left-color:var(--bad)}.tdone{flex:none;font-size:13px;padding:4px 10px}.tdone .ic{width:16px;height:16px;margin-right:3px}
 .recmain{margin-top:8px}.recmain button{flex:1 1 auto}.recsec{margin-top:4px;gap:6px}.recsec button{background:none;border-color:transparent;color:var(--mut);padding-left:8px;padding-right:8px}
 </style>
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="apple-touch-icon" sizes="167x167" href="icon-167.png"><link rel="icon" type="image/png" sizes="64x64" href="favicon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Vivalink"><meta name="theme-color" content="#e8f4f1">
@@ -137,43 +137,43 @@ details.agd>summary{cursor:pointer;min-height:44px;display:flex;align-items:cent
 <nav id="nav"></nav>
 <div class="sheet" id="sheet" hidden></div>
 <div id="toast"></div>
-<script src="js/config.js?v=2.36.0"></script>
-<script src="js/core.js?v=2.36.0"></script>
-<script src="js/data.js?v=2.36.0"></script>
-<script src="js/metrics.js?v=2.36.0"></script>
-<script src="js/quality.js?v=2.36.0"></script>
-<script src="js/actions.js?v=2.36.0"></script>
-<script src="js/rules.js?v=2.36.0"></script>
-<script src="js/studio.js?v=2.36.0"></script>
-<script src="js/advice.js?v=2.36.0"></script>
-<script src="js/manage.js?v=2.36.0"></script>
-<script src="js/render.js?v=2.36.0"></script>
-<script src="js/prompts.js?v=2.36.0"></script>
-<script src="js/aitest.js?v=2.36.0"></script>
-<script src="js/icons.js?v=2.36.0"></script>
-<script src="js/views.js?v=2.36.0"></script>
-<script src="js/studio-view.js?v=2.36.0"></script>
-<script src="js/diag.js?v=2.36.0"></script>
-<script src="js/sync.js?v=2.36.0"></script>
-<script src="js/autonomy.js?v=2.36.0"></script>
-<script src="js/kpi.js?v=2.36.0"></script>
-<script src="js/finance.js?v=2.36.0"></script>
-<script src="js/decide.js?v=2.36.0"></script>
-<script src="js/lage.js?v=2.36.0"></script>
-<script src="js/monat.js?v=2.36.0"></script>
-<script src="js/woche.js?v=2.36.0"></script>
-<script src="js/playbook.js?v=2.36.0"></script>
-<script src="js/profile.js?v=2.36.0"></script>
-<script src="js/assistant.js?v=2.36.0"></script>
-<script src="js/memory.js?v=2.36.0"></script>
-<script src="js/insights.js?v=2.36.0"></script>
-<script src="js/ursachen.js?v=2.36.0"></script>
-<script src="js/incident.js?v=2.36.0"></script>
-<script src="js/agent.js?v=2.36.0"></script>
-<script src="js/daten.js?v=2.36.0"></script>
-<script src="js/chat.js?v=2.36.0"></script>
-<script src="js/voice.js?v=2.36.0"></script>
-<script src="js/maildraft.js?v=2.36.0"></script>
-<script src="js/app.js?v=2.36.0"></script>
+<script src="js/config.js?v=2.36.1"></script>
+<script src="js/core.js?v=2.36.1"></script>
+<script src="js/data.js?v=2.36.1"></script>
+<script src="js/metrics.js?v=2.36.1"></script>
+<script src="js/quality.js?v=2.36.1"></script>
+<script src="js/actions.js?v=2.36.1"></script>
+<script src="js/rules.js?v=2.36.1"></script>
+<script src="js/studio.js?v=2.36.1"></script>
+<script src="js/advice.js?v=2.36.1"></script>
+<script src="js/manage.js?v=2.36.1"></script>
+<script src="js/render.js?v=2.36.1"></script>
+<script src="js/prompts.js?v=2.36.1"></script>
+<script src="js/aitest.js?v=2.36.1"></script>
+<script src="js/icons.js?v=2.36.1"></script>
+<script src="js/views.js?v=2.36.1"></script>
+<script src="js/studio-view.js?v=2.36.1"></script>
+<script src="js/diag.js?v=2.36.1"></script>
+<script src="js/sync.js?v=2.36.1"></script>
+<script src="js/autonomy.js?v=2.36.1"></script>
+<script src="js/kpi.js?v=2.36.1"></script>
+<script src="js/finance.js?v=2.36.1"></script>
+<script src="js/decide.js?v=2.36.1"></script>
+<script src="js/lage.js?v=2.36.1"></script>
+<script src="js/monat.js?v=2.36.1"></script>
+<script src="js/woche.js?v=2.36.1"></script>
+<script src="js/playbook.js?v=2.36.1"></script>
+<script src="js/profile.js?v=2.36.1"></script>
+<script src="js/assistant.js?v=2.36.1"></script>
+<script src="js/memory.js?v=2.36.1"></script>
+<script src="js/insights.js?v=2.36.1"></script>
+<script src="js/ursachen.js?v=2.36.1"></script>
+<script src="js/incident.js?v=2.36.1"></script>
+<script src="js/agent.js?v=2.36.1"></script>
+<script src="js/daten.js?v=2.36.1"></script>
+<script src="js/chat.js?v=2.36.1"></script>
+<script src="js/voice.js?v=2.36.1"></script>
+<script src="js/maildraft.js?v=2.36.1"></script>
+<script src="js/app.js?v=2.36.1"></script>
 </body>
 </html>

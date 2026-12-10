@@ -34,7 +34,7 @@ test("KI-Antwort → Aufgaben: Auswahl, Abhängigkeit, Dubletten erkannt, Preisf
   await expect(page.locator('#sheet [data-act="4"]')).toBeChecked(); // „Testaufgabe“ ähnelt nichts
   await page.locator('#sheet [data-act="4"]').uncheck();
   await page.click('button[data-a="ansApply"]');
-  await expectToast(page, "3 Aufgabe(n) angelegt");
+  await expectToast(page, "3 Aufgaben angelegt");
   const T = (await state(page)).tasks;
   const a = T.find((x) => x.title === "Drei Cafés als Meetup-Orte anfragen"),
     b = T.find((x) => x.title === "Ankündigung für das nächste Meetup planen"),

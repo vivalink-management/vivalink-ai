@@ -460,7 +460,7 @@ async function studioAction(a, id, b) {
     await save();
     render();
     postSheet(p.id);
-    toast("Gespeichert" + (p.reapprove ? " · nach der Änderung bitte erneut freigeben" : "") + (p.warnings.length ? " · " + p.warnings.length + " Prüfhinweis(e)" : ""));
+    toast("Gespeichert" + (p.reapprove ? " · nach der Änderung bitte erneut freigeben" : "") + (p.warnings.length ? " · " + pl(p.warnings.length, "Prüfhinweis", "Prüfhinweise") : ""));
     delete p.reapprove;
   } else if (a === "stAddSlide" && p) {
     readPostForm(p);
