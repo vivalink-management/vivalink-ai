@@ -212,20 +212,29 @@ document.addEventListener(
   true,
 );
 
+let LAST_ACC = null;
 function render() {
   const v = { home: vHome, tasks: vTasks, memory: vMem, studio: vStudio, ai: vKi, more: vMore }[tab]();
   $("#app").innerHTML = (IS_TEST ? '<div class="testbar">TESTVERSION · nur künstliche Testdaten · getrennt von deiner Vivalink AI</div>' : "") + v;
-  document.documentElement.style.setProperty("--ac", S.accent || "#0f766e");
-  $("#nav").innerHTML = [
-    ["home", "Start", "home"],
-    ["tasks", "Aufgaben", "tasks"],
-    ["memory", "Gedächtnis", "memory"],
-    ["studio", "Studio", "studio"],
-    ["ai", "KI-Chat", "chat"],
-    ["more", "Mehr", "more"],
-  ]
-    .map((x) => `<button class="${tab === x[0] ? "on" : ""}" data-a="tab" data-id="${esc(x[0])}"${tab === x[0] ? ' aria-current="page"' : ""}>${ic(x[2])}<span>${x[1]}</span></button>`)
-    .join("");
+  const acc = S.accent || "#0f766e";
+  if (acc !== LAST_ACC) {
+    document.documentElement.style.setProperty("--ac", acc);
+    LAST_ACC = acc;
+  }
+  const navEl = $("#nav");
+  if (navEl.dataset.tab !== tab || !navEl.firstChild) {
+    navEl.dataset.tab = tab;
+    navEl.innerHTML = [
+      ["home", "Start", "home"],
+      ["tasks", "Aufgaben", "tasks"],
+      ["memory", "Gedächtnis", "memory"],
+      ["studio", "Studio", "studio"],
+      ["ai", "KI-Chat", "chat"],
+      ["more", "Mehr", "more"],
+    ]
+      .map((x) => `<button class="${tab === x[0] ? "on" : ""}" data-a="tab" data-id="${esc(x[0])}"${tab === x[0] ? ' aria-current="page"' : ""}>${ic(x[2])}<span>${x[1]}</span></button>`)
+      .join("");
+  }
   if (tab === "studio") paintThumbs();
 }
 const sheet = (h) => {

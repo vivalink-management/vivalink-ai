@@ -5,10 +5,14 @@
 - **App-Symbol:** exakt das Original-Symbol der Vivalink Kunden-App (Bildmarke auf Weiß, vom Gründer bereitgestellte
   Datei, nicht nachgezeichnet) für iPhone (180 px), iPad (167 px), PWA (192/512 px, „maskable“ 512 px) und Favicon;
   auch im Kopf der Startseite. App-Name unverändert. Testversion behält ihr eigenes Symbol (jetzt in allen Größen).
-- **Design-System:** helles Mint-/Türkis-Design als Standard (sanfter Verlauf, weiße Karten mit weichem Schatten,
+- **Design-System:** helles Mint-/Türkis-Design als Standard (sanfter Verlauf, weiße Karten mit feiner Kontur und dezenter Unterkante,
   abgerundete Ecken, dunkles Navy für Text, Systemschrift wie unter iOS), einheitliche eigene Linien-Symbole
   (`js/icons.js`, keine fremde Bibliothek), farbige Symbolfelder, iOS-Segmentschalter, Fokusrahmen, Eingabefelder,
-  Fenster (Blatt mit Unschärfe), Meldungen und Chat-Blasen (Mint für eigene Nachrichten).
+  Fenster (Blatt von unten), Meldungen und Chat-Blasen (Mint für eigene Nachrichten).
+- **Leistung:** Messung in der CI zeigte, dass weiche Schatten (`box-shadow`) das Zeichnen in WebKit (Safari-Technik)
+  ohne Grafikbeschleunigung 4–6× verlangsamen; Karten nutzen daher eine Kontur statt Schatten (nur das Blatt und die
+  Meldung behalten einen Schatten), keine Unschärfe, keine Übergangsanimationen. Die Navigation wird nur beim
+  Bereichswechsel neu aufgebaut, die Akzentfarbe nur bei Änderung gesetzt.
 - **Dunkelmodus optional:** „Mehr › Darstellung › Erscheinungsbild“ – Hell (Standard), Dunkel, Wie das Gerät. Gilt nur
   für dieses Gerät (keine Synchronisierung, kein neues Datenformat). Vorher folgte die App automatisch dem Gerät.
 - **Startseite nach Entwurf:** Kopf mit App-Symbol, persönliche Begrüßung nach Tageszeit, Tagesfortschritt als Ring
