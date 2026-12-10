@@ -208,6 +208,10 @@ function kxMassnahmen(T = S, n = 8) {
   // ab 2.39: gleiche Ursache = eine Maßnahme. Unbelegtes vergangenes Meetup (Ursache) und Rückblick-Entwurf ohne Beleg (Folge)
   const mp = M.find((m) => m.fid === "mt-past"),
     rb = M.find((m) => m.fid === "kx-rb");
+  if (mp && u.date && !ph.meetupsBelegt) {
+    mp.titel = "Meetup vom " + fmt(u.date) + ": Durchführung bestätigen oder austragen";
+    mp.warum = "Ein eingetragenes Datum belegt nicht, dass das Meetup stattgefunden hat. Ohne Beleg bereite ich keinen Rückblick vor.";
+  }
   if (mp && rb) {
     mp.titel = "Meetup vom " + fmt(u.date) + ": Durchführung bestätigen oder austragen";
     mp.warum = "Ursache: Ein eingetragenes Datum belegt nicht, dass das Meetup stattgefunden hat. Folge: Der Rückblick-Entwurf darf ohne Beleg nicht erscheinen – archivieren ist vorbereitet.";
