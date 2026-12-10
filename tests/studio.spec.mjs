@@ -158,7 +158,7 @@ test("Bearbeiten, Folie hinzufügen, Löschen; Faktenprüfung läuft bei jeder �
   await page.fill("#pe-caption", "Neue Caption mit 777 erfundenen Gästen");
   await page.fill('[data-slide="0"][data-f="title"]', "Neue Frage");
   await page.click('button[data-a="stEdit"]');
-  await expectToast(page, "Gespeichert · 1 Prüfhinweis(e)");
+  await expectToast(page, "Gespeichert · 1 Prüfhinweis");
   let p = (await state(page)).studio.posts.find((x) => x.title === "Bearbeitungstest");
   expect(p.caption).toContain("Neue Caption");
   expect(p.slides[0].title).toBe("Neue Frage");
@@ -323,7 +323,7 @@ test("Synchronisierungs-tauglich: Beiträge sind im Backup, werden zusammengefü
   await mehrGruppe(page, "daten");
   await page.click('button[data-a="imp"]');
   await page.click('button[data-a="impGo"]');
-  await expectToast(page, "1 Konflikt(e)");
+  await expectToast(page, "1 Konflikt");
   await expect(page.locator("[data-conflict]")).toContainText("Instagram-Beitrag");
   await page.locator('[data-conflict] button[data-v="other"]').click();
   await expect(page.locator("#app")).toContainText("Keine offenen Konflikte"); // Seite neu aufgebaut

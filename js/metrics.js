@@ -104,6 +104,30 @@ function mCardHtml(m) {
   const g = m.goal !== "" && m.goal != null && c ? ` · Ziel ${num(m.goal)}` : "";
   return `<div class="card ${c ? "" : "old"}" data-a="met" data-id="${esc(m.id)}"><div class="row sp"><b>${esc(m.name)}</b><b>${v}</b></div><div class="mut">${s}${g}</div></div>`;
 }
+/* ab 2.36.1: vier zentrale Kennzahlen als 2×2-Raster auf der Startseite. Umsatz = Zahlungen (Stripe/Verwaltung),
+   sonst Einnahmen – die Quelle steht dabei. Historische Formular-Registrierungen (reg_hist) zählen nie hinein. */
+function kpiGridHtml() {
+  const by = (k) => S.metrics.find((m) => m.key === k);
+  const pay = by("payments"),
+    inc = by("inc");
+  const um = pay && (cur(pay) || !(inc && cur(inc))) ? pay : inc || pay;
+  const L = [
+    [by("reg_total"), "Registrierungen"],
+    [by("active_users"), "Aktive Nutzer"],
+    [by("signups"), "Meetup-Anmeldungen"],
+    [um, "Umsatz"],
+  ];
+  const tile = ([m, label]) => {
+    if (!m) return "";
+    const c = cur(m),
+      o = !c && oldE(m),
+      e = c || o;
+    const v = e ? num(e.value) + (m.unit ? " " + esc(m.unit) : "") : "–";
+    const sub = c ? (label === "Umsatz" ? esc(m.name) + " · " : "") + fmt(c.date) : o ? "früherer Stand" : "noch kein Wert";
+    return `<button class="kpi${c ? "" : " old"}" data-a="met" data-id="${esc(m.id)}"><span class="kpil">${label}</span><b>${v}</b><span class="mut">${sub}</span></button>`;
+  };
+  return `<div class="kpis" id="kpis">${L.map(tile).join("")}</div>`;
+}
 function meetupHtml() {
   const u = S.meetup,
     m = S.metrics.find((x) => x.key === "signups"),

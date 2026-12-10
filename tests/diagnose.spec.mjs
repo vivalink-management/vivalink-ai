@@ -49,7 +49,7 @@ test("Fehler werden protokolliert, persönliche Daten unkenntlich gemacht, als B
   await nav(page, "home");
   const all = page.locator('button[data-a="all"]');
   if (await all.count()) await all.click();
-  await expect(page.locator("#app")).toContainText("technische(r) Fehler in den letzten 7 Tagen");
+  await expect(page.locator("#app")).toContainText("technische Fehler in den letzten 7 Tagen");
   await nav(page, "more");
   await page.click('button[data-a="diag"]');
   await expect(page.locator('[data-log="js.error"]')).toBeVisible();

@@ -39,7 +39,7 @@ function recLine(coll, r, mid) {
   if (coll === "metric-goal") return "Ziel " + (r.goal === "" || r.goal == null ? "(leer)" : esc(r.goal));
   if (coll === "chats") {
     const n = (S.chatMsgs || []).filter((m) => m.chat === r.id && !m.deleted).length;
-    return `„${esc(r.title || "Chat")}“ <span class="mut">· ${r.auto ? "Name automatisch" : "Name von dir"} · ${n} Nachricht(en)${r.deleted ? " · gelöscht" : ""}</span>`;
+    return `„${esc(r.title || "Chat")}“ <span class="mut">· ${r.auto ? "Name automatisch" : "Name von dir"} · ${pl(n, "Nachricht", "Nachrichten")}${r.deleted ? " · gelöscht" : ""}</span>`;
   }
   if (coll === "chatMsgs") {
     const c = (S.chats || []).find((x) => x.id === r.chat);
@@ -70,12 +70,12 @@ const SUM = { ok: "✅ Prüfsumme korrekt", bad: "❌ Prüfsumme falsch: Backup 
 function inspectHtml(r) {
   if (!r.ok) return `<div class="card rec bad">${esc(r.error)}</div>`;
   if (r.kind === "values")
-    return `<div class="card rec">Kennzahlen-Import mit ${r.count} Wert(en).${r.preview ? `<div>Beim Zusammenführen: <b>${r.preview.added}</b> übernommen${r.preview.skipped ? `, <b>${r.preview.skipped}</b> ungültig (werden übersprungen)` : ""}</div>` : ""}</div>`;
+    return `<div class="card rec">Kennzahlen-Import mit ${pl(r.count, "Wert", "Werten")}.${r.preview ? `<div>Beim Zusammenführen: <b>${r.preview.added}</b> übernommen${r.preview.skipped ? `, <b>${r.preview.skipped}</b> ungültig (werden übersprungen)` : ""}</div>` : ""}</div>`;
   const p = r.preview,
     c = r.counts;
   return `<div class="card rec ${r.sum === "bad" ? "bad" : p.conflicts || p.skipped || !r.allHere ? "warn" : "ok"}"><b>${r.env ? "Backup vom " + new Date(r.createdAt).toLocaleString("de-DE") : "Backup im älteren Format (Datenversion " + esc(r.schema) + ")"}</b>
 <div>${SUM[r.sum] || ""}</div><div class="mut">Enthält: ${c.memory} Gedächtnis-Einträge, ${c.tasks} Aufgaben, ${c.posts} Instagram-Beiträge, ${c.values} Kennzahl-Werte, ${c.aitest} KI-Testergebnisse</div>
-<div>Beim Zusammenführen: <b>${p.added}</b> neu, <b>${p.updated}</b> aktualisiert, <b>${p.conflicts}</b> Konflikt(e)${p.skipped ? `, <b>${p.skipped}</b> ungültig (werden übersprungen)` : ""}</div>
+<div>Beim Zusammenführen: <b>${p.added}</b> neu, <b>${p.updated}</b> aktualisiert, <b>${p.conflicts}</b> ${p.conflicts === 1 ? "Konflikt" : "Konflikte"}${p.skipped ? `, <b>${p.skipped}</b> ungültig (werden übersprungen)` : ""}</div>
 <div class="mut">${r.allHere ? "Alle Einträge dieses Backups sind auf diesem Gerät vorhanden." : "Dieses Backup enthält Einträge, die auf diesem Gerät fehlen."}</div></div>`;
 }
 function importSheet(r) {

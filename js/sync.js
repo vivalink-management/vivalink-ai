@@ -682,7 +682,7 @@ ${devs.length < 2 && !cfg.revoked ? `<div class="card rec warn" id="syMergeCard"
 <div class="card"><b>Alle Geräte verloren?</b><label>Wiederherstellungsschlüssel</label><input id="syRecIn" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" autocapitalize="characters" autocomplete="off"><button data-a="syRecover">Wiederherstellen</button></div><button data-a="close">Schließen</button>`
 }`);
 }
-const syncMsg = (s) => (s.ok ? "Synchronisiert" + (s.pulled ? ` · ${s.pulled} Einträge übernommen` : "") + (s.conflicts ? ` · ${s.conflicts} Konflikt(e)` : "") : s.error);
+const syncMsg = (s) => (s.ok ? "Synchronisiert" + (s.pulled ? ` · ${pl(s.pulled, "Eintrag", "Einträge")} übernommen` : "") + (s.conflicts ? ` · ${pl(s.conflicts, "Konflikt", "Konflikte")}` : "") : s.error);
 function pairBox(h) {
   const b = $("#syPair");
   if (b) b.innerHTML = h;
@@ -755,7 +755,7 @@ async function syncAction(a) {
       if (s.state === "waiting") return;
       stopPairPoll();
       if (s.state === "done") {
-        toast(s.merged ? `Zusammengeführt: ${s.pulled} Einträge übernommen` + (s.conflicts ? `, ${s.conflicts} Konflikt(e) zur Prüfung` : "") : syncMsg(s));
+        toast(s.merged ? `Zusammengeführt: ${pl(s.pulled, "Eintrag", "Einträge")} übernommen` + (s.conflicts ? `, ${pl(s.conflicts, "Konflikt", "Konflikte")} zur Prüfung` : "") : syncMsg(s));
         render();
         syncSheet(s.merged ? `<div class="card" id="syMerged"><b>Beide Geräte nutzen jetzt denselben Datenspeicher.</b> Das andere Gerät übernimmt die vereinten Daten beim nächsten Öffnen automatisch. Der bisherige zweite Speicher wurde gesperrt.</div>` + (s.recovery ? recoveryHtml(s.recovery) + '<p class="mut">Dieser neue Wiederherstellungsschlüssel ersetzt <b>beide</b> bisherigen.</p>' : "") : "");
       } else pairBox(`<div class="card rec bad">${esc(s.error || "Kopplung abgebrochen oder abgelaufen")}</div>`);

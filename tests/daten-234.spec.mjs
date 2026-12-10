@@ -116,6 +116,7 @@ test.describe("Stripe und Besucherzahlen (2.34)", () => {
     expect(r.leer).toBe(true);
     expect(r.eur).toBe(0);
     expect(r.html).toContain("Keine Buchungen");
+    expect(r.html).toMatch(/Die Stripe-Daten für [A-Za-zä]+( \d{4})? wurden vollständig abgerufen/); // ab 2.36.1 verständlicher Satz
     expect(r.html).not.toContain("keine Stripe-Daten");
     expect(r.imp).toEqual({ ok: false, why: "Keine Buchungen in diesem Monat – nichts zu übernehmen" });
     expect(r.chk.ok).toBe(true);

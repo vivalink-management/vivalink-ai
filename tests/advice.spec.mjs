@@ -82,9 +82,12 @@ test("Startseite: kompakte Statuszeile, Zielfortschritt, eingeklappte Kennzahlen
   await seed(page, { state: s });
   await expect(page.locator(".stat span", { hasText: "Freigaben" })).toBeVisible();
   await expect(page.locator(".stat span", { hasText: "Technik" })).toBeVisible();
+  // ab 2.36.1: Ziele, Entwicklungen und alle Kennzahlen stehen unter „Alle Kennzahlen“; vorne nur das 2×2-Raster
+  await expect(page.locator('#app #kpis [data-a="met"]')).toHaveCount(4);
+  await expect(page.getByRole("heading", { name: "Ziele" })).toHaveCount(0);
+  await expect(page.locator('#app .card[data-a="met"]')).toHaveCount(0);
+  await page.click('button[data-a="allMet"]');
   await expect(page.getByRole("heading", { name: "Ziele" })).toBeVisible();
   await expect(page.locator(".bar span")).toHaveAttribute("style", /width:20%/);
-  await expect(page.locator('#app [data-a="met"]')).toHaveCount(2); // Ziel-Karte + Kennzahl mit Wert
-  await page.click('button[data-a="allMet"]');
-  await expect(page.locator('#app [data-a="met"]')).toHaveCount(METRICS + 1);
+  await expect(page.locator('#app .card[data-a="met"]')).toHaveCount(METRICS + 1); // Ziel-Karte + alle Kennzahlen
 });

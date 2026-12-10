@@ -65,6 +65,7 @@ test("Rundgang durch alle Ansichten: keine Verstöße gegen die Sicherheitsricht
   await page.click('button[data-a="diag"]');
   await page.click('#sheet button[data-a="close"]');
   await nav(page, "home");
+  await page.click('button[data-a="allMet"]'); // ab 2.36.1 unter „Alle Kennzahlen“
   await page.click('[data-a="met"][data-id="m_reg_week"]');
   await page.click('#sheet button[data-a="close"]');
   await page.click('[data-a="meet"]');

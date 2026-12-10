@@ -70,7 +70,7 @@ test("Selbsttest wie bisher: eigenes Backup zusammenführen ergibt „0 Einträg
   await page.click('button[data-a="exp"]');
   const before = await state(page);
   await pasteAnd(page, await waitClip(page), "imp");
-  await expect(page.locator("#sheet")).toContainText("0 neu, 0 aktualisiert, 0 Konflikt(e)");
+  await expect(page.locator("#sheet")).toContainText("0 neu, 0 aktualisiert, 0 Konflikte");
   await confirmImport(page);
   await expectToast(page, "0 Einträge übernommen");
   const after = await state(page);
@@ -166,7 +166,7 @@ test("Kennzahlen-Import (values-Format) mit Vorschau, ungültige Werte werden ü
   await pasteAnd(page, JSON.stringify(v), "imp");
   await expect(page.locator("#sheet")).toContainText("1 übernommen, 3 ungültig");
   await confirmImport(page);
-  await expectToast(page, "1 Einträge übernommen · 3 ungültig übersprungen");
+  await expectToast(page, "1 Eintrag übernommen · 3 ungültig übersprungen");
   const e = (await state(page)).metrics.find((m) => m.key === "reg_week").entries;
   expect(e).toHaveLength(1);
   expect(e[0]).toMatchObject({ value: 5, status: "confirmed", src: "test" });

@@ -36,6 +36,8 @@ test("Startseite: Heute zu tun (geordnet, mit Begründung), Entscheidungen und E
   await expect(page.locator("#today")).toContainText("andere Aufgaben warten darauf");
   await expect(page.locator("#today")).not.toContainText("Flyer verteilen"); // wartet noch auf „Flyer drucken“
   await expect(page.locator("#decide")).toContainText("Beitrag mit Prüfhinweis: Mit Preis");
+  await expect(page.locator("#devs")).toHaveCount(0); // ab 2.36.1 unter „Alle Kennzahlen“, nicht doppelt auf der Startseite
+  await page.click('button[data-a="allMet"]');
   await expect(page.locator("#devs")).toContainText("Neue Registrierungen pro Woche");
   await expect(page.locator("#devs")).toContainText("▲ +50 %");
   await expect(page.locator("#devs")).toContainText("keine Ursachen");

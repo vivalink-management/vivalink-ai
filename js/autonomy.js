@@ -297,7 +297,7 @@ async function taskFetch(api = null) {
   if (rep.added || rep.entries) parts.push(rep.added + " Entwürfe");
   if (rep.analysis) parts.push("Wochenanalyse");
   if (rep.proposals) parts.push(rep.proposals + " Aufgabenvorschläge");
-  if (rep.heartbeats) parts.push(rep.heartbeats + " Rückmeldung(en)");
+  if (rep.heartbeats) parts.push(pl(rep.heartbeats, "Rückmeldung", "Rückmeldungen"));
   return { ok: true, ...rep, detail: rep.entries ? parts.join(", ") + " übernommen" : "keine neuen Ergebnisse" };
 }
 

@@ -76,6 +76,9 @@ document.addEventListener("click", async (e) => {
     await save();
     render();
     if (wdh) toast(x.done ? "Erledigt – nächste Fälligkeit am " + fmt(wdh.due) + " angelegt" : "Wieder geöffnet – noch unveränderte Folgeaufgabe entfernt");
+  } else if (a === "taskMore") {
+    taskLimit += 40;
+    render();
   } else if (a === "doneToggle") {
     showDone = !showDone;
     render();
@@ -417,7 +420,7 @@ document.addEventListener("click", async (e) => {
     close();
     if (!res.ok) return toast(res.error);
     render();
-    toast(res.n + " Einträge übernommen" + (res.conflicts ? " · " + res.conflicts + " Konflikt(e) zu entscheiden" : "") + (res.skipped ? " · " + res.skipped + " ungültig übersprungen" : ""));
+    toast(pl(res.n, "Eintrag", "Einträge") + " übernommen" + (res.conflicts ? " · " + pl(res.conflicts, "Konflikt", "Konflikte") + " zu entscheiden" : "") + (res.skipped ? " · " + res.skipped + " ungültig übersprungen" : ""));
   } else if (a === "undoImp") {
     if (!PREIMP) return;
     if (!window._ru) {
@@ -488,7 +491,7 @@ document.addEventListener("click", async (e) => {
       )
       .join("")}<div class="row"><button class="p" data-a="ansApply">Übernehmen</button><button data-a="close">Abbrechen</button></div>`);
   } else if (a === "propOpen") {
-    const pr = PROPOSALS.find((x) => x.id === id);
+    const pr = proposalsDeduped().find((x) => x.id === id); // ab 2.36.1 ohne Doppeltes aus anderen Wochenanalysen
     if (!pr) return toast("Vorschlag nicht mehr vorhanden");
     window._acts = pr.items;
     window._prop = pr.id;
@@ -504,7 +507,7 @@ document.addEventListener("click", async (e) => {
     if (!chosen.length) return toast("Nichts ausgewählt");
     const r = await act("ai.tasks", "gruender", () => {
       const made = applyActions(window._acts || [], chosen);
-      return { ok: true, made, detail: made.length + " Aufgabe(n) aus KI-Antwort" };
+      return { ok: true, made, detail: pl(made.length, "Aufgabe", "Aufgaben") + " aus KI-Antwort" };
     });
     if (window._prop) {
       PROPOSALS = PROPOSALS.filter((x) => x.id !== window._prop);
@@ -515,7 +518,7 @@ document.addEventListener("click", async (e) => {
     close();
     tab = "tasks";
     render();
-    toast(r.made.length + " Aufgabe(n) angelegt");
+    toast(pl(r.made.length, "Aufgabe", "Aufgaben") + " angelegt");
   } else if (a === "sync" || a.startsWith("sy")) syncAction(a);
   else if (a === "auto" || a.startsWith("au")) autonomyAction(a, id);
   else if (a === "kpi" || a.startsWith("kp")) kpiAction(a);

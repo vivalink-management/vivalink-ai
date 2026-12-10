@@ -19,6 +19,8 @@ const ymAdd = (m, n) => {
   const d = new Date(Date.UTC(y, mo - 1 + n, 1));
   return d.toISOString().slice(0, 7);
 };
+/* ab 2.36.1: ausgeschriebener Monat („Dezember“, aus einem anderen Jahr „Dezember 2025“) für Fließtext */
+const ymLang = (m) => new Date(m + "-15T12:00").toLocaleDateString("de-DE", m.slice(0, 4) === today().slice(0, 4) ? { month: "long" } : { month: "long", year: "numeric" });
 const ymName = (m) => new Date(m + "-15T12:00").toLocaleDateString("de-DE", { month: "short", year: "2-digit" });
 /* IBAN, Kartennummern und lange Ziffernfolgen nie speichern (Buchungstexte aus Bankexporten) */
 const finClean = (t) =>

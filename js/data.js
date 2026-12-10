@@ -723,7 +723,7 @@ function autoResolveChatConflicts(T = S) {
     Object.assign(c, { resolved: true, resolvedAt: Date.now(), auto: "automatisch verlustfrei zusammengeführt", choice: "merge" });
     n++;
   }
-  if (n) logEvent("info", "conflict.auto", n + " Chat-Konflikt(e) automatisch zusammengeführt");
+  if (n) logEvent("info", "conflict.auto", pl(n, "Chat-Konflikt", "Chat-Konflikte") + " automatisch zusammengeführt");
   return n;
 }
 

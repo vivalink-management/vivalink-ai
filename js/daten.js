@@ -121,9 +121,9 @@ function stripeMabHtml(m) {
   const erf = einnahmenErfasst(m);
   return (
     kopf +
-    `<div class="card" id="mabStripe">${i.test ? '<p class="rec warn" id="stripeTest"><b>Testmodus</b> – Testdaten, keine echten Umsätze.</p>' : ""}${i.veraltet ? '<p class="rec warn">Stand veraltet (' + esc(st) + ") – der Agent ruft normalerweise alle 6 Stunden ab.</p>" : ""}${!i.vollstaendig ? '<p class="rec warn">Unvollständig: mehr Buchungen als ein Abruf erfasst.</p>' : ""}${i.leer ? `<p class="rec" id="stripeLeer"><b>Keine Buchungen</b> – Stripe hat für ${esc(ymName(m))} vollständig abgerufen (${esc(st || "–")}) und keine einzige Buchung gemeldet. Die Summen sind deshalb bestätigt 0 €.</p>` : ""}${i.final ? "" : '<p class="mut">Monat noch nicht abgeschlossen – Werte ändern sich noch.</p>'}
+    `<div class="card" id="mabStripe">${i.test ? '<p class="rec warn" id="stripeTest"><b>Testmodus</b> – Testdaten, keine echten Umsätze.</p>' : ""}${i.veraltet ? '<p class="rec warn">Stand veraltet (' + esc(st) + ") – der Agent ruft normalerweise alle 6 Stunden ab.</p>" : ""}${!i.vollstaendig ? '<p class="rec warn">Unvollständig: mehr Buchungen als ein Abruf erfasst.</p>' : ""}${i.leer ? `<p class="rec" id="stripeLeer"><b>Keine Buchungen</b> – Die Stripe-Daten für ${esc(ymLang(m))} wurden vollständig abgerufen (${esc(st || "–")}); Stripe meldet keine Buchung. Die Summen sind deshalb bestätigt 0 €.</p>` : ""}${i.final ? "" : '<p class="mut">Monat noch nicht abgeschlossen – Werte ändern sich noch.</p>'}
 ${zeile("Umsätze (brutto)", "eingaenge")}${zeile("Gebühren", "gebuehren", true)}${zeile("Erstattungen", "erstattungen", true)}${zeile("Netto", "netto")}<div class="mut">Netto = Umsätze − Gebühren − Erstattungen</div>
-<div class="row sp" style="flex-wrap:nowrap"><span>Auszahlungen aufs Bankkonto</span><b>${z(e.auszahlungen)}</b></div><div class="mut">Umbuchung, kein zusätzlicher Ertrag · ${e.anzahl} Buchung(en)</div>
+<div class="row sp" style="flex-wrap:nowrap"><span>Auszahlungen aufs Bankkonto</span><b>${z(e.auszahlungen)}</b></div><div class="mut">Umbuchung, kein zusätzlicher Ertrag · ${pl(e.anzahl, "Buchung", "Buchungen")}</div>
 ${g ? `<div class="row sp" style="flex-wrap:nowrap"><span>Guthaben verfügbar</span><b>${z(g.verfuegbar.eur)}</b></div><div class="row sp" style="flex-wrap:nowrap"><span>Guthaben ausstehend</span><b>${z(g.ausstehend && g.ausstehend.eur)}</b></div><div class="mut">Guthaben: Stand ${esc(new Date(g.at).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }))} (aktuell, nicht monatsbezogen)</div>` : ""}
 ${i.andere.length ? `<p class="mut">Weitere Währungen (nicht umgerechnet): ${esc(i.andere.join(", ").toUpperCase())}</p>` : ""}
 <p class="mut">Stand ${esc(st || "–")}. Diese Werte fließen nicht automatisch in deine Finanzen ein (Schutz vor Doppelerfassung).${erf ? " Bereits erfasste Einnahmen im Monat: " + eur(erf) + " – sind Stripe-Umsätze darin enthalten, nicht übernehmen." : ""}</p>
@@ -134,7 +134,7 @@ ${chk.ok ? `<button data-a="datStripeImport" data-id="${esc(m)}">Als Finanzposte
 function stripeCheck(m, T = S) {
   const i = stripeMonatInfo(m);
   if (!i || !i.vorhanden || !i.eur || i.test || !i.final) return null;
-  if (i.leer) return { k: "stripe", ok: true, t: "Stripe: keine Buchungen im Monat (vollständig abgerufen)" };
+  if (i.leer) return { k: "stripe", ok: true, t: "Stripe-Daten vollständig abgerufen: keine Buchungen im Monat" };
   const erf = einnahmenErfasst(m, T);
   const ok = stripeImportiert(m, T) || erf >= i.eur.eingaenge - i.eur.erstattungen - 0.005;
   return { k: "stripe", ok, t: stripeImportiert(m, T) ? "Stripe-Summen übernommen" : ok ? "Stripe-Umsätze durch erfasste Einnahmen abgedeckt (" + eur(erf) + ")" : "Stripe-Umsätze " + eur(i.eur.eingaenge) + " mit erfassten Einnahmen (" + eur(erf) + ") abgleichen" };
@@ -145,7 +145,7 @@ function stripeAnalyse(m) {
   if (!i || !i.eur || i.test) return [];
   const e = i.eur;
   const q = e.eingaenge > 0 ? Math.round((e.gebuehren / e.eingaenge) * 1000) / 10 : null;
-  if (i.leer) return [{ k: "stripe", art: "fakt", text: "Stripe im " + ymName(m) + (i.final ? "" : " (bisher)") + ": keine Buchungen (vollständig abgerufen)." }];
+  if (i.leer) return [{ k: "stripe", art: "fakt", text: "Stripe-Daten für " + ymLang(m) + " vollständig abgerufen" + (i.final ? "" : " (Monat läuft noch)") + ": keine Buchungen." }];
   const out = [{ k: "stripe", art: "fakt", text: "Stripe im " + ymName(m) + (i.final ? "" : " (bisher)") + ": Umsätze " + eur(e.eingaenge) + ", Gebühren " + eur(e.gebuehren) + (q != null ? " (" + String(q).replace(".", ",") + " %)" : "") + ", Erstattungen " + eur(e.erstattungen) + ", netto " + eur(e.netto) + "." }];
   if (i.prev && i.final) out.push({ k: "stripe-vm", art: "fakt", text: "Stripe netto gegenüber Vormonat: " + eur(e.netto) + " zu " + eur(i.prev.netto) + agdPctTxt(agdPct(e.netto, i.prev.netto)) + "." });
   if (e.eingaenge > 0 && e.erstattungen / e.eingaenge >= 0.1) out.push({ k: "stripe-ers", art: "fakt", text: "Erstattungsquote Stripe im " + ymName(m) + ": " + Math.round((e.erstattungen / e.eingaenge) * 100) + " % der Umsätze." });
@@ -240,7 +240,7 @@ function datenBerichtZeilen(T = S, end = today()) {
   } else if (w) L.push("- Webseite: noch keine Besucherdaten" + (w.fehler ? " (Abruf gestört)" : w.ohneMessung ? " (Cloudflare meldet keine Messwerte – Einrichtung prüfen)" : ""));
   const m = ym(end);
   const i = stripeMonatInfo(m);
-  if (i && i.leer && !i.test) L.push("- Stripe " + ymName(m) + " bisher: keine Buchungen (vollständig abgerufen)");
+  if (i && i.leer && !i.test) L.push("- Stripe-Daten für " + ymLang(m) + " vollständig abgerufen: bisher keine Buchungen");
   else if (i && i.eur && !i.test) L.push("- Stripe " + ymName(m) + " bisher: Umsätze " + eur(i.eur.eingaenge) + ", netto " + eur(i.eur.netto) + (i.veraltet ? " – Stand veraltet" : ""));
   else if (i && i.test) L.push("- Stripe: Testmodus (keine echten Umsätze)");
   return L;

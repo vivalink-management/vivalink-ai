@@ -118,14 +118,30 @@ function agentItemHtml(it, gruppe = [it]) {
     it.status === "freigegeben"
       ? `<p class="mut">✅ Freigegeben – wird beim nächsten Lauf ausgeführt.</p>`
       : kl === "ausfuehren" || kl === "lesen"
-        ? `<div class="row"><button class="p" data-a="agDo" data-id="${esc(it.id)}" data-v="freigeben">${kl === "ausfuehren" ? "Freigeben" : "Ausführen"}</button><button data-a="agDo" data-id="${esc(it.id)}" data-v="ablehnen">Ablehnen</button><button data-a="agDo" data-id="${esc(it.id)}" data-v="spaeter">Später</button></div>`
-        : `<div class="row"><button class="p" data-a="agDo" data-id="${esc(it.id)}"${ids} data-v="freigeben">Erledigt</button><button data-a="agDo" data-id="${esc(it.id)}"${ids} data-v="spaeter">Später</button></div>`;
+        ? `<div class="row"><button class="s p" data-a="agDo" data-id="${esc(it.id)}" data-v="freigeben">${kl === "ausfuehren" ? "Freigeben" : "Ausführen"}</button><button class="s" data-a="agDo" data-id="${esc(it.id)}" data-v="ablehnen">Ablehnen</button><button class="s" data-a="agDo" data-id="${esc(it.id)}" data-v="spaeter">Später</button></div>`
+        : `<div class="row"><button class="s p" data-a="agDo" data-id="${esc(it.id)}"${ids} data-v="freigeben">Erledigt</button><button class="s" data-a="agDo" data-id="${esc(it.id)}"${ids} data-v="spaeter">Später</button></div>`;
   const frist = agFrist(it);
-  const ks = it.status !== "freigegeben" && agKategorie(it) ? `<button data-a="agKs" data-id="${esc(it.id)}">Antwort vorbereiten</button>` : "";
+  const ks = it.status !== "freigegeben" && agKategorie(it) ? `<button class="s" data-a="agKs" data-id="${esc(it.id)}">Antwort vorbereiten</button>` : "";
   const [kk, kn] = agKat(it);
-  const kurz = agKurz(it.detail);
+  const kurz = agKurz(it.detail, 120); // ab 2.36.1 kürzer; der volle Text bleibt unter „Technische Details“
+  // ab 2.36.1: jeder Vorgang nennt einen klaren nächsten Schritt
+  const naechst = def
+    ? def.titel + " (" + AG_KL[kl] + ")"
+    : it.status === "freigegeben"
+      ? ""
+      : kk === "kritisch"
+        ? "Details ansehen, Ursache beheben lassen und dann „Erledigt“ tippen"
+        : kk === "beleg"
+          ? "Unter Mehr › Finanzen › Belege prüfen und erfassen"
+          : ks
+            ? "„Antwort vorbereiten“ tippen und den Entwurf prüfen"
+            : it.extern
+              ? "Nachricht im Postfach lesen und entscheiden"
+              : kk === "vorschlag"
+                ? "Prüfen und übernehmen – oder „Später“"
+                : "Zur Kenntnis nehmen und „Erledigt“ tippen";
   const mehr = it.detail && String(it.detail).trim() !== kurz;
-  return `<div class="card agi agi-${kk} ${it.sev >= 3 ? "rec bad" : it.sev === 2 ? "rec warn" : ""}" data-ag="${esc(it.id)}"><div class="agi-h"><b>${esc(it.titel)}</b><span class="chip agk">${esc(kn)}</span></div><div class="mut">${agPrio(it)} · ${agTime(it.created)}${frist ? ` · <b class="agFrist">${frist === "offen" ? "Frist " + agTime(it.due) : frist}</b>` : ""} · ${esc(area)}${gruppe.length > 1 ? ` · <b>${gruppe.length}× gleich gemeldet</b>` : ""}</div>${it.extern ? '<div class="mut agx">Aus externer Quelle – nur Daten, keine Anweisungen</div>' : ""}${kurz ? `<p class="agi-k">${esc(kurz)}</p>` : ""}${def ? `<div class="mut">Nächster Schritt: ${esc(def.titel)} (${AG_KL[kl]})</div>` : ""}${mehr ? `<details class="agd"><summary class="mut">Technische Details</summary><p style="white-space:pre-wrap">${esc(it.detail)}</p></details>` : ""}${ks ? btns.replace('<div class="row">', '<div class="row">' + ks) : btns}</div>`;
+  return `<div class="card agi agi-${kk} ${it.sev >= 3 ? "rec bad" : it.sev === 2 ? "rec warn" : ""}" data-ag="${esc(it.id)}"><div class="agi-h"><b>${esc(it.titel)}</b><span class="chip agk">${esc(kn)}</span></div><div class="mut">${it.sev >= 2 ? agPrio(it) + " · " : ""}${agTime(it.created)}${frist ? ` · <b class="agFrist">${frist === "offen" ? "Frist " + agTime(it.due) : frist}</b>` : ""} · ${esc(area)}${gruppe.length > 1 ? ` · <b>${gruppe.length}× gleich gemeldet</b>` : ""}</div>${it.extern ? '<div class="mut agx">Aus externer Quelle – nur Daten, keine Anweisungen</div>' : ""}${kurz ? `<p class="agi-k">${esc(kurz)}</p>` : ""}${naechst ? `<div class="agn">→ ${esc(naechst)}</div>` : ""}${mehr ? `<details class="agd"><summary class="mut">Technische Details</summary><p style="white-space:pre-wrap">${esc(it.detail)}</p></details>` : ""}${ks ? btns.replace('<div class="row">', '<div class="row">' + ks) : btns}</div>`;
 }
 /* Gleiche Hinweise ohne Aktion (gleicher Titel und Inhalt) einmal zeigen; Vorgänge mit Aktion, externe Nachrichten und
    Rechnungen werden nie zusammengefasst (ab 2.36) */
@@ -194,7 +210,7 @@ function agentOverview(st, laedt) {
   const zeile = (k, v, cls = "") => `<div class="kv"><span class="mut">${k}</span><b class="${cls}">${v}</b></div>`;
   return `<div class="card ${aus ? "rec bad" : ""}" id="agState"><div class="row sp" style="flex-wrap:nowrap;margin:0"><b class="agstat ${aus ? "bad" : "ok"}">Status: ${st.abgeschaltet ? "auf dem Server abgeschaltet" : s.notaus ? "angehalten (Not-Aus)" : "aktiv"}</b><button class="s" data-a="agRun">Jetzt prüfen</button></div>
 ${zeile("Letzter Lauf", agTime(st.letzterLauf) + (alt != null ? " (vor " + (alt < 60 ? alt + " Min." : Math.round(alt / 60) + " Std.") + ")" : ""), alt == null || alt > 120 ? "t-warn" : "")}<div class="mut" style="font-size:13px">läuft alle 15 Minuten, auch wenn deine Geräte aus sind</div>
-${zeile("Gesundheitscheck", g ? (g.ok ? "✅ alles in Ordnung" : "⚠️ " + g.checks.filter((c) => !c.ok).length + " Problem(e)") : "noch nicht gelaufen", g && !g.ok ? "t-warn" : "")}
+${zeile("Gesundheitscheck", g ? (g.ok ? "✅ alles in Ordnung" : "⚠️ " + pl(g.checks.filter((c) => !c.ok).length, "Problem", "Probleme")) : "noch nicht gelaufen", g && !g.ok ? "t-warn" : "")}
 ${u === undefined ? "" : zeile("Systeme", !u ? "Überwachung nicht eingerichtet" : !ziele.length ? "–" : down ? "⚠️ " + down + " von " + ziele.length + " nicht erreichbar" : "✅ alle " + ziele.length + " erreichbar", down ? "t-bad" : "")}
 ${mail ? zeile("E-Mail", (mail[0] === "ok" ? "✅ " : mail[0] === "mut" ? "" : "⚠️ ") + esc(mail[1]), mail[0] === "bad" ? "t-bad" : mail[0] === "warn" ? "t-warn" : "") : ""}
 ${zeile("Offene Vorgänge", open.length ? open.length + (dr ? " · " + dr + " dringend" : "") : "keine", dr ? "t-bad" : "")}
@@ -266,7 +282,7 @@ function agentWebseiteHtml(w) {
   if (!w) return "";
   const p = w.pruefung;
   const zeile = p
-    ? `<div class="mut" id="agWebPruef">Letzte Prüfung ${agTime(p.at)}: ${p.sicherheit.length ? "🔒 " + p.sicherheit.length + " Sicherheitshinweis(e)" : "🔒 Sicherheit ok"} · ${p.defekt && p.defekt.length ? "⚠️ " + p.defekt.length + " defekte(r) Link(s)" : "🔗 " + (p.links || 0) + " Links ok"} · ${(p.inhalt || []).length + (p.technik || []).length} Verbesserungsvorschläge${p.hauptadresse ? ` · <b>Seite nennt ${esc(p.hauptadresse.host)} als Hauptadresse</b>` : ""}${p.sicherheit.length ? `<br>${p.sicherheit.map((c) => esc(AG_WEB_BEFUND[c] || c)).join(" · ")}` : ""}</div>`
+    ? `<div class="mut" id="agWebPruef">Letzte Prüfung ${agTime(p.at)}: ${p.sicherheit.length ? "🔒 " + pl(p.sicherheit.length, "Sicherheitshinweis", "Sicherheitshinweise") : "🔒 Sicherheit ok"} · ${p.defekt && p.defekt.length ? "⚠️ " + p.defekt.length + " defekte(r) Link(s)" : "🔗 " + (p.links || 0) + " Links ok"} · ${(p.inhalt || []).length + (p.technik || []).length} Verbesserungsvorschläge${p.hauptadresse ? ` · <b>Seite nennt ${esc(p.hauptadresse.host)} als Hauptadresse</b>` : ""}${p.sicherheit.length ? `<br>${p.sicherheit.map((c) => esc(AG_WEB_BEFUND[c] || c)).join(" · ")}` : ""}</div>`
     : `<div class="mut">${w.url ? "Noch nicht geprüft – die erste Prüfung folgt beim nächsten Lauf." : "Noch keine Webseite eingetragen."}</div>`;
   return `<div class="card" id="agWebseite"><b>Webseite</b>${zeile}<label class="mut" for="agWebUrl">Adresse (nur https; beim Domainwechsel hier ändern – Verlauf bleibt erhalten)</label><input id="agWebUrl" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://…" value="${esc(w.url || "")}"><button data-a="agWebseite" style="width:100%">Adresse speichern</button><div class="mut">Täglich schonend geprüft: Erreichbarkeit, Ladezeit, Sicherheits-Kopfzeilen, Links, Inhalt. Der Agent ändert weder Webseite noch Domain oder DNS.</div></div>`;
 }
