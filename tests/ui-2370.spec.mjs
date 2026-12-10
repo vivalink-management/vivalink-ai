@@ -179,7 +179,7 @@ test("Gedächtnis: Widerspruch erkannt und mit einem Tipp aufgelöst, Ergänzung
   expect(g.errors).toEqual([]);
 });
 
-test("Selbstreparatur: Fehler nach Ursache gebündelt; vorübergehende schließen sich selbst", async ({ page }) => {
+test("Selbstreparatur: Fehler nach Ursache gebündelt; ohne Beleg nur „nicht erneut beobachtet“", async ({ page }) => {
   await open(page);
   const r = await page.evaluate(() => {
     const now = Date.now();
@@ -189,17 +189,32 @@ test("Selbstreparatur: Fehler nach Ursache gebündelt; vorübergehende schließe
     FIND_MEMO = null;
     const f = findings().find((x) => x.id === "sys-err");
     const B = fehlerBuendel(now);
-    // alles älter als 24 Std. → kein Hinweis mehr (von selbst erledigt)
+    // 2.38: alles älter als 24 Std. gilt NICHT als „durch Zeit behoben“, sondern als „nicht erneut beobachtet“ (Hinweis bleibt, schwächer)
     for (const e of LOG) e.at = now - 2 * 864e5;
     FIND_MEMO = null;
-    const weg = !findings().some((x) => x.id === "sys-err");
-    return { title: f.title, sev: f.sev, why: f.why, n: B.length, vorbei: B.filter((b) => b.vorbei).length, weg };
+    const g2 = findings().find((x) => x.id === "sys-err");
+    // ein Beleg (erfolgreiche Synchronisierung danach) macht daraus „wahrscheinlich behoben“
+    const B2 = fehlerBuendel(now);
+    const syncAlt = SYNC_STATE;
+    SYNC_STATE = { ...(syncAlt || {}), last: now };
+    const B3 = fehlerBuendel(now);
+    SYNC_STATE = syncAlt;
+    return {
+      title: f.title, sev: f.sev, why: f.why, n: B.length, vorbei: B.filter((b) => b.vorbei).length,
+      spaet: g2 && { title: g2.title, sev: g2.sev },
+      zustaende: B2.map((b) => b.zustand).sort(),
+      mitBeleg: B3.map((b) => b.zustand).sort(),
+    };
   });
   expect(r.title).toBe("3 technische Fehler in den letzten 7 Tagen (1 Ursache)");
   expect(r.sev).toBe(2);
   expect(r.why.join(" ")).toContain("js.promise, js.error");
-  expect(r.why.join(" ")).toContain("1 vorübergehende Störung hat sich von selbst erledigt");
-  expect(r).toMatchObject({ n: 2, vorbei: 1, weg: true });
+  expect(r.why.join(" ")).toContain("nicht erneut beobachtet seit");
+  expect(r.why.join(" ")).not.toContain("von selbst erledigt");
+  expect(r).toMatchObject({ n: 2, vorbei: 1 });
+  expect(r.spaet).toEqual({ title: "2 technische Störungen nicht erneut beobachtet – Behebung nicht belegt", sev: 1 });
+  expect(r.zustaende).toEqual(["beobachtet", "beobachtet"]);
+  expect(r.mitBeleg).toEqual(["beobachtet", "wahrscheinlich"]);
 });
 
 test("Agent-Eingang: sechs Fragen je Vorgang, Webseiten-Sicherheit vorbereitet vs. Information fehlt, Belege nur gruppiert", async ({ page }) => {
@@ -234,7 +249,8 @@ test("Agent-Eingang: sechs Fragen je Vorgang, Webseiten-Sicherheit vorbereitet v
   const w = page.locator('[data-ag="w1"]');
   await expect(w.locator(".agw")).toContainText("Warum wichtig:");
   await expect(w.locator(".agw")).toContainText("Schon erledigt:");
-  await expect(w.locator(".agw-ok")).toContainText("Fertige Datei „_headers“");
+  await expect(w.locator(".agw-ok")).toContainText("Datei „_headers“"); // 2.38: mit Hinweis, dass sie nur für Cloudflare Pages/Worker gilt
+  await expect(w.locator(".agw-ok")).toContainText("nur für Cloudflare Pages");
   await expect(w.locator(".agn")).toContainText("_headers");
   await expect(page.locator("#sheet")).not.toContainText("(bereitet vor)");
   // je Beleg eine eigene Karte; gleicher Absender wird nur als möglicherweise zusammengehörig benannt
@@ -244,10 +260,11 @@ test("Agent-Eingang: sechs Fragen je Vorgang, Webseiten-Sicherheit vorbereitet v
   await expect(page.locator('[data-ag="b1"] .agw-nb')).toContainText("nichts zusammengelegt oder gebucht");
   await expect(page.locator('[data-ag="b3"] .agw-nb')).toHaveCount(0);
   await expect(page.locator('[data-ag="b1"] .agw-f')).toContainText("Betrag, Datum und Status");
-  // anderer Anbieter: Lösung nicht übertragbar → Information fehlt statt „vorbereitet“
+  // anderer Anbieter: „_headers“ nicht übertragbar; 2.38: anbieterspezifisch vorbereitet (HSTS-Schalter), Rest als fehlend benannt
   await paint("Squarespace");
-  await expect(page.locator('[data-ag="w1"] .agw-ok')).toHaveCount(0);
-  await expect(page.locator('[data-ag="w1"] .agw-f')).toContainText("über Squarespace");
+  await expect(page.locator('[data-ag="w1"] .agw-ok')).toContainText("HSTS Secure");
+  await expect(page.locator('[data-ag="w1"] .agw-ok')).not.toContainText("Datei „_headers“");
+  await expect(page.locator('[data-ag="w1"] .agw-f')).toContainText("wirkt dort nicht");
   expect(g.errors).toEqual([]);
 });
 
@@ -263,8 +280,8 @@ test("Lernstand: belegte Zählungen, bei zu wenig Daten keine Aussage zur Wirksa
   await page.click('button[data-a="lern"]');
   const c = page.locator("#lernstand");
   await expect(c).toContainText("Zurückgestellt („Später“)");
-  await expect(c.locator(".lsz", { hasText: "Zurückgestellt" }).locator("b")).toHaveText("1");
+  await expect(c.locator(".lsz", { hasText: /^\s*Zurückgestellt/ }).locator("b")).toHaveText("1");
   await expect(c.locator(".lsz", { hasText: "Nicht relevant" }).locator("b")).toHaveText("1");
-  await expect(c.locator(".lsz", { hasText: "Umgesetzt" }).locator("b")).toHaveText("1");
+  await expect(c.locator(".lsz", { hasText: "Hinweise als Aufgabe erledigt" }).locator("b")).toHaveText("1"); // 2.38: Ausführung/Ergebnis/Wirksamkeit getrennt
   await expect(c).toContainText("Zu wenig Daten für eine Aussage zur Wirksamkeit (1 ausgewertete Maßnahme");
 });

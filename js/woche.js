@@ -11,7 +11,7 @@ function wochenplan(T = S, woche = 0, t = today(), kapStd = null) {
   const mo = addDays(wpMontag(t), 7 * woche),
     so = addDays(mo, 6),
     start = woche === 0 ? t : mo; // diese Woche: Vergangenes und Überfälliges auf heute
-  const tage = Array.from({ length: 7 }, (_, i) => ({ d: addDays(mo, i), L: [], min: 0 })).filter((x) => x.d >= start);
+  const tage = Array.from({ length: 7 }, (_, i) => ({ d: addDays(mo, i), L: [], min: 0, termine: [] })).filter((x) => x.d >= start);
   const I = typeof lageItems === "function" ? lageItems(T, t, 6 + 7 * woche + 7) : [];
   const tasks = new Map(liveTasks(T).map((x) => [x.id, x]));
   const eintrag = (x) => {
@@ -21,7 +21,12 @@ function wochenplan(T = S, woche = 0, t = today(), kapStd = null) {
     return { title: x.title, src: x.src, a: x.a, id: x.id, d: x.d, min: eigen || WP_RICHTWERT[src] || 0, geschaetzt: !eigen, privat: x.src === "agent" || x.src === "beleg" };
   };
   for (const x of I) {
-    if (x.src === "meetup") continue; // Termin, kein Arbeitspaket mit bekanntem Aufwand
+    if (x.src === "meetup") {
+      // Termin, kein Arbeitspaket mit bekanntem Aufwand – aber der Tag ist dann nicht „frei“ (Fehler bis 2.37)
+      const tg = tage.find((y) => y.d === x.d);
+      if (tg) tg.termine.push({ title: x.title });
+      continue;
+    }
     if (x.d > so) continue;
     if (woche > 0 && x.d < mo) continue; // Überfälliges steht in dieser Woche
     const tag = tage.find((y) => y.d === (x.d < start ? start : x.d));
@@ -61,6 +66,7 @@ const wpStd = (min) => (min >= 60 ? (Math.round((min / 60) * 10) / 10).toString(
 /* Text für Wochenbericht und Assistent: eigene Titel; Agent-Eingang und Belege nur als Anzahl */
 function wochenplanText(p) {
   const L = [`Wochenplan ${fmt(p.mo)} – ${fmt(p.so)}: ${wpStd(p.geplant)} eingeplant${p.geschaetzt ? " (davon " + wpStd(p.geschaetzt) + " nach Richtwerten geschätzt)" : ""}${p.kapMin != null ? ", Kapazität " + wpStd(p.kapMin) + (p.ueber ? " – " + wpStd(p.ueber) + " zu viel" : "") : ", Kapazität nicht festgelegt"}`];
+  for (const g of p.tage.filter((x) => !x.L.length && x.termine && x.termine.length)) L.push(`- ${WD[new Date(g.d + "T12:00").getDay()]} ${fmt(g.d)}: Termin ${g.termine.map((x) => x.title).join("; ")}`);
   for (const g of p.tage.filter((x) => x.L.length)) {
     const eig = g.L.filter((x) => !x.privat),
       priv = g.L.length - eig.length;
@@ -86,7 +92,7 @@ async function wpSheet() {
   sheet(`<h1>Wochenplan</h1><p class="mut">Fristen und Wiedervorlagen aller Bereiche mit Zeitbedarf. Eigene Angaben zum Zeitbedarf trägst du an der Aufgabe ein; sonst gelten Richtwerte (Annahme). Nur Planungshilfe – hier wird nichts verändert.</p>
 <div class="row"><button class="s${p.woche === 0 ? " p" : ""}" data-a="wpWoche" data-id="0">Diese Woche</button><button class="s${p.woche === 1 ? " p" : ""}" data-a="wpWoche" data-id="1">Nächste Woche</button></div>
 <div class="card ${p.ueber || p.volleTage.length ? "rec warn" : ""}" id="wpKopf"><b>${fmt(p.mo)} – ${fmt(p.so)}</b><div class="mut">${kopf}${p.geschaetzt ? " · davon " + wpStd(p.geschaetzt) + " geschätzt" : ""}</div>${p.volleTage.length ? `<div class="mut">Volle Tage (über ${wpStd(WP_TAG_WARN)}): ${p.volleTage.map((d) => WD[new Date(d + "T12:00").getDay()] + " " + fmt(d)).join(", ")}</div>` : ""}${p.termine.length ? `<div class="mut">Termine: ${p.termine.map((x) => esc(x.title) + " " + fmt(x.d)).join(", ")}</div>` : ""}</div>
-${p.tage.map((g) => `<div class="card" id="wp-${g.d}"><b>${g.d === t ? "Heute" : WD[new Date(g.d + "T12:00").getDay()] + " " + fmt(g.d)}</b> <span class="mut">${g.L.length ? wpStd(g.min) : "frei"}</span>${g.L.map(eintrag).join("")}</div>`).join("")}
+${p.tage.map((g) => `<div class="card" id="wp-${g.d}"><b>${g.d === t ? "Heute" : WD[new Date(g.d + "T12:00").getDay()] + " " + fmt(g.d)}</b> <span class="mut">${g.L.length ? wpStd(g.min) + (g.termine.length ? " · Termin" : "") : g.termine.length ? "Termin" : "frei"}</span>${g.termine.map((x) => `<div class="wpitem" style="padding:5px 0;border-bottom:1px solid var(--bd)">📍 ${esc(x.title)} <span class="mut">(Termin, Zeitbedarf nicht eingeplant)</span></div>`).join("")}${g.L.map(eintrag).join("")}</div>`).join("")}
 ${p.ohne.length ? `<h2>Ohne Frist (Vorschlag)</h2><div class="card" id="wpOhne">${p.ohne.map(eintrag).join("")}</div>` : ""}
 <h2>Kapazität</h2><div class="card"><label for="wpKap">Stunden pro Woche für Vivalink (nur auf diesem Gerät)</label><div class="row"><input id="wpKap" inputmode="decimal" placeholder="nicht festgelegt" value="${p.kapMin != null ? String(p.kapMin / 60).replace(".", ",") : ""}" style="flex:1"><button data-a="wpKapSave">Speichern</button></div><p class="mut">${esc(WP_RICHTWERT_TXT)}</p></div>
 <div class="row"><button data-a="lage">Lage und Fristen</button><button data-a="close">Schließen</button></div>`);

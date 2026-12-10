@@ -254,8 +254,44 @@ function memWidersprueche(T = S) {
     const sig = g.map((m) => memSig(m.title + " " + (m.text || "")));
     for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) if (sig[i] !== sig[j]) out.push([g[i], g[j]]);
   }
+  // ab 2.38: auch bei unterschiedlichen Überschriften – verwandte Einträge (gemeinsame Begriffe) gleicher Art, die für
+  // dieselbe Größe (z. B. Mitglieder, Teilnehmer, €) verschiedene Werte nennen. Nur Hinweis, keine automatische Auflösung.
+  const links = memLinks(T),
+    seen = new Set(out.map(([a, b]) => a.id + "|" + b.id));
+  for (const m of L) {
+    if (memIncomplete(m) || !MEM_QUER_ART.has(memArt(m))) continue;
+    const qa = memMengen(m);
+    if (!qa.size) continue;
+    for (const o of links.get(m.id) || []) {
+      if (o === m || memArt(o) !== memArt(m) || memIncomplete(o) || normTitle(o.title) === normTitle(m.title)) continue;
+      const k = m.id < o.id ? m.id + "|" + o.id : o.id + "|" + m.id;
+      if (seen.has(k)) continue;
+      const qb = memMengen(o);
+      const ein = [...qa].filter(([u, v]) => qb.has(u) && qb.get(u) !== v).map(([u]) => u);
+      if (ein.length) seen.add(k), out.push(Object.assign([m, o], { quer: ein[0] }));
+    }
+  }
   MEM_WID_CACHE = { T, key, out };
   return out;
+}
+const MEM_QUER_ART = new Set(["ziel", "entscheidung", "fakt", "praeferenz"]);
+const MEM_EINHEIT = [
+  [/mitglied/, "Mitglieder"],
+  [/teilnehm/, "Teilnehmende"],
+  [/nutzer|user/, "Nutzer"],
+  [/registrier|anmeldung/, "Registrierungen"],
+  [/follower/, "Follower"],
+  [/€|euro/, "€"],
+  [/prozent|%/, "%"],
+];
+/* Größen mit Wert aus einem Eintrag: Einheit → Zahl (erste Nennung) */
+function memMengen(m) {
+  const R = new Map();
+  for (const x of String(m.title + " " + (m.text || "")).toLowerCase().matchAll(/(\d+(?:[.,]\d+)?)\s*(€|%|[a-zäöüß]+)/g)) {
+    const e = MEM_EINHEIT.find(([re]) => re.test(x[2]));
+    if (e && !R.has(e[1])) R.set(e[1], x[1].replace(",", "."));
+  }
+  return R;
 }
 const memNeuer = (a, b) => ((a.date || "") + String(a.createdAt || 0).padStart(15, "0") >= (b.date || "") + String(b.createdAt || 0).padStart(15, "0") ? [a, b] : [b, a]);
 /* Verwandte Einträge (gemeinsame Begriffe), einmal je Datenstand berechnet: id → [Eintrag, …] (höchstens 3) */
@@ -297,9 +333,9 @@ function memFindings(add) {
       "fakt",
       pl(W.length, "möglicher Widerspruch", "mögliche Widersprüche") + " im Gedächtnis",
       "Prüfe, welche Angabe gilt. Die KI nutzt sonst beide.",
-      W.slice(0, 4).map(([a, b]) => {
-        const [n, o] = memNeuer(a, b);
-        return "„" + n.title + "“ (" + fmt(n.date) + ") ↔ „" + o.title + "“ (" + fmt(o.date) + ")";
+      W.slice(0, 4).map((p) => {
+        const [n, o] = memNeuer(p[0], p[1]);
+        return "„" + n.title + "“ (" + fmt(n.date) + ") ↔ „" + o.title + "“ (" + fmt(o.date) + ")" + (p.quer ? " – unterschiedliche Angabe zu „" + p.quer + "“" : "");
       }),
       "memory",
     );

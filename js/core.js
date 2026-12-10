@@ -1,5 +1,5 @@
 /* Grundlagen: Konstanten, Hilfsfunktionen, Speicher, technisches Protokoll */
-const APP_VERSION = "2.37.0";
+const APP_VERSION = "2.38.0";
 const IS_TEST = window.VL_CHANNEL === "test";
 const SCHEMA = 8; // Datenversion: 1 = GitHub-Version, 2 = Artefakt (Kennzahlen), 3 = Konflikterkennung, 4 = Instagram-Studio, 5 = KI-Chat, 6 = Finanzen, 7 = Entscheidungen, 8 = Finanz-Entwürfe aus Belegen
 const CATS = [
@@ -145,8 +145,11 @@ const redact = (t) =>
   String(t == null ? "" : t)
     .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "[E-Mail entfernt]")
     .replace(/(\+|00)\d[\d ()\/-]{6,}\d/g, "[Nummer entfernt]")
-    .replace(/\d{4,}/g, "[Zahl]")
+    // ab 2.38: Anzahlen (z. B. „2899 Tests bestanden“) bleiben lesbar; andere lange Zahlen werden weiter entfernt
+    .replace(/\d{4,}(?!\d|\s*(Tests?|Prüfungen|Werte|Einträge|Läufe|Dateien|ms)\b)/g, "[Zahl]")
     .slice(0, 300);
+/* ältere, bereits gespeicherte Zusammenfassungen: Platzhalter verständlich anzeigen */
+const zahlLesbar = (t) => String(t || "").replace(/\[Zahl\]\s+(Tests?|Prüfungen|Werte|Einträge)/g, "alle $1").replace(/\[Zahl\]/g, "(Zahl ausgeblendet)");
 let logTimer = null;
 function logEvent(level, code, msg) {
   const e = { at: Date.now(), level, code: redact(code).slice(0, 60), msg: redact(msg) };

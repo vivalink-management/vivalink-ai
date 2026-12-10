@@ -71,6 +71,22 @@ Auf `*.workers.dev` nicht einstellbar (Befund ist dort erwartet). Nach dem Domai
 „Always Use HTTPS“ einschalten (Gründer, Teil des Domainwechsels). Die HSTS-Kopfzeile aus 3.1 sorgt zusätzlich dafür, dass
 Browser nur noch https verwenden.
 
+### 3.2a HSTS ist keine Umleitung; Lösung je Anbieter (ab Agent 1.5.2)
+
+- **HSTS** (Kopfzeile `Strict-Transport-Security`) sagt dem Browser nach dem ersten HTTPS-Besuch, die Seite künftig nur noch
+  über HTTPS aufzurufen. Die **Umleitung http → https** bringt Besucher, die `http://` eingeben, beim ersten Aufruf auf
+  HTTPS. Beides sind getrennte Befunde mit getrennten Einstellungen; der Agent benennt sie seit 1.5.2 getrennt
+  (vorher hieß der HSTS-Befund missverständlich „HTTPS wird nicht erzwungen“).
+- **`_headers` wirkt nur bei Cloudflare Pages bzw. Workern mit statischen Dateien.** Der Agent erkennt den Anbieter aus der
+  Antwort-Kopfzeile `server` bzw. `cf-ray` und schlägt passend vor:
+  - **Squarespace:** Einstellungen › Website › SSL „Sicher“ (Umleitung) und „HSTS Secure“ (HSTS). Weitere
+    Sicherheits-Kopfzeilen lassen sich bei Squarespace nicht setzen – eine `_headers`-Datei wirkt dort nicht.
+  - **GitHub Pages:** „Enforce HTTPS“; eigene Kopfzeilen nicht möglich, CSP nur als `<meta>` (ohne `frame-ancestors`).
+  - **Cloudflare (andere Seiten hinter Cloudflare):** Kopfzeilen über Rules › Transform Rules, HSTS unter SSL/TLS ›
+    Edge-Zertifikate, Umleitung über „Always Use HTTPS“.
+  - **Anbieter unbekannt:** alle Varianten mit Hinweis, welche wofür gilt.
+- Der Agent ändert weder Webseite noch Domain, Squarespace oder DNS.
+
 ### 3.3 Inhalt
 
 - In jede Seite im `<head>`: `<link rel="canonical" href="https://www.vivalink.me/<seite>">` – **erst mit dem Domainwechsel**
@@ -87,7 +103,7 @@ keine eingebetteten Skripte oder Stile, keine fremden Adressen – der CSP-Vorsc
 
 | # | Hinweis | Trifft zu? | Ursache | Risiko heute (`*.workers.dev`) | Wann beheben |
 |---|---|---|---|---|---|
-| 1 | HTTPS nicht erzwungen (HSTS fehlt) | ja | A | **keins**: `.dev` steht vollständig auf der HSTS-Preload-Liste der Browser, Browser verwenden dort immer HTTPS | mit dem Domainwechsel (`.me` ist nicht vorgeladen) |
+| 1 | HSTS fehlt (Browser merken sich „nur HTTPS“ nicht; ≠ Umleitung) | ja | A | **keins**: `.dev` steht vollständig auf der HSTS-Preload-Liste der Browser, Browser verwenden dort immer HTTPS | mit dem Domainwechsel (`.me` ist nicht vorgeladen) |
 | 2 | Nosniff fehlt | ja | B | gering (nur eigene, korrekt ausgelieferte Dateien) | vor/mit Domainwechsel (`_headers`) |
 | 3 | Einbettungsschutz fehlt | ja | B | gering (keine Formulare/Anmeldung auf der Seite; Clickjacking ohne Wirkung) | vor/mit Domainwechsel (`_headers`) |
 | 4 | Referrer-Policy fehlt | ja | B | sehr gering (Browser-Standard ist bereits `strict-origin-when-cross-origin`) | vor/mit Domainwechsel (`_headers`) |

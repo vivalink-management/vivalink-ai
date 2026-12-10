@@ -41,12 +41,34 @@ function fehlerBuendel(now = Date.now()) {
     const u = typeof ursacheFuer === "function" ? ursacheFuer("err:" + e.code) : { id: e.code, titel: e.code };
     const k = u.id === "unbekannt" ? "?" + e.code : u.id;
     const g = G.get(k) || G.set(k, { key: k, titel: u.id === "unbekannt" ? "Fehler " + e.code : u.titel, n: 0, last: 0, codes: [] }).get(k);
-    g.n++;
+    g.n += e.n || 1; // ab 2.38: zusammengefasste Wiederholungen zählen mit (vorher je Eintrag nur 1)
     g.last = Math.max(g.last, e.at);
     if (!g.codes.includes(e.code)) g.codes.push(e.code);
   }
-  return [...G.values()].map((g) => ({ ...g, vorbei: now - g.last > 864e5 })).sort((a, b) => b.last - a.last);
+  return [...G.values()].map((g) => ({ ...g, ...fehlerZustand(g, now) })).sort((a, b) => b.last - a.last);
 }
+/* ab 2.38: Ein Fehler gilt nie allein durch Zeitablauf als behoben. Zustände:
+   aktiv (letzte 24 Std.) · nicht erneut beobachtet (kein Beleg für Behebung) · wahrscheinlich behoben (derselbe Vorgang
+   ist danach nachweislich gelungen) · Reparatur ausgeführt · Reparatur erfolgreich überprüft (Reparatur + Prüfung ohne Befund) */
+const FEHLER_ZUSTAND = { aktiv: "aktiv", beobachtet: "nicht erneut beobachtet", wahrscheinlich: "wahrscheinlich behoben", repariert: "Reparatur ausgeführt", geprueft: "Reparatur erfolgreich überprüft" };
+function fehlerZustand(g, now = Date.now()) {
+  if (now - g.last <= 864e5) return { zustand: "aktiv", vorbei: false };
+  const nach = (ts) => ts && ts > g.last;
+  const bereich = g.codes.join(" ");
+  let beleg = null;
+  if (/(^|\s)sync/.test(bereich) && typeof SYNC_STATE !== "undefined" && SYNC_STATE && nach(SYNC_STATE.last)) beleg = "Synchronisierung danach erfolgreich";
+  else if (/kpi/.test(bereich) && typeof KPI_STATE !== "undefined" && KPI_STATE && nach(KPI_STATE.last)) beleg = "Kennzahlen danach erfolgreich abgerufen";
+  else if (/snapshot|storage/.test(bereich) && typeof LASTSNAP !== "undefined" && LASTSNAP && nach(Date.parse(LASTSNAP + "T23:59"))) beleg = "Sicherungspunkt danach erfolgreich erstellt";
+  const rep = (typeof ACTIONS !== "undefined" ? ACTIONS : []).filter((a) => /^repair\./.test(a.name) && a.ok && a.at > g.last).pop();
+  if (rep) {
+    const offen = typeof findRepairs === "function" ? findRepairs(S).length : 0;
+    const wann = "Reparatur am " + new Date(rep.at).toLocaleDateString("de-DE");
+    return now - rep.at > 864e5 && !offen ? { zustand: "geprueft", vorbei: true, beleg: wann + ", seitdem kein Fehler und keine offene Reparatur" } : { zustand: "repariert", vorbei: true, beleg: wann + " – Überprüfung läuft" };
+  }
+  if (beleg) return { zustand: "wahrscheinlich", vorbei: true, beleg };
+  return { zustand: "beobachtet", vorbei: true };
+}
+const fehlerZustandZeilen = (L) => L.slice(0, 4).map((b) => b.titel + ": " + FEHLER_ZUSTAND[b.zustand] + (b.beleg ? " (" + b.beleg + ")" : " seit " + new Date(b.last).toLocaleDateString("de-DE")) + " – " + b.n + "× in 7 Tagen");
 function findingsCalc() {
   const F = [],
     t = today(),
@@ -359,6 +381,9 @@ function findingsCalc() {
     }
     else if (!SP.some((p) => p.date && p.date >= t && p.date <= in7 && p.status !== "abgelehnt"))
       add("ig-none", "studio", 1, "fakt", "Keine Instagram-Beiträge für die nächsten 7 Tage", "Erstelle Beiträge im Studio.", ["Für die nächsten 7 Tage ist nichts geplant."], "studio");
+    // ab 2.38: Entwürfe mit vergangenem Termin sammeln sich nicht an – zeitgebundene archivieren, zeitlose neu einplanen
+    const alt = SP.filter((p) => p.status === "entwurf" && p.date && p.date < t && !p.demo);
+    if (alt.length) add("ig-alt", "studio", 1, "fakt", pl(alt.length, "Instagram-Entwurf", "Instagram-Entwürfe") + " mit vergangenem Termin", "Vorbereitet: zeitgebundene (Meetup, Rückblick) archivieren, zeitlose auf die nächsten freien Termine legen.", alt.slice(0, 4).map((p) => `${fmt(p.date)}: ${p.title}`), "studio");
     const due = SP.filter((p) => p.status === "freigegeben" && p.date && p.date <= t);
     if (due.length) add("ig-due", "studio", 2, "fakt", (due.length === 1 ? "1 freigegebener Beitrag ist" : due.length + " freigegebene Beiträge sind") + " zur Veröffentlichung fällig", "Im Studio öffnen → „Teilen (Instagram)“ → danach „Als veröffentlicht markieren“.", due.slice(0, 5).map((p) => `${fmt(p.date)} ${p.time}: ${p.title}`), "studio");
     const unr = SP.filter((p) => p.status === "veroeffentlicht" && !p.metrics && p.publishedAt && now - p.publishedAt > 3 * 864e5);
@@ -380,7 +405,8 @@ function findingsCalc() {
   // ab 2.37: Fehler nach gemeinsamer Ursache gebündelt; vorübergehende (seit 24 Std. nicht mehr aufgetreten) schließen
   // sich selbst – gemeldet wird nur, was noch besteht
   const B = fehlerBuendel(now),
-    akt = B.filter((b) => !b.vorbei);
+    akt = B.filter((b) => !b.vorbei),
+    beob = B.filter((b) => b.zustand === "beobachtet");
   if (akt.length) {
     const n = akt.reduce((k, b) => k + b.n, 0);
     add(
@@ -390,10 +416,12 @@ function findingsCalc() {
       "fakt",
       n + (n === 1 ? " technischer Fehler" : " technische Fehler") + " in den letzten 7 Tagen" + (akt.length < n ? " (" + pl(akt.length, "Ursache", "Ursachen") + ")" : ""),
       "Öffne „Mehr › Diagnose“ und kopiere den Diagnosebericht für einen Reparaturauftrag.",
-      [...akt.slice(0, 3).map((b) => b.titel + ": " + b.n + "× – zuletzt " + new Date(b.last).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) + " (" + b.codes.join(", ") + ")"), ...(B.length > akt.length ? [pl(B.length - akt.length, "vorübergehende Störung hat", "vorübergehende Störungen haben") + " sich von selbst erledigt."] : [])],
+      [...akt.slice(0, 3).map((b) => b.titel + ": " + b.n + "× – zuletzt " + new Date(b.last).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) + " (" + b.codes.join(", ") + ")"), ...fehlerZustandZeilen(B.filter((b) => b.vorbei))],
       "more",
     );
   }
+  else if (beob.some((b) => b.n >= 3))
+    add("sys-err", "system", 1, "fakt", pl(beob.length, "technische Störung", "technische Störungen") + " nicht erneut beobachtet – Behebung nicht belegt", "Kein Handlungsbedarf, solange sie nicht wiederkommt. Ein Beleg (z. B. erfolgreiche Synchronisierung) schließt den Hinweis.", fehlerZustandZeilen(B.filter((b) => b.vorbei)), "more");
   measureFindings(add, t); // Erfolgskontrolle freigegebener Maßnahmen
   longTrendFindings(add, F); // schleichende Entwicklungen über 60–120 Tage (ab 2.16)
   monthReviewFinding(add); // Monatsrückblick am Monatsanfang (ab 2.16)
@@ -418,6 +446,7 @@ function findingsCalc() {
   if (typeof mabFindings === "function") mabFindings(add); // ab 2.33: Monatsabschluss bereit, offene Finanz-Entwürfe // Entscheidungen (ab 2.31): Prüftermine, lange offen, Trefferquote
   if (typeof datenFindings === "function") datenFindings(add); // ab 2.34: Stripe/Besucherzahlen veraltet, Auffälligkeiten
   if (typeof incidentFinding === "function") incidentFinding(add); // Störung an Claude gemeldet (ab 2.16)
+  if (typeof kxFindings === "function") kxFindings(add); // ab 2.38: bereichsübergreifende Lücken (Markenprofil ↔ Unternehmenswissen, Phase)
   const md = typeof kpiMeetupFinding === "function" ? kpiMeetupFinding() : null;
   if (md) add("mt-verw", "meetup", 2, "fakt", md.title, md.detail, ["Quelle: Kennzahlen aus der Verwaltung"], null);
   const sg = S.suggest || {},
@@ -548,6 +577,8 @@ function recRefine(F) {
     if (a !== JSON.stringify(FSEEN)) localStorage.setItem("vl-fseen", a);
     FSEEN = next;
   } catch (e) {}
+  // ab 2.38: Gelerntes (übernommen, erneut aufgetreten, zurückgestellt, abgelehnt, frühere Wirkung) beeinflusst Rang und Klasse
+  if (typeof lernAnwenden === "function") lernAnwenden(F);
   if (typeof lsgKlasse === "function") for (const f of F) f.klasse = lsgKlasse(f);
   return F;
 }

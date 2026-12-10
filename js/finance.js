@@ -101,6 +101,8 @@ function finCalc(T = S, t = today()) {
   const proMonat = (art) => aktiv.filter((r) => r.art === art).reduce((s, r) => s + r.betrag / FIN_STEP[r.rhythmus], 0);
   const fixAus = proMonat("ausgabe"),
     fixEin = proMonat("einnahme");
+  // Anzahl erfasster wiederkehrender Posten: ohne Einträge ist „0 €“ keine Aussage, sondern unbekannt
+  const fixN = aktiv.filter((r) => r.art === "ausgabe").length;
   // Kontostand: letzter eingetragener Stand + alle gebuchten Bewegungen danach (bis heute)
   const st = L.filter((r) => r.art === "stand" && r.datum <= t).sort((a, b) => a.datum.localeCompare(b.datum) || a.updatedAt - b.updatedAt).pop() || null;
   let stand = null;
@@ -169,6 +171,7 @@ function finCalc(T = S, t = today()) {
     stand,
     standDatum: st ? st.datum : null,
     fixAus: Math.round(fixAus * 100) / 100,
+    fixN,
     fixEin: Math.round(fixEin * 100) / 100,
     ergebnis3,
     ein3,
@@ -209,7 +212,7 @@ function finSummary(T = S, t = today()) {
   const L = [];
   if (c.stand != null) L.push("Kontostand (geschätzt, Stand " + fmt(t) + "): " + eur(c.stand) + (ago(c.standDatum) > 45 ? " – zuletzt abgeglichen am " + fmt(c.standDatum) : ""));
   else L.push("Kontostand: nicht eingetragen (Liquidität nicht berechenbar)");
-  L.push("Laufende Kosten: " + eur(c.fixAus) + " je Monat; laufende Einnahmen: " + eur(c.fixEin) + " je Monat");
+  L.push((c.fixN ? "Laufende Kosten: " + eur(c.fixAus) + " je Monat (" + c.fixN + (c.fixN === 1 ? " wiederkehrender Posten" : " wiederkehrende Posten") + " erfasst)" : "Laufende Kosten: unbekannt – keine wiederkehrenden Ausgaben erfasst (nicht als 0 € werten)") + "; laufende Einnahmen: " + eur(c.fixEin) + " je Monat");
   if (c.ein3 != null) L.push("Durchschnitt der letzten abgeschlossenen Monate: Einnahmen " + eur(c.ein3) + ", Ausgaben " + eur(c.aus3) + ", Ergebnis " + eur(c.ergebnis3) + (c.kostendeckung != null ? ", Kostendeckung " + c.kostendeckung + " %" : ""));
   if (c.kat90.length) L.push("Größte Ausgaben (90 Tage): " + c.kat90.slice(0, 4).map(([k, v]) => k + " " + eur(v)).join(", "));
   if (c.proTeiln) L.push("Je Meetup-Teilnehmer (90 Tage): Kosten " + eur(c.proTeiln.kosten) + ", Einnahmen " + eur(c.proTeiln.einnahmen));
@@ -330,7 +333,7 @@ function finSheet() {
   const reich = c.reichweite != null ? c.reichweite.toFixed(1).replace(".", ",") + " Monate" : c.stand != null ? "kein Abfluss" : "–";
   const over = `<div class="card" id="finOver"><div class="fingrid">
 <div><span class="mut">Kontostand (geschätzt)</span><b>${eur(c.stand)}</b></div>
-<div><span class="mut">Laufende Kosten / Monat</span><b>${eur(c.fixAus)}</b></div>
+<div><span class="mut">Laufende Kosten / Monat</span><b id="finFix">${c.fixN ? eur(c.fixAus) : "nicht erfasst"}</b></div>
 <div><span class="mut">Ergebnis / Monat (Ø)</span><b class="${c.ergebnis3 < 0 ? "neg" : ""}">${c.ergebnis3 == null ? "–" : eur(c.ergebnis3)}</b></div>
 <div><span class="mut">Reichweite</span><b>${reich}</b></div></div>
 ${c.stand == null ? '<p class="mut">Trage einen Kontostand ein – dann berechnet die App Liquidität, Reichweite und Prognose.</p>' : `<p class="mut">Letzter abgeglichener Kontostand: ${fmt(c.standDatum)}; danach eingetragene Buchungen eingerechnet.</p>`}</div>`;
@@ -344,9 +347,8 @@ ${c.stand == null ? '<p class="mut">Trage einen Kontostand ein – dann berechne
       : `<p>Ø je Monat: Einnahmen <b>${eur(c.ein3)}</b>, Ausgaben <b>${eur(c.aus3)}</b>, Ergebnis <b class="${c.ergebnis3 < 0 ? "neg" : ""}">${eur(c.ergebnis3)}</b>${c.kostendeckung != null ? ` · Kostendeckung <b>${c.kostendeckung} %</b>` : ""}</p><p class="mut">Kostendeckend ab etwa ${eur(c.breakEven)} Einnahmen je Monat.</p>`
   }${c.proTeiln ? `<p>Je Meetup-Teilnehmer (90 Tage, ${c.teiln} Teilnahmen): Kosten <b>${eur(c.proTeiln.kosten)}</b>, Einnahmen <b>${eur(c.proTeiln.einnahmen)}</b></p>` : ""}${c.kat90.length ? `<p class="mut">Größte Ausgaben (90 Tage): ${c.kat90.slice(0, 4).map(([k, v]) => esc(k) + " " + eur(v)).join(" · ")}</p>` : ""}${c.vw ? `<p class="mut" id="finVw">Abgleich: Zahlungseingang laut Verwaltung (30 Tage, geprüft) ${eur(c.vw.verwaltung)} · eingetragene Ticket-Einnahmen ${eur(c.vw.eingetragen)}. Nur Vergleich – wird nicht addiert.</p>` : ""}</div>`;
   const chart = `<h2>Letzte 12 Monate</h2><div class="card" id="finMonths">${c.months
-    .slice(-6)
     .map((m) => `<div class="finrow"><span>${ymName(m)}</span><span class="finbars">${finBar(c.per[m].ein, max)}${finBar(-c.per[m].aus, max)}</span><span class="mut">${eur(c.per[m].ein - c.per[m].aus)}</span></div>`)
-    .join("")}<p class="mut">Grün Einnahmen, rot Ausgaben (gebuchte Posten einschließlich laufender Kosten).</p></div>`;
+    .join("")}<p class="mut">Grün Einnahmen, rot Ausgaben (gebuchte Posten einschließlich laufender Kosten).${c.fixN ? "" : " Laufende Kosten sind noch nicht erfasst – Monate ohne Einträge bedeuten nicht, dass keine Kosten angefallen sind."}</p></div>`;
   const list = `<h2>Einträge (${L.length})</h2>${
     shown.length
       ? shown

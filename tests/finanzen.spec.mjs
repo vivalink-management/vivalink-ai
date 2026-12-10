@@ -157,7 +157,7 @@ test("Übersicht mit Daten: Prognose, Wirtschaftlichkeit, Monate, Startseiten-Be
   await expect(page.locator("#finProg")).toContainText("vorsichtig");
   await expect(page.locator("#finProg .neg").first()).toBeVisible();
   await expect(page.locator("#finWirt")).toContainText("Kostendeckung");
-  await expect(page.locator("#finMonths .finrow")).toHaveCount(6);
+  await expect(page.locator("#finMonths .finrow")).toHaveCount(12); // 2.38: Überschrift „Letzte 12 Monate“ zeigt wirklich 12 Monate
   await expect(page.locator(".finitem")).toHaveCount(11); // gelöschter Eintrag nicht sichtbar
   const over = await page.evaluate(() => [...document.querySelectorAll("#sheet *")].some((e) => e.getBoundingClientRect().right > window.innerWidth + 1));
   expect(over).toBe(false);

@@ -1,0 +1,288 @@
+/* ab 2.38.0: Gemeinsames Lagebild für alle KI-Funktionen (Chat, Startseite, Arbeitsaufträge)
+   Warum: Bis 2.37 bekam der KI-Chat zu einer Frage wie „Was sind die fünf wichtigsten Maßnahmen und welche kannst du selbst
+   erledigen?“ nur die Aufgabenliste mit der Anweisung, Aufgaben zu nennen – bei drei offenen Aufgaben gab er auf.
+   Jetzt entsteht EIN bereichsübergreifendes Lagebild, lokal und ohne KI-Anfrage berechnet:
+   - Unternehmensphase aus bestätigten Angaben (Kunden-App, echte Registrierungen, belegte Meetups, Einnahmen); Unbekanntes
+     bleibt ausdrücklich unbekannt.
+   - Maßnahmen aus allen Bereichen: vorhandene Aufgaben UND neu abgeleitete Maßnahmen (Befunde, Gedächtnis, Markenprofil,
+     Instagram, Agent-Eingang, Finanzen, Phase). Je Maßnahme: Grundlage (Fakt/Annahme/Empfehlung) und wer handeln kann
+     (selbst / vorbereitet mit einem Tipp / nur du / nicht erlaubt).
+   - Eigene Fähigkeiten aus der Richtlinie (POLICY) – nie mehr, als die Richtlinie erlaubt.
+   Nichts wird erfunden: Jede Aussage nennt ihre Quelle; fehlt etwas, steht es als „fehlt“ da. Vertrauliche Gedächtnis-
+   einträge und Inhalte aus E-Mail-Kopfzeilen gehen nie in den Text für das Modell (nur Anzahlen). */
+
+const KX_PHASEN = {
+  unbekannt: { n: "Phase unbekannt", rang: 0 },
+  vor_start: { n: "Kunden-App vor der Veröffentlichung (Neustart)", rang: 1 },
+  start: { n: "Kunden-App veröffentlicht – lokale Markteinführung in der Startregion", rang: 2 },
+  kunden: { n: "Erste echte Nutzer – Kundengewinnung", rang: 3 },
+  meetups: { n: "Regelmäßige Meetups im Aufbau", rang: 4 },
+  umsatz: { n: "Monetarisierung (erste Einnahmen)", rang: 5 },
+};
+/* Was in der jeweiligen Phase gilt (Regeln für Schlussfolgerungen; sie verhindern Fehlschlüsse wie „keine Registrierungen
+   = schlechtes Marketing“ vor dem Start) */
+const KX_PHASE_REGELN = {
+  unbekannt: ["Ob die Kunden-App veröffentlicht ist, ist nicht bestätigt – Schlussfolgerungen zu Registrierungen und Einladungen sind deshalb vorläufig."],
+  vor_start: [
+    "Fehlende Registrierungen sind vor der Veröffentlichung kein Hinweis auf schwaches Marketing.",
+    "Einladungsrunden in die App warten, bis die App veröffentlicht ist.",
+    "Entwicklungs- und Startvorbereitung hat Vorrang vor laufendem Kundenmarketing.",
+    "Historische Formularanmeldungen gehören zum früheren Angebot – keine Registrierungen oder Interessenten der neuen App.",
+  ],
+  start: ["Erste Registrierungen in der Startregion sind das wichtigste Signal; Expansion in andere Städte erst nach Erfolg in der Startregion.", "Historische Formularanmeldungen zählen nicht als Registrierungen der neuen App."],
+  kunden: ["Aktivierung und erstes Meetup-Erlebnis der neuen Nutzer stehen vor Reichweite.", "Expansion erst nach Erfolg in der Startregion."],
+  meetups: ["Regelmäßigkeit und Wiederkommen der Teilnehmenden sind wichtiger als einzelne große Termine."],
+  umsatz: ["Einnahmen nur aus bestätigten Zahlungen (Stripe nur lesend) bewerten; Preise entscheidet nur der Gründer."],
+};
+const kxMemOk = (m) => m && m.active !== false && !m.deleted && !m.kind && !m.private && m.status === "confirmed";
+
+/* Regionale Ausgangsbasis aus bestätigten Quellen (freigegebenes Unternehmensprofil, bestätigte nicht vertrauliche Einträge).
+   Nur ein Ortsname, der dort ausdrücklich genannt ist – nie geraten. */
+const KX_ORT_STOP = /^(Deutschland|Zukunft|Phase|Region|Stadt|App|Instagram|Vivalink|Meetup|Meetups|Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember|Umgebung|Nähe|Kürze|Planung|Entwicklung|Zusammenarbeit|Kunden|Kundenapp|Gründer)$/;
+function kxRegion(T = S) {
+  const Q = [];
+  const p = typeof profileForKi === "function" ? profileForKi(T) : "";
+  if (p) Q.push({ text: p, quelle: "Unternehmensprofil (freigegeben)" });
+  for (const m of T.memory || []) if (kxMemOk(m)) Q.push({ text: m.title + " " + (m.text || ""), quelle: "Gedächtnis: „" + str(m.title, 60) + "“" });
+  const hit = {};
+  const re = /(?:Schwerpunkt|Region|Raum|Stadt|in|aus|für)\s+(?:der\s+Stadt\s+|der\s+Region\s+)?([A-ZÄÖÜ][a-zäöüß]{3,}(?:-[A-ZÄÖÜ][a-zäöüß]+)?)/g;
+  for (const q of Q)
+    for (const m of q.text.matchAll(re)) {
+      const o = m[1];
+      if (KX_ORT_STOP.test(o) || !/(Schwerpunkt|Region|Raum|Stadt|Umgebung|lokal|vor Ort|Ausgangs|Start)/i.test(q.text)) continue;
+      (hit[o] = hit[o] || { ort: o, quellen: [] }).quellen.push(q.quelle);
+    }
+  const L = Object.values(hit).sort((a, b) => b.quellen.length - a.quellen.length);
+  // eindeutig: genau ein Ort oder einer klar häufiger genannt
+  if (!L.length || (L[1] && L[1].quellen.length === L[0].quellen.length)) return null;
+  return { ort: L[0].ort, quellen: [...new Set(L[0].quellen)].slice(0, 2) };
+}
+
+/* Unternehmensphase aus Belegen. Jede Stufe braucht einen bestätigten Beleg; ohne Beleg bleibt sie unbekannt. */
+function kxPhase(T = S) {
+  const belege = [],
+    unbekannt = [];
+  const app = typeof kundenAppLive === "function" ? kundenAppLive() : null;
+  if (app === true) belege.push("Kunden-App veröffentlicht (Agent-Überwachung oder bestätigtes Gedächtnis)");
+  else if (app === false) belege.push("Kunden-App laut bestätigtem Gedächtnis noch nicht veröffentlicht");
+  else unbekannt.push("ob die Kunden-App veröffentlicht ist");
+  const metric = (k) => (T.metrics || []).find((m) => m.key === k);
+  const val = (k) => {
+    const m = metric(k),
+      c = m && typeof cur === "function" ? cur(m) : null;
+    return c && c.status === "confirmed" ? c : null;
+  };
+  const reg = val("reg_total") || val("reg_week");
+  if (reg) belege.push("Registrierungen der neuen App: " + num(reg.value) + " (Stand " + fmt(reg.date) + ")");
+  else unbekannt.push("bestätigte Registrierungen der neuen App");
+  // Meetup gilt nur als durchgeführt, wenn das belegt ist (Teilnehmerzahl oder bestätigter Eintrag) – ein Datum genügt nicht
+  const att = val("attend");
+  const gehalten = (T.memory || []).filter((m) => kxMemOk(m) && /meetup|treffen/i.test(m.title + " " + m.text) && /(fand statt|stattgefunden|durchgeführt|teilgenommen|teilnehmer(innen)?:? \d)/i.test(m.title + " " + m.text)).length;
+  const meetups = (att && att.value > 0 ? 1 : 0) + gehalten;
+  if (meetups) belege.push(pl(meetups, "belegtes Meetup", "belegte Meetups") + " (Teilnehmerzahl oder bestätigter Eintrag)");
+  const ein = val("inc");
+  const umsatz = (ein && ein.value > 0) || (typeof finLive === "function" && finLive(T).some((f) => f.art === "einnahme" && !f.plan && Number(f.betrag) > 0));
+  if (umsatz) belege.push("bestätigte Einnahmen vorhanden");
+  let id = "unbekannt";
+  if (app === false) id = "vor_start";
+  else if (app === true) id = umsatz && meetups >= 2 ? "umsatz" : meetups >= 2 ? "meetups" : reg && reg.value > 0 ? "kunden" : "start";
+  const region = kxRegion(T);
+  return { id, name: KX_PHASEN[id].n, belege, unbekannt, regeln: KX_PHASE_REGELN[id], region, app, meetupsBelegt: meetups };
+}
+
+/* Wer kann handeln? Aus der Richtlinie, nie großzügiger */
+const KX_WER = { selbst: "erledige ich selbst", tipp: "bereite ich vollständig vor – du bestätigst mit einem Tipp", du: "nur du (Außenwirkung oder Geschäftsentscheidung)", fehlt: "braucht zuerst eine Angabe von dir", nie: "nicht erlaubt (Richtlinie)" };
+function kxFaehigkeiten() {
+  const P = typeof POLICY !== "undefined" ? POLICY : {};
+  const pick = (f) =>
+    Object.entries(P)
+      .filter(([, p]) => f(p))
+      .map(([, p]) => p.n);
+  return {
+    selbst: pick((p) => p.lvl <= 1 && !p.never),
+    tipp: pick((p) => p.lvl === 2),
+    nie: pick((p) => p.lvl >= 3 || p.never),
+  };
+}
+
+/* Maßnahmen aus allen Bereichen. Rückgabe sortiert, höchstens n (Standard 8). */
+function kxMassnahmen(T = S, n = 8) {
+  const t = today();
+  const M = [];
+  const add = (m) => {
+    if (!m.titel) return;
+    // gleiche Absicht nur einmal (vorhandene Aufgabe gewinnt, damit nichts doppelt entsteht)
+    const d = M.find((x) => typeof sameIntent === "function" && sameIntent(x.titel, m.titel));
+    if (d) {
+      if (m.art === "vorhanden" && d.art !== "vorhanden") Object.assign(d, { art: "vorhanden", aufgabe: m.aufgabe });
+      d.score = Math.max(d.score, m.score);
+      return;
+    }
+    M.push(m);
+  };
+  const ph = kxPhase(T);
+  // 1. Befunde der App (inkl. vorbereiteter Lösungen aus 2.37)
+  const F = T === S && typeof findings === "function" ? findings() : [];
+  for (const f of F.slice(0, 14)) {
+    if (f.dupOf) continue;
+    const P = typeof lsgPlan === "function" ? lsgPlan(f, T) : null;
+    const vb = P && P.vb;
+    const aussen = f.g === "studio" || /instagram|e-mail|veröffentlich|webseite|squarespace/i.test(f.action);
+    const wer = vb && vb.apply ? "tipp" : vb && vb.fehlt ? "fehlt" : f.wait ? "fehlt" : aussen ? "du" : f.g === "task" ? "du" : "tipp";
+    add({
+      titel: f.title,
+      warum: (f.why && f.why[0]) || f.action,
+      basis: f.kind === "fakt" ? "Fakt" : "Annahme",
+      art: f.g === "task" ? "vorhanden" : "neu",
+      quelle: "Befund der App",
+      wer,
+      ki: vb && vb.apply ? vb.t : vb && vb.fehlt ? "Lösungsweg vorbereitet; es fehlt: " + vb.fehlt : f.wait ? "wartet: " + f.wait : "Lösungsweg und Optionen unter „Empfehlungen“",
+      fid: f.id,
+      score: 40 + f.sev * 12 + (f.unlocks ? 8 : 0) + (f.klasse === "dringend" ? 10 : f.klasse === "langfristig" ? -10 : 0) + (f.lern ? f.lern.delta : 0),
+    });
+  }
+  // 2. Vorhandene Aufgaben in Rangfolge (Frist, Priorität, Abhängigkeit, Zielbezug)
+  if (typeof taskRank === "function")
+    for (const r of taskRank(T).slice(0, 6))
+      add({ titel: r.x.title, warum: r.why.slice(0, 3).join(", "), basis: "Fakt", art: "vorhanden", quelle: "Aufgabe", wer: r.blocked ? "fehlt" : "du", ki: r.blocked ? "wartet auf eine vorherige Aufgabe" : "Frist und Reihenfolge plane ich; die Aufgabe selbst erledigst du", aufgabe: r.x.id, score: 20 + Math.min(60, r.sc / 2) });
+  // 3. Neu abgeleitet aus dem Zusammenhang (nur mit Beleg)
+  if (ph.id === "vor_start") {
+    const posts = T.studio && typeof livePosts === "function" ? livePosts(T).filter((p) => !p.demo && p.date && p.date >= t && p.date <= addDays(t, 21)) : [];
+    if (!posts.length)
+      add({ titel: "Startkommunikation für die Kunden-App vorbereiten (Instagram-Entwürfe)", warum: "Phase: " + ph.name + ". In den nächsten 3 Wochen ist nichts geplant; Entwürfe vorab sparen Zeit zum Start. Kein Starttermin wird erfunden – die Entwürfe nennen keinen Termin.", basis: "Empfehlung", art: "neu", quelle: "Phase + Instagram-Planung", wer: "selbst", ki: "Entwürfe lege ich auf deinen Auftrag im Chat an (nur Entwürfe, Freigabe und Veröffentlichung nur durch dich)", score: 46 });
+    add({ titel: "Startvorbereitung vor Marketing priorisieren", warum: "Vor der Veröffentlichung sind fehlende Registrierungen kein Marketingproblem; Einladungsrunden warten auf den Start.", basis: "Empfehlung", art: "neu", quelle: "Phasenlogik", wer: "selbst", ki: "Empfehlungen zu Einladungsrunden stelle ich bis zum Start automatisch zurück", score: 30 });
+  }
+  if (ph.id === "unbekannt") add({ titel: "Stand der Kunden-App bestätigen (veröffentlicht oder nicht)", warum: "Ohne diese Angabe kann ich Registrierungen, Einladungen und Marketing nicht richtig einordnen.", basis: "Fakt", art: "neu", quelle: "Phasenlogik", wer: "fehlt", ki: "Danach ordne ich alle Empfehlungen der Phase zu", score: 55 });
+  // Meetup mit Datum, aber ohne belegte Durchführung bzw. Ort: nicht als stattfindend behandeln
+  const u = T.meetup || {};
+  if (u.date && u.date < t && !ph.meetupsBelegt) add({ titel: "Meetup vom " + fmt(u.date) + ": Durchführung bestätigen oder austragen", warum: "Ein eingetragenes Datum belegt nicht, dass das Meetup stattgefunden hat. Ohne Beleg bereite ich keinen Rückblick vor.", basis: "Fakt", art: "neu", quelle: "Meetup-Karte", wer: "fehlt", ki: "Rückblick-Entwürfe erst nach deiner Bestätigung", score: 44 });
+  // Agent-Eingang: nur Anzahl und Art, keine Inhalte
+  const AI = typeof AGENT !== "undefined" && AGENT && Array.isArray(AGENT.items) ? AGENT.items.filter((i) => i.status === "offen") : [];
+  const web = AI.filter((i) => /^Sicherheit der Webseite/.test(i.titel || ""));
+  if (web.length) add({ titel: "Sicherheitseinstellungen der Webseite umsetzen", warum: pl(web.length, "Hinweis", "Hinweise") + " des Hintergrund-Agenten zur Webseite.", basis: "Fakt", art: "neu", quelle: "Agent-Eingang", wer: "du", ki: "Lösung je nach Anbieter vorbereitet (Agent-Eingang); Änderungen an der Webseite machst nur du", score: 34 });
+  const fe = typeof belegOffen === "function" ? belegOffen(T).length : 0;
+  if (fe) add({ titel: pl(fe, "Finanz-Entwurf", "Finanz-Entwürfe") + " vervollständigen", warum: "Betrag, Datum und Status stehen nur im Beleg; ohne sie fehlen Ausgaben in der Finanzübersicht.", basis: "Fakt", art: "neu", quelle: "Belege aus E-Mail-Kopfzeilen", wer: "fehlt", ki: "Zusammengehörige Belege und mögliche Doppelungen markiere ich", score: 30 + Math.min(10, fe * 2) });
+  // 4. Lernen: abgelehnte bzw. mehrfach zurückgestellte Maßnahmen nach hinten (nicht verwerfen)
+  return M.sort((a, c) => c.score - a.score).slice(0, n);
+}
+
+/* Text für das Modell (Datenlage). Grundlage in Worten statt [Fakt]-Klammern; die App kennzeichnet beim Anzeigen. */
+function kxText(T = S, n = 8) {
+  const ph = kxPhase(T);
+  const L = ["UNTERNEHMENSPHASE: " + ph.name + (ph.belege.length ? " – belegt durch: " + ph.belege.join("; ") : "") + (ph.unbekannt.length ? ". Unbekannt: " + ph.unbekannt.join(", ") : "") + "."];
+  if (ph.region) L.push("[Fakt] Ausgangsregion: " + ph.region.ort + " (Quelle: " + ph.region.quellen.join(", ") + "). Erst dort erfolgreich werden, dann weitere Städte.");
+  for (const r of ph.regeln || []) L.push("[Hinweis] " + r);
+  L.push("", "MASSNAHMEN (bereichsübergreifend, Rangfolge der App; „vorhanden“ = bestehende Aufgabe, „neu“ = aus dem Zusammenhang abgeleitet):");
+  kxMassnahmen(T, n).forEach((m, i) => L.push("[" + (m.basis === "Fakt" ? "Fakt" : m.basis === "Annahme" ? "Annahme" : "Empfehlung") + "] " + (i + 1) + ". " + m.titel + " (" + m.art + "; Quelle: " + m.quelle + ") – Warum: " + m.warum + " – Wer: " + KX_WER[m.wer] + ". Was ich tue: " + m.ki));
+  const Fa = kxFaehigkeiten();
+  L.push("", "EIGENE FÄHIGKEITEN (aus der Richtlinie des Gründers):", "[Fakt] Selbstständig (ohne Rückfrage, mit Rückgängig-Punkt): " + Fa.selbst.slice(0, 8).join("; ") + ".", "[Fakt] Vorbereitet, mit einem Tipp von dir: " + Fa.tipp.filter((x) => /Lösung|Aufgaben|Maßnahme|Gedächtnis|Entwürfe|freigeben/i.test(x)).slice(0, 6).join("; ") + ".", "[Fakt] Nie (dauerhaft untersagt): " + Fa.nie.slice(0, 8).join("; ") + ".");
+  return L.join("\n");
+}
+
+/* Blöcke für den lokalen Assistenten (ohne Sprachmodell) und für die Startseite */
+function kxBloecke(T = S, n = 5) {
+  const ph = kxPhase(T);
+  const B = [{ k: "h", t: "Lage: " + ph.name }];
+  B.push({ k: ph.id === "unbekannt" ? "hinweis" : "fakt", t: ph.belege.length ? "Belegt: " + ph.belege.join("; ") + "." : "Keine bestätigten Angaben zur Phase." });
+  if (ph.unbekannt.length) B.push({ k: "hinweis", t: "Unbekannt: " + ph.unbekannt.join(", ") + "." });
+  B.push({ k: "h", t: "Die " + n + " wichtigsten Maßnahmen" });
+  const M = kxMassnahmen(T, n);
+  M.forEach((m, i) => B.push({ k: m.basis === "Fakt" ? "fakt" : m.basis === "Annahme" ? "annahme" : "empfehlung", t: i + 1 + ". " + m.titel + " – " + m.warum + " (" + (m.art === "vorhanden" ? "vorhandene Aufgabe" : "neu abgeleitet") + "; " + KX_WER[m.wer] + ")" }));
+  if (M.length < n) B.push({ k: "hinweis", t: "Mehr belegbare Maßnahmen gibt es derzeit nicht – ich erfinde keine. Je mehr bestätigte Angaben (Ziele, Kennzahlen, Planung), desto genauer die Ableitung." });
+  B.push({ k: "h", t: "Was ich selbst erledigen kann" });
+  const selbst = M.filter((m) => m.wer === "selbst"),
+    tipp = M.filter((m) => m.wer === "tipp");
+  B.push({ k: "fakt", t: selbst.length ? "Vollständig selbst: " + selbst.map((m) => "„" + m.titel + "“").join(", ") + "." : "Keine der Maßnahmen kann ich vollständig ohne dich erledigen." });
+  if (tipp.length) B.push({ k: "fakt", t: "Vollständig vorbereitet, du bestätigst mit einem Tipp: " + tipp.map((m) => "„" + m.titel + "“").join(", ") + "." });
+  B.push({ k: "hinweis", t: "Nie selbst: E-Mails senden, Instagram veröffentlichen, Zahlungen, Verträge, externe Konten oder Webseite ändern." });
+  return B;
+}
+
+/* Erkennung der Frage („die fünf wichtigsten Maßnahmen“, „was kannst du selbst erledigen“) und gewünschte Anzahl */
+const KX_FRAGE_RE = /((wichtigst|größt|dringendst|top)\w*\s+(\d+|zwei|drei|vier|fünf|sechs|sieben|acht|zehn)?\s*(maßnahm|massnahm|hebel|prioritä|baustell|handlungsfeld)|(welche|was)\b.{0,50}\b(kannst|könntest|wirst) du\b.{0,40}\b(selbst|alleine?|eigenständig|selbstständig|ohne mich|für mich erledigen|übernehmen))/i;
+const KX_ZAHL = { zwei: 2, drei: 3, vier: 4, fünf: 5, sechs: 6, sieben: 7, acht: 8, zehn: 10 };
+function kxAnzahl(text) {
+  const m = String(text || "").match(/\b(\d{1,2}|zwei|drei|vier|fünf|sechs|sieben|acht|zehn)\s+(wichtigst|größt|dringendst|top|maßnahm|massnahm)/i) || String(text || "").match(/(wichtigst|größt|top)\w*\s+(\d{1,2}|zwei|drei|vier|fünf|sechs|sieben|acht|zehn)/i);
+  const w = m ? (/^\d/.test(m[1]) ? m[1] : /^\d/.test(m[2] || "") ? m[2] : KX_ZAHL[(m[1] || "").toLowerCase()] || KX_ZAHL[(m[2] || "").toLowerCase()]) : 5;
+  return Math.max(3, Math.min(10, Number(w) || 5));
+}
+
+/* Bereichsübergreifende Hinweise mit vorbereiteter Lösung (Markenprofil ↔ Unternehmensprofil, Anmeldeweg ↔ Phase) */
+function kxFindings(add, T = S) {
+  const b = T.studio && T.studio.brand;
+  if (!b) return;
+  if (!String(b.region || "").trim()) {
+    const r = kxRegion(T);
+    if (r) add("kx-region", "studio", 1, "fakt", "Region im Instagram-Markenprofil fehlt", "Ergänze „" + r.ort + "“ als Region – so steht es in deinem bestätigten Wissen.", ["Markenprofil: keine Region eingetragen.", "Quelle für „" + r.ort + "“: " + r.quellen.join(", ") + "."], "studio");
+  }
+  const app = typeof kundenAppLive === "function" ? kundenAppLive() : null;
+  if (app === false && /registrier|vivalink\.me|app ?store|herunterladen/i.test(String(b.signup || "")))
+    add("kx-signup", "studio", 1, "annahme", "Anmeldeweg im Markenprofil prüfen", "Lege fest, welcher Anmeldeweg ab der Veröffentlichung der Kunden-App gilt.", ["Markenprofil: „" + str(b.signup, 80) + "“.", "Die Kunden-App ist laut bestätigtem Gedächtnis noch nicht veröffentlicht.", "Bis dahin fordern Entwürfe nicht zur Registrierung auf."], "studio");
+}
+/* Vorbereitete Lösungen für diese Hinweise (aufgerufen aus lsgVorbereitet) */
+function kxVorbereitet(f, T = S) {
+  if (f.id === "kx-region") {
+    const r = kxRegion(T);
+    if (!r) return null;
+    return { t: "Region „" + r.ort + "“ im Markenprofil eintragen (Quelle: " + r.quellen[0] + ").", label: "Region übernehmen", apply: (T2) => (T2.studio && T2.studio.brand && !String(T2.studio.brand.region || "").trim() ? ((T2.studio.brand.region = r.ort), touch(T2.studio.brand), 1) : 0) };
+  }
+  if (f.id === "kx-signup") return { fehlt: "Der gültige Anmeldeweg der neuen Kunden-App ab ihrer Veröffentlichung – nur du kennst ihn." };
+  return null;
+}
+
+/* ab 2.38: Strukturierter Arbeitsauftrag für Claude oder ChatGPT (Lage, Problem, Ziel, Fakten, bereits Geprüftes, Fehlendes,
+   gewünschtes Ergebnis, Sicherheits- und Kostengrenzen). Es gibt KEINE automatische Verbindung zu Claude oder ChatGPT:
+   Der Auftrag wird kopiert und von dir eingefügt; die Antwort fügst du wieder ein. Nur bestätigte, nicht vertrauliche
+   Einträge, keine E-Mail-Inhalte, keine Personendaten (Warnung bei E-Mail-Adressen/Telefonnummern bleibt). */
+function kxAuftrag(thema = "", T = S) {
+  const ph = kxPhase(T);
+  const M = kxMassnahmen(T, 8);
+  const q = String(thema || "").trim();
+  const w = q
+    .toLowerCase()
+    .split(/[^a-zäöüß0-9]+/)
+    .filter((x) => x.length > 3);
+  const passt = (s) => !w.length || w.some((x) => String(s || "").toLowerCase().includes(x));
+  const bez = M.filter((m) => passt(m.titel + " " + m.warum));
+  const haupt = bez[0] || M[0] || null;
+  const fakten = (T.memory || []).filter((m) => kxMemOk(m) && passt(m.title + " " + m.text)).slice(0, 8);
+  const F = T === S && typeof findings === "function" ? findings().filter((f) => passt(f.title + " " + f.action + " " + (f.why || []).join(" "))) : [];
+  const L = [];
+  L.push("Du hilfst mir als Berater für mein Unternehmen „Vivalink“. Ich bin Gründer, arbeite allein, habe keine Programmierkenntnisse und ein kleines Budget.");
+  L.push("Hinweis: Diesen Auftrag habe ich aus meiner Management-App kopiert. Es gibt keine automatische Verbindung – deine Antwort füge ich selbst wieder ein.");
+  L.push("\n1. AUSGANGSLAGE\n- Phase: " + ph.name + (ph.belege.length ? " (Belege: " + ph.belege.join("; ") + ")" : "") + (ph.region ? "\n- Region: " + ph.region.ort : "") + "\n- Regeln dieser Phase: " + ph.regeln);
+  L.push("\n2. PROBLEM ODER FRAGE\n- " + (q || (haupt ? haupt.titel : "Was sind die wichtigsten nächsten Schritte?")) + (haupt && (!q || bez.length) ? "\n- Warum wichtig: " + haupt.warum : ""));
+  L.push("\n3. ZIEL\n- Eine umsetzbare Lösung, die ich allein und ohne zusätzliche Kosten (oder mit klar begründeten Kosten) umsetzen kann.");
+  const fk = fakten.map((m) => "- " + m.title + ": " + String(m.text || "").slice(0, 300));
+  const fb = F.filter((f) => f.kind === "fakt").slice(0, 4).map((f) => "- " + f.title + (f.why && f.why[0] ? " (" + f.why[0] + ")" : ""));
+  L.push("\n4. BEKANNTE FAKTEN (von mir bestätigt oder aus Daten belegt)\n" + ([...fk, ...fb].join("\n") || "- keine bestätigten Fakten zu diesem Thema"));
+  const gp = F.slice(0, 5).map((f) => "- " + f.title + ": " + (f.lsg ? f.lsg.label || "" : "") + (typeof lsgPlan === "function" && lsgPlan(f, T) && lsgPlan(f, T).vb && lsgPlan(f, T).vb.t ? " – vorbereitet: " + lsgPlan(f, T).vb.t : " – von der App geprüft"));
+  L.push("\n5. BEREITS GEPRÜFT ODER VORBEREITET (durch die App)\n" + (gp.join("\n") || "- Regelprüfung der App ohne Befund zu diesem Thema"));
+  const fe = [...ph.unbekannt.map((x) => "- unbekannt: " + x), ...M.filter((m) => m.wer === "fehlt" && passt(m.titel + " " + m.warum)).slice(0, 4).map((m) => "- " + m.titel + (m.ki ? " (" + m.ki + ")" : ""))];
+  L.push("\n6. FEHLENDE INFORMATIONEN (nicht raten – als offen kennzeichnen oder bei mir nachfragen)\n" + (fe.join("\n") || "- keine bekannt"));
+  L.push("\n7. GEWÜNSCHTES ERGEBNIS\n1. Kurzfazit (höchstens 3 Sätze)\n2. Lösungsweg in Schritten, je Schritt: wer (ich oder Werkzeug), Aufwand, Kosten\n3. Mindestens zwei Varianten mit Vor- und Nachteilen und deine Empfehlung\n4. Was du annimmst und was ich prüfen muss\n5. Rückfragen an mich");
+  L.push("\n8. SICHERHEITS- UND KOSTENGRENZEN\n- Keine kostenpflichtigen Dienste ohne ausdrücklichen Hinweis auf Kosten und kostenlose Alternativen (vorhanden: ChatGPT Plus, Claude Pro, Cloudflare kostenlos, Instagram, Webseite).\n- Keine Zahlungen, keine Bankverbindung, keine automatischen Veröffentlichungen oder E-Mails.\n- Keine Änderungen an Kunden-App, Datenbank, Webseite, Domain oder DNS ohne meine Entscheidung.\n- Keine erfundenen Zahlen, Termine, Kundenstimmen oder Fakten; Annahmen als Annahme kennzeichnen.\n- Historische Formular-Anmeldungen sind keine Nutzer der neuen App.\n- Keine personenbezogenen Daten verarbeiten.");
+  L.push("\n(Stand " + fmt(today()) + ")");
+  return L.join("\n");
+}
+
+/* ab 2.38: Ist ein bestimmtes Meetup als durchgeführt belegt? Nur durch eine bestätigte Teilnehmerzahl ab dem Datum oder
+   einen bestätigten Gedächtniseintrag („fand statt“, „Teilnehmer: 12“ …). Ein eingetragenes Datum genügt nie. */
+function kxMeetupBelegt(datum, T = S) {
+  if (!datum) return false;
+  const m = (T.metrics || []).find((x) => x.key === "attend");
+  const ok = m && (m.entries || []).some((e) => e && !e.deleted && e.status === "confirmed" && e.date >= datum && Number(e.value) > 0);
+  if (ok) return true;
+  const d1 = datum,
+    d2 = typeof fmt === "function" ? fmt(datum) : datum;
+  return (T.memory || []).some((x) => kxMemOk(x) && /(fand statt|stattgefunden|durchgeführt|teilgenommen|teilnehmer(innen)?:? \d)/i.test(x.title + " " + x.text) && ((x.date && x.date >= d1) || String(x.title + " " + x.text).includes(d2)));
+}
+/* ab 2.38: Handlungsaufforderung passend zur Phase – vor der Veröffentlichung der Kunden-App kein Registrierungs- oder
+   Download-Aufruf über einen unbestätigten Weg, sondern der Hinweis auf die Webseite. */
+const KX_CTA_APP_RE = /registrier|app ?store|download|herunterlad|in der app/i;
+function kxCtaWeg(b) {
+  const way = (b && b.signup) || "";
+  const live = typeof kundenAppLive === "function" ? kundenAppLive() : null;
+  if (way && (live === true || !KX_CTA_APP_RE.test(way))) return way;
+  return b && b.website ? "Mehr Infos auf " + b.website : "";
+}

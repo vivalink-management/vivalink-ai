@@ -4,7 +4,7 @@
 // vorbereiteter Lösung, defekte Links als Störung (erledigt sich bei Behebung), Domainwechsel nur als Vorschlag – nie DNS.
 import { test, expect } from "@playwright/test";
 import { handleAgent, runCron, sha256hex, normSettings } from "../server/agent-core.mjs";
-import { pruefeWebAdresse, analysiereSeite, interneLinks, HEADERS_VORSCHLAG, hstsVorgeladen } from "../server/agent-web.mjs";
+import { pruefeWebAdresse, analysiereSeite, interneLinks, HEADERS_VORSCHLAG, hstsVorgeladen, BEFUND, webAnbieterAusKopf, webLoesung } from "../server/agent-web.mjs";
 import { agentStore, readOnlyVault } from "../server/agent-store.mjs";
 import { d1Store } from "../server/d1-store.mjs";
 import { sqliteD1 } from "./sqlite-d1.mjs";
@@ -211,4 +211,30 @@ test("Lauf 1.5.1: geänderte Befunde → Sammel-Vorgang wird aktualisiert (kein 
   expect(o2.length).toBe(1);
   expect(o2[0].id).toBe(o[0].id);
   expect((await s.offen(T0 + 49 * 3600e3 + 60e3)).filter((i) => i.titel.startsWith("Verbesserungsvorschläge Webseite")).length).toBe(1);
+});
+
+// ab 1.5.2: HSTS ≠ Umleitung; Lösung je Anbieter („_headers“ nur für Cloudflare Pages/Worker mit statischen Dateien)
+test("Agent 1.5.2: HSTS und Umleitung getrennt benannt; Lösung je Anbieter (Squarespace ohne _headers, GitHub Pages, Cloudflare)", () => {
+  expect(BEFUND.kein_hsts).toContain("HSTS");
+  expect(BEFUND.kein_hsts).not.toMatch(/HTTPS wird nicht erzwungen/);
+  expect(BEFUND.http_ohne_weiterleitung).toContain("umgeleitet");
+  expect(webAnbieterAusKopf({ server: "Squarespace" })).toBe("Squarespace");
+  expect(webAnbieterAusKopf({ server: "cloudflare" })).toBe("Cloudflare");
+  expect(webAnbieterAusKopf({ "cf-ray": "x" })).toBe("Cloudflare");
+  expect(webAnbieterAusKopf({ server: "GitHub.com" })).toBe("GitHub Pages");
+  expect(webAnbieterAusKopf({})).toBeNull();
+  const alle = ["kein_hsts", "http_ohne_weiterleitung", "kein_nosniff", "keine_csp"];
+  const sq = webLoesung("Squarespace", alle);
+  expect(sq).toContain("HSTS Secure");
+  expect(sq).toMatch(/„_headers“-Datei wirkt dort nicht/);
+  expect(sq).not.toContain("X-Content-Type-Options: nosniff"); // keine wirkungslose Datei vorschlagen
+  // nur HSTS fehlt (Umleitung vorhanden) → keine Umleitungs-Empfehlung
+  const cfNurHsts = webLoesung("Cloudflare", ["kein_hsts"]);
+  expect(cfNurHsts).toContain("Nur bei Cloudflare Pages oder einem Worker mit statischen Dateien");
+  expect(cfNurHsts).not.toContain("Always Use HTTPS");
+  const cfUml = webLoesung("Cloudflare", ["http_ohne_weiterleitung"]);
+  expect(cfUml).toContain("Always Use HTTPS");
+  expect(cfUml).toContain("HSTS allein ersetzt die Umleitung nicht");
+  expect(webLoesung("GitHub Pages", alle)).toContain("Enforce HTTPS");
+  expect(webLoesung(null, ["kein_nosniff"])).toContain("Anbieter nicht sicher erkannt");
 });

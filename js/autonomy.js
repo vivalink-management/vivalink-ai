@@ -329,7 +329,7 @@ async function automationStatus(now = Date.now()) {
     if (!c) return { ...base, state: "aus", label: "nicht eingerichtet" };
     if (a.id === "wartung" && !runs.length) return { ...base, state: "unbelegt", label: "keine Rückmeldung bisher (meldet sich ab Version 2.6)" };
     if (due < (c.since || 0)) return { ...base, state: "wartet", label: "erste Ausführung am " + new Date(next).toLocaleDateString("de-DE") };
-    if (last && last.at >= due - 3600e3) return last.ok ? { ...base, state: "ok", label: "erfolgreich am " + new Date(last.at).toLocaleDateString("de-DE") } : { ...base, state: "fehler", label: "Problem gemeldet: " + last.summary };
+    if (last && last.at >= due - 3600e3) return last.ok ? { ...base, state: "ok", label: "erfolgreich am " + new Date(last.at).toLocaleDateString("de-DE") } : { ...base, state: "fehler", label: "Problem gemeldet: " + zahlLesbar(last.summary) };
     // Kein Ergebnis zum letzten Termin: erst als ausgeblieben werten, wenn die App danach mit Abstand nachgesehen hat
     if ((c.lastCheck || 0) > due + 2 * 3600e3) return { ...base, state: "ausgeblieben", label: "Ausführung vom " + new Date(due).toLocaleDateString("de-DE") + " ohne Ergebnis" };
     return { ...base, state: "offen", label: "Ergebnis vom " + new Date(due).toLocaleDateString("de-DE") + " noch nicht abgeholt" };
@@ -341,7 +341,7 @@ function automationsHtml(L) {
   const col = { ok: "var(--ok)", fehler: "var(--bad)", ausgeblieben: "var(--bad)", offen: "var(--mut)", wartet: "var(--mut)", unbelegt: "var(--warn)", aus: "var(--mut)" };
   return L.map(
     (a) => `<div class="card auto" data-auto="${esc(a.id)}"><div class="row sp" style="flex-wrap:nowrap"><b>${esc(a.name)}</b><span class="chip" style="color:${col[a.state]};border-color:${col[a.state]}">${esc(a.state === "ok" ? "OK" : a.state === "fehler" || a.state === "ausgeblieben" ? "Problem" : a.state === "unbelegt" ? "unbelegt" : "wartet")}</span></div>
-<div class="mut">${esc(a.what)} · wöchentlich, ${["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"][a.day]} ${esc(a.time)} Uhr</div><div>${esc(a.label)}</div>${a.lastOk ? `<div class="mut">Zuletzt belegt erfolgreich: ${new Date(a.lastOk.at).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })} – ${esc(a.lastOk.summary)}</div>` : ""}${a.state !== "aus" ? `<div class="mut">Nächster Termin: ${new Date(a.next).toLocaleDateString("de-DE")}</div>` : ""}</div>`,
+<div class="mut">${esc(a.what)} · wöchentlich, ${["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"][a.day]} ${esc(a.time)} Uhr</div><div>${esc(a.label)}</div>${a.lastOk ? `<div class="mut">Zuletzt belegt erfolgreich: ${new Date(a.lastOk.at).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })} – ${esc(zahlLesbar(a.lastOk.summary))}</div>` : ""}${a.state !== "aus" ? `<div class="mut">Nächster Termin: ${new Date(a.next).toLocaleDateString("de-DE")}</div>` : ""}</div>`,
   ).join("");
 }
 
@@ -391,9 +391,12 @@ async function autonomySheet(extra = "") {
       ? G.map((g) => `<div class="row sp" style="flex-wrap:nowrap"><div><b>${esc(grantName(g.action))}</b>${GRANTABLE[g.action] ? "" : `<div class="mut">${POLICY[g.action] && POLICY[g.action].never ? "Dauerhaft untersagt (Richtlinie)" : "Abgeschaltet – nur du gibst frei"} – wirkt nicht mehr; bitte widerrufen.</div>`}<div class="mut">bis ${fmt(g.until)} · höchstens ${g.max} pro ${g.per === "tag" ? "Tag" : "Woche"} · bisher ${grantUsed(g)} genutzt</div></div><button class="s" data-a="auRevoke" data-id="${esc(g.id)}">Widerrufen</button></div>`).join("")
       : '<div class="mut">Keine aktiven Berechtigungen. Alles mit Stufe 2 wartet auf deine Freigabe.</div>'
   }<p class="mut" id="auNoGrant" style="margin-top:8px">Automatische Berechtigungen sind abgeschaltet: Freigaben und Veröffentlichungen erfolgen ausschließlich durch dich. Die App bereitet Ideen, Texte, Bilder und Pläne vor.</p></div>
-<h2>Stufen</h2><div class="card">${Object.keys(POLICY)
-    .sort((a, b) => lvl(a) - lvl(b))
-    .map((k) => `<div class="row sp" style="flex-wrap:nowrap"><span>${esc(POLICY[k].n)}</span><span class="chip">${LVL[lvl(k)]}${activeGrant(k) ? " · Berechtigung aktiv" : ""}</span></div>`)
+<h2>Stufen</h2><div class="card" id="auStufen">${[0, 1, 2, 3]
+    .map((L) => {
+      // ab 2.38 kompakt: nach Stufe gruppiert und aufklappbar statt einer langen Liste mit umbrechenden Chips
+      const K = Object.keys(POLICY).filter((k) => lvl(k) === L);
+      return K.length ? `<details class="austufe"><summary><b>${esc(LVL[L][0].toUpperCase() + LVL[L].slice(1))}</b> <span class="mut">(${K.length})</span></summary><ul class="austl">${K.map((k) => `<li>${esc(POLICY[k].n)}${activeGrant(k) ? ' <span class="chip">Berechtigung aktiv</span>' : ""}</li>`).join("")}</ul></details>` : "";
+    })
     .join("")}</div>
 <h2>Störungsmeldungen an Claude</h2><p class="mut">Schwere, anhaltende technische Störungen meldet die App selbst über das Aufgaben-Postfach. Eine Claude-Aufgabe prüft zweimal täglich, analysiert und bereitet eine Korrektur auf einem eigenen Zweig vor (nie veröffentlichen ohne deine Freigabe). Höchstens 3 Meldungen pro Woche.</p>${typeof incidentHtml === "function" ? (await incState(), incidentHtml()) : ""}
 <h2>Geplante KI-Aufgaben</h2>${tc && syncUrl() ? automationsHtml(await automationStatus()) : ""}<div class="card">${

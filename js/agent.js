@@ -123,7 +123,13 @@ function agErklaerung(it, kk, def) {
     const anb = agWebAnbieter(it);
     e.warum = "Ohne Sicherheits-Kopfzeilen ist die Webseite leichter für Einbettung in fremde Seiten oder untergeschobene Inhalte nutzbar. Die Webseite funktioniert normal.";
     e.getan = "Kopfzeilen der Startseite geprüft – nichts verändert.";
-    if (/Vorbereitete Lösung/.test(d) && (!anb || /cloudflare/i.test(anb))) e.vorbereitet = "Fertige Datei „_headers“ mit allen nötigen Zeilen (unter „Technische Details“) – nur einfügen.";
+    // ab 2.38: Lösung je Anbieter – „_headers“ wirkt nur bei Cloudflare Pages bzw. Workern mit statischen Dateien
+    if (/squarespace/i.test(anb)) {
+      e.vorbereitet = "Bei Squarespace: Einstellungen › Website › SSL „Sicher“ und „HSTS Secure“ einschalten (Umleitung und HSTS).";
+      e.fehlt = "Weitere Sicherheits-Kopfzeilen erlaubt Squarespace nicht – eine „_headers“-Datei wirkt dort nicht. Restrisiko akzeptieren oder einen vorgeschalteten Dienst prüfen (DNS-Änderung, deine Entscheidung).";
+    } else if (/github/i.test(anb)) {
+      e.vorbereitet = "Bei GitHub Pages: „Enforce HTTPS“ einschalten; eigene Kopfzeilen sind dort nicht möglich.";
+    } else if (/Vorbereitete Lösung/.test(d) && (!anb || /cloudflare/i.test(anb))) e.vorbereitet = "Datei „_headers“ (unter „Technische Details“) – gilt nur für Cloudflare Pages bzw. Worker mit statischen Dateien; sonst Kopfzeilen-Regeln bei Cloudflare.";
     else e.fehlt = (anb ? "Die Webseite läuft laut Kopfzeile über " + anb + ". " : "") + "Ob dieser Anbieter eigene Sicherheits-Kopfzeilen erlaubt, ist offen – die vorbereitete Datei gilt nur für eine statische Webseite bei Cloudflare.";
   } else if (/^Defekte Links/.test(tx)) {
     e.warum = "Besucher landen auf einer Fehlerseite.";
@@ -191,7 +197,7 @@ function agentItemHtml(it, gruppe = [it]) {
   const naechst = def && def.klasse !== "vorbereiten"
     ? (kl === "ausfuehren" ? "Freigeben, wenn ausgeführt werden soll: " : kl === "lesen" ? "Ausführen lassen (nur lesend): " : "") + def.titel
     : /^Sicherheit der Webseite verbessern/.test(it.titel || "") && E.vorbereitet
-      ? "Datei „_headers“ beim Webseiten-Anbieter einfügen – oder „Später“"
+      ? (/squarespace|github/i.test(agWebAnbieter(it)) ? "Einstellung beim Anbieter einschalten – oder „Später“" : "Datei „_headers“ beim Webseiten-Anbieter einfügen – oder „Später“")
       : E.fehlt && !/^Sicherheit/.test(it.titel || "") && kk !== "beleg"
         ? "Fehlende Angabe klären"
         : it.status === "freigegeben"
@@ -350,12 +356,12 @@ function agentEmailHtml(e, conf) {
 }
 /* Webseite (ab Agent 1.4.0): Adresse trägt nur der Gründer ein; tägliche, schonende Prüfung; beim Domainwechsel nur die
    Adresse ändern (Verlauf bleibt). Ältere Agenten liefern das Feld nicht – dann keine Karte. Der Agent ändert die Webseite nie. */
-const AG_WEB_BEFUND = { kein_hsts: "HTTPS nicht erzwungen", kein_nosniff: "nosniff fehlt", kein_rahmenschutz: "Einbettungsschutz fehlt", keine_referrer_policy: "Referrer-Policy fehlt", keine_csp: "Content-Security-Policy fehlt", http_ohne_weiterleitung: "http ohne Umleitung auf https", gemischte_inhalte: "unverschlüsselte Inhalte" };
+const AG_WEB_BEFUND = { kein_hsts: "HSTS fehlt", kein_nosniff: "nosniff fehlt", kein_rahmenschutz: "Einbettungsschutz fehlt", keine_referrer_policy: "Referrer-Policy fehlt", keine_csp: "Content-Security-Policy fehlt", http_ohne_weiterleitung: "http ohne Umleitung auf https", gemischte_inhalte: "unverschlüsselte Inhalte" };
 function agentWebseiteHtml(w) {
   if (!w) return "";
   const p = w.pruefung;
   const zeile = p
-    ? `<div class="mut" id="agWebPruef">Letzte Prüfung ${agTime(p.at)}: ${p.sicherheit.length ? "🔒 " + pl(p.sicherheit.length, "Sicherheitshinweis", "Sicherheitshinweise") : "🔒 Sicherheit ok"} · ${p.defekt && p.defekt.length ? "⚠️ " + p.defekt.length + " defekte(r) Link(s)" : "🔗 " + (p.links || 0) + " Links ok"} · ${(p.inhalt || []).length + (p.technik || []).length} Verbesserungsvorschläge${p.hauptadresse ? ` · <b>Seite nennt ${esc(p.hauptadresse.host)} als Hauptadresse</b>` : ""}${p.sicherheit.length ? `<br>${p.sicherheit.map((c) => esc(AG_WEB_BEFUND[c] || c)).join(" · ")}` : ""}</div>`
+    ? `<div class="mut" id="agWebPruef">Letzte Prüfung ${agTime(p.at)}: ${p.sicherheit.length ? "🔒 " + pl(p.sicherheit.length, "Sicherheitshinweis", "Sicherheitshinweise") : "🔒 Sicherheit ok"} · ${p.defekt && p.defekt.length ? "⚠️ " + pl(p.defekt.length, "defekter Link", "defekte Links") : "🔗 " + (p.links || 0) + " Links ok"} · ${(p.inhalt || []).length + (p.technik || []).length} Verbesserungsvorschläge${p.hauptadresse ? ` · <b>Seite nennt ${esc(p.hauptadresse.host)} als Hauptadresse</b>` : ""}${p.sicherheit.length ? `<br>${p.sicherheit.map((c) => esc(AG_WEB_BEFUND[c] || c)).join(" · ")}` : ""}</div>`
     : `<div class="mut">${w.url ? "Noch nicht geprüft – die erste Prüfung folgt beim nächsten Lauf." : "Noch keine Webseite eingetragen."}</div>`;
   return `<div class="card" id="agWebseite"><b>Webseite</b>${zeile}<label class="mut" for="agWebUrl">Adresse (nur https; beim Domainwechsel hier ändern – Verlauf bleibt erhalten)</label><input id="agWebUrl" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://…" value="${esc(w.url || "")}"><button data-a="agWebseite" style="width:100%">Adresse speichern</button><div class="mut">Täglich schonend geprüft: Erreichbarkeit, Ladezeit, Sicherheits-Kopfzeilen, Links, Inhalt. Der Agent ändert weder Webseite noch Domain oder DNS.</div></div>`;
 }

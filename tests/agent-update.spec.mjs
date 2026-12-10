@@ -53,7 +53,7 @@ async function umgebung() {
 test("Agent 1.1.0 → 1.2.0: Vorgänge, Freigaben, Einstellungen und Protokoll bleiben; freigegebene Aktion genau einmal; neue Aufgaben ohne Einrichtung still", async () => {
   const { deps, rufe, ausgefuehrt, store } = await umgebung();
   expect(alt.AGENT_VERSION).toBe("1.1.0");
-  expect(neu.AGENT_VERSION).toBe("1.5.1");
+  expect(neu.AGENT_VERSION).toBe("1.5.2");
 
   /* ---- Betrieb mit 1.1.0 ---- */
   const dAlt = deps(netz({ syncDown: true }));

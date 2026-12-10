@@ -11,6 +11,8 @@ const LSG_KLASSE = { dringend: "Dringend", normal: "Offen", langfristig: "Langfr
 const LSG_LANG = /^(m-nv|g-gap|g-un|g-eo|ig-rate|ig-brand|t-st|lt-|m-st-|sys-err)/;
 function lsgKlasse(f) {
   if (f.wait) return "langfristig";
+  // ab 2.38: mehrfach zurückgestellt → nicht mehr „dringend“, solange keine nahe Frist besteht (bleibt sichtbar)
+  if (f.zurueck && f.sev < 3 && !(f.frist != null && f.frist <= 2)) return f.sev <= 1 ? "langfristig" : "normal";
   if (f.sev >= 3 || (f.frist != null && f.frist <= 2) || f.unlocks) return "dringend";
   if (f.sev <= 0 || (f.stale && f.sev < 3) || (f.sev <= 1 && LSG_LANG.test(f.id))) return "langfristig";
   return "normal";
@@ -112,13 +114,16 @@ function lsgVorbereitet(f, T = S) {
   const t = today(),
     open = lsgOpen(T);
   if (f.id === "t-od") {
-    const P = lsgFristen(open.filter((x) => x.due && x.due < t));
-    if (!P.length) return null;
+    // ab 2.38: erst prüfen, dann verschieben – möglicherweise erledigt, nicht mehr relevant, doppelt oder blockiert
+    const Tr = lsgTriage(open.filter((x) => x.due && x.due < t), T);
+    const P = lsgFristen(Tr.neu);
+    if (!P.length) return Tr.pruefen.length ? { fehlt: lsgTriageText(Tr) } : null;
     const von = P.reduce((a, p) => (p.neu < a ? p.neu : a), P[0].neu),
       bis = P.reduce((a, p) => (p.neu > a ? p.neu : a), P[0].neu);
+    const zusatz = Tr.pruefen.length ? " · Nicht verschoben, bitte prüfen: " + lsgTriageText(Tr) : "";
     return {
-      kurz: "Neue Fristen für " + pl(P.length, "überfällige Aufgabe", "überfällige Aufgaben") + " zwischen " + fmt(von) + " und " + fmt(bis) + " (höchstens 2 je Werktag, Abhängigkeiten beachtet)",
-      t: "Neue Fristen für " + pl(P.length, "überfällige Aufgabe", "überfällige Aufgaben") + ", höchstens 2 je Werktag: " + lsgListe(P),
+      kurz: "Neue Fristen für " + pl(P.length, "überfällige Aufgabe", "überfällige Aufgaben") + " zwischen " + fmt(von) + " und " + fmt(bis) + " (höchstens 2 je Werktag, Abhängigkeiten beachtet)" + (Tr.pruefen.length ? "; " + Tr.pruefen.length + " zuerst prüfen" : ""),
+      t: "Neue Fristen für " + pl(P.length, "überfällige Aufgabe", "überfällige Aufgaben") + ", höchstens 2 je Werktag: " + lsgListe(P) + zusatz,
       label: "Neue Fristen übernehmen",
       apply: (T2) => P.reduce((n, p) => n + lsgSet(T2, p.id, { due: p.neu }), 0),
     };
@@ -167,8 +172,10 @@ function lsgVorbereitet(f, T = S) {
     };
   }
   if (f.id === "g-wid") {
-    const W = memWidersprueche(T).map(([a, b]) => memNeuer(a, b));
-    if (!W.length) return null;
+    const A = memWidersprueche(T);
+    // ab 2.38: Widersprüche bei unterschiedlichen Überschriften löst nur der Gründer (welche Angabe gilt, ist nicht eindeutig)
+    const W = A.filter((p) => !p.quer).map(([a, b]) => memNeuer(a, b));
+    if (!W.length) return A.length ? { fehlt: "Welche Angabe gilt: " + A.slice(0, 2).map((p) => "„" + p[0].title + "“ oder „" + p[1].title + "“ (" + p.quer + ")").join(" · ") + " – ändere den nicht mehr gültigen Eintrag." } : null;
     return {
       t: W.slice(0, 3).map(([n, o]) => `„${n.title}“ (${fmt(n.date)}) gilt, „${o.title}“ (${fmt(o.date)}) wird als ersetzt markiert`).join(" · ") + ". Der ältere Eintrag bleibt im Verlauf erhalten.",
       label: "Neuere Angabe übernehmen",
@@ -187,8 +194,66 @@ function lsgVorbereitet(f, T = S) {
         }, 0),
     };
   }
-  if (f.id === "mt-ms") return { fehlt: f.why[0].replace(/^Fehlt: /, "") + " des nächsten Meetups – nur du kennst diese Angaben." };
+  if (/^kx-/.test(f.id) && typeof kxVorbereitet === "function") return kxVorbereitet(f, T);
+  if (f.id === "ig-alt" && T.studio) {
+    const A = T.studio.posts.filter((p) => !p.deleted && !p.demo && p.status === "entwurf" && p.date && p.date < t);
+    const zeit = (p) => p.pillar === "meetup" || p.pillar === "rueckblick" || !!p.meetupDate || /ankuendigung|erinnerung|rueckblick/.test(String(p.kind || "") + String(p.auto || ""));
+    const arch = A.filter(zeit),
+      neu = A.filter((p) => !zeit(p));
+    const frei = lsgPostTage(T, neu.length);
+    const plan = neu.slice(0, frei.length).map((p, i) => ({ p, d: frei[i] }));
+    if (!arch.length && !plan.length) return null;
+    return {
+      t: [arch.length ? pl(arch.length, "zeitgebundener Entwurf wird", "zeitgebundene Entwürfe werden") + " archiviert (Status „abgelehnt“, Inhalt bleibt erhalten)" : "", plan.length ? pl(plan.length, "zeitloser Entwurf kommt", "zeitlose Entwürfe kommen") + " auf freie Termine: " + plan.slice(0, 3).map((x) => "„" + str(x.p.title, 30) + "“ → " + fmt(x.d)).join(", ") + " (weiterhin nur Entwurf, Freigabe durch dich)" : "", neu.length > plan.length ? neu.length - plan.length + " ohne freien Termin in 60 Tagen – bleiben unverändert" : ""].filter(Boolean).join(" · "),
+      label: "Entwürfe aufräumen",
+      apply: (T2) => {
+        let n = 0;
+        for (const p of arch) {
+          const q = T2.studio.posts.find((y) => y.id === p.id);
+          if (q && q.status === "entwurf") (q.status = "abgelehnt"), (q.archiv = "Termin " + fmt(p.date) + " vorbei – archiviert"), touch(q), n++;
+        }
+        for (const x of plan) {
+          const q = T2.studio.posts.find((y) => y.id === x.p.id);
+          if (q && q.status === "entwurf") (q.date = x.d), touch(q), n++;
+        }
+        return n;
+      },
+    };
+  }
+  if (f.id === "mt-ms") return { fehlt: f.why[0].replace(/^Fehlt: /, "").replace(/\.\s*$/, "") + " des nächsten Meetups – nur du kennst diese Angaben." };
   return null;
+}
+/* ab 2.38: Überfällige Aufgaben vor dem Verschieben prüfen (nichts wird gelöscht oder abgehakt – das entscheidest du) */
+function lsgTriage(L, T = S) {
+  const t = today(),
+    done = (T.tasks || []).filter((x) => x.done && !x.deleted && (x.doneAt || 0) > Date.now() - 45 * 864e5);
+  const pruefen = [],
+    neu = [],
+    gesehen = [];
+  for (const x of L) {
+    const tage = Math.round((new Date(t + "T12:00") - new Date(x.due + "T12:00")) / 864e5);
+    const erl = typeof similarTitle === "function" ? done.find((d) => similarTitle(d.title, x.title)) : null;
+    const dop = typeof similarTitle === "function" ? gesehen.find((g) => similarTitle(g.title, x.title)) : null;
+    if (erl) pruefen.push({ x, grund: "möglicherweise schon erledigt (ähnlich: „" + str(erl.title, 40) + "“, abgehakt)" });
+    else if (dop) pruefen.push({ x, grund: "doppelt mit „" + str(dop.title, 40) + "“ – zusammenfassen?" });
+    else if (tage > 30 && x.prio === "niedrig") pruefen.push({ x, grund: "seit " + tage + " Tagen überfällig bei niedriger Priorität – noch relevant?" });
+    else neu.push(x);
+    gesehen.push(x);
+  }
+  return { neu, pruefen };
+}
+const lsgTriageText = (Tr) => Tr.pruefen.slice(0, 3).map((p) => "„" + str(p.x.title, 40) + "“ " + p.grund).join(" · ") + (Tr.pruefen.length > 3 ? " und " + (Tr.pruefen.length - 3) + " weitere" : "");
+/* Nächste freie Veröffentlichungstage laut Studio-Rhythmus (ohne vorhandene Beiträge), höchstens 60 Tage voraus */
+function lsgPostTage(T, n) {
+  const st = T.studio,
+    days = (st.settings && st.settings.days) || [];
+  const taken = new Set(st.posts.filter((p) => !p.deleted && p.status !== "abgelehnt" && p.date).map((p) => p.date));
+  const out = [];
+  for (let d = 1; d <= 60 && out.length < n; d++) {
+    const x = addDays(today(), d);
+    if (days.includes(new Date(x + "T12:00").getDay()) && !taken.has(x)) out.push(x);
+  }
+  return out;
 }
 function lsgSet(T, id, patch) {
   const x = (T.tasks || []).find((y) => y.id === id && !y.deleted);
@@ -260,6 +325,7 @@ async function lsgApply(fid) {
     const n = vb.apply(S);
     FIND_MEMO = null;
     const weg = !findingsCalc().some((x) => x.id === fid); // Ergebnis prüfen: Ist der Hinweis verschwunden?
+    lernNotiz(fid, weg ? 2 : 1);
     // im Aktionsprotokoll (Gerät) festgehalten – kein neues Datenfeld, das Datenformat bleibt unverändert
     return { ok: true, n, weg, detail: (weg ? "erledigt: " : "teilweise: ") + f.title + " (" + n + " geändert)" };
   });
@@ -299,10 +365,76 @@ function lernstand(T = S, now = Date.now()) {
 }
 const LERN_MIN = 3; // darunter keine Aussage über Wirksamkeit
 function lernstandHtml(T = S) {
-  const L = lernstand(T);
-  const z = (n, l) => `<div class="row sp lsz"><span>${l}</span><b>${n}</b></div>`;
+  const L = lernstand(T),
+    B = lernBilanz(T);
+  const z = (n, l) => `<div class="lsz"><span>${l}</span><b>${n}</b></div>`;
+  const h = (t) => `<div class="lsh">${t}</div>`;
   const wirk = L.massnahmen < LERN_MIN ? `Zu wenig Daten für eine Aussage zur Wirksamkeit (${pl(L.massnahmen, "ausgewertete Maßnahme", "ausgewertete Maßnahmen")}, nötig sind mindestens ${LERN_MIN}).` : `${L.wirksam} von ${L.massnahmen} ausgewerteten Maßnahmen haben nach deiner Einschätzung gewirkt, ${L.unwirksam} nicht, ${L.unklar} unklar. Zeitlicher Zusammenhang, keine bewiesene Ursache.`;
-  return `<div class="card" id="lernstand"><b>Lernstand der Empfehlungen</b><div class="mut">Was aus Hinweisen und Maßnahmen geworden ist (letzte 90 Tage, nur auf diesem Datenstand gezählt).</div>
-${z(L.umgesetzt, "Umgesetzt (als Aufgabe erledigt)")}${z(L.loesungen, "Vorbereitete Lösungen übernommen" + (L.loesungen ? " – davon " + L.geloest + " sofort erledigt" : ""))}${z(L.offen, "Noch offen als Aufgabe")}${z(L.spaeter, "Zurückgestellt („Später“)")}${z(L.nicht, "Nicht relevant")}${z(L.bleibt, "Bestehen seit über 21 Tagen")}${z(L.entscheidungen, "Festgehaltene Entscheidungen" + (L.entscheidungen ? " – " + L.mitErgebnis + " mit Ergebnis" : ""))}
-<div class="mut" style="margin-top:6px">${esc(wirk)}</div></div>`;
+  return `<div class="card" id="lernstand"><b>Lernstand der Empfehlungen</b><div class="mut">Ausführung, Ergebnis und Wirksamkeit getrennt (letzte 90 Tage; Übernahmen werden zwischen deinen Geräten abgeglichen).</div>
+${h("Ausführung")}${z(B.uebernommen, "Vorbereitete Lösungen übernommen")}${z(L.umgesetzt, "Hinweise als Aufgabe erledigt")}
+${h("Ergebnis")}${z(B.erledigt, "Hinweis danach verschwunden")}${z(B.teilweise, "Nur teilweise gelöst")}
+${h("Wirksamkeit")}${z(B.dauerhaft, "Seit über 7 Tagen nicht wieder aufgetreten")}${z(B.rueckfall, "Nach der Lösung erneut aufgetreten")}${z(L.wirksam + " / " + L.massnahmen, "Maßnahmen mit Wirkung (deine Auswertung)")}
+${h("Deine Rückmeldungen")}${z(L.spaeter, "Zurückgestellt („Später“)")}${z(B.wiederholtZurueck, "Mehrfach zurückgestellt")}${z(L.nicht, "Nicht relevant")}${z(L.bleibt, "Bestehen seit über 21 Tagen")}${z(L.mitErgebnis + " / " + L.entscheidungen, "Entscheidungen mit festgehaltenem Ergebnis")}
+<div class="mut" style="margin-top:6px">${esc(wirk)}</div>
+<div class="mut" style="margin-top:6px"><b>So wirkt das Gelernte:</b> Mehrfach Zurückgestelltes rückt nach hinten und gilt nicht mehr als dringend; Abgelehntes kommt nur zurück, wenn es dringender wird; was nach einer Lösung wiederkommt, rückt nach vorn (Ursache tiefer); frühere Wirkung ähnlicher Maßnahmen verschiebt den Rang leicht – bei Einzelfällen nur als Hinweis. Jede Empfehlung zeigt unter „Gelernt“, was davon zutrifft.</div></div>`;
+}
+
+/* ---------- ab 2.38: Lernmechanismus (nachvollziehbar, synchronisiert, vorsichtig bei kleinen Zahlen) ----------
+   Gespeichert in S.suggest unter „lrn_<Hinweis>“ (bestehendes, Ende-zu-Ende-verschlüsselt synchronisiertes Feld, je Eintrag
+   der neuere Stand gewinnt – kein neues Datenformat, ältere Versionen ignorieren diese Schlüssel):
+     sev = Ergebnis der Übernahme (1 teilweise, 2 erledigt), n = Zahl der Übernahmen (bis 4), at = Zeitpunkt.
+   Unterschieden werden Ausführung (übernommen), Ergebnis (Hinweis verschwunden) und Wirksamkeit (Hinweis bleibt weg;
+   tritt er nach über einem Tag erneut auf, gilt die Lösung als nicht dauerhaft wirksam). Abgelehnt heißt nicht „falsch“:
+   Ein abgelehnter Hinweis kommt nur zurück, wenn er dringender wird, und wird dann ausdrücklich so gekennzeichnet. */
+const LERN_KEY = (fid) => "lrn_" + String(fid).replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 70);
+function lernNotiz(fid, sev, T = S) {
+  T.suggest = T.suggest || {};
+  const k = LERN_KEY(fid),
+    prev = T.suggest[k];
+  T.suggest[k] = { until: "", mode: "later", at: Date.now(), sev, n: Math.min(4, ((prev && prev.n) || 0) + 1) };
+}
+function lernAnwenden(F, T = S, now = Date.now()) {
+  const sg = T.suggest || {},
+    t = today();
+  const ms = (T.tasks || []).filter((x) => !x.deleted && x.measure && x.measure.outcome);
+  for (const f of F) {
+    const L = [];
+    let delta = 0;
+    const r = sg[LERN_KEY(f.id)];
+    if (r && r.sev === 2 && now - (r.at || 0) > 864e5) {
+      // nach erfolgreicher Übernahme wieder da: Ausführung ja, dauerhafte Wirkung nein
+      (delta += 6), L.push("Trat nach der übernommenen Lösung vom " + fmt(new Date(r.at).toLocaleDateString("sv-SE")) + " erneut auf – die Ursache liegt vermutlich tiefer" + (r.n >= 2 ? " (bereits " + r.n + "× übernommen)" : ""));
+      f.rueckfall = true;
+    }
+    const s = sg[f.id];
+    if (s && s.mode === "later" && (s.n || 1) >= 2 && !(s.until > t)) {
+      (delta -= 8), L.push("Von dir " + s.n + "× zurückgestellt – Priorität gesenkt, der Hinweis bleibt sichtbar");
+      f.zurueck = true;
+    } else if (s && s.mode === "nope") {
+      (delta -= 4), L.push("Früher als „nicht relevant“ markiert – erscheint wieder, weil es dringender geworden ist");
+    }
+    // frühere Wirkung ähnlicher Maßnahmen (gleiche Themen); erst ab 2 Fällen als Tendenz, sonst nur Hinweis
+    if (f.themen && f.themen.size) {
+      const gl = ms.filter((x) => recThemen(x.title).size && [...recThemen(x.title)].some((th) => f.themen.has(th)));
+      const gut = gl.filter((x) => x.measure.outcome === "wirksam").length,
+        schlecht = gl.filter((x) => x.measure.outcome === "nicht-wirksam").length;
+      if (gut + schlecht) {
+        const klein = gut + schlecht < 2 ? " (Einzelfall – keine sichere Aussage)" : "";
+        if (gut > schlecht) (delta += klein ? 1 : 3), L.push("Ähnliche Maßnahme hat früher nach deiner Einschätzung gewirkt" + klein);
+        else if (schlecht > gut) (delta -= klein ? 1 : 3), L.push("Ähnliche Maßnahme hat früher nicht gewirkt – anderen Weg prüfen" + klein);
+      }
+    }
+    if (L.length) {
+      f.lern = { delta, text: L.join(" · ") };
+      f.score += delta;
+    }
+  }
+}
+/* Rückfälle und Bilanz für den Lernstand */
+function lernBilanz(T = S, now = Date.now()) {
+  const sg = T.suggest || {};
+  const R = Object.entries(sg).filter(([k, v]) => /^lrn_/.test(k) && v);
+  const F = typeof findings === "function" && T === S ? findings() : [];
+  const rueck = F.filter((f) => f.rueckfall).length;
+  return { uebernommen: R.reduce((n, [, v]) => n + (v.n || 1), 0), erledigt: R.filter(([, v]) => v.sev === 2).length, teilweise: R.filter(([, v]) => v.sev === 1).length, rueckfall: rueck, dauerhaft: R.filter(([k, v]) => v.sev === 2 && now - (v.at || 0) > 7 * 864e5 && !F.some((f) => LERN_KEY(f.id) === k)).length, wiederholtZurueck: Object.entries(sg).filter(([k, v]) => !/^lrn_/.test(k) && v && v.mode === "later" && (v.n || 1) >= 2).length };
 }

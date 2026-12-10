@@ -1,5 +1,46 @@
 # Änderungsprotokoll
 
+## 2.38.0 (10.12.2026) – bereichsübergreifendes Lagebild, Phasenlogik, Lernen aus Rückmeldungen, ehrlichere Finanzen
+
+- **Lagebild über alle Bereiche** (`js/kontext.js`, neu): Aufgaben, Empfehlungen, Gedächtnis, Kennzahlen, Meetup,
+  Instagram, Finanzen und Agent-Eingang werden gemeinsam ausgewertet. Die Frage „Was sind die fünf wichtigsten
+  Maßnahmen … und welche kannst du selbstständig erledigen?“ liefert jetzt die gewünschte Zahl von Maßnahmen –
+  vorhandene Aufgaben und neu abgeleitete Maßnahmen getrennt, jeweils mit Grund, Grundlage (Fakt/Annahme/Empfehlung)
+  und wer handelt (erledige ich selbst / bereite ich vor, du bestätigst / nur du / braucht eine Angabe / nicht erlaubt).
+  Lokal und mit KI-Modell; die KI-Antwort wird geprüft (Maßnahmen genannt, Aussage zur Selbstständigkeit vorhanden).
+- **Unternehmensphase** aus belegten Daten (vor dem Start der Kunden-App, Start, erste Kunden, Meetups, Umsatz,
+  unbekannt). Historische Formular-Anmeldungen zählen nie als Nutzer der neuen App. Ein Meetup gilt nur mit bestätigter
+  Teilnehmerzahl oder bestätigtem Eintrag als durchgeführt – ein Datum genügt nicht. Region im Markenprofil wird aus dem
+  freigegebenen Profil bzw. bestätigtem Wissen vorgeschlagen (ein Tipp, rückgängig machbar).
+- **Lernen aus Rückmeldungen:** übernommen, erledigt, teilweise, zurückgekommen, mehrfach zurückgestellt, abgelehnt.
+  Mehrfach Zurückgestelltes rückt nach hinten und ist nicht mehr dringend (nicht mehr rot, keine Aufforderung „Als
+  Aufgabe anlegen“), Wiederkehrendes rückt nach vorn. Synchronisiert und Ende-zu-Ende-verschlüsselt (vorhandenes
+  Feld, kein neues Datenformat). Lernstand getrennt nach Ausführung, Ergebnis und Wirksamkeit (erst ab 3 Fällen).
+- **Planung:** Überfällige werden vor dem Verschieben geprüft (vermutlich schon erledigt? doppelt? lange überfällig
+  mit niedriger Priorität?). Alte Instagram-Entwürfe: zeitgebundene werden abgelegt, zeitlose bekommen freie Tage.
+  Wochenplan zeigt Meetup-Tage als „Termin“ statt „frei“.
+- **Gedächtnis:** widersprüchliche Mengenangaben auch bei unterschiedlichen Titeln; Fehlalarm „ersetzter Eintrag ohne
+  Nachfolger“ bei gelöschten Einträgen behoben (keine Daten verloren).
+- **Selbstreparatur:** Keine Störung gilt mehr nach 24 Stunden als „von selbst erledigt“. Zustände: aktiv, nicht erneut
+  beobachtet, wahrscheinlich behoben (Erfolg danach belegt), Reparatur durchgeführt, Reparatur geprüft.
+- **Finanzen:** ohne erfasste wiederkehrende Ausgaben „nicht erfasst“ statt „0,00 €“ (auch im Text für die KI, in der
+  Kachel und im Monatsabschluss); „Letzte 12 Monate“ zeigt 12 Monate. Finanz-Entwürfe: mögliche Rechnungsnummer laut
+  Betreff (unbestätigt, nur auf Tipp ins Feld), mögliche Doppelungen, Mahnung → zugehörige Rechnung, wiederkehrender
+  Absender; Hinweise auch im Eingang. Keine Zahlungen, keine Bankverbindung, keine E-Mail-Inhalte.
+- **Strukturierter Arbeitsauftrag** für Claude/ChatGPT: Ausgangslage, Problem, Ziel, bekannte Fakten, bereits Geprüftes,
+  fehlende Informationen, gewünschtes Ergebnis, Sicherheits- und Kostengrenzen. Ausdrücklich ohne automatische
+  Verbindung (kopieren und einfügen); nur bestätigte, nicht vertrauliche Angaben.
+- **Instagram:** automatischer Rückblick nur mit Beleg, dass das Meetup stattfand; vor der Veröffentlichung der
+  Kunden-App kein Registrierungs- oder Download-Aufruf (stattdessen Hinweis auf die Webseite).
+- **Webseiten-Prüfung (Agent 1.5.2):** HSTS und Umleitung http → https getrennt benannt; Lösung je Anbieter
+  (Squarespace: „Sicher“ und „HSTS Secure“, keine `_headers`-Datei; GitHub Pages: „Enforce HTTPS“; Cloudflare: `_headers`
+  nur für Pages bzw. Worker mit statischen Dateien, sonst Kopfzeilen-Regeln). Der Agent ändert die Webseite nie.
+- **Oberfläche:** Fensterhöhe auf ganze Pixel gerundet (Ursache unscharfer Texte in Safari), Meldung ohne
+  Halbpixel-Verschiebung; Kontrollkästchen direkt neben ihrem Text; Autonomie-Stufen nach Stufe gruppiert und
+  aufklappbar; Markenprofil ohne überlappende Felder; „zu tun“ statt getrenntem „zu bearbeiten“; Einzahl/Mehrzahl statt
+  „(e)“; kein „Ort. des nächsten Meetups“; Anzahlen wie „1267 Tests bestanden“ bleiben im Protokoll lesbar; lange
+  Fenster haben oben „Schließen“, auch ohne eigenen Knopf.
+
 ## 2.37.0 (10.12.2026) – Probleme lösen statt nur melden, Gedächtnis prüft sich, Agent erklärt jeden Vorgang
 
 - **Lösungsweg je Hinweis** (`js/loesung.js`, feste Regeln, keine zusätzliche KI-Anfrage): Ursache (als Annahme),

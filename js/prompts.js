@@ -20,6 +20,7 @@ const TC = {
   dec: ["Entscheidung", "Ziele", "Finanzen", "Kennzahl", "Problem"],
   prob: ["Problem", "Meetup", "Marketing", "Kennzahl", "Entscheidung", "Instagram"],
   sum: CATS,
+  auftrag: CATS,
 };
 const TPL = [
   {
@@ -83,8 +84,19 @@ const TPL = [
     d: "Was weiß die KI, was fehlt noch?",
     task: "Fasse zusammen, was du über Vivalink weißt, und nenne die 5 wichtigsten fehlenden Informationen, die ich nachtragen sollte.",
   },
+  {
+    k: "auftrag",
+    name: "Strukturierter Arbeitsauftrag",
+    ext: 1,
+    cat: "Problem",
+    d: "Lage, Problem, Ziel, Fakten, bereits Geprüftes, Fehlendes, Ergebnis, Grenzen – zum Kopieren",
+    x: "Worum geht es? (leer = wichtigste offene Maßnahme)",
+    task: "",
+  },
 ];
 function buildPrompt() {
+  // ab 2.38: strukturierter Auftrag aus dem gemeinsamen Lagebild (js/kontext.js)
+  if (ai.k === "auftrag" && typeof kxAuftrag === "function") return kxAuftrag(ai.extra);
   const T = TPL.find((t) => t.k === ai.k),
     c = ai.compact,
     cut = (s, n) => (!s ? "" : s.length > n ? s.slice(0, n) + "…" : s),
@@ -205,7 +217,7 @@ function vAi() {
     );
   const T = TPL.find((t) => t.k === ai.k),
     p = buildPrompt();
-  return `<div class="row sp"><h1>${T.name}</h1><button class="s" data-a="aiBack">Zurück</button></div><label>${T.x || "Zusatzinfo (optional)"}</label><input id="a-x" value="${esc(ai.extra)}"><label>Für welche KI?</label><select id="a-m"><option value="v" ${ai.compact ? "" : "selected"}>Claude oder ChatGPT (ausführlich)</option><option value="k" ${ai.compact ? "selected" : ""}>Lokale KI (kompakt)</option></select><label><input type="checkbox" id="a-t" ${ai.tasks ? "checked" : ""} style="width:auto;margin-right:6px">Offene Aufgaben mitsenden</label><label><input type="checkbox" id="a-p" ${ai.priv ? "checked" : ""} style="width:auto;margin-right:6px">Auch vertrauliche Einträge einbeziehen (${S.memory.filter((m) => m.active && m.private).length} vorhanden, standardmäßig ausgeschlossen)</label><label>Berücksichtigte Kategorien (antippen zum Ändern)</label><div class="chips" style="flex-wrap:wrap">${CATS.map((c) => `<button class="${ai.cats.includes(c) ? "on" : ""}" data-a="acat" data-id="${esc(c)}">${c}</button>`).join("")}</div>
+  return `<div class="row sp"><h1>${T.name}</h1><button class="s" data-a="aiBack">Zurück</button></div><label>${T.x || "Zusatzinfo (optional)"}</label><input id="a-x" value="${esc(ai.extra)}">${T.k === "auftrag" ? '<p class="mut" id="aAuftragHinweis">Keine automatische Verbindung: Du kopierst den Auftrag, fügst ihn in Claude oder ChatGPT ein und die Antwort unten wieder ein. Enthalten sind nur bestätigte, nicht vertrauliche Angaben.</p>' : `<label>Für welche KI?</label><select id="a-m"><option value="v" ${ai.compact ? "" : "selected"}>Claude oder ChatGPT (ausführlich)</option><option value="k" ${ai.compact ? "selected" : ""}>Lokale KI (kompakt)</option></select><label><input type="checkbox" id="a-t" ${ai.tasks ? "checked" : ""} style="width:auto;margin-right:6px">Offene Aufgaben mitsenden</label><label><input type="checkbox" id="a-p" ${ai.priv ? "checked" : ""} style="width:auto;margin-right:6px">Auch vertrauliche Einträge einbeziehen (${S.memory.filter((m) => m.active && m.private).length} vorhanden, standardmäßig ausgeschlossen)</label><label>Berücksichtigte Kategorien (antippen zum Ändern)</label><div class="chips" style="flex-wrap:wrap">${CATS.map((c) => `<button class="${ai.cats.includes(c) ? "on" : ""}" data-a="acat" data-id="${esc(c)}">${c}</button>`).join("")}</div>`}
 <h2>Fertiger Arbeitsauftrag</h2><div id="warn">${pw(p)}</div><textarea id="pv" style="min-height:260px">${esc(p)}</textarea>
 <div class="row"><button class="p" data-a="cpPv">Kopieren</button><a class="lnk" href="https://claude.ai/new" target="_blank" rel="noopener">Claude</a><a class="lnk" href="https://chatgpt.com/" target="_blank" rel="noopener">ChatGPT</a></div>
 <h2>Antwort speichern</h2><label>Quelle</label><select id="s-src"><option>Claude</option><option>ChatGPT</option><option>Lokale KI</option></select><label>Kategorie</label><select id="s-cat">${opts(CATS, T.cat)}</select><label>Antwort der KI hier einfügen</label><textarea id="ans" style="min-height:140px"></textarea>${["strat", "week", "prob", "dec"].includes(T.k) ? '<div class="row"><button class="p" data-a="ansTasks">Aufgaben aus der Antwort übernehmen</button></div><div class="mut">Die KI liefert am Ende einen Aufgabenblock. Du wählst aus, was angelegt wird.</div>' : ""}<div class="row"><button data-a="ansMem">🧠 Vorschläge fürs Gedächtnis aus der Antwort</button></div><label><input type="checkbox" id="ok" style="width:auto;margin-right:6px">Ich habe den Inhalt geprüft (nötig für „bestätigt“)</label><div class="row"><button data-a="saveAns" data-id="estimate">Als Einschätzung speichern</button><button class="p" data-a="saveAns" data-id="confirmed">Als bestätigt übernehmen</button><button data-a="discard">Verwerfen</button></div><p class="mut">Nichts wird automatisch als Fakt gespeichert. Einschätzungen (💭) kennzeichnet die App in späteren Aufträgen als Annahme.</p>`;

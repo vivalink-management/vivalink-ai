@@ -33,7 +33,7 @@ function lageItems(T = S, t = today(), tage = LAGE_TAGE) {
     }
   }
   if (typeof belegOffen === "function")
-    for (const e of belegOffen(T)) add(e.frist || e.datum || t, "beleg", "Finanz-Entwurf prüfen: " + e.titel, "Angaben unbekannt: " + belegFehlt(e).join(", "), "belEdit", e.id, e.kategorie === "mahnung" ? 2 : 1);
+    for (const e of belegOffen(T)) add(e.frist || e.datum || t, "beleg", "Finanz-Entwurf prüfen: " + e.titel, "Angaben unbekannt: " + belegFehlt(e).join(", ") + (typeof belegHinweise === "function" ? belegHinweise(e, T).filter((h) => h.k === "dup" || h.k === "bezug").map((h) => " · " + (h.k === "dup" ? "möglicherweise doppelt" : "gehört vermutlich zu einer Rechnung")).join("") : ""), "belEdit", e.id, e.kategorie === "mahnung" ? 2 : 1);
   if (typeof decLive === "function")
     for (const d of decLive(T)) {
       if (d.status === "entschieden" && d.pruefAm && !d.ergebnis) add(d.pruefAm, "dec", "Entscheidung auswerten: " + d.titel, "Ist die Erwartung eingetreten?", "decOpen", d.id, 1);
@@ -123,7 +123,7 @@ function lageBereiche(T = S, t = today(), now = Date.now()) {
       const p = w && w.pruefung;
       const down = z && z.ok === false;
       const defekt = p && p.defekt && p.defekt.length;
-      add("web", "Webseite", down || defekt ? "bad" : (p && p.sicherheit && p.sicherheit.length) || (z && z.langsam) ? "warn" : w && !w.url && !z ? "leer" : "ok", [down ? "nicht erreichbar" : z && z.ok ? "erreichbar" + (z.ms != null ? " (" + z.ms + " ms)" : "") : null, defekt ? defekt + " defekte(r) Link(s)" : null, p && p.sicherheit && p.sicherheit.length ? p.sicherheit.length + " Sicherheitshinweis(e)" : p ? "Sicherheit ok" : null, w && !w.url ? "keine Adresse eingetragen" : null].filter(Boolean).join(" · ") || "noch nicht geprüft", "agent");
+      add("web", "Webseite", down || defekt ? "bad" : (p && p.sicherheit && p.sicherheit.length) || (z && z.langsam) ? "warn" : w && !w.url && !z ? "leer" : "ok", [down ? "nicht erreichbar" : z && z.ok ? "erreichbar" + (z.ms != null ? " (" + z.ms + " ms)" : "") : null, defekt ? pl(defekt, "defekter Link", "defekte Links") : null, p && p.sicherheit && p.sicherheit.length ? pl(p.sicherheit.length, "Sicherheitshinweis", "Sicherheitshinweise") : p ? "Sicherheit ok" : null, w && !w.url ? "keine Adresse eingetragen" : null].filter(Boolean).join(" · ") || "noch nicht geprüft", "agent");
     }
   }
   return B;
