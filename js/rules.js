@@ -33,6 +33,20 @@ function findings() {
   if (!FIND_MEMO.F) FIND_MEMO.F = findingsCalc();
   return FIND_MEMO.F.slice();
 }
+/* Fehler der letzten 7 Tage nach Ursache (Katalog js/ursachen.js) gebündelt; vorbei = seit 24 Std. nicht mehr aufgetreten */
+function fehlerBuendel(now = Date.now()) {
+  const G = new Map();
+  for (const e of LOG) {
+    if (e.level !== "error" || now - e.at >= 7 * 864e5) continue;
+    const u = typeof ursacheFuer === "function" ? ursacheFuer("err:" + e.code) : { id: e.code, titel: e.code };
+    const k = u.id === "unbekannt" ? "?" + e.code : u.id;
+    const g = G.get(k) || G.set(k, { key: k, titel: u.id === "unbekannt" ? "Fehler " + e.code : u.titel, n: 0, last: 0, codes: [] }).get(k);
+    g.n++;
+    g.last = Math.max(g.last, e.at);
+    if (!g.codes.includes(e.code)) g.codes.push(e.code);
+  }
+  return [...G.values()].map((g) => ({ ...g, vorbei: now - g.last > 864e5 })).sort((a, b) => b.last - a.last);
+}
 function findingsCalc() {
   const F = [],
     t = today(),
@@ -120,7 +134,7 @@ function findingsCalc() {
       "memory",
       1,
       "fakt",
-      un.length + " Eintrag/Einträge mit unbekanntem Status",
+      pl(un.length, "Eintrag", "Einträge") + " mit unbekanntem Status",
       "Kläre sie und setze ✅ oder 💭.",
       un.slice(0, 5).map((m) => m.title),
       "memory",
@@ -187,7 +201,7 @@ function findingsCalc() {
         "fakt",
         `${m.name}: ${gap} % unter dem Ziel`,
         "Plane eine Maßnahme, die diese Zahl gezielt erhöht.",
-        [`Aktuell ${num(c.value)} (${fmt(c.date)}), Ziel ${num(g)}.`],
+        [`Aktuell ${num(c.value)} (${fmt(c.date)}), Ziel ${num(g)}.`, typeof datenlage === "function" ? datenlage(m).text : ""].filter(Boolean),
         null,
       );
     }
@@ -243,7 +257,7 @@ function findingsCalc() {
       "metric",
       1,
       "fakt",
-      nv.length + " Kennzahlen ohne Wert",
+      pl(nv.length, "Kennzahl", "Kennzahlen") + " ohne Wert",
       "Trage die wichtigsten ein oder warte auf die automatische Übernahme.",
       nv.slice(0, 6),
       null,
@@ -336,7 +350,13 @@ function findingsCalc() {
     if (Number(t.slice(8)) >= 20 && !SP.some((p) => (p.date || "").startsWith(nm)))
       add("ig-plan", "studio", 1, "fakt", "Instagram-Plan für " + new Date(nm + "-15T12:00").toLocaleDateString("de-DE", { month: "long" }) + " fehlt", "Erstelle im Studio den Monatsplan.", ["Für den nächsten Monat ist noch kein Beitrag geplant."], "studio");
     const wait = SP.filter((p) => p.status === "entwurf" && p.date && p.date >= t && p.date <= in7);
-    if (wait.length) add("ig-wait", "studio", 2, "fakt", (wait.length === 1 ? "1 Instagram-Beitrag wartet" : wait.length + " Instagram-Beiträge warten") + " auf Freigabe", "Prüfe und gib sie im Studio frei.", wait.slice(0, 5).map((p) => `${fmt(p.date)}: ${p.title}`), "studio");
+    // ab 2.37: wartende Entwürfe sind erst dringend, wenn der erste Termin in ≤ 2 Tagen liegt (vorher normale offene Freigabe)
+    if (wait.length) {
+      const nd = wait.reduce((a, p) => (p.date < a ? p.date : a), wait[0].date),
+        fr = Math.round((new Date(nd + "T12:00") - new Date(t + "T12:00")) / 864e5);
+      add("ig-wait", "studio", fr <= 2 ? 2 : 1, "fakt", (wait.length === 1 ? "1 Instagram-Beitrag wartet" : wait.length + " Instagram-Beiträge warten") + " auf Freigabe", fr <= 2 ? "Prüfe und gib sie im Studio frei – der erste ist " + (fr === 0 ? "heute" : fr === 1 ? "morgen" : "übermorgen") + " geplant." : "Freigabe bis " + fmt(addDays(nd, -1)) + " genügt (erster Termin " + fmt(nd) + ").", wait.slice(0, 5).map((p) => `${fmt(p.date)}: ${p.title}`), "studio");
+      F[F.length - 1].frist = fr;
+    }
     else if (!SP.some((p) => p.date && p.date >= t && p.date <= in7 && p.status !== "abgelehnt"))
       add("ig-none", "studio", 1, "fakt", "Keine Instagram-Beiträge für die nächsten 7 Tage", "Erstelle Beiträge im Studio.", ["Für die nächsten 7 Tage ist nichts geplant."], "studio");
     const due = SP.filter((p) => p.status === "freigegeben" && p.date && p.date <= t);
@@ -357,18 +377,23 @@ function findingsCalc() {
       ["Derselbe Eintrag wurde auf zwei Geräten unterschiedlich geändert.", "Keine Version wurde gelöscht."],
       "more",
     );
-  const errs = LOG.filter((e) => e.level === "error" && now - e.at < 7 * 864e5);
-  if (errs.length)
+  // ab 2.37: Fehler nach gemeinsamer Ursache gebündelt; vorübergehende (seit 24 Std. nicht mehr aufgetreten) schließen
+  // sich selbst – gemeldet wird nur, was noch besteht
+  const B = fehlerBuendel(now),
+    akt = B.filter((b) => !b.vorbei);
+  if (akt.length) {
+    const n = akt.reduce((k, b) => k + b.n, 0);
     add(
       "sys-err",
       "system",
-      1,
+      akt.some((b) => b.n >= 3) ? 2 : 1,
       "fakt",
-      errs.length + (errs.length === 1 ? " technischer Fehler" : " technische Fehler") + " in den letzten 7 Tagen",
+      n + (n === 1 ? " technischer Fehler" : " technische Fehler") + " in den letzten 7 Tagen" + (akt.length < n ? " (" + pl(akt.length, "Ursache", "Ursachen") + ")" : ""),
       "Öffne „Mehr › Diagnose“ und kopiere den Diagnosebericht für einen Reparaturauftrag.",
-      errs.slice(-3).map((e) => e.code + ": " + e.msg),
+      [...akt.slice(0, 3).map((b) => b.titel + ": " + b.n + "× – zuletzt " + new Date(b.last).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) + " (" + b.codes.join(", ") + ")"), ...(B.length > akt.length ? [pl(B.length - akt.length, "vorübergehende Störung hat", "vorübergehende Störungen haben") + " sich von selbst erledigt."] : [])],
       "more",
     );
+  }
   measureFindings(add, t); // Erfolgskontrolle freigegebener Maßnahmen
   longTrendFindings(add, F); // schleichende Entwicklungen über 60–120 Tage (ab 2.16)
   monthReviewFinding(add); // Monatsrückblick am Monatsanfang (ab 2.16)
@@ -507,7 +532,10 @@ function recRefine(F) {
       }
     }
   }
-  // Veraltet (nur Anzeige; lokal auf diesem Gerät gemerkt, nicht synchronisiert)
+  // ab 2.37: Termin in Tagen (Meetup, Instagram-Entwurf) und Dringlichkeitsklasse (dringend, offen, langfristig)
+  for (const f of F) {
+    if (f.g === "meetup" && dy != null && dy >= 0 && f.frist == null) f.frist = dy;
+  }
   try {
     if (!FSEEN) FSEEN = JSON.parse(localStorage.getItem("vl-fseen") || "{}") || {};
     const next = {};
@@ -520,6 +548,7 @@ function recRefine(F) {
     if (a !== JSON.stringify(FSEEN)) localStorage.setItem("vl-fseen", a);
     FSEEN = next;
   } catch (e) {}
+  if (typeof lsgKlasse === "function") for (const f of F) f.klasse = lsgKlasse(f);
   return F;
 }
 /* KI-Vorschläge aus mehreren Wochenanalysen: inhaltlich gleiche Punkte nur einmal (der neueste bleibt),

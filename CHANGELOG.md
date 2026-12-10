@@ -1,5 +1,39 @@
 # Änderungsprotokoll
 
+## 2.37.0 (10.12.2026) – Probleme lösen statt nur melden, Gedächtnis prüft sich, Agent erklärt jeden Vorgang
+
+- **Lösungsweg je Hinweis** (`js/loesung.js`, feste Regeln, keine zusätzliche KI-Anfrage): Ursache (als Annahme),
+  passendes Wissen aus dem Gedächtnis (Entscheidungen und Ziele bevorzugt, nie vertrauliche Einträge), vorhandene
+  Aufgabe, Voraussetzung, Wege mit Aufwand und ob überhaupt eine Entscheidung nötig ist – eingeklappt unter
+  „Lösungsweg und Details“.
+- **Vorbereitete Lösung mit einem Tipp** statt einer weiteren Aufgabe: neue Fristen für überfällige Aufgaben (höchstens
+  2 je Werktag, wichtige zuerst), Fristen für wichtige Aufgaben ohne Frist, Prioritäten bei zu vielen „hoch“, eine Frist
+  für die nächste Woche, Ergänzung leerer Gedächtniseinträge aus bestätigtem Wissen, Auflösung von Widersprüchen.
+  Übernehmen nur durch dich (Stufe 2, neue Handlung „plan.apply“), mit Rückgängig-Punkt, Eintrag im Aktionsprotokoll
+  und Ergebnisprüfung (verschwindet der Hinweis?). „Rückgängig machen“ steht 10 Minuten direkt auf der Startseite.
+  Fehlt eine Angabe, die nur du kennst, steht dort genau, was fehlt.
+- **Dringlichkeitsklassen:** dringend (hohe Schwere oder Termin in ≤ 2 Tagen), offen, langfristig (Verbesserungen ohne
+  Termin, zurückgestellte Hinweise). Wartende Instagram-Entwürfe sind erst kurz vor ihrem Termin dringend; vorher steht
+  dort, bis wann die Freigabe genügt. Kennzahlen unterscheiden fehlende Daten, bestätigten Wert 0 und echten Rückgang.
+- **Gedächtnis:** mögliche Widersprüche (gleiches Thema, andere Zahl, anderer Tag oder Verneinung) werden erkannt und
+  getrennt von Dubletten gezeigt; verwandte Einträge stehen an der Karte; leere Einträge bekommen einen
+  Ergänzungsvorschlag nur aus bestätigtem, nicht vertraulichem Wissen – sonst wird genau benannt, was fehlt.
+- **Selbstreparatur:** technische Fehler werden nach gemeinsamer Ursache gebündelt (Ursachenkatalog); Störungen, die
+  seit 24 Stunden nicht mehr auftreten, gelten als vorübergehend und schließen sich selbst.
+- **Agent-Eingang:** jeder Vorgang beantwortet: warum wichtig, wie dringend, was schon erledigt ist, was vorbereitet ist
+  bzw. welche Information fehlt, was du tun musst. „Hinweis (bereitet vor)“ entfällt. Sicherheitshinweise der Webseite
+  unterscheiden „Lösung vorbereitet“ (Datei „_headers“ bei Cloudflare) von „Information fehlt“ (anderer Anbieter).
+  Rechnungen und Mahnungen desselben Absenders werden als „möglicherweise zusammengehörig“ benannt – nie
+  zusammengelegt, gelöscht oder als dieselbe Zahlung gebucht.
+- **Lernstand der Empfehlungen** (Mehr › Werkzeuge): umgesetzt, übernommene Lösungen, zurückgestellt, nicht relevant,
+  lange bestehend, Entscheidungen mit Ergebnis; Aussagen zur Wirksamkeit erst ab 3 ausgewerteten Maßnahmen und nie als
+  bewiesene Ursache.
+- **Oberfläche:** „überfällig“ oben nur noch einmal (Kachel); Einzahl/Mehrzahl korrigiert („1 Gedächtniseintrag ohne
+  Inhalt“, „Eintrag mit unbekanntem Status“, „Kennzahl ohne Wert“, „Finanz-Entwurf“, „Prüfhinweis“ u. a.); Titelzeile
+  mit ganzzahliger Zeilenhöhe und ohne negativen Zeichenabstand (mögliche Ursache für weiche Darstellung auf dem iPhone).
+- Keine Änderung an Datenformat, Synchronisierung, Agent/Server, Autonomiestufen, Rechten, Kosten oder Unternehmensdaten.
+- Tests: neu `tests/ui-2370.spec.mjs` (7 Tests), Layoutprüfung ergänzt; angepasste Erwartungen an die beauftragten Änderungen.
+
 ## 2.36.1 (10.12.2026) – Schneller, kompaktere Startseite, klügere Empfehlungen, klarere Sprache
 
 - **Leistung:** Die Aufgabenliste zeichnet lange Listen seitenweise (40 Karten, dann „Weitere … anzeigen“; ebenso die

@@ -145,7 +145,7 @@ test("Datenschutz: Inhalte des Agent-Eingangs nie in Wochenbericht, KI-Werkzeug 
   }
   expect(r.wr).toContain("LAGEBILD (alle Bereiche)");
   expect(r.wr).toContain("FRISTEN UND WIEDERVORLAGEN (14 TAGE)");
-  expect(r.wr).toContain("Agent-Eingang: 1 Eintrag/Einträge mit Frist (Inhalte nur in der App)");
+  expect(r.wr).toContain("Agent-Eingang: 1 Eintrag mit Frist (Inhalte nur in der App)");
   expect(r.tool).toContain("Frist: ");
   expect(r.tdAg).toMatchObject({ title: "Agent-Eingang: 1 Frist überfällig", rank: 75 });
 });

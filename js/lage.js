@@ -78,7 +78,7 @@ function lageBereiche(T = S, t = today(), now = Date.now()) {
     const st = c.negativ || (c.reichweite != null && c.reichweite < 3) ? "bad" : c.stand == null || (c.reichweite != null && c.reichweite < 6) || (c.standDatum && lageAgo(c.standDatum, t) > 45) ? "warn" : "ok";
     const teile = [c.stand != null ? "Stand " + eur(c.stand) : "Kontostand fehlt", c.reichweite != null ? "Reichweite ca. " + c.reichweite.toFixed(1).replace(".", ",") + " Monate (Einschätzung)" : c.burn != null && c.burn >= 0 ? "laufend kein Abfluss" : null, c.negativ ? "Prognose: Minus im " + ymName(c.negativ.m) : null];
     const nb = typeof belegOffen === "function" ? belegOffen(T).length : 0;
-    if (nb) teile.push(nb + " Finanz-Entwurf/Entwürfe offen");
+    if (nb) teile.push(pl(nb, "Finanz-Entwurf", "Finanz-Entwürfe") + " offen");
     add("fin", "Finanzen", st === "ok" && nb ? "warn" : st, teile.filter(Boolean).join(" · "), "fin");
   } else add("fin", "Finanzen", "leer", "noch keine Einträge", "fin");
   // Entscheidungen
@@ -138,7 +138,7 @@ function lageText(T = S, t = today(), tage = 14) {
   const L = lageBereiche(T, t).map((b) => `- ${b.name}: ${{ ok: "in Ordnung", warn: "Aufmerksamkeit", bad: "kritisch", leer: "keine Daten" }[b.st]} – ${b.text}`);
   const F = eigen.slice(0, 10).map((x) => `- ${x.d < t ? "überfällig seit " + fmt(x.d) : fmt(x.d)} · ${LAGE_SRC[x.src]}: ${x.title}`);
   if (eigen.length > 10) F.push(`- … und ${eigen.length - 10} weitere`);
-  if (ag.length) F.push(`- Agent-Eingang: ${ag.length} Eintrag/Einträge mit Frist (Inhalte nur in der App)`);
+  if (ag.length) F.push(`- Agent-Eingang: ${pl(ag.length, "Eintrag", "Einträge")} mit Frist (Inhalte nur in der App)`);
   if (be.length) F.push(`- Finanz-Entwürfe aus Belegen: ${be.length} zu prüfen (Inhalte nur in der App)`);
   return { lage: L, fristen: F.length ? F : ["- keine Fristen in den nächsten " + tage + " Tagen"] };
 }

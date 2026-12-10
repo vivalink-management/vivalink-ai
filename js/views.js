@@ -50,12 +50,13 @@ function vHome() {
   // Was „Heute zu tun“ schon ausführlich zeigt, erscheint nicht noch einmal als Empfehlung
   const skip = new Set();
   if (L.some((x) => x.a === "konflikte")) skip.add("sys-cf");
+  // ab 2.37: die vorbereitete Lösung (neue Fristen) steht ebenfalls unter „Heute zu tun“ – nicht als weitere Empfehlung
   if (L.some((x) => x.src === "task" && x.over)) skip.add("t-od");
   return (
     `<header class="hdr"><img src="icon-180.png" alt="" width="40" height="40"><div><h1>Vivalink Management AI</h1><div class="mut">${new Date().toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}</div></div></header>
 <section class="hero"><h2>${greeting()}!</h2><p>Hier ist dein Überblick für heute.</p>${HERO_DEKO}</section>
-<button class="prog" data-a="tab" data-id="tasks" id="dayProg">${ringSvg(dp.pct)}<div><b>Tagesfortschritt</b><span class="mut">${progText}</span>${over ? `<span class="mut" style="color:var(--warn)">${over} überfällig</span>` : ""}</div><span class="chev">${ic("chevron")}</span></button>
-${weeklyCardHtml()}${statusHtml(open.length, over, act)}${manageHtml(L)}
+<button class="prog" data-a="tab" data-id="tasks" id="dayProg">${ringSvg(dp.pct)}<div><b>Tagesfortschritt</b><span class="mut">${progText}</span></div><span class="chev">${ic("chevron")}</span></button>
+${weeklyCardHtml()}${statusHtml(open.length, over, act)}${typeof lsgUndoHtml === "function" ? lsgUndoHtml() : ""}${manageHtml(L)}
 <h2>Kennzahlen</h2>${kpiGridHtml()}${anyVal ? "" : '<p class="mut">Noch keine Werte. Sie kommen automatisch aus der Verwaltung, sobald sie gekoppelt ist (Mehr › Kennzahlen aus der Verwaltung), oder du trägst sie ein.</p>'}${showAllMet ? goalsHtml(true) + devsHtml() + '<h3 class="sec">Alle Kennzahlen</h3>' + S.metrics.map(mCardHtml).join("") : ""}<div class="row"><button class="s" data-a="allMet" aria-expanded="${showAllMet}">${showAllMet ? "Weniger anzeigen" : "Alle Kennzahlen (" + S.metrics.length + ")"}</button></div>
 ${systemHtml()}${meetupHtml()}${studioHomeCard()}<h2>Empfehlungen</h2>` + topHtml(skip)
   );
@@ -124,12 +125,19 @@ function chain(id) {
   }
   return out;
 }
+let MEM_VIEW = null; // ab 2.37: verwandte Einträge und mögliche Widersprüche (einmal je Liste berechnet)
+function memRel(m) {
+  if (!MEM_VIEW || !m.active || m.kind) return "";
+  const w = MEM_VIEW.wid.get(m.id),
+    r = (MEM_VIEW.links.get(m.id) || []).filter((o) => !w || !w.includes(o));
+  return (w ? `<div class="mut mem-wid">⚠️ Möglicher Widerspruch zu ${w.slice(0, 2).map((o) => "„" + esc(o.title) + "“").join(", ")}${w.length > 2 ? " und " + (w.length - 2) + " weiteren" : ""}</div>` : "") + (r.length ? `<div class="mut mem-rel">Verwandt: ${r.map((o) => "„" + esc(o.title) + "“").join(" · ")}</div>` : "");
+}
 function mCard(m) {
   const v = m.supersedes || m.supersededBy;
   const chk = m.active && !m.kind ? memCheck(m) : [];
   return `<div class="card ${m.active ? "" : "old"}" data-mid="${esc(m.id)}"><div class="row sp"><b>${esc(m.title)}</b><span class="chip">${esc(m.kind ? "KI" : MEM_ART[memArt(m)] + " · " + m.cat)}</span></div>
 <div class="mut">${stl(m.status)} · ${fmt(m.date)}${m.active ? "" : " · ersetzt"}${m.private ? " · 🔒 vertraulich" : ""}${chk.length ? ` · <span class="mem-chk">⚠️ ${esc(chk.join(", "))}</span>` : ""}</div>${m.text ? `<p>${esc(m.text)}</p>` : memIncomplete(m) ? `<p class="mem-leer warn-t">⚠️ Inhalt fehlt – bitte unter „Ändern“ ergänzen oder löschen. Die KI kennt sonst nur die Überschrift.</p>` : ""}
-${m.reason ? `<div><span class="mut">Begründung:</span> ${esc(m.reason)}</div>` : ""}${m.result ? `<div><span class="mut">Ergebnis:</span> ${esc(m.result)}</div>` : ""}
+${memRel(m)}${m.reason ? `<div><span class="mut">Begründung:</span> ${esc(m.reason)}</div>` : ""}${m.result ? `<div><span class="mut">Ergebnis:</span> ${esc(m.result)}</div>` : ""}
 ${m.changeReason ? `<div><span class="mut">Grund der Änderung:</span> ${esc(m.changeReason)}</div>` : ""}
 <div class="row" style="margin-top:8px">${m.active && !m.kind ? `<button class="s" data-a="editMem" data-id="${esc(m.id)}">Ändern</button>` : ""}${m.active && !m.kind && m.status !== "confirmed" ? `<button class="s" data-a="memOk" data-id="${esc(m.id)}">Bestätigen</button>` : ""}${v ? `<button class="s" data-a="hist" data-id="${esc(m.id)}">Verlauf</button>` : ""}${!m.kind ? `<button class="s" data-a="memDel" data-id="${esc(m.id)}">Löschen</button>` : ""}</div></div>`;
 }
@@ -146,6 +154,9 @@ function memList() {
         (!q || (m.title + " " + m.text + " " + m.reason + " " + m.result).toLowerCase().includes(q)),
     )
     .sort((a, b) => b.createdAt - a.createdAt);
+  const wid = new Map();
+  for (const [x, y] of memWidersprueche()) (wid.get(x.id) || wid.set(x.id, []).get(x.id)).push(y), (wid.get(y.id) || wid.set(y.id, []).get(y.id)).push(x);
+  MEM_VIEW = { links: memLinks(), wid };
   return l.length
     ? l.map(mCard).join("")
     : '<p class="mut">Keine Einträge gefunden. Trage Wissen über Vivalink ein, damit die KI später darauf aufbauen kann.</p>';
@@ -161,9 +172,10 @@ function memCareCard() {
   const L = memLive();
   const old = L.filter((m) => memCheck(m).includes("veraltet?")).length,
     unc = L.filter((m) => m.status !== "confirmed").length,
-    dup = memDupes().length;
-  if (!old && !unc && !dup) return "";
-  return `<div class="card rec" id="memCare"><b>Gedächtnis pflegen</b><div class="mut">${[old ? old + " vielleicht veraltet" : "", unc ? unc + " ungeprüft" : "", dup ? pl(dup, "mögliche Dublette", "mögliche Dubletten") : ""].filter(Boolean).join(" · ")} – bitte bestätigen, ändern oder löschen. Veraltetes nutzt die KI nur mit Vorbehalt.</div><button class="s" data-a="memChk">${mf.chk ? "Alle Einträge zeigen" : "Nur diese zeigen"}</button></div>`;
+    wid = memWidersprueche().length,
+    dup = memDupes().length - wid;
+  if (!old && !unc && !dup && !wid) return "";
+  return `<div class="card rec" id="memCare"><b>Gedächtnis pflegen</b><div class="mut">${[old ? old + " vielleicht veraltet" : "", unc ? unc + " ungeprüft" : "", wid ? pl(wid, "möglicher Widerspruch", "mögliche Widersprüche") : "", dup ? pl(dup, "mögliche Dublette", "mögliche Dubletten") : ""].filter(Boolean).join(" · ")} – bitte bestätigen, ändern oder löschen. Veraltetes nutzt die KI nur mit Vorbehalt.</div><button class="s" data-a="memChk">${mf.chk ? "Alle Einträge zeigen" : "Nur diese zeigen"}</button></div>`;
 }
 
 /* „Mehr“: kompakt gegliedert. Häufige Werkzeuge und Technik als Listenzeilen; selten Benötigtes eingeklappt.
@@ -185,7 +197,7 @@ function vMore() {
     oc = openConflicts(),
     th = themeGet();
   return `<h1>Mehr</h1><p class="mut" style="margin:0 2px 4px">Werkzeuge, Geräte und Einstellungen.</p>
-${IS_TEST && typeof demoCard === "function" ? demoCard() : ""}<div class="sec">Werkzeuge</div><div class="lgrp">${lrow("fin", "finance", "gold", "Finanzen", "Einnahmen, laufende Kosten, Liquidität und Prognose – nur auf deinen Geräten")}${lrow("dat", "stripe", "blau", "Stripe und Besucherzahlen", "Monatssummen aus Stripe und Besuche der Webseite, nur lesend abgerufen")}${lrow("lage", "compass", "tuerkis", "Lage und Fristen", "Alle Bereiche und Fristen der nächsten 30 Tage")}${lrow("wp", "calendar", "mint", "Wochenplan", "Aufgaben und Zeitbedarf der Woche planen")}${lrow("dec", "decide", "violett", "Entscheidungen", "Optionen bewerten, Szenarien, Prüftermin – du entscheidest")}${lrow("report", "chart", "mint", "Wochenbericht", "Automatisch aus deinen Daten – ohne KI")}${lrow("monthRv", "calendar", "gold", "Monatsrückblick", "Monatsabschluss und Rückblick")}${lrow("kpi", "chart", "orange", "Kennzahlen aus der Verwaltung", "Zusammengefasste Kennzahlen automatisch übernehmen")}${lrow("mail", "mail", "rosa", "E-Mail-Antwort entwerfen", "Text einfügen, Entwurf kopieren, selbst in Gmail senden")}</div>
+${IS_TEST && typeof demoCard === "function" ? demoCard() : ""}<div class="sec">Werkzeuge</div><div class="lgrp">${lrow("fin", "finance", "gold", "Finanzen", "Einnahmen, laufende Kosten, Liquidität und Prognose – nur auf deinen Geräten")}${lrow("dat", "stripe", "blau", "Stripe und Besucherzahlen", "Monatssummen aus Stripe und Besuche der Webseite, nur lesend abgerufen")}${lrow("lage", "compass", "tuerkis", "Lage und Fristen", "Alle Bereiche und Fristen der nächsten 30 Tage")}${lrow("wp", "calendar", "mint", "Wochenplan", "Aufgaben und Zeitbedarf der Woche planen")}${lrow("dec", "decide", "violett", "Entscheidungen", "Optionen bewerten, Szenarien, Prüftermin – du entscheidest")}${lrow("lern", "bulb", "gold", "Lernstand der Empfehlungen", "Was umgesetzt, zurückgestellt oder wirksam war")}${lrow("report", "chart", "mint", "Wochenbericht", "Automatisch aus deinen Daten – ohne KI")}${lrow("monthRv", "calendar", "gold", "Monatsrückblick", "Monatsabschluss und Rückblick")}${lrow("kpi", "chart", "orange", "Kennzahlen aus der Verwaltung", "Zusammengefasste Kennzahlen automatisch übernehmen")}${lrow("mail", "mail", "rosa", "E-Mail-Antwort entwerfen", "Text einfügen, Entwurf kopieren, selbst in Gmail senden")}</div>
 <div class="sec">Automatik und Geräte</div><div class="lgrp">${lrow("agent", "agent", "tuerkis", "Hintergrund-Agent", agentUrl() ? esc(agentTile()) + " · Eingang, Not-Aus, Protokoll" : "Vorbereitet, noch nicht freigegeben")}${lrow("sync", "sync", "blau", "Synchronisierung iPhone ↔ iPad", esc(syncLine()))}${lrow("auto", "shield", "mint", "Autonomie und Berechtigungen", "Ablauf, Stufen und widerrufbare Berechtigungen")}${lrow("snaps", "backup", "grau", "Automatische Sicherung", "Täglicher Sicherungspunkt der letzten 7 Tage – manuelle Backups sind nicht nötig")}</div>
 ${oc.length ? `<h2 id="konflikte">Datenkonflikte (${oc.length})</h2><p class="mut">Derselbe Eintrag wurde auf zwei Geräten unterschiedlich geändert. Bis zu deiner Entscheidung gilt die neuere Version. Nichts wurde gelöscht.</p>` + oc.map(conflictHtml).join("") : ""}
 <div class="sec">Technik</div><div class="lgrp">${lrow("diag", "pulse", "rosa", "Diagnose", "Zustand, Speichertest, Integritätsprüfung, Fehlerprotokoll – ohne Inhalte")}${lrow("aiTest", "cpu", "violett", "KI-Test auf diesem Gerät", "WebGPU: " + (gpu ? "verfügbar" : "nicht verfügbar") + " · lokales Modell testen, Daten bleiben unverändert")}${oc.length ? "" : `<div class="lrow">${icBox("conflict", "grau")}<div><b>Datenkonflikte</b><span class="mut">Keine offenen Konflikte.</span></div></div>`}</div>
@@ -299,7 +311,7 @@ ${editId ? `<label>Warum änderst du das? (Pflicht)</label><textarea id="f-cr"><
 function histView(id) {
   const c = chain(id).reverse();
   sheet(
-    `<h1>Verlauf</h1><div class="tl">${c.map((m, i) => `<div class="card ${m.active ? "" : "old"}"><b>${m.active ? "Aktuell" : "Früher"}: ${esc(m.title)}</b><div class="mut">${fmt(m.date)} · ${stl(m.status)}</div>${m.text ? `<p>${esc(m.text)}</p>` : ""}${m.reason ? `<div><span class="mut">Begründung:</span> ${esc(m.reason)}</div>` : ""}${m.result ? `<div><span class="mut">Ergebnis:</span> ${esc(m.result)}</div>` : ""}${m.changeReason ? `<div><span class="mut">Warum geändert:</span> ${esc(m.changeReason)}</div>` : ""}</div>`).join("")}</div><button data-a="close">Schließen</button>`,
+    `<h1>Verlauf</h1><div class="tl">${c.map((m, i) => `<div class="card ${m.active ? "" : "old"}"><b>${m.active ? "Aktuell" : "Früher"}: ${esc(m.title)}</b><div class="mut">${fmt(m.date)} · ${stl(m.status)}</div>${m.text ? `<p>${esc(m.text)}</p>` : ""}${memRel(m)}${m.reason ? `<div><span class="mut">Begründung:</span> ${esc(m.reason)}</div>` : ""}${m.result ? `<div><span class="mut">Ergebnis:</span> ${esc(m.result)}</div>` : ""}${m.changeReason ? `<div><span class="mut">Warum geändert:</span> ${esc(m.changeReason)}</div>` : ""}</div>`).join("")}</div><button data-a="close">Schließen</button>`,
   );
 }
 

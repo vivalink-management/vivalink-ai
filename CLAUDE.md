@@ -1,6 +1,7 @@
 # Arbeitsweise für Claude in diesem Repository (vom Gründer festgelegt, dauerhaft gültig)
 
 Zuerst lesen: `docs/ENTWICKLUNGSSTAND.md` (Gesamtstand, offene Entscheidungen, nächste Schritte). Am Ende jedes Auftrags aktualisieren.
+Die drei langfristigen Ziele des Gründers stehen dort wörtlich (Abschnitt „Die drei langfristigen Ziele“) – nie ändern, kürzen oder durch andere Maßstäbe ersetzen; im Abschlussbericht getrennt bewerten.
 
 ## Tests und Qualität: Claude prüft selbst
 1. **Automatisch prüfen.** Bei jeder Änderung laufen Funktions-, Integrations-, Sicherheits-, Speicher-, Update- und Regressionstests:
