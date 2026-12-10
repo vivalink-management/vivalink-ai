@@ -75,6 +75,16 @@ function enrich(f) {
 /* ab 2.36: Hauptaktion klar getrennt von den übrigen Optionen; keine doppelte Aufgabe zu bestehenden Aufgaben */
 function recTask(f) {
   if (typeof similarTitle !== "function") return null;
+  // ab 2.37.0: je Darstellung einmal je Empfehlung (Lösungsweg und Aktionen fragen beide)
+  if (FIND_MEMO) {
+    const M = FIND_MEMO.rt || (FIND_MEMO.rt = new Map()),
+      k = f.title + "\n" + f.action;
+    if (!M.has(k)) M.set(k, recTaskCalc(f));
+    return M.get(k);
+  }
+  return recTaskCalc(f);
+}
+function recTaskCalc(f) {
   return S.tasks.find((x) => !x.done && (similarTitle(x.title, f.title) || similarTitle(x.title, f.title + ": " + f.action))) || null;
 }
 function recActions(f) {

@@ -31,6 +31,8 @@
 - **Oberfläche:** „überfällig“ oben nur noch einmal (Kachel); Einzahl/Mehrzahl korrigiert („1 Gedächtniseintrag ohne
   Inhalt“, „Eintrag mit unbekanntem Status“, „Kennzahl ohne Wert“, „Finanz-Entwurf“, „Prüfhinweis“ u. a.); Titelzeile
   mit ganzzahliger Zeilenhöhe und ohne negativen Zeichenabstand (mögliche Ursache für weiche Darstellung auf dem iPhone).
+- **Leistung:** Fristvorschlag berechnet Datum/Wochentag je Tag nur einmal (5,5 → 0,3 ms bei vielen überfälligen
+  Aufgaben); vorhandene Aufgabe und Gedächtnis-Kandidaten je Darstellung nur einmal bestimmt.
 - Keine Änderung an Datenformat, Synchronisierung, Agent/Server, Autonomiestufen, Rechten, Kosten oder Unternehmensdaten.
 - Tests: neu `tests/ui-2370.spec.mjs` (7 Tests), Layoutprüfung ergänzt; angepasste Erwartungen an die beauftragten Änderungen.
 

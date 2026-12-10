@@ -50,6 +50,16 @@ function lsgFristen(L, start = 1) {
     perDay = {},
     at = new Map(),
     ids = new Set(L.map((x) => x.id)),
+    t0 = today(),
+    tage = [],
+    tag = (d) => {
+      if (!tage[d]) {
+        const due = addDays(t0, d),
+          wd = new Date(due + "T12:00").getDay();
+        tage[d] = [due, wd !== 0 && wd !== 6];
+      }
+      return tage[d];
+    },
     rest = [...L].sort((a, b) => (LSG_PRIO[a.prio] ?? 1) - (LSG_PRIO[b.prio] ?? 1) || String(a.due || "").localeCompare(String(b.due || "")));
   while (rest.length) {
     let i = rest.findIndex((x) => !x.after || !ids.has(x.after) || at.has(x.after));
@@ -57,10 +67,11 @@ function lsgFristen(L, start = 1) {
     const x = rest.splice(i, 1)[0];
     let d = Math.max(start, at.has(x.after) ? at.get(x.after) + 1 : start),
       due;
+    // ab 2.37.0: Datum und Wochentag je Tag nur einmal berechnen (vorher je Versuch – spürbar bei vielen Aufgaben)
     for (;;) {
-      due = addDays(today(), d);
-      const wd = new Date(due + "T12:00").getDay();
-      if (wd !== 0 && wd !== 6 && (perDay[due] || 0) < 2) break;
+      const t = tag(d);
+      due = t[0];
+      if (t[1] && (perDay[due] || 0) < 2) break;
       d++;
     }
     perDay[due] = (perDay[due] || 0) + 1;
@@ -188,14 +199,19 @@ function lsgSet(T, id, patch) {
 }
 
 /* ---------- Gesamter Lösungsweg eines Hinweises ---------- */
+/* ab 2.37.0: Kandidaten für „vorhandenes Wissen“ je Darstellung nur einmal bestimmen (nicht je Karte) */
+function lsgWissenBasis(T) {
+  const calc = () => memLive(T).filter((m) => !m.private && !memIncomplete(m));
+  if (T !== S || !FIND_MEMO) return calc();
+  return FIND_MEMO.wb || (FIND_MEMO.wb = calc());
+}
 function lsgPlan(f0, T = S) {
   const f = f0.measures ? f0 : enrich(f0);
   const ursache = LSG_URSACHE[f.id] || (f.causes && f.causes[0]) || null;
   // Bezug im Gedächtnis: bis zu 2 Einträge (Entscheidungen und Ziele bevorzugt), keine vertraulichen
   const w = memWords(f.title + " " + f.action);
   const wissen = w.length
-    ? memLive(T)
-        .filter((m) => !m.private && !memIncomplete(m))
+    ? lsgWissenBasis(T)
         .map((m) => [m, memScore(m, w)])
         .filter(([, s]) => s >= 3)
         .sort((a, b) => b[1] - a[1])
