@@ -108,6 +108,8 @@ const LSG_ZIEL = {
 function lsgZielVorschlag(T = S) {
   const ph = typeof kxPhase === "function" ? kxPhase(T) : null;
   if (!ph || !LSG_ZIEL[ph.id]) return null;
+  // Phase unbekannt und keine bestätigte Startregion: zu wenig bestätigtes Wissen für einen begründeten Vorschlag
+  if (ph.id === "unbekannt" && !ph.region) return null;
   const o = ph.region ? "in " + ph.region.ort : "in der Startregion";
   return {
     text: "Vorschlag: " + LSG_ZIEL[ph.id](o) + ". Zielwert und Frist legst du fest. Begründung: Phase „" + ph.name + "“" + (ph.region ? ", Startregion " + ph.region.ort + " (" + ph.region.quellen[0] + ")" : "") + ".",

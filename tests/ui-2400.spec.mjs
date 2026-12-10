@@ -66,6 +66,7 @@ test("T1: Handlungsschwerpunkte statt Einzelbefunde – gebündelt, begründet, 
     const nr = (re) => r.B.findIndex((b) => /^\d\. /.test(b.t) && re.test(b.t));
     expect(nr(/Veröffentlichung der Kunden-App/)).toBeGreaterThanOrEqual(0);
     if (nr(/Technik|Stabilität/) >= 0) expect(nr(/Technik|Stabilität/)).toBeGreaterThan(nr(/Veröffentlichung der Kunden-App/));
+    expect(r.t).toMatch(/Bestätigt: Startregion Musterstadt \(Quelle: /);
     expect(r.t).toMatch(/Warum: /);
     expect(r.t).toMatch(/Was ich vollständig selbstständig erledigen kann/);
     // nie mehr als 5 Schwerpunkte, nichts erfunden
@@ -328,6 +329,14 @@ test("Agent-Zusammenfassung (aus): App baut nur datensparsame Felder; Server nim
   // Widerruf löscht vollständig
   expect((await ZF.zfWiderrufen(K, V)).geloescht).toBe(true);
   expect(await ZF.zfLesen(K, V)).toBe(null);
+  expect(g.errors).toEqual([]);
+});
+
+test("Routing: allgemeine Beratungsfragen bleiben beim Sprachmodell, nur ausdrückliche Planfragen erzeugen den Nutzerplan", async ({ page }) => {
+  const g = await guard(page);
+  await open(page);
+  const r = await page.evaluate(([a, b]) => [a, b, "Was würdest du tun, um mehr Mitglieder zu gewinnen?", "Was empfiehlst du, um mehr Mitglieder zu gewinnen?", "Erledige alles, um mehr Nutzer zu gewinnen."].map((q) => nutzerPlanFrage(q)), [T5, T5b]);
+  expect(r).toEqual([true, true, false, false, false]);
   expect(g.errors).toEqual([]);
 });
 

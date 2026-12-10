@@ -92,7 +92,7 @@ function kiZiele(T = S) {
   if (typeof memIncomplete === "function" && typeof MEM_ZIEL_RE !== "undefined")
     // ab 2.40: auch leere Ziel-Einträge, die nicht als aktuelles Ziel zählen, bekommen den begründeten Vorschlag (unbestätigt)
     for (const m of (T.memory || []).filter((x) => memIncomplete(x) && !x.private && MEM_ZIEL_RE.test(x.title || "") && !g.aktuell.includes(x)).slice(0, 2))
-      B.push({ k: "hinweis", t: "Eintrag „" + str(m.title, 120) + "“ benennt ein Ziel" + vorschlag(m) + "." });
+      B.push({ k: "hinweis", t: "Eintrag „" + str(m.title, 120) + "“ benennt ein Ziel, aber der INHALT FEHLT" + (/Vorschlag der App/.test(vorschlag(m)) ? vorschlag(m).replace(/^ – INHALT FEHLT/, "") + "." : " (nichts ergänzen, den Gründer danach fragen; ggf. als Ziel neu festhalten).") });
   return B;
 }
 /* Rangfolge offener Aufgaben: Frist, Priorität, Abhängigkeiten, laufende Maßnahme, Bezug zu aktuellen Zielen */

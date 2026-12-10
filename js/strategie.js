@@ -270,6 +270,7 @@ function spBloecke(T = S, n = 5) {
   const ph = P.phase;
   const B = [{ k: "h", t: "Lage: " + ph.name }];
   B.push({ k: ph.id === "unbekannt" ? "hinweis" : "fakt", t: ph.belege.length ? "Belegt: " + ph.belege.join("; ").replace(/\.?$/, ".") : "Keine bestätigten Angaben zur Phase." });
+  if (ph.region) B.push({ k: "fakt", t: "Bestätigt: Startregion " + ph.region.ort + " (Quelle: " + ph.region.quellen.join(", ") + ")." });
   if (ph.unbekannt.length) B.push({ k: "hinweis", t: "Unbekannt: " + ph.unbekannt.join(", ") + "." });
   for (const w of ph.widerspruch || []) B.push({ k: "hinweis", t: "Widerspruch: " + w });
   B.push({ k: "h", t: "Die " + (P.liste.length < n ? P.liste.length + " (von " + n + " gefragten)" : n) + " wichtigsten Handlungsschwerpunkte" });
@@ -291,7 +292,10 @@ function spBloecke(T = S, n = 5) {
 
 /* ---------- Plan für die ersten echten Nutzer (Frage T5) ---------- */
 const NUTZER_PLAN_RE = /(erste[nr]?|neue[nr]?|mehr)\s+((echte|richtige|reale)[nr]?\s+)?(nutzer|kunden|mitglieder|teilnehm\w*|registrierungen|user)\b[^?]{0,60}\b(gewinn|bekomm|erreich|finden|holen)|\b(nutzer|kunden)gewinnung\b|\bwie\b[^?]{0,60}\b(gewinn|bekomm|erreich)\w*\b[^?]{0,70}\b(nutzer|kunden|mitglieder|registrierungen)/i;
-const nutzerPlanFrage = (text) => NUTZER_PLAN_RE.test(String(text || "")) && !(typeof laufFrage === "function" && laufFrage(text));
+// Nur ausdrückliche Planfragen (Plan/Konzept/Schritte oder „erste Nutzer“, „von null“) – allgemeine Beratungsfragen wie
+// „Was würdest du tun, um mehr Mitglieder zu gewinnen?“ bleiben beim Sprachmodell (Beratung mit Optionen).
+const NUTZER_PLAN_ART = /\b(plan|konzept|vorgehen|fahrplan|schritte|schritt für schritt)\b|\berste[nr]?\s+((echte|richtige|reale)[nr]?\s+)?(nutzer|kunden|mitglieder|user)\b|\b(null|0)\s+(echte[nr]?\s+)?(registrierungen|nutzer)/i;
+const nutzerPlanFrage = (text) => NUTZER_PLAN_RE.test(String(text || "")) && NUTZER_PLAN_ART.test(String(text || "")) && !(typeof laufFrage === "function" && laufFrage(text));
 function spBudget(T = S) {
   const m = (T.memory || []).find((x) => kxMemOk(x) && /budget/i.test(x.title + " " + x.text) && /\d/.test(x.text || ""));
   return m ? { text: str(m.text, 120), quelle: "Gedächtnis: „" + str(m.title, 50) + "“" } : null;
