@@ -10,8 +10,10 @@ export default defineConfig({
   timeout: process.env.CI ? 60_000 : 30_000, // GitHub Actions ist langsamer (zusätzlich WebKit und echter Worker)
   // Gesamtzeitgrenze in GitHub Actions: endet die Suite nicht (Lauf auf main am 04.12.2026 nach 62 Min. von GitHub ohne
   // Protokoll abgebrochen), beendet Playwright sie selbst mit Fehler, Protokoll und Bericht der unfertigen Tests –
-  // rechtzeitig vor der Zeitgrenze des Ablaufs. Normal ~28 Min.; kein Test wird dadurch übersprungen oder abgeschwächt.
-  globalTimeout: process.env.CI ? 40 * 60_000 : 0,
+  // rechtzeitig vor der Zeitgrenze des Ablaufs. Kein Test wird dadurch übersprungen oder abgeschwächt.
+  // 2.40 (10.12.2026): 40 → 52 Min. Suite ~32–34 Min. (2.39), aber am 10.12. lief derselbe Stand auf GitHub-Rechnern
+  // gleichmäßig 15–36 % langsamer (alle Tests, lokal gemessen kein Unterschied 2.39/2.40) → Grenze nach 40 Min. erreicht.
+  globalTimeout: process.env.CI ? 52 * 60_000 : 0,
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: 0,

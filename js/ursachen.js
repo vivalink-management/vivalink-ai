@@ -152,7 +152,7 @@ const URSACHEN = [
     match: /^live:ci_timeout$/,
     titel: "Automatische Tests auf main: Zeitgrenze überschritten",
     ursachen: ["Überlasteter oder langsamer Prüfrechner bei GitHub (mehrere Läufe gleichzeitig)", "Hängender Test oder Hintergrundprozess (Browser, lokaler Worker)", "Sehr langsame Browser-Installation"],
-    pruefung: "Dauer der einzelnen Schritte im Lauf ansehen; seit 04.12.2026 beendet Playwright die Suite nach 40 Min. selbst und nennt die unfertigen Tests; Ergebnis des nächsten Laufs abwarten.",
+    pruefung: "Dauer der einzelnen Schritte im Lauf ansehen; Playwright beendet die Suite nach 52 Min. selbst (seit 10.12.2026; vorher 40) und nennt die unfertigen Tests; gleichmäßig langsamere Einzeltests deuten auf einen langsamen Prüfrechner; Ergebnis des nächsten Laufs abwarten.",
     vorschlag: "Hängenden Test reproduzieren und reparieren (nie überspringen); bei reiner Überlastung Lauf erneut starten lassen und beobachten.",
     risiko: "mittel",
     rueckweg: "Keine Änderung an App oder Servern nötig; Korrekturen nur auf eigenem Zweig mit Pull Request.",
