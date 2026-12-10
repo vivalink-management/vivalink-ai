@@ -160,6 +160,8 @@ test("Meetup: Ankündigung, Erinnerung und Rückblick automatisch – abwechslun
   await fixClock(page);
   const s = brandOk(v2State());
   s.meetup = { date: d(2), place: "Testort am Markt", updatedAt: 1 };
+  // ab 2.38: Rückblick nur mit Beleg, dass das Meetup stattfand (künstliche, bestätigte Teilnehmerzahl am Meetup-Tag)
+  s.metrics.push({ id: "m_attend", key: "attend", name: "Teilnehmende", unit: "", dir: "up", goal: "", updatedAt: 1, entries: [{ id: "e_att", date: d(2), value: 9, status: "confirmed", src: "manual", note: "Testwert", updatedAt: 1 }] });
   await seed(page, { state: s });
   const r = await page.evaluate(() => {
     runAutomations();

@@ -140,7 +140,8 @@ export function hstsVorgeladen(url) {
 
 /* Texte für Befunde und vorbereitete Lösungen (Cloudflare-Webseite mit statischen Dateien) */
 export const BEFUND = {
-  kein_hsts: "HTTPS wird nicht erzwungen (Kopfzeile Strict-Transport-Security fehlt)",
+  // ab 1.5.2 fachlich getrennt: HSTS (Browser merken sich „nur HTTPS“) ist etwas anderes als die Umleitung http → https
+  kein_hsts: "HSTS fehlt (Kopfzeile Strict-Transport-Security): Browser merken sich nicht, die Seite nur über HTTPS aufzurufen",
   kein_nosniff: "Schutz vor falsch erkannten Dateitypen fehlt (X-Content-Type-Options: nosniff)",
   kein_rahmenschutz: "Seite kann in fremde Seiten eingebettet werden (Clickjacking-Schutz fehlt)",
   keine_referrer_policy: "Weitergabe der Herkunftsadresse nicht begrenzt (Referrer-Policy fehlt)",
@@ -170,6 +171,36 @@ export const HEADERS_VORSCHLAG = [
   "  Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
 ].join("\n");
 
+/* ab 1.5.2: Anbieter der Webseite aus den Antwort-Kopfzeilen (nur Hinweis für die passende Lösung, kein Fakt über Verträge) */
+export function webAnbieterAusKopf(h = {}) {
+  const server = String(h.server || "");
+  if (/squarespace/i.test(server)) return "Squarespace";
+  if (/github/i.test(server)) return "GitHub Pages";
+  if (/cloudflare/i.test(server) || h["cf-ray"]) return "Cloudflare";
+  return null;
+}
+/* ab 1.5.2: Lösung je Anbieter – „_headers“ gilt NUR für Cloudflare Pages bzw. Workers mit statischen Dateien, nicht für
+   jede Seite hinter Cloudflare und nicht für Squarespace oder GitHub Pages. Unbekannter Anbieter → Varianten nennen. */
+export function webLoesung(anbieter, codes) {
+  const hsts = codes.includes("kein_hsts"),
+    umleitung = codes.includes("http_ohne_weiterleitung"),
+    kopf = codes.filter((x) => x !== "kein_hsts" && x !== "http_ohne_weiterleitung" && x !== "gemischte_inhalte");
+  const L = [];
+  if (anbieter === "Squarespace") {
+    if (umleitung || hsts) L.push("Squarespace: unter Einstellungen › Website › SSL „Sicher“ wählen (leitet http auf https um)" + (hsts ? " und „HSTS Secure“ einschalten (setzt Strict-Transport-Security)" : "") + ".");
+    if (kopf.length) L.push("Eigene Sicherheits-Kopfzeilen (" + kopf.length + ") lassen sich bei Squarespace nicht setzen – eine „_headers“-Datei wirkt dort nicht. Möglich wäre nur ein vorgeschalteter Dienst (DNS-Änderung, Entscheidung des Gründers) oder das Restrisiko bewusst zu akzeptieren.");
+  } else if (anbieter === "GitHub Pages") {
+    if (umleitung || hsts) L.push("GitHub Pages: in den Repository-Einstellungen › Pages „Enforce HTTPS“ einschalten (Umleitung; HSTS setzt GitHub für eigene Domains nicht in jedem Fall).");
+    if (kopf.length) L.push("Eigene Kopfzeilen sind bei GitHub Pages nicht möglich; eine Content-Security-Policy nur als <meta>-Angabe im HTML (ohne frame-ancestors).");
+  } else {
+    const vor = anbieter === "Cloudflare" ? "Die Seite läuft über Cloudflare. " : "Anbieter nicht sicher erkannt – passende Variante wählen. ";
+    L.push(vor + "Nur bei Cloudflare Pages oder einem Worker mit statischen Dateien: Datei „_headers“ im Hauptordner der Webseite mit\n" + HEADERS_VORSCHLAG + "\nAndere Seiten hinter Cloudflare: Regeln zum Ändern der Antwort-Kopfzeilen (Rules › Transform Rules) bzw. HSTS unter SSL/TLS › Edge-Zertifikate.");
+    if (umleitung) L.push("Umleitung http → https: „Always Use HTTPS“ (Cloudflare) bzw. Einstellung des Anbieters. HSTS allein ersetzt die Umleitung nicht.");
+  }
+  if (codes.includes("gemischte_inhalte")) L.push("Unverschlüsselte Inhalte: die http://-Verweise in der Seite auf https:// ändern.");
+  return L.join("\n");
+}
+
 /* Ablauf: höchstens 4 + maxLinks GET-Abrufe pro Tag. probe(c,url,init) liefert {ok,status,text,headers,url,location}. */
 export async function webPruefung(c, ziel, { probe, createItem, resolveIdem, eigeneDomains = [] }) {
   const start = await probe(c, ziel.url, { redirect: "follow", kopf: true });
@@ -184,7 +215,7 @@ export async function webPruefung(c, ziel, { probe, createItem, resolveIdem, eig
   const a = analysiereSeite({ url: basis, start, http: http.status ? http : null, robots, sitemap, links, eigeneDomains });
   const k = ziel.key;
   const vorher = ((await c.store.getMeta("webpruefung:" + k)) || { v: null }).v;
-  await c.store.putMeta("webpruefung:" + k, { at: c.now, url: ziel.url, sicherheit: a.sicherheit, abgedeckt: a.abgedeckt, inhalt: a.inhalt, technik: a.technik, defekt: a.defekt, links: links.length, bytes: a.bytes, hauptadresse: a.hauptadresse });
+  await c.store.putMeta("webpruefung:" + k, { at: c.now, url: ziel.url, anbieter: webAnbieterAusKopf(start.headers || {}), sicherheit: a.sicherheit, abgedeckt: a.abgedeckt, inhalt: a.inhalt, technik: a.technik, defekt: a.defekt, links: links.length, bytes: a.bytes, hauptadresse: a.hauptadresse });
   // ab 1.5.1: Haben sich die Befunde geändert, wird der offene Sammel-Vorgang erledigt und mit aktuellem Stand neu angelegt
   // (sonst bliebe ein veralteter Titel/Inhalt stehen); gleiche Befunde → kein neuer Vorgang
   const gleich = (x, y) => JSON.stringify([...(x || [])].sort()) === JSON.stringify([...(y || [])].sort());
@@ -197,9 +228,9 @@ export async function webPruefung(c, ziel, { probe, createItem, resolveIdem, eig
   // Sicherheit: Vorschlag mit vorbereiteter Lösung (kein Störungsfall – Webseite funktioniert)
   const is = "web_pruefung:sicherheit:" + k;
   if (a.sicherheit.length && (geaendert("sicherheit", a.sicherheit) || geaendert("abgedeckt", a.abgedeckt))) await resolveIdem(c, is, "Befunde geändert – aktualisierter Vorgang");
-  const nurKopfzeilen = !a.sicherheit.some((x) => x === "kein_hsts" || x === "http_ohne_weiterleitung");
+  const anbieter = webAnbieterAusKopf(start.headers || {});
   const abgedecktText = a.abgedeckt.length ? "\nKein Risiko für Besucher, durch die Browser-Vorgabe für die Endung ." + new URL(basis).hostname.split(".").pop() + " abgedeckt (HSTS-Preload, Browser verwenden immer HTTPS): " + a.abgedeckt.map((x) => BEFUND[x]).join("; ") + ". Nach einem Wechsel auf eine eigene Domain wird das erneut geprüft." : "";
-  if (a.sicherheit.length) await createItem(c, { area: "technik", titel: "Sicherheit der Webseite verbessern: " + ziel.name + " (" + a.sicherheit.length + ")", detail: liste(a.sicherheit) + abgedecktText + "\nGemeinsame Ursache: Die Webseite sendet keine Sicherheits-Kopfzeilen. Vorbereitete Lösung (Cloudflare, statische Webseite): Datei „_headers“ im Hauptordner der Webseite mit\n" + HEADERS_VORSCHLAG + (nurKopfzeilen ? "" : "\nsowie „Always Use HTTPS“ bzw. eine Weiterleitung von http auf https") + ". Anleitung: docs/WEBSEITE.md. Der Agent ändert die Webseite nicht.", sev: 1, idem: is, action: { type: "hinweis" } });
+  if (a.sicherheit.length) await createItem(c, { area: "technik", titel: "Sicherheit der Webseite verbessern: " + ziel.name + " (" + a.sicherheit.length + ")", detail: liste(a.sicherheit) + abgedecktText + "\nGemeinsame Ursache: Die Webseite sendet keine bzw. zu wenige Sicherheits-Kopfzeilen.\nVorbereitete Lösung" + (anbieter ? " (Anbieter laut Kopfzeile: " + anbieter + ")" : "") + ":\n" + webLoesung(anbieter, a.sicherheit) + "\nAnleitung: docs/WEBSEITE.md. Der Agent ändert die Webseite nicht.", sev: 1, idem: is, action: { type: "hinweis" } });
   else await resolveIdem(c, is, "Sicherheits-Kopfzeilen vorhanden");
   // Inhalt/Auffindbarkeit/Größe: Verbesserungsvorschläge
   const iv = "web_pruefung:inhalt:" + k;

@@ -808,7 +808,8 @@ function integrity(T = S) {
   for (const m of T.memory) {
     if (m.supersedes && !mids.has(m.supersedes)) out.push({ sev: 1, code: "orphan-prev", msg: "Gedächtnis " + m.id + ": Vorgänger fehlt" });
     if (m.supersededBy && !mids.has(m.supersededBy)) out.push({ sev: 2, code: "orphan-next", msg: "Gedächtnis " + m.id + ": Nachfolger fehlt" });
-    if (!m.active && !m.supersededBy && !m.discarded) out.push({ sev: 1, code: "inactive-no-next", msg: "Gedächtnis " + m.id + ": ersetzt, aber ohne Nachfolger" });
+    // ab 2.38: gelöschte Einträge sind absichtlich inaktiv (Löschvermerk) – kein „ersetzt ohne Nachfolger“ (Fehlalarm bis 2.37)
+    if (!m.active && !m.deleted && !m.kind && !m.supersededBy && !m.discarded) out.push({ sev: 1, code: "inactive-no-next", msg: "Gedächtnis " + m.id + ": ersetzt, aber ohne Nachfolger" });
     if (!STL[m.status]) out.push({ sev: 1, code: "bad-status", msg: "Gedächtnis " + m.id + ": unbekannter Status" });
     if (m.date && !DATE_RE.test(m.date)) out.push({ sev: 1, code: "bad-date", msg: "Gedächtnis " + m.id + ": ungültiges Datum" });
   }
@@ -816,6 +817,6 @@ function integrity(T = S) {
   for (const m of T.metrics || [])
     for (const e of m.entries) if (!isFinite(Number(e.value))) out.push({ sev: 2, code: "bad-value", msg: "Kennzahl " + m.id + ": ungültiger Wert" });
   const oc = openConflicts(T).length;
-  if (oc) out.push({ sev: 2, code: "conflicts", msg: oc + " offene Datenkonflikte" });
+  if (oc) out.push({ sev: 2, code: "conflicts", msg: pl(oc, "offener Datenkonflikt", "offene Datenkonflikte") });
   return out;
 }

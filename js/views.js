@@ -21,7 +21,7 @@ function finTile() {
   if (typeof finLive !== "function" || !finLive().length) return "Noch keine Einträge";
   try {
     const c = finCalc();
-    return c.stand != null ? "Stand " + eur(c.stand) + " (geschätzt)" : "Laufende Kosten " + eur(c.fixAus) + " im Monat";
+    return c.stand != null ? "Stand " + eur(c.stand) + " (geschätzt)" : (c.fixN ? "Laufende Kosten " + eur(c.fixAus) + " im Monat" : "Laufende Kosten nicht erfasst");
   } catch (e) {
     return "Einnahmen und Kosten";
   }
@@ -274,10 +274,36 @@ const sheet = (h) => {
   s.className = "sheet";
   s.innerHTML = "<div>" + h + "</div>";
   s.hidden = false;
-  if (!h.includes('data-a="close"') || h.includes('class="ed')) return;
+  sheetSnapWatch(s);
+  // ab 2.38: auch lange Fenster ohne eigenen „Schließen“-Knopf (z. B. mit „Zurück“) bekommen die Leiste; Editoren nicht
+  if (h.includes('class="ed')) return;
   const d = s.firstChild;
   if (h.includes("<details") || d.scrollHeight > d.clientHeight + 40) d.insertAdjacentHTML("afterbegin", SHEET_BAR);
+  sheetSnap();
 };
+/* ab 2.38: Unschärfe in WebKit. Das Fenster ist unten verankert; hat es eine Höhe mit Nachkommastellen (z. B. 92 % von
+   844 px = 776,48 px), liegt die eigene Scroll-Ebene auf einer halben Pixelposition und Safari zeichnet alle Texte darin
+   weich. Die Höhe wird deshalb auf ganze Pixel gerundet – bei jeder Inhaltsänderung und Größenänderung. */
+let SHEET_OBS = null;
+function sheetSnap() {
+  const s = $("#sheet"),
+    d = s && !s.hidden && s.firstChild;
+  if (!d || !d.style) return;
+  d.style.height = "";
+  const h = d.getBoundingClientRect().height;
+  if (!(h % 1)) return;
+  const max = parseFloat(getComputedStyle(d).maxHeight);
+  d.style.height = (max && h >= max - 1 ? Math.floor(h) : Math.ceil(h)) + "px"; // an der Höchstgrenze abrunden
+}
+function sheetSnapWatch(s) {
+  if (SHEET_OBS || typeof MutationObserver === "undefined") return;
+  let t = 0;
+  const later = () => (t ? 0 : (t = requestAnimationFrame(() => ((t = 0), sheetSnap()))));
+  SHEET_OBS = new MutationObserver(later);
+  SHEET_OBS.observe(s, { childList: true, subtree: true, attributes: true, attributeFilter: ["open", "hidden", "class"] });
+  s.addEventListener("toggle", later, true);
+  window.addEventListener("resize", later);
+}
 const close = () => {
   $("#sheet").hidden = true;
 };

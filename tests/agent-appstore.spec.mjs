@@ -59,7 +59,7 @@ async function setup(env0) {
 const offen = async (call, now) => (await call("eingang", {}, now)).j.items;
 
 test("Version 1.5.1", () => {
-  expect(AGENT_VERSION).toBe("1.5.1");
+  expect(AGENT_VERSION).toBe("1.5.2");
 });
 
 test("Supabase-Adresse: nur HTTPS auf <projekt>.supabase.co/functions/v1/, ohne Zugangsdaten und Parameter", () => {

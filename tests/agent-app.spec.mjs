@@ -438,7 +438,7 @@ test("Webseite ab 2.30.0/Agent 1.4.0: Adresse eintragen (ungültig abgewiesen), 
   await mehrGruppe(page, "agUeb");
   await expect(page.locator("#agWebPruef")).toContainText("Letzte Prüfung");
   await expect(page.locator("#agWebPruef")).toContainText("Sicherheitshinweis");
-  await expect(page.locator("#agWebPruef")).toContainText("HTTPS nicht erzwungen");
+  await expect(page.locator("#agWebPruef")).toContainText("HSTS fehlt");
   await expect(page.locator("#agWeb")).toContainText("Webseite (Cloudflare)");
   // Domainwechsel: nur die Adresse ändern
   await page.fill("#agWebUrl", "https://www.vivalink.example.invalid/");

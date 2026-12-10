@@ -121,11 +121,11 @@ test("Datenschutzfilter: E-Mail und Telefonnummer werden als vertraulich markier
   await expect(page.locator("#list")).toContainText("vertraulich");
 });
 
-test("Arbeitsaufträge: alle 7 Vorlagen, Vertrauliches ausgeschlossen, Optionen, Antwort speichern", async ({ page }) => {
+test("Arbeitsaufträge: alle 7 bisherigen Vorlagen (2.38: 8. Vorlage „Strukturierter Arbeitsauftrag“, eigene Tests in ui-2380), Vertrauliches ausgeschlossen, Optionen, Antwort speichern", async ({ page }) => {
   await seed(page, { state: v2State() });
   await openAuftraege(page);
   const tpl = page.locator('[data-a="tpl"]');
-  await expect(tpl).toHaveCount(7);
+  await expect(tpl).toHaveCount(8);
   for (const k of ["ig", "cap", "strat", "week", "dec", "prob", "sum"]) {
     await page.click(`[data-a="tpl"][data-id="${k}"]`);
     await expect(page.locator("#pv")).toBeVisible();

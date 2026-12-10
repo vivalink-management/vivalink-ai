@@ -464,7 +464,8 @@ const AUTO_TEXT = {
 const AUTO_TAGS = ["#NeueLeuteKennenlernen", "#EchteGespräche", "#Begegnungen", "#GemeinsamStattEinsam", "#Freizeit", "#Freundefinden"];
 function autoCta(b, k) {
   // Immer der eingetragene Anmeldeweg (keine anderen Behauptungen über den Ablauf)
-  const way = b.signup || "Anmeldung über " + b.website;
+  // ab 2.38: vor der Veröffentlichung der Kunden-App kein Registrierungs-/Download-Aufruf (kxCtaWeg)
+  const way = (typeof kxCtaWeg === "function" ? kxCtaWeg(b) : b.signup) || "Anmeldung über " + b.website;
   const L = [way + ".", `Lust bekommen? ${way}.`, `Mehr Infos auf ${b.website} · ${way}.`];
   return L[k % L.length];
 }
@@ -536,8 +537,9 @@ function autoDrafts(T = S) {
       },
     });
   }
-  // Nach dem Meetup: Rückblick als Entwurf mit Platzhaltern – blockiert die Freigabe, bis echte Angaben eingetragen sind
-  if (days < 0 && !cov.recap) {
+  // Nach dem Meetup: Rückblick als Entwurf mit Platzhaltern – blockiert die Freigabe, bis echte Angaben eingetragen sind.
+  // ab 2.38 nur, wenn die Durchführung belegt ist (Teilnehmerzahl oder bestätigter Eintrag) – ein Datum genügt nicht.
+  if (days < 0 && !cov.recap && (typeof kxMeetupBelegt !== "function" || kxMeetupBelegt(u.date, T))) {
     const n = pick("rueckblick");
     out.push({
       auto: "rueckblick",
@@ -639,7 +641,13 @@ function styleCheck(p, T = S) {
   if (emo > 3) H.push(emo + " Emojis – vereinbart sind höchstens 1–2");
   if (/\b[A-ZÄÖÜ]{6,}\b/.test(p.caption || "")) H.push("Großbuchstaben-Wörter wirken laut – lieber normal schreiben");
   const site = (b.website || "vivalink.me").toLowerCase();
-  if (p.type !== "story" && !String(p.caption || "").toLowerCase().includes(site) && !(b.signup && String(p.caption || "").includes(b.signup)))
+  // ab 2.38: Phase beachten – vor der Veröffentlichung der Kunden-App (oder wenn unbekannt) keine Registrierungsaufforderung
+  // verlangen; eine vorhandene wird markiert, weil der Anmeldeweg der neuen App noch nicht bestätigt ist
+  const appLive = typeof kundenAppLive === "function" ? kundenAppLive() : null;
+  if (appLive !== true) {
+    if (/registrier|jetzt anmelden|melde dich (jetzt )?an|lade die app|app herunterladen|im app ?store/i.test(String(p.caption || "") + " " + (p.slides || []).map((x) => x.text).join(" ")))
+      H.push("Aufforderung zur Registrierung oder zum App-Download – der Anmeldeweg der neuen Kunden-App ist noch nicht bestätigt (vor der Veröffentlichung bzw. vor dem Domainwechsel)");
+  } else if (p.type !== "story" && !String(p.caption || "").toLowerCase().includes(site) && !(b.signup && String(p.caption || "").includes(b.signup)))
     H.push("Keine Handlungsaufforderung mit „" + (b.website || "vivalink.me") + "“ – Ziel Nr. 1 sind Registrierungen");
   const low = [p.caption, p.hook, ...(p.slides || []).flatMap((s) => [s.title, s.text])].join(" \n ").toLowerCase();
   const word = (x) => new RegExp("(^|[^a-zäöüß])" + x.replace(/[.*+?^${}()|[\]\\!]/g, "\\$&") + "($|[^a-zäöüß])");

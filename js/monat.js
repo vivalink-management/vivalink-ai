@@ -86,6 +86,57 @@ async function belegeAuto() {
   if (r && r.ok !== false) await save();
   return r && r.ok !== false ? neu.length : 0;
 }
+/* Hinweise zu Entwürfen (ab 2.38, nur berechnet, nie gespeichert und nie an eine KI): mögliche Rechnungsnummer laut
+   Betreff (UNBESTÄTIGT, wird nie automatisch eingetragen), mögliche Doppelungen, zusammengehörige Rechnung und Mahnung,
+   wiederkehrender Absender. Alles sind Hinweise zur Prüfung – keine Fakten. */
+const BELEG_NR_RE = /\b(?:rechnung(?:snummer|s-?nr\.?)?|invoice|beleg|re\.?|nr\.?|no\.?|#)\s*[:#]?\s*(?:nr\.?\s*)?([A-Z]{0,4}[-/]?\d[\dA-Z\-\/]{2,24})/i;
+function belegNummerHinweis(e) {
+  if (!e || e.nummer || e.quelle !== "email") return null;
+  const m = String(e.titel || "").match(BELEG_NR_RE);
+  if (!m) return null;
+  const n = m[1].replace(/[-/]+$/, "");
+  return n.replace(/\D/g, "").length >= 3 && !/^(19|20)\d\d$/.test(n) ? n : null;
+}
+const belegNorm = (s) =>
+  String(s || "")
+    .toLowerCase()
+    .replace(/(rechnung|invoice|ihre|your|zahlungserinnerung|mahnung|reminder|beleg|nr\.?|no\.?|#|:)/g, " ")
+    .replace(/[^a-z0-9äöüß]+/g, " ")
+    .trim();
+function belegHinweise(e, T = S) {
+  const H = [];
+  const nr = belegNummerHinweis(e);
+  if (nr) H.push({ k: "nr", text: "Mögliche Rechnungsnummer laut Betreff: " + nr + " (unbestätigt – bitte in der E-Mail prüfen)", nr });
+  const andere = belegLive(T).filter((x) => x.id !== e.id && x.zustand !== "verworfen");
+  const tage = (a, b) => (a && b ? Math.abs(Date.parse(a) - Date.parse(b)) / 864e5 : 999);
+  const eNr = e.nummer || nr;
+  const dup = andere.find((x) => (e.ref && x.ref === e.ref) || (eNr && (x.nummer || belegNummerHinweis(x)) === eNr && (!e.von || x.von === e.von)) || (e.von && x.von === e.von && x.kategorie === e.kategorie && belegNorm(x.titel) === belegNorm(e.titel) && belegNorm(e.titel) && tage(x.datum, e.datum) <= 14));
+  if (dup) H.push({ k: "dup", id: dup.id, text: "Möglicherweise doppelt: „" + dup.titel + "“ vom " + (dup.datum ? fmt(dup.datum) : UNBEKANNT) + (dup.zustand === "uebernommen" ? " (bereits übernommen)" : "") });
+  if (e.von && e.kategorie === "mahnung") {
+    const re = andere.filter((x) => x.von === e.von && x.kategorie === "rechnung" && (!x.datum || !e.datum || x.datum <= e.datum)).sort((a, b) => String(b.datum).localeCompare(String(a.datum)))[0];
+    if (re) H.push({ k: "bezug", id: re.id, text: "Gehört vermutlich zur Rechnung vom " + (re.datum ? fmt(re.datum) : UNBEKANNT) + " (" + (re.zustand === "uebernommen" ? "übernommen" : "Entwurf") + ") – gleicher Absender, Bezug unbestätigt" });
+  }
+  if (e.von && e.kategorie !== "mahnung") {
+    const mon = new Set(belegLive(T).filter((x) => x.von === e.von && x.kategorie === "rechnung" && x.datum).map((x) => x.datum.slice(0, 7)));
+    const fix = finLive(T).some((f) => f.rhythmus && f.art === "ausgabe" && String(f.text || "").toLowerCase().includes(e.von.split(".").slice(-2, -1)[0] || "§"));
+    if (mon.size >= 3 && !fix) H.push({ k: "wdh", text: "Rechnungen dieses Absenders in " + mon.size + " verschiedenen Monaten – vermutlich laufende Kosten (unbestätigt); beim Übernehmen als wiederkehrend erfassen?" });
+  }
+  return H;
+}
+/* Zusammenfassung für Wochenplan und Postfach: nur Anzahlen, keine Betreffzeilen */
+function belegLage(T = S) {
+  const O = belegOffen(T);
+  let dup = 0,
+    mahn = 0,
+    frist = 0;
+  const t = today();
+  for (const e of O) {
+    if (belegHinweise(e, T).some((h) => h.k === "dup")) dup++;
+    if (e.kategorie === "mahnung") mahn++;
+    if (e.frist && e.frist <= addDays(t, 7)) frist++;
+  }
+  return { offen: O.length, dup, mahn, frist };
+}
 /* Entwurf übernehmen: nur mit Art, Betrag und Datum. „bezahlt“ → gebuchter Posten am Datum; „offen“/unbekannt →
    geplanter Posten zur Frist (oder zum Datum), damit er in Liquidität und Prognose erscheint, aber nicht als gebucht. */
 function belegZuFin(e, angaben) {
@@ -170,7 +221,8 @@ function finAnalyse(T = S, t = today()) {
     add("deckung", "fakt", "Kostendeckung (Ø 3 abgeschlossene Monate): " + c.kostendeckung + " % – Einnahmen " + eur(c.ein3) + " zu Ausgaben " + eur(c.aus3) + " je Monat.");
     if (c.ergebnis3 < 0) add("luecke", "fakt", "Zur Deckung fehlen im Schnitt " + eur(-c.ergebnis3) + " je Monat.");
     const fixQ = c.fixAus > 0 ? Math.round((c.fixAus / c.aus3) * 100) : 0;
-    add("fix", "fakt", "Laufende (feste) Kosten: " + eur(c.fixAus) + " je Monat = etwa " + Math.min(100, fixQ) + " % der Ausgaben." + (fixQ >= 70 ? " Hoher Fixkostenanteil: Einsparungen wirken dauerhaft, Spielraum kurzfristig gering (Einschätzung)." : ""));
+    if (!c.fixN) add("fix", "annahme", "Laufende (feste) Kosten: nicht erfasst – Fixkostenanteil unbekannt.");
+    else add("fix", "fakt", "Laufende (feste) Kosten: " + eur(c.fixAus) + " je Monat = etwa " + Math.min(100, fixQ) + " % der Ausgaben." + (fixQ >= 70 ? " Hoher Fixkostenanteil: Einsparungen wirken dauerhaft, Spielraum kurzfristig gering (Einschätzung)." : ""));
   }
   const tickets = m.kat.find((x) => x.art === "einnahme" && x.kat === "Meetup-Tickets"),
     raum = m.kat.find((x) => x.art === "ausgabe" && x.kat === "Location und Raummiete");
@@ -243,7 +295,9 @@ function belegSheet() {
     .sort((a, b) => (a.zustand === "entwurf" ? 0 : 1) - (b.zustand === "entwurf" ? 0 : 1) || String(b.datum).localeCompare(String(a.datum)));
   const item = (e) => {
     const f = belegFehlt(e);
-    return `<div class="card belegitem${e.zustand === "entwurf" ? "" : " mut"}"><div><b>${esc(e.titel)}</b><div class="mut">${esc(BELEG_KAT[e.kategorie])} · ${e.datum ? fmt(e.datum) : "Datum " + UNBEKANNT}${e.von ? " · " + esc(e.von) : ""} · ${e.zustand === "entwurf" ? "Entwurf" : e.zustand === "uebernommen" ? "übernommen" : "verworfen"}</div>${e.zustand === "entwurf" ? `<div class="mut belegfehlt">Unbekannt: ${esc(f.join(", ") || "–")}</div>` : ""}</div>${e.zustand === "entwurf" ? `<button data-a="belEdit" data-id="${esc(e.id)}">Prüfen</button>` : ""}</div>`;
+    return `<div class="card belegitem${e.zustand === "entwurf" ? "" : " mut"}"><div><b>${esc(e.titel)}</b><div class="mut">${esc(BELEG_KAT[e.kategorie])} · ${e.datum ? fmt(e.datum) : "Datum " + UNBEKANNT}${e.von ? " · " + esc(e.von) : ""} · ${e.zustand === "entwurf" ? "Entwurf" : e.zustand === "uebernommen" ? "übernommen" : "verworfen"}</div>${e.zustand === "entwurf" ? `<div class="mut belegfehlt">Unbekannt: ${esc(f.join(", ") || "–")}</div>${belegHinweise(e)
+          .map((h) => `<div class="mut beleghinweis" data-k="${h.k}">ⓘ ${esc(h.text)}</div>`)
+          .join("")}` : ""}</div>${e.zustand === "entwurf" ? `<button data-a="belEdit" data-id="${esc(e.id)}">Prüfen</button>` : ""}</div>`;
   };
   sheet(`<h1>Belege und Finanz-Entwürfe</h1><p class="mut">Entwürfe entstehen automatisch aus den Kopfzeilen von E-Mails, die der Hintergrund-Agent als Rechnung oder Mahnung erkennt. Betrag, Rechnungsnummer, Zahlungsstatus und Frist sind dort <b>unbekannt</b> – die App rät nichts. Ein Finanzeintrag entsteht erst, wenn du die Angaben ergänzt und übernimmst.</p>
 <div class="row"><button data-a="belNeu">+ Beleg manuell</button></div>
@@ -254,6 +308,10 @@ function belegForm(e) {
   const u = (x) => (x == null || x === "" ? "" : esc(String(x)));
   const art = e.art || "ausgabe";
   sheet(`<h1>Beleg prüfen</h1><div class="card belegkopf"><b>${esc(e.titel)}</b><div class="mut">${esc(BELEG_KAT[e.kategorie])}${e.von ? " · Absender-Domain " + esc(e.von) : ""}${e.quelle === "email" ? " · aus E-Mail-Kopfzeilen" : ""}</div>${e.kategorie === "mahnung" ? '<p class="mut">Hinweis: Eine Mahnung deutet auf eine offene Zahlung hin – bitte in der E-Mail selbst prüfen.</p>' : ""}</div>
+${(() => {
+    const H = belegHinweise(e);
+    return H.length ? `<div class="card" id="belHinweise">${H.map((h) => `<p class="mut beleghinweis" data-k="${h.k}">ⓘ ${esc(h.text)}</p>`).join("")}${H.some((h) => h.k === "nr") ? `<button class="s" data-a="belNrEinsetzen">Nummer aus Betreff einsetzen (prüfen!)</button>` : ""}</div>` : "";
+  })()}
 <p class="mut">Leere Felder bleiben <b>unbekannt</b>. Für die Übernahme sind Art, Betrag und Datum nötig.</p>
 <label for="belArt">Art</label><select id="belArt"><option value=""${e.art ? "" : " selected"}>unbekannt</option><option value="ausgabe"${e.art === "ausgabe" ? " selected" : ""}>Ausgabe</option><option value="einnahme"${e.art === "einnahme" ? " selected" : ""}>Einnahme</option></select>
 <label for="belBetrag">Betrag in €</label><input id="belBetrag" inputmode="decimal" placeholder="unbekannt" value="${e.betrag == null ? "" : String(e.betrag).replace(".", ",")}">
@@ -288,6 +346,14 @@ async function monatAction(a, id) {
     return mabSheet();
   }
   if (a === "belege") return belegSheet();
+  if (a === "belNrEinsetzen") {
+    // setzt nur das Eingabefeld – gespeichert wird erst mit „Als Entwurf speichern“ oder „Übernehmen“
+    const e = belegLive().find((x) => x.id === BELEG_EDIT);
+    const nr = e && belegNummerHinweis(e);
+    const el = document.getElementById("belNummer");
+    if (nr && el && !el.value.trim()) el.value = nr;
+    return;
+  }
   if (a === "belNeu") {
     const e = cleanBeleg({ id: "be-" + uid(), quelle: "manuell", titel: "Beleg", kategorie: "beleg", datum: today(), erstellt: Date.now() });
     return belegForm(e);

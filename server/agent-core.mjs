@@ -21,7 +21,7 @@
 import { pruefeWebAdresse, webPruefung } from "./agent-web.mjs";
 import { emailBereit, emailAbruf, emailStatus, googleStart, googleRueckruf, googleTrennen, EMAIL_INTERVALL_MS } from "./agent-email.mjs";
 import { stripeJob, webStatJob, datenAntwort, fingerabdruck, stripeAktiv, FEHLER_ARTEN } from "./agent-daten.mjs";
-export const AGENT_VERSION = "1.5.1";
+export const AGENT_VERSION = "1.5.2";
 
 /* Bereiche: Standardstufe und Obergrenze */
 export const AREAS = {

@@ -122,7 +122,7 @@ test("Lagebild: Zustände je Bereich aus belegbaren Daten (Aufgaben, Finanzen, E
   expect(r.mit.agent[1]).toContain("1 im Eingang");
   expect(r.mit.email).toEqual(["bad", "Zugang widerrufen – neu verbinden"]);
   expect(r.mit.web[0]).toBe("bad");
-  expect(r.mit.web[1]).toBe("erreichbar (420 ms) · 1 defekte(r) Link(s) · 1 Sicherheitshinweis(e)");
+  expect(r.mit.web[1]).toBe("erreichbar (420 ms) · 1 defekter Link · 1 Sicherheitshinweis"); // 2.38: korrekte Einzahl statt „(e)“
 });
 
 test("Datenschutz: Inhalte des Agent-Eingangs nie in Wochenbericht, KI-Werkzeug oder „Heute zu tun“ – nur als Anzahl", async ({ page }) => {

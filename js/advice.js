@@ -107,6 +107,7 @@ function recActions(f) {
     main = `<button class="s p" data-a="tab" data-id="tasks">Aufgaben öffnen</button>`;
     if (f.tab === "tasks") tabSec = false;
   } else if (ex) main = `<button class="s p" data-a="editTask" data-id="${esc(ex.id)}" title="${esc(ex.title)}">Vorhandene Aufgabe öffnen</button>`;
+  else if (f.wait) main = ""; // ab 2.38: wartet auf eine Voraussetzung – keine Aufgabe dafür anlegen lassen
   else main = `<button class="s p" data-a="mk" data-id="${id}">Als Aufgabe anlegen</button>`;
   const sec =
     pre +
@@ -119,7 +120,9 @@ const fCard = (f0) => {
   const f = enrich(f0),
     P = typeof lsgPlan === "function" ? lsgPlan(f) : null;
   if (P) f.vb = P.vb;
-  return `<div class="card rec ${f.sev >= 3 ? "bad" : f.sev === 2 ? "warn" : ""}" data-fid="${esc(f.id)}"><div class="row sp"><b>${esc(f.title)}</b><span class="rchips"><span class="chip">${f.art && f.art !== "annahme" ? REC_ART[f.art] + " · " : ""}${f.kind === "fakt" ? "Fakt" : "Annahme"}</span>${f.klasse === "dringend" && f.sev < 3 ? '<span class="chip kl kl-d">Dringend</span>' : f.klasse === "langfristig" ? '<span class="chip kl">Langfristig</span>' : ""}</span></div><div>${esc(f.action)}</div>${P ? lsgKopf(f, P) : ""}${f.wait ? `<div class="mut rwait">⏸ Zurückgestellt: ${esc(f.wait)}</div>` : ""}${f.stale ? `<div class="mut">Seit ${f.stale} Tagen unverändert – erledigen, als Aufgabe planen oder „Nicht relevant“ wählen.</div>` : ""}${f.merged ? `<div class="mut">Zusammengefasst mit: ${f.merged.map(esc).join(" · ")}</div>` : ""}
+  // ab 2.38: Farbe folgt der Dringlichkeitsklasse (kein rotes „Langfristig“, zurückgestellt nie rot)
+  const col = f.wait || f.klasse === "langfristig" ? "" : f.klasse === "dringend" ? (f.sev >= 3 ? "bad" : "warn") : f.sev >= 2 ? "warn" : "";
+  return `<div class="card rec ${col}" data-fid="${esc(f.id)}"><div class="row sp"><b>${esc(f.title)}</b><span class="rchips"><span class="chip">${f.art && f.art !== "annahme" ? REC_ART[f.art] + " · " : ""}${f.kind === "fakt" ? "Fakt" : "Annahme"}</span>${f.klasse === "dringend" && f.sev < 3 ? '<span class="chip kl kl-d">Dringend</span>' : f.klasse === "langfristig" ? '<span class="chip kl">Langfristig</span>' : ""}</span></div><div>${esc(f.action)}</div>${P ? lsgKopf(f, P) : ""}${f.wait ? `<div class="mut rwait">⏸ Zurückgestellt: ${esc(f.wait)}</div>` : ""}${f.lern ? `<div class="mut lsg-l"><b>Gelernt:</b> ${esc(f.lern.text)}</div>` : ""}${f.stale ? `<div class="mut">Seit ${f.stale} Tagen unverändert – erledigen, als Aufgabe planen oder „Nicht relevant“ wählen.</div>` : ""}${f.merged ? `<div class="mut">Zusammengefasst mit: ${f.merged.map(esc).join(" · ")}</div>` : ""}
 <details><summary class="mut">Lösungsweg und Details</summary>${P ? lsgDetail(f, P) : ""}
 <div class="mut" style="margin-top:6px"><b>Fakten</b></div>${f.why.map((w) => `<div class="mut">• ${esc(w)}</div>`).join("")}
 ${f.mean ? `<div class="mut" style="margin-top:6px"><b>Bedeutung</b></div><div class="mut">${esc(f.mean)}</div>` : ""}

@@ -33,11 +33,15 @@ const FOCUS_RE = {
   ziele: /(ziele?(?![a-zäöüß])|zielsetzung|\bstrategi\w*|\bfokus|\bausrichtung|\bvision|\bmission|\bzweck|\bwohin (wollen|soll))/i,
   // ab 2.21 (Antwortqualität II): Geldfragen und Entscheidungsfragen
   finanzen: /(finanz|liquidit|kontostand|\bgeld\b|\bkosten\b|laufende kosten|ausgaben|einnahmen|umsatz|gewinn|verlust|budget|rentab|wirtschaftlich|kostendeck|break.?even|leisten (wir|ich)|(können|kann) (wir|ich) uns|reicht (das|unser) geld|cash)/i,
+  // ab 2.38: Frage nach den wichtigsten Maßnahmen bzw. nach dem, was die KI selbst erledigen kann (bereichsübergreifend)
+  massnahmen: KX_FRAGE_RE,
   entscheidung: /(\bsoll(en|te|ten)? (ich|wir)\b|lohnt (es )?sich|entscheid|\boption(en)?\b|\boder lieber\b|\bbesser\b.*\boder\b|abwägen|pro und contra|vor- und nachteile|ja oder nein)/i,
 };
 function kiFocus(text) {
   const t = String(text || "");
-  return { aufgaben: FOCUS_RE.aufgaben.test(t), ziele: FOCUS_RE.ziele.test(t), finanzen: FOCUS_RE.finanzen.test(t), entscheidung: FOCUS_RE.entscheidung.test(t) };
+  const mn = FOCUS_RE.massnahmen.test(t);
+  // „… welche kannst du erledigen?“ ist keine Frage nach der Aufgabenliste: Maßnahmen-Schwerpunkt ersetzt den Aufgaben-Schwerpunkt
+  return { aufgaben: !mn && FOCUS_RE.aufgaben.test(t), ziele: FOCUS_RE.ziele.test(t), finanzen: FOCUS_RE.finanzen.test(t), entscheidung: !mn && FOCUS_RE.entscheidung.test(t), massnahmen: mn };
 }
 /* Frühere Entscheidungen (nicht vertraulich, neueste zuerst) – damit Empfehlungen nicht im Widerspruch dazu stehen */
 function kiEntscheidungen(T = S) {
@@ -135,6 +139,7 @@ function kiAufgaben(a = {}, T = S) {
   return B;
 }
 const FOCUS_NOTE = {
+  massnahmen: "SCHWERPUNKT MASSNAHMEN: Nenne die erbetene Anzahl Maßnahmen aus dem LAGEBILD (vorhandene Aufgaben UND neu abgeleitete Maßnahmen zusammen – gib nicht auf, weil es wenige Aufgaben gibt), je mit einem Satz, warum sie jetzt wichtig ist (Bezug auf Phase, Ziel, Befund oder Frist). Sag zu jeder ehrlich, wer handelt: selbst erledigt, von dir vorbereitet und mit einem Tipp übernommen, nur durch den Gründer, oder nicht erlaubt – genau wie im LAGEBILD. Beantworte ausdrücklich die Frage, was du vollständig selbstständig erledigen kannst. Berücksichtige die Unternehmensphase (z. B. vor der Veröffentlichung keine Einladungsrunden). Gibt es weniger belegbare Maßnahmen als gefragt, nenne die vorhandenen und sag, welche Angaben für weitere fehlen. Statt [Fakt]-Klammern schreibe natürlich („Belegt:“, „Meine Einschätzung:“, „Empfehlung:“).",
   aufgaben: "SCHWERPUNKT AUFGABEN: Nenne die konkreten Aufgaben mit ihrem Titel in der Rangfolge der Datenlage (die wichtigsten 3–5), je mit einem kurzen Grund (Frist, Priorität, Abhängigkeit oder Zielbezug). Sag, womit ich heute anfangen sollte. Keine allgemeinen Ratschläge anstelle der Aufgabenliste. Blockierte Aufgaben als solche kennzeichnen.",
   finanzen: "SCHWERPUNKT FINANZEN: Antworte mit den konkreten Beträgen aus der Datenlage (Kontostand, laufende Kosten, Ergebnis, Prognose) und kennzeichne Prognosen als Einschätzung. Erfinde keine Beträge: Fehlt eine Angabe, sag welche und dass sie unter „Mehr › Finanzen“ eingetragen wird. Nenne konkrete Hebel (welche Kostenposition, welcher Betrag, welche Einnahme).",
   entscheidung: "SCHWERPUNKT ENTSCHEIDUNG: Gib eine klare Empfehlung (z. B. „Ich empfehle Option A“) mit Begründung aus aktuellem Ziel, Kennzahlen, Finanzen und früheren Entscheidungen der Datenlage. Nenne die wichtigste Unsicherheit und woran man in 2–4 Wochen erkennt, ob es richtig war. Steht eine Option im Widerspruch zu einer früheren Entscheidung, sag das ausdrücklich. Die Entscheidung trifft der Gründer.",
@@ -142,6 +147,15 @@ const FOCUS_NOTE = {
 };
 
 const TOOLS = {
+  lagebild: {
+    cat: "aufgaben",
+    d: "Bereichsübergreifendes Lagebild: Unternehmensphase mit Belegen, die wichtigsten Maßnahmen (vorhandene Aufgaben und neu abgeleitete) mit Grund und wer handeln kann, eigene Fähigkeiten laut Richtlinie",
+    run(a = {}, o = {}) {
+      const n = Math.max(3, Math.min(10, Number(a.anzahl) || 5));
+      if (o.ki) return kxText(S, n + 3).split("\n").filter(Boolean).map((t) => ({ k: "roh", t }));
+      return kxBloecke(S, n);
+    },
+  },
   kennzahlen: {
     cat: "kennzahlen",
     d: "Aktuelle Unternehmenskennzahlen mit Zeitraum, Quelle, Stand und Prüfstatus; fehlende Werte ausdrücklich als „keine Daten“; Testdaten getrennt",
@@ -605,6 +619,7 @@ const RISKY = [
 
 /* ---------- Lokaler Assistent (ohne KI-Modell) ---------- */
 const INTENTS = [
+  ["kxTop", KX_FRAGE_RE],
   ["hilfe", /was kannst du|hilfe|wie funktionierst du|welche befehle/i],
   ["merken", /^(bitte )?(merk(e)? dir|speicher(e)? (dir|im gedächtnis)|notier(e)? dir)\b/i],
   ["aufgabeNeu", /(leg(e)?|erstell(e)?|notier(e)?|füg(e)?)( mir)? (eine |die )?(neue )?aufgabe|aufgabe (anlegen|erstellen)|erinnere mich (daran )?,? ?(dass|an)/i],
@@ -676,7 +691,12 @@ async function localAnswer(chat, text) {
   if (I[0] === "mehr") I = chat.topic ? [chat.topic] : ["hilfe"];
   const head = (t) => blocks.push({ k: "h", t });
   for (const k of I.slice(0, 3)) {
-    if (k === "hilfe") {
+    if (k === "kxTop") {
+      // ab 2.38: bereichsübergreifend – Phase, vorhandene und neu abgeleitete Maßnahmen, was ich selbst erledige
+      blocks.push(...kxBloecke(S, kxAnzahl(text)));
+      I = ["kxTop"];
+      break;
+    } else if (k === "hilfe") {
       head("Was ich kann");
       blocks.push({ k: "hinweis", t: "Lagebericht, Kennzahlen (nur echte, verifizierte Werte; Testdaten getrennt), Probleme, Maßnahmen, Wachstumsplan, offene Aufgaben, Aufgabe anlegen oder abhaken, nächstes Meetup, Instagram-Planung und Entwürfe, technische Prüfung mit Reparatur, Gedächtnis durchsuchen, Wichtiges ins Gedächtnis übernehmen (nur nach deiner Bestätigung)." });
       blocks.push({ k: "hinweis", t: "Freie Unterhaltungen wie mit ChatGPT sind im lokalen Modus nicht möglich – dafür braucht es ein KI-Modell (siehe KI-Einstellungen)." });
@@ -801,7 +821,7 @@ const KI_VOICE = `Sprachmodus: Deine Antwort wird vorgelesen. Antworte in höchs
 /* Werkzeuge je Absicht: Auftrags-Werkzeuge bekommt das Modell nur, wenn der Gründer ausdrücklich darum gebeten hat
    (zusätzlich zur Prüfung vor der Ausführung – das Modell soll gar nicht erst „vorsorglich“ Aufgaben anlegen). */
 function kiToolSpecs(intent = { allow: new Set(["task.add", "memory.add"]) }) {
-  const spec = Object.entries(TOOLS).map(([name, t]) => ({ type: "function", function: { name, description: t.d, parameters: { type: "object", properties: name === "aufgaben" ? { woche: { type: "string", enum: ["alle", "diese", "naechste"] } } : name === "gedaechtnis" ? { stichwort: { type: "string" } } : {} } } }));
+  const spec = Object.entries(TOOLS).map(([name, t]) => ({ type: "function", function: { name, description: t.d, parameters: { type: "object", properties: name === "aufgaben" ? { woche: { type: "string", enum: ["alle", "diese", "naechste"] } } : name === "gedaechtnis" ? { stichwort: { type: "string" } } : name === "lagebild" ? { anzahl: { type: "integer" } } : {} } } }));
   if (playbookApproved()) spec.push({ type: "function", function: { name: "wissen", description: "Vivalink-Playbook: allgemeine Erfahrungswerte zu Community- und Event-Angeboten (keine Vivalink-Fakten)", parameters: { type: "object", properties: { thema: { type: "string", enum: PLAYBOOK.sections.map((x) => x.id) } } } } });
   if (intent.allow.has("task.add")) spec.push({ type: "function", function: { name: "aufgabe_anlegen", description: "Legt eine Aufgabe an – NUR wenn der Gründer in seiner letzten Nachricht ausdrücklich darum gebeten hat; je Aufgabe genau ein Aufruf", parameters: { type: "object", properties: { titel: { type: "string" }, frist: { type: "string", description: "JJJJ-MM-TT oder leer" } }, required: ["titel"] } } });
   if (intent.allow.has("memory.add"))
@@ -975,7 +995,7 @@ const DATA_RE = /registr|nutzer|mitglied|zahlung|umsatz|einnahm|kennzahl|anmeld|
 async function kiDatenlage(cfg, mode, text, intent = null) {
   // Aufträge („Lege eine Aufgabe an …“) sind keine Frage nach dem Aufgabenstand
   const focus = intent && intent.kind === "auftrag" ? { aufgaben: false, ziele: false, finanzen: false, entscheidung: false } : kiFocus(text);
-  const any = focus.aufgaben || focus.ziele || focus.finanzen || focus.entscheidung;
+  const any = focus.aufgaben || focus.ziele || focus.finanzen || focus.entscheidung || focus.massnahmen;
   if (!(any || mode === "beratung" || mode === "analyse" || DATA_RE.test(text))) return { text: "", used: [], focus };
   const first = [],
     parts = [],
@@ -985,10 +1005,11 @@ async function kiDatenlage(cfg, mode, text, intent = null) {
     if (!cfg.freigaben[cat]) return;
     if ([...first, ...parts].some((p) => p.startsWith("### " + name + "\n"))) return;
     const B = await TOOLS[name].run(args, { ki: true });
-    into.push("### " + name + "\n" + B.map((b) => "[" + (AS_LABEL[b.k] || b.k) + "] " + b.t).join("\n"));
+    into.push("### " + name + "\n" + B.map((b) => (b.k === "roh" ? b.t : "[" + (AS_LABEL[b.k] || b.k) + "] " + b.t)).join("\n"));
     if (!used.includes(cat)) used.push(cat);
   };
   // Schwerpunkt der Frage zuerst und vollständig (wird nie gekürzt); danach die übrige Lage
+  if (focus.massnahmen) await add("lagebild", { anzahl: kxAnzahl(text) }, first);
   if (focus.aufgaben) await add("aufgaben", {}, first);
   if (focus.ziele) await add("ziele", {}, first);
   if (focus.aufgaben && !focus.ziele) await add("ziele", {}, first); // Zielbezug der Rangfolge nachvollziehbar
@@ -1106,7 +1127,7 @@ async function kiAnswer(chat, text, history, opt = {}) {
   for (const m of history.slice(-14)) msgs.push({ role: m.role === "user" ? "user" : "assistant", content: m.role === "user" ? m.text.slice(0, 2000) : m.engine === "ki" ? kiHistText(m) : "(Antwort des lokalen Assistenten mit App-Daten – nicht übermittelt)" });
   const parts = voice ? [] : splitParts(text);
   const partNote = parts.length >= 2 ? "\n\n(Hinweis der App: Die Nachricht enthält " + parts.length + " Teilfragen – beantworte jede einzeln unter eigener Nummer: " + parts.map((p, i) => i + 1 + ") " + p).join(" ") + ")" : "";
-  const focusNote = dl.focus ? ["aufgaben", "ziele", "finanzen", "entscheidung"].filter((k) => dl.focus[k] && dl.text.includes("### " + (k === "entscheidung" ? "entscheidungen" : k) + "\n")).map((k) => FOCUS_NOTE[k]).join("\n") : "";
+  const focusNote = dl.focus ? ["massnahmen", "aufgaben", "ziele", "finanzen", "entscheidung"].filter((k) => dl.focus[k] && dl.text.includes("### " + (k === "entscheidung" ? "entscheidungen" : k === "massnahmen" ? "lagebild" : k) + "\n")).map((k) => FOCUS_NOTE[k]).join("\n") : "";
   msgs.push({ role: "user", content: text.slice(0, 4000) + partNote + (dl.text ? "\n\n---\nDATENLAGE (automatisch aus der App beigefügt, freigegebene Bereiche – nicht von mir geschrieben):\n" + dl.text : "") + (focusNote ? "\n\n---\n" + focusNote : "") });
   const used = new Set([...dl.used, ...(mem.n ? ["gedaechtnis"] : [])]),
     actions = [],
@@ -1154,7 +1175,7 @@ async function kiAnswer(chat, text, history, opt = {}) {
         else {
           used.add(TOOLS[name].cat);
           const B = await TOOLS[name].run(args, { ki: true });
-          out = B.map((b) => "[" + (AS_LABEL[b.k] || b.k) + "] " + b.t).join("\n");
+          out = B.map((b) => (b.k === "roh" ? b.t : "[" + (AS_LABEL[b.k] || b.k) + "] " + b.t)).join("\n");
         }
       } else if (name === "aufgabe_anlegen") {
         actions.push({ type: "task.add", args: { title: str(args.titel, 300), due: DATE_RE.test(args.frist || "") ? args.frist : "" } });
@@ -1184,6 +1205,13 @@ function focusFlaws(x, focus, datenlage) {
     const top = (datenlage.match(/^\[Fakt\] [1-5]\. „([^“]+)“/gm) || []).map((l) => l.replace(/^\[Fakt\] \d\. „/, "").replace(/“$/, "")).slice(0, 3);
     const hit = top.filter((t) => mentions(x, t)).length;
     if (top.length && hit < Math.min(2, top.length)) f.push("Nenne die konkreten offenen Aufgaben aus der Datenlage mit Titel, in ihrer Rangfolge (mindestens: „" + top.join("“, „") + "“), je mit kurzem Grund, und sag, womit ich anfangen soll. Keine allgemeinen Ratschläge anstelle der Liste.");
+  }
+  // ab 2.38: Maßnahmen-Frage – Maßnahmen aus dem Lagebild nennen und die Frage nach dem eigenen Handeln beantworten
+  if (focus.massnahmen && datenlage.includes("### lagebild\n")) {
+    const top = (datenlage.match(/^\[(?:Fakt|Annahme|Empfehlung)\] \d\. ([^(\n]+) \(/gm) || []).map((l) => l.replace(/^\[\w+\] \d\. /, "").replace(/ \($/, "")).slice(0, 5);
+    const hit = top.filter((t) => mentions(x, t)).length;
+    if (top.length && hit < Math.min(3, top.length)) f.push("Nenne die Maßnahmen aus dem LAGEBILD mit Namen (z. B. „" + top.slice(0, 3).join("“, „") + "“) – vorhandene Aufgaben und neu abgeleitete zusammen, je mit Grund. Gib nicht auf, weil es nur wenige Aufgaben gibt.");
+    if (!/(selbst(ständig)?|ohne dich|eigenständig|mit einem tipp|erledige ich|kann ich (nicht )?(vollständig )?(selbst|allein))/i.test(x)) f.push("Beantworte ausdrücklich, welche Maßnahmen du vollständig selbst erledigen kannst, welche du vorbereitest (Bestätigung mit einem Tipp) und welche nur der Gründer erledigen kann – laut LAGEBILD.");
   }
   if (focus.ziele && datenlage.includes("### ziele\n")) {
     const g = (datenlage.match(/WICHTIGSTES AKTUELLES \(OPERATIVES\) ZIEL: ([^\n–(]+)/) || [])[1];

@@ -253,6 +253,8 @@ test("Veröffentlicht markieren, Ergebnisse eintragen, Planung lernt daraus", as
 test("Automatisch erkannte Anlässe: Meetup ohne Ankündigung → fertiger Entwurf nur aus Fakten (einmalig)", async ({ page }) => {
   const s = brandOk(v2State());
   s.meetup = { date: d(10), place: "Testort am Markt", goal: "", note: "", updatedAt: T0 };
+  // ab 2.38: Registrierungsaufruf nur, wenn die Kunden-App bestätigt veröffentlicht ist (vorher Hinweis auf die Webseite; Test dazu in ui-2380)
+  s.memory.push({ id: "app-live", cat: "App", title: "Kunden-App", text: "Kunden-App ist veröffentlicht (künstliche Testangabe).", status: "confirmed", active: true, private: false, date: "2026-01-01", createdAt: 1, updatedAt: 1 });
   await seed(page, { state: s });
   let P = (await state(page)).studio.posts;
   expect(P).toHaveLength(1);
@@ -433,6 +435,8 @@ test("Keine doppelten Meetup-Ankündigungen: Automatik und Monatsplan kennen sic
 test("Qualitätsprüfung: Meetup-Ort, Caption-Limit, Stilhinweise (blockieren nicht), Hinweis auf Grenzen der Prüfung", async ({ page }) => {
   const s = brandOk(v2State());
   s.meetup = { date: d(20), place: "Testort am Markt", goal: "", note: "", updatedAt: T0 };
+  // ab 2.38: Registrierungsaufruf nur, wenn die Kunden-App bestätigt veröffentlicht ist (vorher Hinweis auf die Webseite; Test dazu in ui-2380)
+  s.memory.push({ id: "app-live", cat: "App", title: "Kunden-App", text: "Kunden-App ist veröffentlicht (künstliche Testangabe).", status: "confirmed", active: true, private: false, date: "2026-01-01", createdAt: 1, updatedAt: 1 });
   await seed(page, { state: s });
   const r = await page.evaluate(() => {
     const ok = makePost({ date: "2026-03-09", pillar: "meetup", type: "einzelbild", title: "Ort richtig", slides: [{ template: "ankuendigung", title: "Nächstes Meetup", details: "Testort am Markt" }], caption: "Komm vorbei! Wir freuen uns auf neue Gesichter in entspannter Runde. Das Treffen ist ideal, um neue Kontakte zu knüpfen und gemeinsam eine gute Zeit zu haben. Bring einfach gute Laune mit. Mehr auf vivalink.me", hashtags: ["#a", "#b", "#c"] }, "ki");

@@ -194,7 +194,7 @@ function msgHtml(m) {
   const body = mine
     ? mdLite(m.text)
     : (m.blocks || [{ k: "ki", t: m.text }])
-        .map((b) => (b.k === "h" ? `<div class="cb-h">${esc(b.t)}</div>` : `<div class="cb cb-${esc(b.k)}">${b.k !== "ki" && AS_LABEL[b.k] ? `<span class="chip cb-l">${AS_LABEL[b.k]}</span> ` : ""}${mdLite(b.t)}</div>`))
+        .map((b) => (b.k === "h" ? `<div class="cb-h">${esc(b.t)}</div>` : `<div class="cb cb-${esc(b.k)}">${b.k !== "ki" && AS_LABEL[b.k] ? `<span class="chip cb-l">${AS_LABEL[b.k]}</span> ` : ""}${b.k === "ki" ? kiMarken(mdLite(b.t)) : mdLite(b.t)}</div>`))
         .join("");
   const acts = (m.actions || [])
     .map(
@@ -271,6 +271,13 @@ function vChat() {
 function vKi() {
   return `<div class="seg"><button class="${kiTab === "chat" ? "on" : ""}" data-a="kiTab" data-id="chat">Chat</button><button class="${kiTab === "auftraege" ? "on" : ""}" data-a="kiTab" data-id="auftraege">Aufträge an ChatGPT/Claude</button></div>${kiTab === "auftraege" ? vAi() : vChat()}`;
 }
+/* ab 2.38: [Fakt]/[Annahme]/[Empfehlung] in KI-Antworten als kleine, ruhige Marke statt eckiger Klammern im Text –
+   die Unterscheidung bleibt erhalten (Farbe und Wort), stört den Lesefluss aber weniger */
+const KI_MARKE = { fakt: ["belegt", "mk-f"], annahme: ["Annahme", "mk-a"], empfehlung: ["Empfehlung", "mk-e"], testdaten: ["Testdaten", "mk-a"] };
+const kiMarken = (html) => String(html).replace(/\[(Fakt|Annahme|Empfehlung|Testdaten)\]\s*/gi, (_, w) => {
+  const [n, c] = KI_MARKE[w.toLowerCase()];
+  return `<span class="mk ${c}">${n}</span> `;
+});
 async function kiSettingsSheet() {
   const c = await kiCfg(),
     sc = await kvGet("sync-config"),
