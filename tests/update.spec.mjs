@@ -3,7 +3,7 @@
 import { test, expect } from "@playwright/test";
 import { APP, SCHEMA, CACHE, METRICS } from "./version.mjs";
 import { spawn } from "node:child_process";
-import { ready, reloadReady, state, kv, stubClipboard, waitClip, swReady } from "./helpers.mjs";
+import { ready, reloadReady, state, kv, stubClipboard, waitClip, swReady, mehrGruppe } from "./helpers.mjs";
 import { v2State } from "./fixtures.mjs";
 
 test.use({ serviceWorkers: "allow" });
@@ -66,6 +66,7 @@ test("Aktualisierung einer installierten Version 1 auf 2.1: alle Daten bleiben, 
   await page.click('button[data-a="saveAi"]');
   await expect(page.locator("#sheet")).toContainText("Testmodell V1");
   await page.click('#sheet button[data-a="close"]');
+  await mehrGruppe(page, "daten");
   await page.click('button[data-a="exp"]'); // Backup wie bisher (Version 1)
   const v1Backup = await waitClip(page);
   await waitController(page);
@@ -161,6 +162,7 @@ test("Backups aus Version 1, erzeugt mit dem originalen Code, lassen sich auf ei
   await a.fill("#t-t", "Aufgabe von Gerät A");
   await a.click('button[data-a="saveTask"]');
   await a.click('nav button[data-id="more"]');
+  await mehrGruppe(a, "daten");
   await a.click('button[data-a="exp"]');
   const backup = await waitClip(a);
   // Gerät B (schon 2.1, eigene Daten) übernimmt es
@@ -169,9 +171,13 @@ test("Backups aus Version 1, erzeugt mit dem originalen Code, lassen sich auf ei
   await b.goto(base);
   await ready(b);
   await b.click('nav button[data-id="more"]');
+  await mehrGruppe(b, "daten");
   await b.fill("#imp", backup);
+  await mehrGruppe(b, "daten");
   await b.click('button[data-a="chkImp"]');
+  await mehrGruppe(b, "daten");
   await expect(b.locator("#impRes")).toContainText("Datenversion 1");
+  await mehrGruppe(b, "daten");
   await b.click('button[data-a="imp"]');
   await b.click('button[data-a="impGo"]');
   await expect(b.locator("#toast")).toContainText("1 Einträge übernommen");

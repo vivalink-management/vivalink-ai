@@ -8,7 +8,7 @@
 // Läuft in allen Projekten (Desktop, iPhone, iPad; in GitHub Actions zusätzlich WebKit) und zusätzlich auf einem kleinen iPhone (375 px).
 // Grenze: Echte Geräte (Schriftgrößen-Einstellung, Safari-Leisten, Tastatur) können abweichen.
 import { test, expect } from "@playwright/test";
-import { seed, nav, guard, openAuftraege } from "./helpers.mjs";
+import { seed, nav, guard, openAuftraege, mehrGruppe } from "./helpers.mjs";
 import { v2State } from "./fixtures.mjs";
 import { setupVoice, msgCount } from "./voice-fakes.mjs";
 
@@ -103,7 +103,7 @@ for (const small of [false, 375, 320]) {
       for (const tab of ["home", "tasks", "memory", "studio", "ai", "more"]) {
         await nav(page, tab);
         await page.waitForTimeout(150);
-        const i = await issues(page, "#app");
+        const i = [...(await issues(page, "#app")), ...(await issues(page, "nav"))];
         if (i.length) found[tab] = i;
         if (!(await bottomClear(page))) (found[tab] = found[tab] || []).push("letzter Inhalt unter der Navigationsleiste");
       }
@@ -350,6 +350,7 @@ for (const small of [false, 375, 320]) {
       await check("Gedächtnis/KI-Auswertung", "#sheet");
       await page.click('#sheet button[data-a="close"]');
       await nav(page, "more");
+      for (const grp of ["daten", "kopie", "schutz"]) await mehrGruppe(page, grp); // eingeklappte Gruppen geöffnet prüfen
       await page.locator("#privacy").scrollIntoViewIfNeeded();
       await check("Mehr/Datenschutz");
       // Startseite mit eingeschaltetem KI-Modell: Befunde mit „💬 Lösung mit KI“ (ab 2.15)

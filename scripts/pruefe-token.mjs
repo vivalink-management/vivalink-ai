@@ -2,13 +2,15 @@
 // Prüfung eines neuen Cloudflare-Tokens VOR jeder Bereitstellung – ausschließlich lesend (nur GET-Anfragen).
 // Ziel (Entscheidung des Gründers vom 03.12.2026): Das Token darf nur die ausdrücklich freigegebenen Worker erreichen
 // (für die anstehende Arbeit nur „vivalink-agent“), keine Datenbanken, keine Webseite, Domains, DNS, Pages, Abrechnung,
-// Mitglieder oder Tokens, und es muss zeitlich begrenzt sein (höchstens 8 Tage Restlaufzeit).
+// Mitglieder oder Tokens, und es muss zeitlich begrenzt sein (höchstens 92 Tage Restlaufzeit, Entscheidung des Gründers 09.12.2026).
 // Ergebnis „bestanden“ ist Voraussetzung für die separate Freigabe der Bereitstellung durch den Gründer.
 // Aufruf: CF_ACCOUNT_ID=… node scripts/pruefe-token.mjs [worker …]   (Standard: vivalink-agent)
 // Das Token selbst setzt der Netzwerkschlüssel der Claude-Umgebung ein; es steht nie in Dateien oder Protokollen.
 const API = "https://api.cloudflare.com/client/v4";
 export const ALLE_EIGENEN = Object.freeze(["vivalink-sync", "vivalink-agent", "vivalink-ki"]);
-export const MAX_TAGE = 8;
+// Entscheidung des Gründers 09.12.2026: Token bis 09.03.2027 verlängert (rund 3 Monate, Rechte unverändert).
+// Grenze daher 92 Tage statt vorher 8; ein Token ohne Ablaufdatum oder mit längerer Laufzeit bleibt abgelehnt.
+export const MAX_TAGE = 92;
 
 /* Nur lesende Anfragen: jede andere Methode wird hier verweigert (Schutz gegen Programmierfehler). */
 function nurLesen(fetchFn, token) {

@@ -10,7 +10,10 @@ document.addEventListener("click", async (e) => {
     if (tab === "ai" && kiTab === "chat" && chatOpen) chatScroll();
   } else if (/^(chat|ki[A-Z]|voice)/.test(a) && (await chatAction(a, id, b))) return;
   else if (a === "close") close();
-  else if (a === "newTask") taskForm();
+  else if (a === "theme") {
+    themeSet(id);
+    render();
+  } else if (a === "newTask") taskForm();
   else if (a === "editTask") taskForm(S.tasks.find((y) => y.id === id));
   else if (a === "delTask") {
     const x = S.tasks.find((y) => y.id === taskEdit);

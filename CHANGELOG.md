@@ -1,5 +1,34 @@
 # Änderungsprotokoll
 
+## 2.35.0 (09.12.2026) – Neues Erscheinungsbild, Original-App-Symbol, kompakte „Mehr“-Seite
+
+- **App-Symbol:** exakt das Original-Symbol der Vivalink Kunden-App (Bildmarke auf Weiß, vom Gründer bereitgestellte
+  Datei, nicht nachgezeichnet) für iPhone (180 px), iPad (167 px), PWA (192/512 px, „maskable“ 512 px) und Favicon;
+  auch im Kopf der Startseite. App-Name unverändert. Testversion behält ihr eigenes Symbol (jetzt in allen Größen).
+- **Design-System:** helles Mint-/Türkis-Design als Standard (sanfter Verlauf, weiße Karten mit feiner Kontur und dezenter Unterkante,
+  abgerundete Ecken, dunkles Navy für Text, Systemschrift wie unter iOS), einheitliche eigene Linien-Symbole
+  (`js/icons.js`, keine fremde Bibliothek), farbige Symbolfelder, iOS-Segmentschalter, Fokusrahmen, Eingabefelder,
+  Fenster (Blatt von unten), Meldungen und Chat-Blasen (Mint für eigene Nachrichten).
+- **Leistung:** Messung in der CI zeigte, dass weiche Schatten (`box-shadow`) das Zeichnen in WebKit (Safari-Technik)
+  ohne Grafikbeschleunigung 4–6× verlangsamen; Karten nutzen daher eine Kontur statt Schatten (nur das Blatt und die
+  Meldung behalten einen Schatten), keine Unschärfe, keine Übergangsanimationen. Die Navigation wird nur beim
+  Bereichswechsel neu aufgebaut, die Akzentfarbe nur bei Änderung gesetzt.
+- **Dunkelmodus optional:** „Mehr › Darstellung › Erscheinungsbild“ – Hell (Standard), Dunkel, Wie das Gerät. Gilt nur
+  für dieses Gerät (keine Synchronisierung, kein neues Datenformat). Vorher folgte die App automatisch dem Gerät.
+- **Startseite nach Entwurf:** Kopf mit App-Symbol, persönliche Begrüßung nach Tageszeit, Tagesfortschritt als Ring
+  (nur echte Daten: heute erledigte gegenüber heute fälligen/überfälligen Aufgaben; ohne fällige Aufgaben „–“ statt
+  erfundener Werte), Kacheln Aufgaben, Gedächtnis, Finanzen, Hintergrund-Agent mit echten Zahlen bzw. Status,
+  KI-Chat-Karte, Schnellaktionen. Alle bisherigen Inhalte (Heute zu tun, Empfehlungen, Ziele, Kennzahlen …) bleiben.
+- **Navigation** mit Symbol und Beschriftung, aktive Seite mit Mint-Hervorhebung, durchscheinende Leiste.
+- **Aufgaben/Gedächtnis:** neuer Seitenkopf mit rundem „+ Neu“, Tagesziel-Balken aus echten Daten.
+- **„Mehr“ deutlich kompakter:** Gruppen „Werkzeuge“, „Automatik und Geräte“, „Technik“ als Listenzeilen mit Symbol und
+  Kurzbeschreibung (Status von Agent und Synchronisierung direkt sichtbar); Selten Benötigtes (Daten übertragen,
+  Sicherheitskopie vor dem Update, Datenschutz) eingeklappt; Zustand bleibt beim Neuaufbau erhalten.
+- Alle Funktionen, Aktionen, Daten, Einstellungen, Sicherheitsmechanismen und Anbindungen unverändert.
+- Tests: neue `tests/design.spec.mjs` (Standard hell, Umschalten und Speichern, Fortschritt aus echten Daten, Kacheln
+  und Navigation, kompakte „Mehr“-Seite, Kontrast WCAG hell/dunkel); Layoutprüfung zusätzlich für die Navigationsleiste
+  und geöffnete Gruppen; bestehende Tests öffnen eingeklappte Gruppen wie der Nutzer.
+
 ## 2.34.1 / Agent 1.5.1 (09.12.2026) – Stripe aktiv, App-Store-Abfrage zuverlässig, Webseiten-Einordnung, Texte, wiederkehrende Störungen
 
 - **Stripe aktiviert** (Freigabe des Gründers 09.12.2026 nach bestandener Prüfung): `STRIPE_AKTIV = "1"` in

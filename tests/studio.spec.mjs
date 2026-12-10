@@ -2,7 +2,7 @@
 // automatische Anlässe, Synchronisierungs-Tauglichkeit und automatische Sicherungspunkte. Nur künstliche Testdaten.
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import { guard, seed, open, nav, state, kv, stubClipboard, clip, expectToast } from "./helpers.mjs";
+import { guard, seed, open, nav, state, kv, stubClipboard, clip, expectToast, mehrGruppe } from "./helpers.mjs";
 import { v2State, T0 } from "./fixtures.mjs";
 
 const NOW = new Date("2026-03-02T09:00:00"); // Montag
@@ -318,7 +318,9 @@ test("Synchronisierungs-tauglich: Beiträge sind im Backup, werden zusammengefü
     return save();
   });
   await nav(page, "more");
+  await mehrGruppe(page, "daten");
   await page.fill("#imp", JSON.stringify(other));
+  await mehrGruppe(page, "daten");
   await page.click('button[data-a="imp"]');
   await page.click('button[data-a="impGo"]');
   await expectToast(page, "1 Konflikt(e)");
@@ -329,7 +331,9 @@ test("Synchronisierungs-tauglich: Beiträge sind im Backup, werden zusammengefü
   // Neuer Beitrag von Gerät B wird ergänzt, nichts wird gelöscht
   const more = JSON.parse(JSON.stringify(other));
   more.studio.posts.push({ ...more.studio.posts[0], id: "post2", title: "Von Gerät B", caption: "B", revs: [] });
+  await mehrGruppe(page, "daten");
   await page.fill("#imp", JSON.stringify(more));
+  await mehrGruppe(page, "daten");
   await page.click('button[data-a="imp"]');
   await page.click('button[data-a="impGo"]');
   await expect.poll(async () => (await state(page)).studio.posts.map((p) => p.id).sort()).toEqual(["post1", "post2"]);

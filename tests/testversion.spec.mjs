@@ -3,7 +3,7 @@
 import { test, expect } from "@playwright/test";
 import { APP, SCHEMA, CACHE } from "./version.mjs";
 import { spawn, execFileSync } from "node:child_process";
-import { ready, state, swReady } from "./helpers.mjs";
+import { ready, state, swReady, mehrGruppe } from "./helpers.mjs";
 
 test.describe.configure({ mode: "serial" });
 let prod, testv, P, T;
@@ -50,13 +50,17 @@ test("Testversion: Hinweis, eigener Name, eigener Speicher, Demodaten, Übernahm
   // Altes Backup (V1) prüfen und zusammenführen
   await page.click('nav button[data-id="more"]');
   await page.click('button[data-a="demoV1"]');
+  await mehrGruppe(page, "daten");
   await page.click('button[data-a="chkImp"]');
+  await mehrGruppe(page, "daten");
   await expect(page.locator("#impRes")).toContainText("Datenversion 1");
+  await mehrGruppe(page, "daten");
   await page.click('button[data-a="imp"]');
   await page.click('button[data-a="impGo"]');
   await expect(page.locator("#toast")).toContainText("2 Einträge übernommen");
   // Konflikt erzeugen und entscheiden
   await page.click('button[data-a="demoConflict"]');
+  await mehrGruppe(page, "daten");
   await page.click('button[data-a="imp"]');
   await page.click('button[data-a="impGo"]');
   await expect(page.locator("#toast")).toContainText("1 Konflikt(e)");

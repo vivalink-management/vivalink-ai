@@ -1,7 +1,7 @@
 // Prüfung eines neuen Cloudflare-Tokens (scripts/pruefe-token.mjs) – mit nachgebildeter Cloudflare-Schnittstelle.
 // Sichert: nur lesende Anfragen; bestanden nur, wenn genau die freigegebenen Worker erreichbar sind, keine anderen Worker
 // (z. B. Webseite) sichtbar, D1, Zonen/DNS, Pages, Abrechnung, Mitglieder, Tokens und Worker-Domains gesperrt und
-// das Token höchstens 8 Tage gültig ist. Keine echte Anfrage an Cloudflare.
+// das Token höchstens 92 Tage gültig ist (Entscheidung des Gründers 09.12.2026, vorher 8). Keine echte Anfrage an Cloudflare.
 import { test, expect } from "@playwright/test";
 import { pruefeToken } from "../scripts/pruefe-token.mjs";
 
@@ -59,7 +59,9 @@ test("Datenbankrecht, Zonen, fehlendes oder zu langes Ablaufdatum, inaktives Tok
   expect(await fall({ d1: true })).toEqual(["Datenbanken (D1) gesperrt"]);
   expect(await fall({ zonen: [{ name: "beispiel.example" }] })).toEqual(["Domains und DNS (Zonen) gesperrt"]);
   expect(await fall({ ablauf: null })).toEqual([expect.stringContaining("Ablaufdatum")]);
-  expect(await fall({ ablauf: new Date(JETZT + 30 * 864e5).toISOString() })).toEqual([expect.stringContaining("Ablaufdatum")]);
+  expect(await fall({ ablauf: new Date(JETZT + 93 * 864e5).toISOString() })).toEqual([expect.stringContaining("Ablaufdatum")]);
+  expect(await fall({ ablauf: new Date(JETZT + 365 * 864e5).toISOString() })).toEqual([expect.stringContaining("Ablaufdatum")]);
+  expect(await fall({ ablauf: new Date(JETZT + 90 * 864e5).toISOString() })).toEqual([]); // verlängertes Token (bis 09.03.2027) zulässig
   expect(await fall({ ablauf: new Date(JETZT - 864e5).toISOString() })).toEqual([expect.stringContaining("Ablaufdatum")]);
   expect(await fall({ status: "disabled" })).toEqual(["Token gültig"]);
 });

@@ -1,7 +1,7 @@
 // Datensicherung: Export, Prüfung, Import alter und neuer Formate, Vorschau, Rückgängig.
 import { test, expect } from "@playwright/test";
 import { APP, SCHEMA, CACHE, METRICS } from "./version.mjs";
-import { guard, open, seed, ready, nav, state, kv, stubClipboard, waitClip, expectToast } from "./helpers.mjs";
+import { guard, open, seed, ready, nav, state, kv, stubClipboard, waitClip, expectToast, mehrGruppe } from "./helpers.mjs";
 import { v1State, v2State } from "./fixtures.mjs";
 
 let g;
@@ -10,6 +10,7 @@ test.afterEach(async () => expect(g.errors).toEqual([]));
 
 async function pasteAnd(page, text, action) {
   await nav(page, "more");
+  await mehrGruppe(page, "daten");
   await page.fill("#imp", text);
   await page.click(`button[data-a="${action}"]`);
 }
@@ -26,6 +27,7 @@ test("Backup kopieren: vollständiges Format mit Prüfsumme und KI-Tests, Datum 
     return save();
   });
   await nav(page, "more");
+  await mehrGruppe(page, "daten");
   await page.click('button[data-a="exp"]');
   await expectToast(page, "Backup kopiert");
   const b = JSON.parse(await waitClip(page));
@@ -43,13 +45,18 @@ test("Zwischenablage gesperrt: Backup gilt NICHT als erledigt, bis es geprüft w
   await stubClipboard(page, true);
   await seed(page, { state: v1State() });
   await nav(page, "more");
+  await mehrGruppe(page, "daten");
   await page.click('button[data-a="exp"]');
   await expectToast(page, "Backup prüfen");
   expect((await state(page)).lastBackup).toBe("2026-01-08");
+  await mehrGruppe(page, "daten");
   const text = await page.inputValue("#imp");
   expect(JSON.parse(text).format).toBe("vivalink-backup");
+  await mehrGruppe(page, "daten");
   await page.click('button[data-a="chkImp"]');
+  await mehrGruppe(page, "daten");
   await expect(page.locator("#impRes")).toContainText("Prüfsumme korrekt");
+  await mehrGruppe(page, "daten");
   await expect(page.locator("#impRes")).toContainText("Alle Einträge dieses Backups sind auf diesem Gerät vorhanden");
   await expect.poll(async () => (await state(page)).lastBackup).toBe(new Date().toLocaleDateString("sv-SE"));
   await expect.poll(async () => ((await kv(page, "log")) || []).some((e) => e.code === "backup.clipboard")).toBe(true);
@@ -59,6 +66,7 @@ test("Selbsttest wie bisher: eigenes Backup zusammenführen ergibt „0 Einträg
   await stubClipboard(page);
   await seed(page, { state: v2State() });
   await nav(page, "more");
+  await mehrGruppe(page, "daten");
   await page.click('button[data-a="exp"]');
   const before = await state(page);
   await pasteAnd(page, await waitClip(page), "imp");
@@ -75,7 +83,9 @@ test("Alte Backups aus Version 1 und Version 2 lassen sich prüfen und zusammenf
   await open(page);
   for (const [fix, label] of [[v1State(), "Datenversion 1"], [v2State(), "Datenversion 2"]]) {
     await pasteAnd(page, JSON.stringify(fix), "chkImp");
+    await mehrGruppe(page, "daten");
     await expect(page.locator("#impRes")).toContainText(label);
+    await mehrGruppe(page, "daten");
     await expect(page.locator("#impRes")).toContainText("Älteres Backup-Format");
   }
   await pasteAnd(page, JSON.stringify(v1State()), "imp");
@@ -116,9 +126,12 @@ test("Rückgängig: letzter Import wird vollständig zurückgenommen", async ({ 
   const before = await state(page);
   await pasteAnd(page, JSON.stringify(v2State()), "imp");
   await confirmImport(page);
+  await mehrGruppe(page, "daten");
   await expect(page.locator('button[data-a="undoImp"]')).toBeVisible();
+  await mehrGruppe(page, "daten");
   await page.click('button[data-a="undoImp"]');
   await expectToast(page, "Nochmal tippen");
+  await mehrGruppe(page, "daten");
   await page.click('button[data-a="undoImp"]');
   await expect.poll(async () => (await state(page)).metrics.find((m) => m.id === "m_reg_week").entries.length).toBe(0);
   expect((await state(page)).memory).toEqual(before.memory);
@@ -129,6 +142,7 @@ test("Beschädigte oder veränderte Backups werden abgelehnt, nichts wird verän
   await stubClipboard(page);
   await seed(page, { state: v1State() });
   await nav(page, "more");
+  await mehrGruppe(page, "daten");
   await page.click('button[data-a="exp"]');
   const text = await waitClip(page);
   const before = await state(page);
@@ -138,8 +152,10 @@ test("Beschädigte oder veränderte Backups werden abgelehnt, nichts wird verän
   t.data.tasks[0].title = "Manipuliert";
   await pasteAnd(page, JSON.stringify(t), "imp");
   await expectToast(page, "verändert oder beschädigt");
+  await mehrGruppe(page, "daten");
   await expect(page.locator("#impRes")).toContainText("Prüfsumme falsch");
   await pasteAnd(page, '{"foo":1}', "chkImp");
+  await mehrGruppe(page, "daten");
   await expect(page.locator("#impRes")).toContainText("Kein gültiges Backup");
   expect(await state(page)).toEqual(before);
 });
@@ -163,6 +179,7 @@ test("Als Datei sichern: lädt eine gültige Backup-Datei herunter", async ({ pa
     navigator.canShare = undefined;
   });
   const dl = page.waitForEvent("download");
+  await mehrGruppe(page, "daten");
   await page.click('button[data-a="expFile"]');
   const d = await dl;
   expect(d.suggestedFilename()).toMatch(/^vivalink-backup-\d{4}-\d{2}-\d{2}\.json$/);

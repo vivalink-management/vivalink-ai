@@ -1,18 +1,61 @@
 /* Ansichten */
 let showAllMet = false;
+/* Tagesfortschritt aus echten Daten: heute erledigte Aufgaben gegenüber den heute fälligen bzw. überfälligen */
+function dayProgress(t = today()) {
+  const L = liveTasks();
+  const dayStart = new Date(t + "T00:00").getTime();
+  const doneToday = L.filter((x) => x.done && x.doneAt && x.doneAt >= dayStart).length;
+  const dueOpen = L.filter((x) => !x.done && x.due && x.due <= t).length;
+  const total = doneToday + dueOpen;
+  return { done: doneToday, due: dueOpen, total, pct: total ? Math.round((doneToday / total) * 100) : null, open: L.filter((x) => !x.done).length };
+}
+const ringSvg = (pct) => {
+  const r = 32,
+    c = 2 * Math.PI * r,
+    f = pct == null ? 0 : Math.max(0, Math.min(100, pct));
+  return `<div class="ring" role="img" aria-label="${pct == null ? "Heute nichts fällig" : pct + " Prozent erledigt"}"><svg viewBox="0 0 76 76" aria-hidden="true"><defs><linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5fd3bc"/><stop offset="1" style="stop-color:var(--ac)"/></linearGradient></defs><circle class="rb" cx="38" cy="38" r="${r}"/>${f ? `<circle class="rf" cx="38" cy="38" r="${r}" stroke-dasharray="${((c * f) / 100).toFixed(1)} ${c.toFixed(1)}"/>` : ""}</svg><span>${pct == null ? "–" : pct + " %"}</span></div>`;
+};
+const greeting = (h = new Date().getHours()) => (h < 5 ? "Gute Nacht" : h < 11 ? "Guten Morgen" : h < 18 ? "Guten Tag" : "Guten Abend");
+const HERO_DEKO = `<svg class="deko" viewBox="0 0 220 120" aria-hidden="true"><circle cx="160" cy="40" r="22" fill="#ffe7a3" opacity=".9"/><path d="M0 120V86c30-14 58-18 88-8s52 6 78-6 40-10 54-4v52Z" fill="#9edccc" opacity=".55"/><path d="M0 120V100c34-12 66-12 100-2s64 6 120-12v34Z" fill="#6cc9b2" opacity=".55"/></svg>`;
+function finTile() {
+  if (typeof finLive !== "function" || !finLive().length) return "Noch keine Einträge";
+  try {
+    const c = finCalc();
+    return c.stand != null ? "Stand " + eur(c.stand) + " (geschätzt)" : "Laufende Kosten " + eur(c.fixAus) + " im Monat";
+  } catch (e) {
+    return "Einnahmen und Kosten";
+  }
+}
+function agentTile() {
+  if (typeof agentUrl !== "function" || !agentUrl()) return "Nicht eingerichtet";
+  const st = AGENT.status;
+  if (!st) return AGENT.error ? "Gerade nicht erreichbar" : "Status wird geladen";
+  if (st.abgeschaltet || (st.einstellungen && st.einstellungen.notaus)) return "Angehalten (Not-Aus)";
+  const open = AGENT.items.filter((i) => i.status === "offen").length;
+  const aktiv = st.letzterLauf && Date.now() - st.letzterLauf <= 2 * 3600e3;
+  return (aktiv ? "Aktiv" : "Keine Rückmeldung") + (open ? " · " + open + " im Eingang" : "");
+}
 function vHome() {
   const open = S.tasks.filter((x) => !x.done),
     act = S.memory.filter((m) => m.active),
-    t = today();
+    t = today(),
+    dp = dayProgress(t);
   const withVal = S.metrics.filter((m) => cur(m) || oldE(m) || m.entries.some((e) => !e.deleted && !verified(e)));
   const mets = showAllMet ? S.metrics : withVal;
+  const done7 = liveTasks().filter((x) => x.done && x.doneAt && Date.now() - x.doneAt < 7 * 864e5).length;
+  const over = open.filter((x) => x.due && x.due < t).length;
+  const progText = dp.total ? `${dp.done} von ${dp.total} heute fälligen Aufgaben erledigt` : dp.open ? `Heute ist nichts fällig · ${dp.open} offen insgesamt` : "Keine offenen Aufgaben";
   return (
-    `<h1>Vivalink Management AI</h1><div class="mut">${new Date().toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}</div>${weeklyCardHtml()}
-<div class="stats"><div class="stat"><b>${open.length}</b><span>offen</span></div><div class="stat"><b>${open.filter((x) => x.due && x.due < t).length}</b><span>überfällig</span></div><div class="stat"><b>${act.length}</b><span>Wissen</span></div><div class="stat"><b>${act.filter((m) => m.cat === "Entscheidung").length}</b><span>Entscheidungen</span></div></div>
+    `<header class="hdr"><img src="icon-180.png" alt="" width="40" height="40"><div><h1>Vivalink Management AI</h1><div class="mut">${new Date().toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}</div></div></header>
+<section class="hero"><h2>${greeting()}! 👋</h2><p>Hier ist dein Überblick für heute.</p>${HERO_DEKO}</section>
+<button class="prog" data-a="tab" data-id="tasks" id="dayProg">${ringSvg(dp.pct)}<div><b>Tagesfortschritt</b><span class="mut">${progText}</span>${over ? `<span class="mut" style="color:var(--warn)">${over} überfällig</span>` : ""}</div><span class="chev">${ic("chevron")}</span></button>
+<div class="tiles"><button class="tile" data-a="tab" data-id="tasks">${icBox("tasks", "mint")}<b>Aufgaben</b><span class="mut">${open.length} offen · ${done7} erledigt (7 Tage)</span></button><button class="tile" data-a="tab" data-id="memory">${icBox("memory", "violett")}<b>Gedächtnis</b><span class="mut">${act.length} Einträge · ${act.filter((m) => m.cat === "Entscheidung").length} Entscheidungen</span></button><button class="tile" data-a="fin">${icBox("finance", "gold")}<b>Finanzen</b><span class="mut">${esc(finTile())}</span></button><button class="tile" data-a="agent">${icBox("agent", "tuerkis")}<b>Hintergrund-Agent</b><span class="mut">${esc(agentTile())}</span></button></div>
+<button class="wide" data-a="tab" data-id="ai">${icBox("chat", "mint")}<div><b>KI-Chat</b><span class="mut">Fragen, planen, analysieren – mit deiner KI</span></div><span class="chev">${ic("chevron")}</span></button>${weeklyCardHtml()}
+<h2>Auf einen Blick</h2><div class="stats"><div class="stat"><b>${open.length}</b><span>offen</span></div><div class="stat"><b>${over}</b><span>überfällig</span></div><div class="stat"><b>${act.length}</b><span>Wissen</span></div><div class="stat"><b>${act.filter((m) => m.cat === "Entscheidung").length}</b><span>Entscheidungen</span></div></div>
 ${statusHtml()}${manageHtml()}<h2>Empfehlungen</h2>` +
     topHtml() +
     `${goalsHtml()}${meetupHtml()}${studioHomeCard()}<h2>Kennzahlen</h2>${mets.length ? mets.map(mCardHtml).join("") : '<p class="mut">Noch keine Werte. Sie kommen automatisch aus der Verwaltung, sobald sie gekoppelt ist (Mehr › Kennzahlen aus der Verwaltung), oder du trägst sie ein.</p>'}<div class="row"><button class="s" data-a="allMet">${showAllMet ? "Nur Kennzahlen mit Werten" : "Alle Kennzahlen (" + S.metrics.length + ")"}</button></div>
-<h2>Als Nächstes</h2><div class="row"><button class="p" data-a="newMem">Wissen eintragen</button><button data-a="newTask">Aufgabe anlegen</button><button data-a="tab" data-id="ai">Arbeitsauftrag</button></div>`
+<h2>Als Nächstes</h2><div class="qa"><button class="p" data-a="newMem">${ic("memory")}Wissen eintragen</button><button data-a="newTask">${ic("plus")}Aufgabe anlegen</button><button data-a="tab" data-id="ai">${ic("sparkle")}Arbeitsauftrag</button></div>`
   );
 }
 
@@ -42,13 +85,20 @@ function vTasks() {
     return `<div class="card row sp" ${blk ? 'style="opacity:.75"' : ""}><div style="flex:1;min-width:0" data-a="editTask" data-id="${esc(x.id)}"><div class="${x.done ? "done" : ""}">${esc(x.title)}</div><div class="mut">${esc(x.prio)} · ${esc(x.area)}${x.due ? " · Frist " + fmt(x.due) : ""}${x.due && !x.done && x.due < today() ? " · überfällig" : ""}${x.rep ? " · 🔁 " + TASK_REP[x.rep] : ""}${x.min ? " · ⏱ " + wpStd(x.min) : ""}</div>${blk ? `<div class="mut">⏳ wartet auf: ${esc(blk.title)}</div>` : pre && !x.done ? `<div class="mut">nach: ${esc(pre.title)} ✓</div>` : ""}${msr(x)}</div><button class="s" data-a="toggle" data-id="${esc(x.id)}">${x.done ? "Wieder öffnen" : "Erledigt"}</button></div>`;
   };
   return (
-    `<div class="row sp"><h1>Aufgaben</h1><button class="p" data-a="newTask">Neu</button></div>` +
+    `<div class="pghead"><h1>Aufgaben</h1><button class="p" data-a="newTask">${ic("plus")}Neu</button></div>` +
+    taskGoalCard() +
     (o.length ? o.map(card).join("") : '<p class="mut">Keine offenen Aufgaben. Lege die erste an.</p>') +
     `<h2><span data-a="doneToggle">Erledigt (${d.length}) ${showDone ? "▾" : "▸"}</span></h2>` +
     (showDone ? d.map(card).join("") : "")
   );
 }
 
+/* Tagesziel (wie im Entwurf): Fortschrittsbalken aus echten Daten */
+function taskGoalCard() {
+  const dp = dayProgress();
+  if (!dp.total) return "";
+  return `<div class="tgoal" id="taskGoal"><div class="row sp"><b>Tagesziel</b><span class="mut">${dp.done} von ${dp.total} erledigt</span></div><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${dp.pct}"><span style="width:${dp.pct}%"></span></div></div>`;
+}
 function chain(id) {
   let m = S.memory.find((x) => x.id === id);
   while (m && m.supersedes) {
@@ -90,7 +140,7 @@ function memList() {
     : '<p class="mut">Keine Einträge gefunden. Trage Wissen über Vivalink ein, damit die KI später darauf aufbauen kann.</p>';
 }
 function vMem() {
-  return `<div class="row sp"><h1>Gedächtnis</h1><button class="p" data-a="newMem">Neu</button></div>
+  return `<div class="pghead"><h1>Gedächtnis</h1><button class="p" data-a="newMem">${ic("plus")}Neu</button></div>
 <input id="q" placeholder="Suchen" value="${esc(mf.q)}">
 <div class="chips"><button class="${mf.cat ? "" : "on"}" data-a="cat" data-id="">Alle</button>${CATS.map((c) => `<button class="${mf.cat === c ? "on" : ""}" data-a="cat" data-id="${esc(c)}">${c}</button>`).join("")}</div>
 ${memCareCard()}<label><input type="checkbox" id="hist" ${mf.hist ? "checked" : ""} style="width:auto;margin-right:6px">Auch ersetzte Einträge zeigen</label><div id="list">${memList()}</div>`;
@@ -105,37 +155,86 @@ function memCareCard() {
   return `<div class="card rec" id="memCare"><b>Gedächtnis pflegen</b><div class="mut">${[old ? old + " vielleicht veraltet" : "", unc ? unc + " ungeprüft" : "", dup ? dup + " mögliche Dublette(n)" : ""].filter(Boolean).join(" · ")} – bitte bestätigen, ändern oder löschen. Veraltetes nutzt die KI nur mit Vorbehalt.</div><button class="s" data-a="memChk">${mf.chk ? "Alle Einträge zeigen" : "Nur diese zeigen"}</button></div>`;
 }
 
-function vMore() {
-  const gpu = "gpu" in navigator,
-    oc = openConflicts();
-  return `<h1>Mehr</h1><h2>Daten übertragen (optional)</h2><div class="card">
-<p class="mut">Optional: Deine Geräte gleicht die Synchronisierung automatisch ab (weiter unten unter „Synchronisierung iPhone ↔ iPad“). Ein Backup brauchst du nur, um Daten ohne Synchronisierung auf ein anderes Gerät zu übertragen. Das Backup enthält auch vertrauliche Einträge – nur in einer <b>gesperrten Notiz</b> oder als Datei aufbewahren.</p>
-<div class="row"><button class="p" data-a="exp">Backup kopieren</button><button data-a="expFile">Als Datei sichern</button></div>
-<label style="display:block;margin-top:12px">Backup einfügen, prüfen und zusammenführen</label><textarea id="imp" placeholder="Backup-Text hier einfügen"></textarea><div class="row"><button data-a="chkImp">Backup prüfen</button><button data-a="imp">Zusammenführen</button></div><div id="impRes"></div>
-${PREIMP ? `<p class="mut">Rückgängig-Punkt vom ${new Date(PREIMP.at).toLocaleString("de-DE")} (${esc(PREIMP.label || "Import")}).</p><button data-a="undoImp">Letzten Import rückgängig machen</button>` : ""}</div>
-${IS_TEST && typeof demoCard === "function" ? demoCard() : ""}<h2>E-Mail-Antwort</h2><div class="card"><p class="mut">E-Mail-Text einfügen, Entwurf erstellen lassen, kopieren und selbst in Gmail senden. Ohne Zugriff auf dein Postfach.</p><button data-a="mail">E-Mail-Antwort entwerfen</button></div><h2>Finanzen</h2><div class="card"><p class="mut">Einnahmen, laufende Kosten, Liquidität und Prognose – nur auf deinen Geräten, ohne Bankverbindung.</p><button data-a="fin">Finanzen</button></div><h2>Stripe und Besucherzahlen</h2><div class="card"><p class="mut">Monatssummen aus Stripe und Besuche der Webseite – vom Hintergrund-Agenten nur lesend abgerufen.</p><button data-a="dat">Stripe und Besucherzahlen</button></div><h2>Lage und Fristen</h2><div class="card"><p class="mut">Alle Bereiche auf einen Blick und alle Fristen und Wiedervorlagen der nächsten 30 Tage an einer Stelle.</p><div class="row"><button data-a="lage">Lage und Fristen</button><button data-a="wp">Wochenplan</button></div></div><h2>Entscheidungen</h2><div class="card"><p class="mut">Optionen nach deinen Kriterien bewerten, Szenarien mit Finanzwirkung, Prüftermin und Trefferquote – die App empfiehlt, du entscheidest.</p><button data-a="dec">Entscheidungen</button></div><h2>Verwaltung</h2><div class="card"><p class="mut">Zusammengefasste Kennzahlen automatisch aus der Vivalink-Verwaltung übernehmen.</p><button data-a="kpi">Kennzahlen aus der Verwaltung</button></div><h2>Autonomie</h2><div class="card"><p class="mut">Ablauf der App, Stufen und deine widerrufbaren Berechtigungen.</p><button data-a="auto">Autonomie und Berechtigungen</button></div><h2>Hintergrund-Agent</h2><div class="card"><p class="mut">${agentUrl() ? "Arbeitet rund um die Uhr im Hintergrund, auch wenn deine Geräte aus sind: Eingang, Not-Aus, Stufen, Protokoll." : "Vorbereitet, noch nicht freigegeben."}</p><button data-a="agent">Hintergrund-Agent</button></div><h2>Synchronisierung iPhone ↔ iPad</h2><div class="card"><p class="mut">${syncUrl() ? "Ende-zu-Ende verschlüsselt. Hält deine Geräte automatisch auf demselben Stand." : "Vorbereitet, noch nicht freigegeben (kostenloser Speicher wird nach deiner Entscheidung eingerichtet)."}</p><button data-a="sync">Synchronisierung</button></div>
-<h2>Automatische Sicherung</h2><div class="card"><p>Die App legt täglich automatisch einen Sicherungspunkt auf diesem Gerät an (die letzten 7 Tage). Manuelle Backups sind nicht nötig.</p><button data-a="snaps">Sicherungspunkte anzeigen</button></div>
-<h2>Datenkonflikte</h2>${oc.length ? `<p class="mut">Derselbe Eintrag wurde auf zwei Geräten unterschiedlich geändert. Bis zu deiner Entscheidung gilt die neuere Version. Nichts wurde gelöscht.</p>` + oc.map(conflictHtml).join("") : '<div class="card mut">Keine offenen Konflikte.</div>'}
-<h2>Diagnose</h2><div class="card"><p>Technischer Zustand, Speichertest, Integritätsprüfung und Fehlerprotokoll. Der Diagnosebericht enthält keine Inhalte aus Gedächtnis, Aufgaben oder Kennzahlen.</p><button class="p" data-a="diag">Diagnose öffnen</button></div>
-<h2>Gerätetest für lokale KI</h2><div class="card">WebGPU: <b>${gpu ? "verfügbar" : "nicht verfügbar"}</b><p class="mut">${gpu ? "Dein Gerät kann voraussichtlich ein kleines lokales KI-Modell ausführen. Wie schnell es tatsächlich läuft, misst der KI-Test direkt darunter." : "Ohne WebGPU läuft keine lokale KI im Browser. Prüfe unter iOS Einstellungen › Apps › Safari › Erweitert › Funktionen, ob WebGPU aktiv ist."}</p></div>
-<h2>KI-Test</h2><div class="card"><p>Teste ein lokales KI-Modell auf diesem Gerät und halte die Ergebnisse fest. Deine Unternehmensdaten werden dabei nicht verändert.</p><button class="p" data-a="aiTest">KI-Test öffnen</button></div><h2>Gestaltung</h2><div class="card"><label>Akzentfarbe der App</label><input type="color" id="ac" value="${esc(S.accent || "#0f766e")}" style="height:48px;padding:4px"></div>
-<h2>Sicherheitskopie</h2><div class="card"><p class="mut">${SAFE ? "Automatische Kopie vom Stand vor dem Update auf Datenversion " + esc(SAFE.to || 2) + " vom " + new Date(SAFE.at).toLocaleDateString("de-DE") + ". Beim Wiederherstellen gehen später eingetragene Daten verloren (vorher wird ein Rückgängig-Punkt angelegt)." : "Keine automatische Sicherheitskopie vorhanden."}</p>${SAFE ? '<button data-a="restore">Stand vor dem Update wiederherstellen</button>' : ""}</div><h2>Datenschutz</h2>${privacyHtml()}<p class="mut">Version ${APP_VERSION} · Datenversion ${SCHEMA}</p>`;
+/* „Mehr“: kompakt gegliedert. Häufige Werkzeuge und Technik als Listenzeilen; selten Benötigtes eingeklappt.
+   Der Auf-/Zu-Zustand der Gruppen bleibt beim Neuaufbau der Ansicht erhalten (nur im Arbeitsspeicher). */
+const MORE_OPEN = new Set();
+const lrow = (a, icon, ton, title, sub, extra = "") => `<button class="lrow" data-a="${a}"${extra}>${icBox(icon, ton)}<div><b>${title}</b><span class="mut">${sub}</span></div><span class="chev">${ic("chevron")}</span></button>`;
+const mgrp = (id, icon, ton, title, sub, body) => `<details class="mgrp" id="mg-${id}"${MORE_OPEN.has(id) ? " open" : ""}><summary>${icBox(icon, ton)}<span>${title}<span class="mut">${sub}</span></span></summary>${body}</details>`;
+function syncLine() {
+  if (!syncUrl()) return "Vorbereitet, noch nicht freigegeben";
+  const st = typeof SYNC_STATE !== "undefined" ? SYNC_STATE : null;
+  if (!st) return "Ende-zu-Ende verschlüsselt · noch nicht gekoppelt";
+  if (st.revoked) return "Dieses Gerät ist abgemeldet";
+  return "Ende-zu-Ende verschlüsselt · " + (st.last ? "zuletzt " + new Date(st.last).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : "noch kein Abgleich");
 }
+function vMore() {
+  // aktueller Auf-/Zu-Zustand aus der Anzeige (das „toggle“-Ereignis kommt erst nach dem Neuaufbau an)
+  for (const d of document.querySelectorAll("details.mgrp")) d.open ? MORE_OPEN.add(d.id.slice(3)) : MORE_OPEN.delete(d.id.slice(3));
+  const gpu = "gpu" in navigator,
+    oc = openConflicts(),
+    th = themeGet();
+  return `<h1>Mehr</h1><p class="mut" style="margin:0 2px 4px">Werkzeuge, Geräte und Einstellungen.</p>
+${IS_TEST && typeof demoCard === "function" ? demoCard() : ""}<div class="sec">Werkzeuge</div><div class="lgrp">${lrow("fin", "finance", "gold", "Finanzen", "Einnahmen, laufende Kosten, Liquidität und Prognose – nur auf deinen Geräten")}${lrow("dat", "stripe", "blau", "Stripe und Besucherzahlen", "Monatssummen aus Stripe und Besuche der Webseite, nur lesend abgerufen")}${lrow("lage", "compass", "tuerkis", "Lage und Fristen", "Alle Bereiche und Fristen der nächsten 30 Tage")}${lrow("wp", "calendar", "mint", "Wochenplan", "Aufgaben und Zeitbedarf der Woche planen")}${lrow("dec", "decide", "violett", "Entscheidungen", "Optionen bewerten, Szenarien, Prüftermin – du entscheidest")}${lrow("kpi", "chart", "orange", "Kennzahlen aus der Verwaltung", "Zusammengefasste Kennzahlen automatisch übernehmen")}${lrow("mail", "mail", "rosa", "E-Mail-Antwort entwerfen", "Text einfügen, Entwurf kopieren, selbst in Gmail senden")}</div>
+<div class="sec">Automatik und Geräte</div><div class="lgrp">${lrow("agent", "agent", "tuerkis", "Hintergrund-Agent", agentUrl() ? esc(agentTile()) + " · Eingang, Not-Aus, Protokoll" : "Vorbereitet, noch nicht freigegeben")}${lrow("sync", "sync", "blau", "Synchronisierung iPhone ↔ iPad", esc(syncLine()))}${lrow("auto", "shield", "mint", "Autonomie und Berechtigungen", "Ablauf, Stufen und widerrufbare Berechtigungen")}${lrow("snaps", "backup", "grau", "Automatische Sicherung", "Täglicher Sicherungspunkt der letzten 7 Tage – manuelle Backups sind nicht nötig")}</div>
+${oc.length ? `<h2>Datenkonflikte</h2><p class="mut">Derselbe Eintrag wurde auf zwei Geräten unterschiedlich geändert. Bis zu deiner Entscheidung gilt die neuere Version. Nichts wurde gelöscht.</p>` + oc.map(conflictHtml).join("") : ""}
+<div class="sec">Technik</div><div class="lgrp">${lrow("diag", "pulse", "rosa", "Diagnose", "Zustand, Speichertest, Integritätsprüfung, Fehlerprotokoll – ohne Inhalte")}${lrow("aiTest", "cpu", "violett", "KI-Test auf diesem Gerät", "WebGPU: " + (gpu ? "verfügbar" : "nicht verfügbar") + " · lokales Modell testen, Daten bleiben unverändert")}<div class="lrow">${icBox("conflict", oc.length ? "orange" : "grau")}<div><b>Datenkonflikte</b><span class="mut">${oc.length ? oc.length + " offen – siehe oben" : "Keine offenen Konflikte."}</span></div></div></div>
+<div class="sec">Darstellung</div><div class="card"><label>Erscheinungsbild</label><div class="seg" role="group" aria-label="Erscheinungsbild">${Object.entries(THEMES)
+    .map(([k, n]) => `<button class="${th === k ? "on" : ""}" data-a="theme" data-id="${k}"${th === k ? ' aria-pressed="true"' : ' aria-pressed="false"'}>${n}</button>`)
+    .join("")}</div><label for="ac">Akzentfarbe der App</label><input type="color" id="ac" value="${esc(S.accent || "#0f766e")}" style="height:48px;padding:4px"></div>
+<div class="sec">Selten benötigt</div>${mgrp(
+    "daten",
+    "transfer",
+    "grau",
+    "Daten übertragen (optional)",
+    "Backup kopieren, als Datei sichern oder einfügen",
+    `<p class="mut">Deine Geräte gleicht die Synchronisierung automatisch ab. Ein Backup brauchst du nur, um Daten ohne Synchronisierung auf ein anderes Gerät zu übertragen. Es enthält auch vertrauliche Einträge – nur in einer <b>gesperrten Notiz</b> oder als Datei aufbewahren.</p>
+<div class="row"><button class="p" data-a="exp">Backup kopieren</button><button data-a="expFile">Als Datei sichern</button></div>
+<label style="display:block;margin-top:12px" for="imp">Backup einfügen, prüfen und zusammenführen</label><textarea id="imp" placeholder="Backup-Text hier einfügen"></textarea><div class="row"><button data-a="chkImp">Backup prüfen</button><button data-a="imp">Zusammenführen</button></div><div id="impRes"></div>
+${PREIMP ? `<p class="mut">Rückgängig-Punkt vom ${new Date(PREIMP.at).toLocaleString("de-DE")} (${esc(PREIMP.label || "Import")}).</p><button data-a="undoImp">Letzten Import rückgängig machen</button>` : ""}`,
+  )}${mgrp(
+    "kopie",
+    "lock",
+    "grau",
+    "Sicherheitskopie vor dem Update",
+    SAFE ? "Vorhanden vom " + new Date(SAFE.at).toLocaleDateString("de-DE") : "Keine vorhanden",
+    `<p class="mut">${SAFE ? "Automatische Kopie vom Stand vor dem Update auf Datenversion " + esc(SAFE.to || 2) + " vom " + new Date(SAFE.at).toLocaleDateString("de-DE") + ". Beim Wiederherstellen gehen später eingetragene Daten verloren (vorher wird ein Rückgängig-Punkt angelegt)." : "Keine automatische Sicherheitskopie vorhanden."}</p>${SAFE ? '<button data-a="restore">Stand vor dem Update wiederherstellen</button>' : ""}`,
+  )}${mgrp("schutz", "shield", "grau", "Datenschutz", "Welche Daten wohin gehen", privacyHtml())}<p class="mut" style="text-align:center;margin-top:18px">Version ${APP_VERSION} · Datenversion ${SCHEMA}</p>`;
+}
+document.addEventListener(
+  "toggle",
+  (e) => {
+    const d = e.target;
+    if (!d || !d.matches || !d.matches("details.mgrp")) return;
+    const id = d.id.slice(3);
+    if (d.open) MORE_OPEN.add(id);
+    else MORE_OPEN.delete(id);
+  },
+  true,
+);
 
+let LAST_ACC = null;
 function render() {
   const v = { home: vHome, tasks: vTasks, memory: vMem, studio: vStudio, ai: vKi, more: vMore }[tab]();
   $("#app").innerHTML = (IS_TEST ? '<div class="testbar">TESTVERSION · nur künstliche Testdaten · getrennt von deiner Vivalink AI</div>' : "") + v;
-  document.documentElement.style.setProperty("--ac", S.accent || "#0f766e");
-  $("#nav").innerHTML = [
-    ["home", "Start"],
-    ["tasks", "Aufgaben"],
-    ["memory", "Gedächtnis"],
-    ["studio", "Studio"],
-    ["ai", "KI-Chat"],
-    ["more", "Mehr"],
-  ]
-    .map((x) => `<button class="${tab === x[0] ? "on" : ""}" data-a="tab" data-id="${esc(x[0])}">${x[1]}</button>`)
-    .join("");
+  const acc = S.accent || "#0f766e";
+  if (acc !== LAST_ACC) {
+    document.documentElement.style.setProperty("--ac", acc);
+    LAST_ACC = acc;
+  }
+  const navEl = $("#nav");
+  if (navEl.dataset.tab !== tab || !navEl.firstChild) {
+    navEl.dataset.tab = tab;
+    navEl.innerHTML = [
+      ["home", "Start", "home"],
+      ["tasks", "Aufgaben", "tasks"],
+      ["memory", "Gedächtnis", "memory"],
+      ["studio", "Studio", "studio"],
+      ["ai", "KI-Chat", "chat"],
+      ["more", "Mehr", "more"],
+    ]
+      .map((x) => `<button class="${tab === x[0] ? "on" : ""}" data-a="tab" data-id="${esc(x[0])}"${tab === x[0] ? ' aria-current="page"' : ""}>${ic(x[2])}<span>${x[1]}</span></button>`)
+      .join("");
+  }
   if (tab === "studio") paintThumbs();
 }
 const sheet = (h) => {

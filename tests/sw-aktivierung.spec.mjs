@@ -144,7 +144,7 @@ test.describe("im Browser", () => {
       await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 10_000 }).toBe(true);
       const alt = await page.evaluate(async () => (await caches.keys()).filter((k) => k.startsWith("vivalink-")));
       // neue Version veröffentlichen: nur die Versionsnummer des Service Workers ändert sich
-      for (const f of ["index.html", "sw.js", "manifest.webmanifest", "icon-180.png", "icon-512.png", "js", "brand"]) cpSync(f, join(tmp, f), { recursive: true });
+      for (const f of ["index.html", "sw.js", "manifest.webmanifest", "icon-167.png", "icon-180.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "favicon.png", "js", "brand"]) cpSync(f, join(tmp, f), { recursive: true });
       writeFileSync(join(tmp, "sw.js"), SRC.replace(/const VERSION = "[^"]+";/, 'const VERSION = "99.0.0";'));
       await stopAll();
       await serve(tmp);
