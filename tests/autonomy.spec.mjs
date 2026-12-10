@@ -27,7 +27,7 @@ test("Freigaben nur durch den Gründer: Zyklus gibt nie automatisch frei – auc
     return save();
   });
   const rep = await page.evaluate(() => runCycle("test"));
-  expect(rep.steps.map((s) => s.k)).toEqual(["erfassen", "analysieren", "aufgaben", "massnahmen", "entwuerfe", "freigaben", "ausfuehren", "pruefen"]);
+  expect(rep.steps.map((s) => s.k)).toEqual(["erfassen", "analysieren", "aufgaben", "massnahmen", "entwuerfe", "freigaben", "ausfuehren", "pruefen", "lauf"]);
   expect(rep.steps.find((s) => s.k === "freigaben")).toMatchObject({ n: 0, note: "2 warten auf deine Freigabe" });
   expect((await state(page)).studio.posts.filter((p) => p.status === "freigegeben")).toHaveLength(0);
   const r = await page.evaluate(() => ({
