@@ -344,6 +344,9 @@ function factCheck(p, T = S) {
     W.push("Hinweis auf App-Download oder App-Store – nur verwenden, wenn in deinen Daten bestätigt (Anmeldung läuft über " + (T.studio.brand.website || "vivalink.me") + ")");
   if (/\b(\d+|hunderte|tausende|dutzende)\s+(mitglieder|nutzer|teilnehmer|leute|menschen)\b/i.test(all) && !/mitglieder|nutzer|teilnehmer/i.test(allowed)) W.push("Angabe zur Zahl von Mitgliedern oder Teilnehmenden – nur mit belegten Daten");
   if (p.pillar === "rueckblick" && !p.confirmed && !F.some((f) => f.kind === "meetup-wissen")) W.push("Rückblick: Angaben bitte selbst bestätigen („Angaben geprüft“ unter „Termin“)");
+  // ab 2.39: Rückblick nur mit Beleg der Durchführung (Entwurfsdatum ≠ Meetup-Termin; ein Entwurf ist kein Beleg)
+  if (typeof laufRueckblickUnbelegt === "function" && laufRueckblickUnbelegt(p)) W.push("Rückblick ohne Beleg: Dass das Meetup stattgefunden hat, ist nicht bestätigt (Teilnehmerzahl oder Bestätigung fehlt)");
+  else if (p.pruefen && p.status === "entwurf") W.push(String(p.pruefen).slice(0, 160));
   if (p.pillar === "meetup" && !F.some((f) => f.kind === "meetup")) W.push("Meetup-Beitrag ohne bestätigtes Meetup in den Daten");
   const u = T.meetup;
   if (p.pillar === "meetup" && u && u.place && u.date >= today() && !all.toLowerCase().includes(u.place.toLowerCase()))

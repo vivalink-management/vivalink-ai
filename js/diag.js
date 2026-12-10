@@ -183,10 +183,69 @@ async function runChecks() {
   return c;
 }
 const DL = { app: "App-Version", schema: "Datenversion", mode: "Anzeige", online: "Netz", sw: "Service Worker", caches: "Offline-Speicher", storage: "Speichertest", persist: "Vor Löschung geschützt", quota: "Speicherbelegung", gpu: "WebGPU", counts: "Datenumfang", backup: "Letztes Backup", safety: "Sicherungen", conflicts: "Datenkonflikte", synccodec: "Synchronisierung (Selbsttest)" };
+/* ---------- ab 2.39: Darstellung prüfen (Ursachenanalyse „Titel unscharf“) ----------
+   Misst auf dem echten Gerät statt zu raten: Geräteskalierung, Anzeigezoom von iOS, Seitenzoom, Home-Bildschirm-Modus,
+   sicherer Bereich, genaue Lage des Titels (Bruchteile von Bildpunkten) und Eigenschaften aller umgebenden Elemente,
+   die eine eigene Grafikebene erzwingen (Transformation, Filter, Transparenz, feste Position). Keine Inhalte. */
+const DS_NATIV = [640, 750, 828, 1080, 1125, 1170, 1179, 1206, 1242, 1284, 1290, 1320, 1536, 1620, 1640, 1668, 1488, 2048, 2064];
+function darstellung(doc = document, win = window) {
+  const dpr = win.devicePixelRatio || 1,
+    sw = win.screen ? win.screen.width : 0,
+    sh = win.screen ? win.screen.height : 0;
+  const vv = win.visualViewport;
+  const standalone = !!(win.navigator.standalone || (win.matchMedia && win.matchMedia("(display-mode: standalone)").matches));
+  const probe = doc.createElement("div");
+  probe.style.cssText = "position:absolute;visibility:hidden;padding-top:env(safe-area-inset-top,0px)";
+  doc.body.appendChild(probe);
+  const safe = parseFloat(getComputedStyle(probe).paddingTop) || 0;
+  probe.remove();
+  const h = doc.querySelector(".hdr h1");
+  const r = h ? h.getBoundingClientRect() : null;
+  const bruch = (v) => Math.abs(v * dpr - Math.round(v * dpr)) > 0.01;
+  const ebenen = [];
+  for (let e = h; e && e !== doc.documentElement; e = e.parentElement) {
+    const c = getComputedStyle(e);
+    const z = [c.transform !== "none" && "Transformation", c.filter !== "none" && "Filter", c.backdropFilter && c.backdropFilter !== "none" && "Hintergrundfilter", c.webkitBackdropFilter && c.webkitBackdropFilter !== "none" && "Hintergrundfilter", c.willChange !== "auto" && "will-change", Number(c.opacity) < 1 && "Transparenz", /fixed|sticky/.test(c.position) && "feste Position"].filter(Boolean);
+    if (z.length) ebenen.push((e.tagName || "").toLowerCase() + (e.className ? "." + String(e.className).split(" ")[0] : "") + ": " + [...new Set(z)].join(", "));
+  }
+  const cs = h ? getComputedStyle(h) : null;
+  const zoomIos = dpr > 1 && sw > 0 && !DS_NATIV.includes(Math.round(sw * dpr)) && !DS_NATIV.includes(Math.round(sh * dpr));
+  const D = {
+    geraet: sw + "×" + sh + " Punkte, Skalierung " + dpr + (zoomIos ? " (nicht nativ)" : ""),
+    fenster: win.innerWidth + "×" + win.innerHeight,
+    seitenzoom: vv ? Math.round(vv.scale * 1000) / 1000 : 1,
+    modus: standalone ? "Home-Bildschirm-App" : "Browser",
+    sicher: safe,
+    titel: r ? "x " + r.left.toFixed(2) + ", y " + r.top.toFixed(2) + ", " + r.width.toFixed(2) + "×" + r.height.toFixed(2) : "nicht gefunden",
+    schrift: cs ? cs.fontWeight + " " + cs.fontSize + " / " + cs.lineHeight + " · " + cs.fontFamily.split(",")[0] : "",
+    ebenen,
+  };
+  const U = [];
+  if (zoomIos) U.push({ k: "bad", t: "Anzeigezoom von iOS aktiv („Vergrößert“): Das Bild wird nicht in ganzen Bildpunkten dargestellt – alles wirkt leicht weich, besonders fette Schrift. Abhilfe nur in iOS: Einstellungen › Anzeige & Helligkeit › Anzeigezoom › „Standard“ (oder „Mehr Platz“)." });
+  if (vv && Math.abs(vv.scale - 1) > 0.001) U.push({ k: "bad", t: "Die Seite ist gezoomt (Faktor " + D.seitenzoom + "). Mit zwei Fingern zurück auf 100 % zoomen." });
+  if (r && (bruch(r.left) || bruch(r.top))) U.push({ k: "warn", t: "Titel liegt zwischen zwei Bildpunkten (y " + r.top.toFixed(2) + " bei Skalierung " + dpr + ") – kann Schrift weicher wirken lassen." });
+  if (bruch(safe)) U.push({ k: "warn", t: "Sicherer Bereich oben ist kein ganzer Bildpunkt (" + safe + ")." });
+  if (ebenen.length) U.push({ k: "warn", t: "Titel liegt in einer eigenen Grafikebene: " + ebenen.join("; ") + "." });
+  if (!U.length) U.push({ k: "ok", t: "Keine technische Ursache für Unschärfe messbar: ganzzahlige Lage, kein Zoom, keine Grafikebene. Wirkt der Titel trotzdem unscharf, bitte die Vergleichszeilen unten ansehen und melden, welche schärfer ist." });
+  D.ursachen = U;
+  return D;
+}
+const darstellungText = (D) => ["Darstellung:", "- Gerät: " + D.geraet, "- Fenster: " + D.fenster, "- Seitenzoom: " + D.seitenzoom, "- Modus: " + D.modus, "- Sicherer Bereich oben: " + D.sicher, "- Titel: " + D.titel, "- Schrift: " + D.schrift, "- Grafikebenen: " + (D.ebenen.join("; ") || "keine"), ...D.ursachen.map((u) => "- Befund: " + u.t)];
+function darstellungHtml(D) {
+  const V = [
+    ["A – wie jetzt", ""],
+    ["B – Schriftstärke 700", "font-weight:700"],
+    ["C – eigene Grafikebene", "transform:translateZ(0)"],
+    ["D – Schriftglättung Standard", "-webkit-font-smoothing:auto"],
+  ];
+  return `<h2>Darstellung prüfen</h2><div class="card" id="darstellung">${D.ursachen.map((u) => `<div class="rec ${u.k}" style="margin:4px 0">${esc(u.t)}</div>`).join("")}<div class="mut" style="margin-top:6px">Gerät ${esc(D.geraet)} · ${esc(D.modus)} · Seitenzoom ${esc(D.seitenzoom)} · Titel ${esc(D.titel)}</div>
+<div class="lsh">Vergleich (bitte auf dem iPhone ansehen)</div>${V.map(([n, st]) => `<div style="margin:6px 0"><div class="mut" style="font-size:12px">${n}</div><div style="font-size:17px;font-weight:800;line-height:22px;${st}">Vivalink Management AI</div></div>`).join("")}</div>`;
+}
 function diagText(c) {
   const lines = ["Vivalink Management AI – Diagnosebericht (ohne Inhalte)", "Erstellt: " + new Date().toISOString(), ""];
   for (const k in DL) lines.push(DL[k] + ": " + c[k]);
   lines.push("", "Integritätsprüfung:", ...(c.integrity.length ? c.integrity.map((i) => "- [" + i.code + "] " + i.msg) : ["- keine Auffälligkeiten"]));
+  if (c.darstellung) lines.push("", ...darstellungText(c.darstellung));
   lines.push("", "Technisches Protokoll (neueste zuerst):");
   const L = LOG.slice(-50).reverse();
   lines.push(...(L.length ? L.map((e) => `- ${new Date(e.at).toISOString()} ${e.level} ${e.code}${e.n ? " ×" + e.n : ""}: ${e.msg}`) : ["- leer"]));
@@ -194,12 +253,18 @@ function diagText(c) {
 }
 async function diagSheet() {
   const c = await runChecks();
+  try {
+    c.darstellung = darstellung();
+  } catch {
+    c.darstellung = null;
+  }
   const L = LOG.slice(-30).reverse();
   sheet(
     `<h1>Diagnose</h1><div class="card" id="diagChecks">${Object.keys(DL)
       .map((k) => `<div style="margin:3px 0 7px"><div class="mut">${DL[k]}</div><b data-check="${k}">${esc(c[k])}</b></div>`)
       .join("")}</div>
 <h2>Integritätsprüfung</h2>${c.integrity.length ? c.integrity.map((i) => `<div class="card rec ${i.sev >= 2 ? "bad" : "warn"}" data-issue="${esc(i.code)}">${esc(i.msg)}</div>`).join("") : '<div class="card rec ok" data-issue="none">Keine Auffälligkeiten.</div>'}
+${c.darstellung ? darstellungHtml(c.darstellung) : ""}
 ${actionsHtml()}
 <h2>Technisches Protokoll</h2>${L.length ? L.map((e) => `<div class="card ${e.level === "error" ? "rec bad" : e.level === "warn" ? "rec warn" : ""}" data-log="${esc(e.code)}"><div class="row sp"><b>${esc(e.code)}${e.n ? " ×" + e.n : ""}</b><span class="mut">${new Date(e.at).toLocaleString("de-DE")}</span></div><div class="mut">${esc(e.msg)}</div></div>`).join("") : '<p class="mut">Keine Einträge.</p>'}
 <p class="mut">Der Diagnosebericht enthält Versionen, Prüfergebnisse, Zähler und technische Meldungen, aber keine Inhalte. Du kannst ihn in einen Reparaturauftrag für Claude Code einfügen.</p>

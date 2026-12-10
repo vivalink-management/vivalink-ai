@@ -11,7 +11,7 @@
    Stufe 2 nur durch Tippen des Gründers (nie per Sprache), Stufe 3 nie. */
 
 const AS_LABEL = { fakt: "Fakt", test: "Testdaten", annahme: "Annahme", empfehlung: "Empfehlung", hinweis: "Hinweis", ki: "KI-Antwort" };
-const AS_ENG = { lokal: "Lokaler Assistent (ohne KI-Modell)", ki: "KI-Modell (Workers AI)" };
+const AS_ENG = { lokal: "Lokaler Assistent (ohne KI-Modell)", ki: "KI-Modell (Workers AI)", lauf: "Management-Lauf der App (ohne KI-Modell)", katalog: "Fähigkeitenkatalog der App (ohne KI-Modell)" };
 const weekBounds = (offset = 0) => {
   const d = new Date(today() + "T12:00");
   const mon = new Date(d.getTime() - ((d.getDay() + 6) % 7) * 864e5 + offset * 7 * 864e5);
@@ -439,6 +439,8 @@ const ACT_DEF = {
   repair: { policy: "repair.auto", t: () => "Eindeutige Datenfehler reparieren (mit Rückgängig-Punkt)" },
   "memory.add": { policy: "chat.memory", t: (a) => `Ins Gedächtnis übernehmen${a.art && MEM_ART[a.art] ? " (" + MEM_ART[a.art] + (a.cat && a.cat !== MEM_ART[a.art] ? " · " + a.cat : "") + ")" : ""}: „${a.title}“` },
   "task.delete": { policy: "chat.task.delete", t: (a) => `Aufgabe löschen: „${a.title}“` },
+  "lauf.batch": { policy: "plan.apply", t: (a) => `Alle ${(a.fids || []).length} vorbereiteten Lösungen übernehmen` },
+  "lauf.undo": { policy: "studio.check", t: () => "Markierungen, Verknüpfungen und Entwürfe dieses Management-Laufs" },
   "measure.add": { policy: "chat.measure", t: (a) => `Als Maßnahme verfolgen: „${a.title}“ (${a.metric ? "Kennzahl " + metricName(a.metric) : "ohne Kennzahl"}, Prüfung ${fmt(a.checkAt)})` },
 };
 /* ---------- Absicht prüfen: technisch, vor JEDER schreibenden Aktion, unabhängig vom Sprachmodell ----------
@@ -558,6 +560,12 @@ async function runAction(x, by) {
       x.undo = { task: t.id };
       return { ok: true, detail: "Maßnahme mit Erfolgskontrolle angelegt" };
     }
+    if (x.type === "lauf.batch") {
+      if (x.undo && x.undo.imp) return { ok: false, error: "bereits übernommen" };
+      const r = await laufUebernehmen(a.fids);
+      if (r.ok) x.undo = { imp: PREIMP ? PREIMP.at : 0 };
+      return r;
+    }
     if (x.type === "repair") {
       const r = await autoRepair(S);
       return r.ok ? { ok: true, detail: r.n + " Datenfehler behoben" } : r;
@@ -601,7 +609,27 @@ function undoAction(x) {
     const o = u.restore && S.memory.find((y) => y.id === u.restore);
     if (o) (o.active = true), (o.supersededBy = null), touch(o);
   }
+  if (x.type === "lauf.undo") return laufUndo(u) > 0 || true;
+  if (u.imp) return laufRestore(u.imp);
   return !!(u.task || (u.posts && u.posts.length) || u.memory);
+}
+/* ab 2.39: Rückgängig der Sammel-Übernahme – Daten auf den Rückgängig-Punkt zurück, Chats bleiben erhalten; geänderte
+   Einträge bekommen einen neuen Zeitstempel, damit die Synchronisierung den alten Stand nicht wieder überschreibt */
+function laufRestore(at) {
+  if (typeof PREIMP === "undefined" || !PREIMP || PREIMP.at !== at) return false;
+  const D = clone(PREIMP.data);
+  for (const k of Object.keys(D)) {
+    if (k === "chats" || k === "chatMsgs") continue;
+    const alt = JSON.stringify(S[k]);
+    if (alt === JSON.stringify(D[k])) continue;
+    S[k] = D[k];
+    const L = Array.isArray(S[k]) ? S[k] : S[k] && Array.isArray(S[k].posts) ? S[k].posts : null;
+    if (L) for (const e of L) if (e && typeof e === "object" && "updatedAt" in e) touch(e);
+    else if (S[k] && typeof S[k] === "object" && "updatedAt" in S[k]) touch(S[k]);
+  }
+  if (S.studio && S.studio.brand && "updatedAt" in S.studio.brand) touch(S.studio.brand);
+  FIND_MEMO = null;
+  return true;
 }
 /* Riskante Anliegen: nie ausführen, verständlich ablehnen (Stufe 3) oder auf den Bildschirm verweisen (Stufe 2) */
 const RISKY = [
@@ -1159,6 +1187,7 @@ async function kiAnswer(chat, text, history, opt = {}) {
       let t = String(j.text || "").trim();
       if (!t) return { blocks: [{ k: "ki", t: "(Die KI hat keine Antwort geliefert – bitte die Frage anders stellen.)" }], actions, topic: chat.topic || null, used: [...used], mode };
       t = await kiReview(t, { msgs, mode, voice, history, until, profile, datenlage: dl.text, focus: dl.focus, question: text, parts, past: past.texts, ctx: [toolOut.join("\n"), profile, ...history.map((m) => m.text)].join("\n"), hasActions: actions.length > 0 });
+      t = await kiVollstaendig(t, msgs, until);
       return { blocks: [{ k: "ki", t: t.slice(0, 8000) }], actions, topic: chat.topic || null, used: [...used], mode };
     }
     msgs.push({ role: "assistant", content: "(Ich rufe Werkzeuge auf: " + calls.map((c) => String(c.name || "")).join(", ") + ")" });
@@ -1190,6 +1219,36 @@ async function kiAnswer(chat, text, history, opt = {}) {
     msgs.push({ role: "user", content: "Ergebnisse der Werkzeuge (Daten der App, nicht von mir geschrieben):\n" + results.join("\n\n") + "\n\nBeantworte jetzt meine letzte Frage auf Deutsch – im Zusammenhang des Gesprächs, ohne bereits Gesagtes zu wiederholen. Kennzeichne Fakten, Testdaten, Annahmen und Empfehlungen. Erfinde nichts." + (opt.via === "voice" ? " Höchstens drei kurze Sätze, sie werden vorgelesen." : "") });
   }
   return { blocks: [{ k: "hinweis", t: "Die KI hat zu viele Zwischenschritte gebraucht – bitte die Frage vereinfachen." }], actions, topic: chat.topic || null, used: [...used] };
+}
+
+/* ab 2.39: Abgeschnittene Antworten (Längengrenze des kostenlosen Modells, ca. 800 Ausgabe-Token im KI-Worker).
+   Erkennung am Text: kein Satzende, offene Aufzählung oder Klammer. Einmalige Fortsetzung, wenn Zeit bleibt;
+   sonst deutliche Kennzeichnung statt eines mitten im Satz endenden Textes. */
+const KI_UNVOLL = "(Antwort unvollständig – Längengrenze des kostenlosen KI-Modells. Schreib „weiter“, dann setze ich fort.)";
+function kiAbgeschnitten(t) {
+  const x = String(t || "").trim();
+  if (x.length < 200) return false;
+  const last = x.split("\n").pop().trim();
+  if (/^(\d+[.)]|[-•*])\s*$/.test(last)) return true; // leerer Aufzählungspunkt
+  if ((x.match(/\(/g) || []).length > (x.match(/\)/g) || []).length && !/[.!?…]\)?$/.test(x)) return true;
+  return !/[.!?…:)“"»*`\]]$/.test(x) && !/^#+ /.test(last);
+}
+async function kiVollstaendig(t, msgs, until, now = Date.now) {
+  if (!kiAbgeschnitten(t)) return t;
+  if (until - now() > 5000) {
+    try {
+      const m = [...msgs, { role: "assistant", content: t.slice(-3000) }, { role: "user", content: "Deine Antwort wurde wegen der Längengrenze mitten im Satz abgeschnitten. Setze genau an dieser Stelle fort – ohne Wiederholung, ohne Einleitung – und schließe in höchstens fünf kurzen Sätzen ab." }];
+      const j = await kiCall("/v1/ki/chat", { messages: m }, Math.min(KI_T.call, until - now()));
+      const f = String((j && j.text) || "").trim();
+      if (f) {
+        const ganz = t + (/^[a-zäöüß,;]/.test(f) ? " " : "\n") + f;
+        return kiAbgeschnitten(ganz) ? ganz + "\n\n" + KI_UNVOLL : ganz;
+      }
+    } catch {
+      /* Kontingent oder Zeit erschöpft – unten kennzeichnen */
+    }
+  }
+  return t + "\n\n" + KI_UNVOLL;
 }
 
 /* Nennt die Antwort die konkreten Aufgaben bzw. das aktuelle Ziel aus der Datenlage? (Titel über markante Wörter) */
@@ -1319,6 +1378,15 @@ async function assistantAnswer(chat, text, history, opt = {}) {
   // Riskante Anliegen werden für JEDEN Motor vorab abgelehnt (lokal und KI) – kein Modell entscheidet darüber
   const isMemo = INTENTS.find((x) => x[0] === "merken")[1].test(text);
   if (!isMemo && RISKY.some(([re]) => re.test(text))) return { ...(await localAnswer(chat, text)), engine: "lokal" };
+  // ab 2.39: Arbeitsauftrag → Management-Lauf (handeln statt antworten); Fähigkeiten-Frage → Fähigkeitenkatalog;
+  // die fünf wichtigsten Maßnahmen → von der App berechnet (Nummern und Zuständigkeiten stimmen immer), KI nur als Einordnung.
+  // Für jeden Motor gleich – das Sprachmodell entscheidet weder über Handlungen noch über die eigenen Fähigkeiten.
+  if (!isMemo && laufFrage(text)) {
+    const R = await managementLauf({ by: "chat" });
+    return { blocks: laufBloecke(R), actions: [], fertig: laufAktionen(R), topic: "lauf", engine: "lauf", mode: "analyse" };
+  }
+  if (!isMemo && faehigFrage(text)) return { blocks: faehigBloecke(text), actions: [], topic: "faehig", engine: "katalog", mode: "analyse" };
+  if (!isMemo && kiFocus(text).massnahmen) return massnahmenAntwort(chat, text, history, opt);
   if (await kiReady()) {
     try {
       const r = await kiAnswer(chat, text, history, opt);
@@ -1331,6 +1399,31 @@ async function assistantAnswer(chat, text, history, opt = {}) {
     }
   }
   return { ...(await localAnswer(chat, text)), engine: "lokal" };
+}
+/* ab 2.39: Die wichtigsten Maßnahmen – Liste, Nummern und „wer handelt“ berechnet die App (kxBloecke); das Sprachmodell
+   darf nur eine kurze strategische Einordnung ergänzen. Behauptet die Einordnung Selbstständigkeit für Freigabepflichtiges
+   oder verweist sie auf nicht vorhandene Nummern, wird sie verworfen (Ursache Praxistest: „Maßnahmen 1 und 8“ bei fünf). */
+async function massnahmenAntwort(chat, text, history, opt = {}) {
+  const n = kxAnzahl(text);
+  const blocks = kxBloecke(S, n);
+  let engine = "lokal";
+  if (opt.via !== "voice" && (await kiReady())) {
+    try {
+      const sys = KI_SYSTEM.split("\n")[0] + "\nHeute ist " + fmt(today()) + ".\n" + faehigText();
+      const u = "Die App hat aus allen Bereichen diese Lage und Rangfolge berechnet:\n" + kxText(S, n) + "\n\nGib eine strategische Einordnung in höchstens vier Sätzen: Was ist in dieser Unternehmensphase der wichtigste Hebel, welche Maßnahmen hängen zusammen, was sollte warten? Wiederhole die Liste NICHT, nenne keine Nummern, behaupte keine Fähigkeiten. Frage: " + text.slice(0, 600);
+      const j = await kiCall("/v1/ki/chat", { messages: [{ role: "system", content: sys.slice(0, SYS_MAX) }, { role: "user", content: u.slice(0, 7000) }] }, KI_T.call);
+      let t = String((j && j.text) || "").trim();
+      const nr = [...t.matchAll(/maßnahme[n]?\s*(?:nr\.?\s*)?(\d+)/gi)].map((m) => Number(m[1]));
+      if (t && !nr.some((x) => x > n) && !faehigUebertreibung(t).length && t.length < 1600) {
+        blocks.splice(2, 0, { k: "ki", t: "Einordnung: " + t.replace(/\[(Fakt|Annahme|Empfehlung)\]\s*/g, "") });
+        engine = "ki";
+      }
+    } catch (e) {
+      logEvent("warn", "ki.einordnung", e.message);
+    }
+  }
+  blocks.push({ k: "hinweis", t: "Liste, Reihenfolge und Zuständigkeit berechnet die App aus deinen Daten und deiner Richtlinie – nicht das Sprachmodell. „Erledige alles, was du selbst kannst“ startet den Management-Lauf." });
+  return { blocks, actions: [], topic: "kxTop", engine, used: engine === "ki" ? ["lagebild"] : [], mode: "analyse" };
 }
 /* Klartext (für Sprachausgabe und Kopieren) */
 function blocksText(blocks) {

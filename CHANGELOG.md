@@ -1,5 +1,54 @@
 # Änderungsprotokoll
 
+## 2.39.0 (10.12.2026) – Fähigkeitenkatalog, handelnder Chat (Management-Lauf), strategische Maßnahmen
+
+- **Fähigkeitenkatalog** (`js/faehig.js`, neu): eine gemeinsame Grundlage für Berechtigungsprüfung, KI-Kontext,
+  Ausführung und Anzeige. Sechs Kategorien (selbstständig / mit Rückgängig / Freigabe / fehlende Angaben / technisch
+  nicht möglich / bewusst ausgeschlossen); nie großzügiger als die Richtlinie. Die Frage „Was kannst du selbstständig,
+  auch wenn iPhone und iPad aus sind?“ beantwortet die App vollständig aus dem Katalog (Agent getrennt von der App,
+  Ende-zu-Ende-Grenze erklärt). Neue Karte „Fähigkeiten“ unter Mehr › Autonomie.
+- **Handelnder Chat** (`js/lauf.js`, neu): „Erledige alles, was du selbst kannst …“ startet einen Management-Lauf.
+  - Er erledigt Erlaubtes mit Protokoll: Reparatur, Prüfmarkierung unbelegter oder veralteter Entwürfe, Verknüpfung
+    mit vorhandenen Aufgaben, Entwürfe aus Fakten und eine erneute Webseiten-Prüfung durch den Agenten.
+  - Er prüft das Ergebnis am Datenstand und bereitet den Rest vor.
+  - Er berichtet getrennt: erledigt / freigabebereit / wartet / technisch nicht möglich / nicht erlaubt / nicht nötig.
+  - Mit „Alle übernehmen“ (ein Tipp, Rückgängig-Punkt) und „Rückgängig“.
+  - Ohne neue Daten führt er nichts doppelt aus, bei Not-Aus führt er nichts aus.
+  - Er läuft auch beim Öffnen der App, höchstens alle 6 Stunden.
+- **Strategie:**
+  - Die Veröffentlichungsreife der Kunden-App ist vor dem Start die wichtigste Maßnahme. Die Prüfliste umfasst
+    Starttermin, App-Store-Freigabe, Anmeldeweg, Startregion und erstes Meetup mit App-Nutzern.
+  - Meetup-Aufgaben werden gebündelt. Ursache (unbelegtes Meetup) und Folge (Rückblick-Entwurf) bilden eine Maßnahme.
+  - Überfällige Aufgaben erscheinen nicht doppelt.
+  - Gewichtung nach Phase: Startvorbereitung kommt vor Reichweite.
+  - Neue ehrliche Zuständigkeit „auf deinen Auftrag“ statt „selbst“.
+  - Bei der Maßnahmen-Frage berechnet die App genau die erfragte Zahl. Der KI-Kommentar wird verworfen, wenn er falsche
+    Nummern nennt oder Freigabepflichtiges als selbstständig bezeichnet.
+- **Gedächtnis:**
+  - Für ein leeres Ziel gibt es einen begründeten Zielvorschlag aus Phase und Startregion: ohne Zahlen und Termine,
+    nur als Einschätzung, auf deinen Tipp.
+  - Ursache leerer „bestätigter“ Einträge behoben: Das Formular verlangte nur einen Titel. Ein Eintrag ohne Inhalt
+    lässt sich nicht mehr als bestätigt speichern.
+  - Die Region wird auch aus „Standort“, „Sitz“ und „startet zuerst in“ erkannt.
+- **Instagram:**
+  - Rückblick-Entwürfe ohne Beleg der Durchführung erhalten einen Warnhinweis.
+  - Archivieren ist vorbereitet (Inhalt bleibt).
+  - Meetup-Status getrennt: geplant / Ort fehlt / durchgeführt (belegt) / unbelegt / abgesagt.
+  - Das Beitragsdatum ist nicht der Meetup-Termin.
+- **Finanzen:**
+  - Eine Zahlungsbestätigung wird der Rechnung zugeordnet und nicht als zweite Ausgabe gezählt.
+  - „Frist = Eingangsdatum der E-Mail“ wird beanstandet.
+  - Der Lauf nennt die markierten Fälle.
+  - Unbekannt bleibt unbekannt, nicht 0 €.
+- **Lernen:** Erkenntnisse in Worten, nur aus echten Rückmeldungen. Ausdrücklich ohne Modelltraining.
+- **Abgeschnittene KI-Antworten:**
+  - Ursache: Ausgabegrenze des kostenlosen Modells.
+  - Die App erkennt sie, lässt sie einmal fortsetzen oder kennzeichnet sie deutlich als unvollständig.
+- **Unschärfe des Titels:**
+  - Neue Prüfung unter Mehr › Diagnose › Darstellung prüfen. Sie misst auf dem Gerät Anzeigezoom von iOS, Seitenzoom,
+    Lage in Bruchteilen von Bildpunkten und Grafikebenen, mit Vergleichszeilen.
+  - Bewusst keine weitere vermutete Korrektur (`docs/DARSTELLUNG.md`).
+
 ## 2.38.0 (10.12.2026) – bereichsübergreifendes Lagebild, Phasenlogik, Lernen aus Rückmeldungen, ehrlichere Finanzen
 
 - **Lagebild über alle Bereiche** (`js/kontext.js`, neu): Aufgaben, Empfehlungen, Gedächtnis, Kennzahlen, Meetup,

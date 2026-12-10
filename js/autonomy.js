@@ -57,6 +57,7 @@ const CYCLE = [
   ["freigaben", "Freigaben einholen"],
   ["ausfuehren", "Freigegebenes ausführen"],
   ["pruefen", "Ergebnisse prüfen"],
+  ["lauf", "Management-Lauf: erledigen, vorbereiten, Ergebnis prüfen"],
 ];
 let CYCLE_BUSY = null;
 /* Nie zwei Durchläufe gleichzeitig (z. B. Start und Wiederöffnen): der zweite wartet auf den ersten */
@@ -113,6 +114,12 @@ async function cycleOnce(reason, T) {
   if (!reps.some((r) => r.wk === wk)) {
     const w = weeklyReport(T);
     await kvPut("reports", [{ wk, at: Date.now(), text: w.text }, ...reps].slice(0, 8));
+  }
+  // 9. ab 2.39: Management-Lauf beim Öffnen (höchstens alle 6 Stunden; Not-Aus und Wiederholungsschutz im Lauf selbst)
+  if (T === S && typeof laufBeimStart === "function") {
+    const L = await laufBeimStart().catch(() => null);
+    if (L) step("lauf", L.erledigt.length, L.erledigt.length + " erledigt · " + L.vorbereitet.length + " freigabebereit · " + L.wartet.length + " warten auf Angaben" + (L.notaus ? " · Not-Aus: nichts ausgeführt" : ""));
+    else step("lauf", null, "vor Kurzem gelaufen (höchstens alle 6 Stunden)");
   }
   await kvPut("cycle-last", rep);
   return rep;
@@ -386,6 +393,7 @@ async function autonomySheet(extra = "") {
         }).join("") + `<div class="mut" style="margin-top:4px">Zuletzt: ${new Date(last.at).toLocaleString("de-DE")}</div>`
       : '<div class="mut">Noch nicht gelaufen.</div>'
   }<button class="s" data-a="auCycle" style="margin-top:6px">Jetzt durchlaufen</button></div>
+<h2>Fähigkeiten</h2>${typeof faehigHtml === "function" ? faehigHtml() : ""}
 <h2>Berechtigungen</h2><div class="card">${
     G.length
       ? G.map((g) => `<div class="row sp" style="flex-wrap:nowrap"><div><b>${esc(grantName(g.action))}</b>${GRANTABLE[g.action] ? "" : `<div class="mut">${POLICY[g.action] && POLICY[g.action].never ? "Dauerhaft untersagt (Richtlinie)" : "Abgeschaltet – nur du gibst frei"} – wirkt nicht mehr; bitte widerrufen.</div>`}<div class="mut">bis ${fmt(g.until)} · höchstens ${g.max} pro ${g.per === "tag" ? "Tag" : "Woche"} · bisher ${grantUsed(g)} genutzt</div></div><button class="s" data-a="auRevoke" data-id="${esc(g.id)}">Widerrufen</button></div>`).join("")

@@ -93,6 +93,24 @@ const LSG_MEM_FEHLT = {
   erfahrung: "Was passiert ist und was du daraus gelernt hast",
   fakt: "Die Aussage selbst (z. B. Wert, Ort, Zeitpunkt) und woher sie stammt",
 };
+/* ab 2.39: begründeter Zielvorschlag aus Phase und bestätigter Region – ohne erfundene Zahlen oder Termine.
+   Er wird nur als Einschätzung (nicht „bestätigt“) übernommen; Zielwert und Frist legt der Gründer fest. */
+const LSG_ZIEL = {
+  vor_start: (o) => "Kunden-App veröffentlichen und " + o + " das erste Meetup mit Nutzern der neuen App durchführen",
+  start: (o) => o + " die ersten Registrierungen der neuen App gewinnen und das erste Meetup mit App-Nutzern durchführen",
+  kunden: (o) => "Neue Nutzer " + o + " zur ersten Meetup-Teilnahme führen",
+  meetups: (o) => "Regelmäßige Meetups " + o + " mit wiederkehrenden Teilnehmenden",
+  umsatz: () => "Erste regelmäßige Einnahmen aus bestätigten Zahlungen",
+};
+function lsgZielVorschlag(T = S) {
+  const ph = typeof kxPhase === "function" ? kxPhase(T) : null;
+  if (!ph || !LSG_ZIEL[ph.id]) return null;
+  const o = ph.region ? "in " + ph.region.ort : "in der Startregion";
+  return {
+    text: "Vorschlag: " + LSG_ZIEL[ph.id](o) + ". Zielwert und Frist legst du fest. Begründung: Phase „" + ph.name + "“" + (ph.region ? ", Startregion " + ph.region.ort + " (" + ph.region.quellen[0] + ")" : "") + ".",
+    quelle: "Phase" + (ph.region ? " und Startregion" : ""),
+  };
+}
 function memErgaenzung(m, T = S) {
   const w = memWords(m.title);
   let best = null,
@@ -106,6 +124,10 @@ function memErgaenzung(m, T = S) {
       if (hit / w.length >= 0.5 && hit > bs) (best = x), (bs = hit);
     }
   if (best) return { text: String(best.text).trim().slice(0, 600), quelle: best.title, id: best.id };
+  if (memArt(m) === "ziel") {
+    const z = lsgZielVorschlag(T);
+    if (z) return { text: z.text, quelle: z.quelle, vorschlag: true };
+  }
   return { fehlt: LSG_MEM_FEHLT[memArt(m)] || LSG_MEM_FEHLT.fakt };
 }
 
@@ -154,10 +176,10 @@ function lsgVorbereitet(f, T = S) {
     const L = memLive(T).filter(memIncomplete);
     const E = L.map((m) => ({ m, e: memErgaenzung(m, T) }));
     const ok = E.filter((x) => x.e.text);
-    const teile = E.slice(0, 3).map((x) => (x.e.text ? `„${x.m.title}“: Inhalt aus dem bestätigten Eintrag „${x.e.quelle}“` : `„${x.m.title}“ – es fehlt: ${x.e.fehlt}`));
+    const teile = E.slice(0, 3).map((x) => (x.e.vorschlag ? `„${x.m.title}“: ${x.e.text}` : x.e.text ? `„${x.m.title}“: Inhalt aus dem bestätigten Eintrag „${x.e.quelle}“` : `„${x.m.title}“ – es fehlt: ${x.e.fehlt}`));
     if (!ok.length) return { fehlt: teile.join(" · ") };
     return {
-      t: teile.join(" · ") + ". Übernommene Texte gelten als Einschätzung, bis du sie bestätigst.",
+      t: teile.join(" · ").replace(/\.$/, "") + ". Übernommene Texte gelten als Einschätzung, bis du sie bestätigst.",
       label: "Ergänzungen übernehmen",
       apply: (T2) =>
         ok.reduce((n, x) => {
@@ -165,7 +187,7 @@ function lsgVorbereitet(f, T = S) {
           if (!m || !memIncomplete(m)) return n;
           m.text = x.e.text;
           m.status = "estimate";
-          m.changeReason = "Ergänzt aus dem bestätigten Eintrag „" + x.e.quelle + "“ (vorbereitet von der App, übernommen durch dich)";
+          m.changeReason = x.e.vorschlag ? "Zielvorschlag der App aus " + x.e.quelle + " (übernommen durch dich, noch nicht bestätigt)" : "Ergänzt aus dem bestätigten Eintrag „" + x.e.quelle + "“ (vorbereitet von der App, übernommen durch dich)";
           touch(m);
           return n + 1;
         }, 0),
@@ -220,6 +242,7 @@ function lsgVorbereitet(f, T = S) {
       },
     };
   }
+  if (f.id === "mt-past" && T.meetup && T.meetup.date) return { fehlt: "Hat das Meetup am " + fmt(T.meetup.date) + " stattgefunden? Wenn ja: Teilnehmerzahl unter Kennzahlen; wenn nein: kurz im Gedächtnis „abgesagt“ vermerken – danach Datum und Ort des nächsten Meetups." };
   if (f.id === "mt-ms") return { fehlt: f.why[0].replace(/^Fehlt: /, "").replace(/\.\s*$/, "") + " des nächsten Meetups – nur du kennst diese Angaben." };
   return null;
 }
@@ -376,6 +399,11 @@ ${h("Ergebnis")}${z(B.erledigt, "Hinweis danach verschwunden")}${z(B.teilweise, 
 ${h("Wirksamkeit")}${z(B.dauerhaft, "Seit über 7 Tagen nicht wieder aufgetreten")}${z(B.rueckfall, "Nach der Lösung erneut aufgetreten")}${z(L.wirksam + " / " + L.massnahmen, "Maßnahmen mit Wirkung (deine Auswertung)")}
 ${h("Deine Rückmeldungen")}${z(L.spaeter, "Zurückgestellt („Später“)")}${z(B.wiederholtZurueck, "Mehrfach zurückgestellt")}${z(L.nicht, "Nicht relevant")}${z(L.bleibt, "Bestehen seit über 21 Tagen")}${z(L.mitErgebnis + " / " + L.entscheidungen, "Entscheidungen mit festgehaltenem Ergebnis")}
 <div class="mut" style="margin-top:6px">${esc(wirk)}</div>
+${(() => {
+    const E = lernErkenntnisse(T);
+    return h("Erkenntnisse") + (E.length ? `<ul class="austl">${E.map((e) => `<li>${esc(e.t)}</li>`).join("")}</ul>` : '<div class="mut">Noch keine belastbaren Erkenntnisse – sie entstehen aus deinen Rückmeldungen und den Ergebnissen übernommener Lösungen.</div>');
+  })()}
+<div class="mut" style="margin-top:6px">Kein Modelltraining: Das kostenlose Sprachmodell bleibt unverändert. Gelernt wird über gespeicherte Rückmeldungen, Ergebnisse und Rangfolge – nachvollziehbar und synchronisiert.</div>
 <div class="mut" style="margin-top:6px"><b>So wirkt das Gelernte:</b> Mehrfach Zurückgestelltes rückt nach hinten und gilt nicht mehr als dringend; Abgelehntes kommt nur zurück, wenn es dringender wird; was nach einer Lösung wiederkommt, rückt nach vorn (Ursache tiefer); frühere Wirkung ähnlicher Maßnahmen verschiebt den Rang leicht – bei Einzelfällen nur als Hinweis. Jede Empfehlung zeigt unter „Gelernt“, was davon zutrifft.</div></div>`;
 }
 
@@ -429,6 +457,34 @@ function lernAnwenden(F, T = S, now = Date.now()) {
       f.score += delta;
     }
   }
+}
+/* ab 2.39: Erkenntnisse in Worten – nur aus gespeicherten Rückmeldungen und Ergebnissen, nie erfunden. Kein Modelltraining:
+   Das kostenlose Sprachmodell ist fest; „gelernt“ heißt hier: Rangfolge und Regeln der App ändern sich nachvollziehbar. */
+function lernErkenntnisse(T = S, now = Date.now()) {
+  const sg = T.suggest || {},
+    F = typeof findings === "function" && T === S ? findings() : [];
+  const name = (id) => {
+    const f = F.find((x) => x.id === id || LERN_KEY(x.id) === id);
+    return f ? "„" + str(f.title, 50) + "“" : null;
+  };
+  const E = [];
+  const R = Object.entries(sg).filter(([k, v]) => /^lrn_/.test(k) && v);
+  const dauer = R.filter(([k, v]) => v.sev === 2 && now - (v.at || 0) > 7 * 864e5 && !F.some((f) => LERN_KEY(f.id) === k)).length;
+  if (dauer) E.push({ k: "hilfreich", t: pl(dauer, "vorbereitete Lösung hat", "vorbereitete Lösungen haben") + " dauerhaft gewirkt (über 7 Tage nicht wieder aufgetreten) – solche Lösungen bereitet die App weiter vor." });
+  const rf = F.filter((f) => f.rueckfall);
+  if (rf.length) E.push({ k: "wiederkehrend", t: "Wiederkehrend trotz Lösung: " + rf.slice(0, 3).map((f) => "„" + str(f.title, 50) + "“").join(", ") + " – die Ursache liegt tiefer; diese Hinweise rücken nach vorn." });
+  const nope = Object.entries(sg).filter(([k, v]) => !/^lrn_/.test(k) && v && v.mode === "nope");
+  if (nope.length) E.push({ k: "unnoetig", t: pl(nope.length, "Hinweis hast du", "Hinweise hast du") + " als „nicht relevant“ markiert" + (nope.map(([k]) => name(k)).filter(Boolean).length ? " (z. B. " + nope.map(([k]) => name(k)).filter(Boolean).slice(0, 2).join(", ") + ")" : "") + " – sie erscheinen nur wieder, wenn sie dringender werden." });
+  const zur = Object.entries(sg).filter(([k, v]) => !/^lrn_/.test(k) && v && v.mode === "later" && (v.n || 1) >= 2);
+  if (zur.length) E.push({ k: "prioritaet", t: pl(zur.length, "Hinweis wurde", "Hinweise wurden") + " mehrfach zurückgestellt – ihre Priorität ist gesenkt (die App hatte sie zu hoch eingeschätzt)." });
+  const ms = (T.tasks || []).filter((x) => !x.deleted && x.measure && x.measure.outcome);
+  const nw = ms.filter((x) => x.measure.outcome === "nicht-wirksam");
+  if (nw.length) E.push({ k: "annahme", t: "Falsche Annahme erkannt: " + nw.slice(0, 2).map((x) => "„" + str(x.title, 50) + "“").join(", ") + " hat nach deiner Auswertung nicht gewirkt – ähnliche Maßnahmen werden nicht erneut als vielversprechend empfohlen." });
+  const ersetzt = memLive(T).filter((m) => m.supersedes && /widerspruch|ersetzt/i.test(m.changeReason || "")).length;
+  if (ersetzt) E.push({ k: "annahme", t: pl(ersetzt, "Widerspruch im Gedächtnis wurde", "Widersprüche im Gedächtnis wurden") + " geklärt – die neuere Angabe gilt, die ältere bleibt im Verlauf." });
+  const spaet = F.filter((f) => f.stale && f.sev >= 2).length;
+  if (spaet) E.push({ k: "spaet", t: pl(spaet, "wichtiger Hinweis besteht", "wichtige Hinweise bestehen") + " seit über 21 Tagen – hier kam die Lösung zu spät oder fehlt eine Angabe." });
+  return E;
 }
 /* Rückfälle und Bilanz für den Lernstand */
 function lernBilanz(T = S, now = Date.now()) {

@@ -114,6 +114,9 @@ document.addEventListener("click", async (e) => {
       createdAt: Date.now(),
       dev: S.dev,
     };
+    // ab 2.39: Ursache leerer „bestätigter“ Einträge – das Formular verlangte nur einen Titel. Ein Eintrag ohne Inhalt
+    // (nur eine Überschrift wie „Operatives Ziel“) wird nicht mehr als bestätigt gespeichert.
+    if (n.status === "confirmed" && typeof memIncomplete === "function" && memIncomplete(n)) return toast("Inhalt fehlt: Eine Überschrift allein kann nicht als bestätigt gespeichert werden. Trage den Inhalt ein (z. B. Zielwert und Frist).");
     if (editId) {
       const cr = val("f-cr").trim();
       if (!cr) return toast("Bitte den Grund der Änderung angeben");

@@ -119,6 +119,8 @@ async function chatSend(text, via = "text", chatId = chatOpen) {
       else x.note = via === "voice" ? "Bitte auf dem Bildschirm bestätigen (nicht per Sprache)." : "Braucht deine Bestätigung.";
       actions.push(x);
     }
+    // ab 2.39: vom Management-Lauf bereits ausgeführte bzw. vorbereitete Aktionen (nicht erneut prüfen oder ausführen)
+    for (const a of r.fertig || []) actions.push({ id: uid(), lvl: lvlOf(a), ...a });
     // Gedächtnis-Vorschläge aus der eigenen Nachricht (lokal erkannt; gespeichert nur durch Tippen)
     if (!actions.some((x) => x.type === "memory.add") && !RISKY.some(([re]) => re.test(text)))
       for (const sg of memSuggestions(text, via)) actions.push({ id: uid(), type: "memory.add", args: memProposal(sg.args, text), title: ACT_DEF["memory.add"].t(sg.args), lvl: 2, status: "vorschlag", note: sg.note });
@@ -204,7 +206,7 @@ function msgHtml(m) {
         }</div>`,
     )
     .join("");
-  return `<div class="msg ${mine ? "me" : "ai"}" data-mid="${esc(m.id)}"><div class="bub">${body}${acts}</div><div class="mmeta">${new Date(m.at).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}${m.via === "voice" ? " · 🎙️ gesprochen" : ""}${!mine && m.engine ? " · " + (m.engine === "ki" ? "KI-Modell" : "lokal") : ""} <button class="s mbtn" data-a="chatCopy" data-id="${esc(m.id)}" aria-label="Nachricht kopieren">Kopieren</button>${!mine ? ` <button class="s mbtn" data-a="chatSpeak" data-id="${esc(m.id)}" aria-label="Nachricht vorlesen">🔊</button>` : ""}${mine ? ` <button class="s mbtn" data-a="chatMem" data-id="${esc(m.id)}">Merken …</button>` : ""}</div></div>`;
+  return `<div class="msg ${mine ? "me" : "ai"}" data-mid="${esc(m.id)}"><div class="bub">${body}${acts}</div><div class="mmeta">${new Date(m.at).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}${m.via === "voice" ? " · 🎙️ gesprochen" : ""}${!mine && m.engine ? " · " + (m.engine === "ki" ? "KI-Modell" : m.engine === "lauf" ? "Management-Lauf" : m.engine === "katalog" ? "Fähigkeitenkatalog" : "lokal") : ""} <button class="s mbtn" data-a="chatCopy" data-id="${esc(m.id)}" aria-label="Nachricht kopieren">Kopieren</button>${!mine ? ` <button class="s mbtn" data-a="chatSpeak" data-id="${esc(m.id)}" aria-label="Nachricht vorlesen">🔊</button>` : ""}${mine ? ` <button class="s mbtn" data-a="chatMem" data-id="${esc(m.id)}">Merken …</button>` : ""}</div></div>`;
 }
 /* Dauerhafter Hinweis, warum der Sprachmodus beendet wurde (nicht nur kurz eingeblendet) */
 function voEndCard() {
