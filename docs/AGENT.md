@@ -286,6 +286,14 @@ Ohne Herkunftsangabe, mit Mengenbegrenzung und 423 bei Not-Aus:
   5. bei Fehler automatisch zurück auf die vorherige Version
 - Modus „probe“ macht nur eine Trockenprüfung ohne Änderung.
 - Bindungen und Secrets bleiben erhalten; keine vertraulichen Werte im Protokoll.
+- Korrekturen nach Lauf #1 (11.12.2026, Browser fehlten):
+  - Der Ablauf installiert Chromium mit Systembibliotheken selbst (mit Zeitgrenze und Wiederholungen).
+  - wrangler bekommt die Kontokennung als `CLOUDFLARE_ACCOUNT_ID`; ohne sie scheitert die Kontosuche mit einem auf einen Worker beschränkten Token.
+  - Der Rückkehrpunkt ist die jüngste Bereitstellung nach Zeitpunkt, unabhängig von der Sortierung der API.
+  - Neuer Schritt in Probe und Bereitstellung: Die Bindungen und Variablen der aktiven Version werden nur lesend mit `ki-wrangler.toml` verglichen.
+    - Würde etwas verloren gehen, abweichen oder ist es nicht ablesbar, wird nichts hochgeladen.
+    - Secrets bleiben ohnehin erhalten.
+    - Mit echten Daten des Agenten geprüft.
 - Ich stelle den KI-Worker **nicht** selbst bereit. Du startest den Workflow und gibst ihn im Environment frei.
 
 ## 9. Bereitstellung (nur nach Freigabe)

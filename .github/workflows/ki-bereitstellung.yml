@@ -37,6 +37,13 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --ignore-scripts
+      # Lauf #1 (11.12.2026) scheiterte hier: Browser fehlten. Nur Chromium (für die Tests unten), mit Systembibliotheken;
+      # Wiederholungen bei Netzwerkfehlern, feste Zeitgrenze. Kein Zugang nötig, kostenlos.
+      - name: Browser für die Tests installieren (Chromium, mit Zeitgrenze)
+        timeout-minutes: 10
+        run: |
+          printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' | sudo tee /etc/apt/apt.conf.d/80-vl-netz
+          npx playwright install --with-deps chromium
       - name: Prüfungen ohne Zugang (Syntax, Bereitstellungssperre, Tests des KI-Workers)
         run: |
           npm run check:syntax
