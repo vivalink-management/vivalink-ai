@@ -297,7 +297,7 @@ test("Agent 1.4.0 → 1.5.0 → 1.4.0: Einstellungen, Eingang und Aufgabenstand 
   expect(u.n.stripe.length).toBeGreaterThan(0);
   expect(u.n.cf.length).toBe(1);
   const s1 = await u.rufe(neu)("status", {}, T0 + 16 * M);
-  expect(s1.j.version).toBe("1.5.2");
+  expect(s1.j.version).toBe("1.6.0");
   expect(s1.j.einstellungen).toEqual(vorher.j.einstellungen);
   expect(s1.j.aufgaben.gesundheit.last).toBe(vorher.j.aufgaben.gesundheit.last);
   // Rückkehr auf 1.4.0: läuft weiter, ignoriert neue Daten und Aufgaben; Status ohne Fehler

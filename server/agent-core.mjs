@@ -21,7 +21,9 @@
 import { pruefeWebAdresse, webPruefung } from "./agent-web.mjs";
 import { emailBereit, emailAbruf, emailStatus, googleStart, googleRueckruf, googleTrennen, EMAIL_INTERVALL_MS } from "./agent-email.mjs";
 import { stripeJob, webStatJob, datenAntwort, fingerabdruck, stripeAktiv, FEHLER_ARTEN } from "./agent-daten.mjs";
-export const AGENT_VERSION = "1.5.2";
+import { kreislauf, kiAgentClient, kiNachweis, uebersicht, gruenderAbbrechen, appHolen, appErgebnis, claudeKoppeln, claudeEntkoppeln, claudeSitzung, claudeSitzungOk, claudeAuftraege, claudeAnnehmen, claudeErgebnis, claudeAbbrechen, OFFENSTATUS } from "./agent-auftrag.mjs";
+import { zfStatus, zfFreigeben, zfSpeichern, zfWiderrufen, ZF_AKTIV } from "./zusammenfassung.mjs";
+export const AGENT_VERSION = "1.6.0";
 
 /* Bereiche: Standardstufe und Obergrenze */
 export const AREAS = {
@@ -198,6 +200,12 @@ function ctxOf(deps, now) {
   const w = (f) => async (...a) => ((c.writes++), f.apply(st, a));
   c.store = { ...st, putMeta: w(st.putMeta), casMeta: w(st.casMeta), addItem: w(st.addItem), setStatus: w(st.setStatus), log: w(st.log), lock: w(st.lock), unlock: w(st.unlock), sweep: w(st.sweep) };
   for (const k of ["getMeta", "getItem", "openByIdem", "listItems", "recentItems", "countItems", "readLog"]) c.store[k] = st[k].bind(st);
+  // ab 1.6.0: Auftragswarteschlange (eigene Tabelle); Schreibvorgänge werden ebenso gezählt
+  const A = deps.auftraege;
+  if (A) {
+    const wa = (f) => async (...a) => ((c.writes++), f.apply(A, a));
+    c.auftraege = { add: wa(A.add), setze: wa(A.setze), aufraeumen: wa(A.aufraeumen), get: A.get.bind(A), offen: A.offen.bind(A), liste: A.liste.bind(A), zaehlen: A.zaehlen.bind(A) };
+  }
   c.protokoll = (e) => c.store.log({ ...e, v: AGENT_VERSION }, c.now);
   return c;
 }
@@ -671,6 +679,24 @@ async function selfCheck(c, q, s) {
   else await resolveIdem(c, "gesundheit:agent_stau", "keine wartenden Vorgänge mehr");
 }
 
+/* ab 1.6.0: Werkzeugkasten für den Management-Kreislauf (vorhandene Prüfungen, Vorgänge, Sperrliste – keine neuen Rechte) */
+const KIT = Object.freeze({
+  istVerboten,
+  stufenCap,
+  createItem,
+  resolveIdem,
+  HEALTH_CODES,
+  healthCheck,
+  webCheck: (c, s) => (alleZiele(c.env, s).length ? webCheck(c, s) : { ok: false, text: "Überwachung nicht eingerichtet" }),
+  appStoreCheck,
+  appStoreKennung,
+  webPruefungLauf: (c, s) => {
+    const w = webseiteZiel(s);
+    return w ? webPruefung(c, w, { probe, createItem, resolveIdem, eigeneDomains: eigeneDomains(c.env) }) : { ok: false, text: "keine Webseite eingetragen" };
+  },
+  kiAgent: (c, zweck, messages) => kiAgentClient(c.fetch)(c, zweck, messages),
+});
+
 /* ---------- Ein Lauf (Zeitplan alle 15 Minuten bzw. manuell) ---------- */
 export async function runCron(deps, { now = Date.now(), manual = null } = {}) {
   const c = ctxOf(deps, now);
@@ -779,6 +805,16 @@ export async function runCron(deps, { now = Date.now(), manual = null } = {}) {
         }
       }
     }
+    // ab 1.6.0: Management-Kreislauf (Erkennen → Planen → Richtlinienprüfung → Ausführen/Verteilen → Prüfen → Lernen).
+    // Fehler im Kreislauf stören die bewährten Aufgaben nicht; sie werden protokolliert.
+    if (!manual && c.auftraege) {
+      try {
+        out.kreislauf = await kreislauf(c, s, deps, KIT);
+      } catch (e) {
+        out.kreislauf = { fehler: true };
+        await c.protokoll({ art: "auftrag", was: "Kreislauf-Fehler", grund: str(e && e.message, 200) });
+      }
+    }
     if (new Date(now).getUTCHours() === 3 && (await c.store.casMeta("sweep:" + day(now), 1, 0, now + 2 * 864e5))) await c.store.sweep(now);
     return out;
   } finally {
@@ -830,7 +866,46 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
     const age = run ? Math.round((now - run.v.at) / 60e3) : null;
     return json(200, { ok: run ? now - run.v.at < LIMITS.staleRunMs : false, service: "vivalink-agent", version: AGENT_VERSION, letzterLaufMin: age, notaus: s.notaus || (deps.env || {}).AGENT_AUS === "1", stoerungen: open });
   }
-  if (method !== "POST" || !/^\/v1\/agent\/(status|eingang|entscheiden|einstellungen|protokoll|ausfuehren|daten|google\/start|google\/trennen)$/.test(path)) return json(404, { error: "not found" });
+  // ab 1.6.0: Claude-Kanal (Sitzung über Einmal-Kennung im Postfach) und Nachweis für den KI-Worker – ohne Gerätezugang
+  const cm = method === "POST" && path.match(/^\/v1\/agent\/(claude\/(sitzung|auftraege|annehmen|ergebnis|abbrechen)|ki-nachweis)$/);
+  if (cm) {
+    if (await blocked(store, client, now)) return json(429, { error: "too many attempts" });
+    if (typeof body !== "string" || body.length > 20000) return json(413, { error: "too large" });
+    let b;
+    try {
+      b = JSON.parse(body);
+    } catch {
+      return json(400, { error: "bad json" });
+    }
+    if (!deps.auftraege) return json(503, { error: "nicht eingerichtet" });
+    const c = ctxOf(deps, now);
+    try {
+      if (cm[1] === "ki-nachweis") {
+        const r = await kiNachweis(c, b.nonce, b.h);
+        if (r.status !== 200) await authFailed(store, client, now);
+        return json(r.status, r.body);
+      }
+      const { s } = await settingsOf(c);
+      if (s.notaus || c.env.AGENT_AUS === "1") return json(423, { error: "Not-Aus aktiv" });
+      if (cm[2] === "sitzung") {
+        if (!deps.postfach) return json(503, { error: "nicht eingerichtet" });
+        const r = await claudeSitzung(c, deps.postfach, b.nonce);
+        if (r.status !== 200) await authFailed(store, client, now);
+        return json(r.status, r.body);
+      }
+      if (!(await claudeSitzungOk(c, b.sitzung))) {
+        await authFailed(store, client, now);
+        return json(401, { error: "Sitzung ungültig oder abgelaufen" });
+      }
+      const id = str(b.id, 32),
+        ver = Number(b.ver);
+      const r = cm[2] === "auftraege" ? await claudeAuftraege(c) : cm[2] === "annehmen" ? await claudeAnnehmen(c, id, ver) : cm[2] === "ergebnis" ? await claudeErgebnis(c, id, ver, b.ergebnis) : await claudeAbbrechen(c, id, ver, b.grund);
+      return json(r.status, r.body);
+    } finally {
+      await addQuota(c, { req: 1 });
+    }
+  }
+  if (method !== "POST" || !/^\/v1\/agent\/(status|eingang|entscheiden|einstellungen|protokoll|ausfuehren|daten|google\/start|google\/trennen|auftraege|zusammenfassung|claude\/koppeln|claude\/entkoppeln)$/.test(path)) return json(404, { error: "not found" });
   if (await blocked(store, client, now)) return json(429, { error: "too many attempts" });
   if (typeof body !== "string" || body.length > 20000) return json(413, { error: "too large" });
   let b;
@@ -880,7 +955,53 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
         kontingent: { ...q, grenzen: { anfragen: LIMITS.requestsPerDay, schreiben: LIMITS.writesPerDay, kostenlos: 100000 } },
         offen: await c.store.countItems("offen"),
         email: await emailStatus(c),
+        auftraege: c.auftraege ? { offen: (await c.auftraege.zaehlen()).filter((r) => OFFENSTATUS.includes(r.status)).reduce((x, r) => x + r.n, 0), lagebild: (((await c.store.getMeta("lagebild:letzter")) || {}).v || {}).kurz || null } : null,
       });
+    }
+    if (what === "auftraege") {
+      // ab 1.6.0: gemeinsame Auftragswarteschlange (Übersicht, Abbrechen, Ausführung durch die App)
+      if (!c.auftraege) return json(503, { error: "nicht eingerichtet" });
+      if (!b.aktion || b.aktion === "liste") return json(200, await uebersicht(c));
+      if (b.aktion === "abbrechen") {
+        const r = await gruenderAbbrechen(c, wer, str(b.id, 32));
+        return json(r.status, r.body);
+      }
+      if (s.notaus || c.env.AGENT_AUS === "1") return json(423, { error: "Not-Aus aktiv" });
+      if (b.aktion === "app_holen") return json(200, { auftraege: await appHolen(c, wer) });
+      if (b.aktion === "app_ergebnis") {
+        const r = await appErgebnis(c, wer, str(b.id, 32), Number(b.ver), b.ergebnis);
+        return json(r.status, r.body);
+      }
+      return json(400, { error: "aktion" });
+    }
+    if (what === "claude/koppeln") {
+      const r = await claudeKoppeln(c, b.k, wer);
+      return json(r.status, r.body);
+    }
+    if (what === "claude/entkoppeln") {
+      const r = await claudeEntkoppeln(c, wer);
+      return json(r.status, r.body);
+    }
+    if (what === "zusammenfassung") {
+      // ab 1.6.0: datensparsame Zusammenfassung v2 – Übertragung serverseitig AUS (423), Widerruf immer möglich
+      const aktiv = ZF_AKTIV;
+      if (!b.aktion || b.aktion === "status") return json(200, await zfStatus(c.store, now, aktiv));
+      if (b.aktion === "widerrufen") {
+        const r = await zfWiderrufen(c.store, now);
+        await c.protokoll({ art: "einstellung", wer, was: "Zusammenfassung widerrufen (gelöscht, Epoche " + r.epoche + ")" });
+        return json(200, r);
+      }
+      if (b.aktion === "freigeben") {
+        const r = await zfFreigeben(c.store, wer, now, aktiv);
+        if (r.ok) await c.protokoll({ art: "einstellung", wer, was: "Zusammenfassung freigegeben (Epoche " + r.freigabe.epoche + ")" });
+        return json(r.ok ? 200 : 423, r);
+      }
+      if (b.aktion === "speichern") {
+        const r = await zfSpeichern(c.store, b.zusammenfassung, now, aktiv);
+        if (r.ok) await c.protokoll({ art: "zusammenfassung", wer, was: "gespeichert", grund: "Prüfsumme " + r.hash });
+        return json(r.ok ? 200 : r.aus ? 423 : 422, r);
+      }
+      return json(400, { error: "aktion" });
     }
     if (what === "daten") {
       // ab 1.5.0: nur Summen (Stripe-Monate, Guthaben, Besucher je Tag) – keine Einzelbuchungen, keine Zugangsdaten

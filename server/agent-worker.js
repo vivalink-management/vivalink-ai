@@ -4,8 +4,11 @@
 // Keine Geheimnisse im Code; spätere Zugänge (E-Mail, Instagram …) nur als Worker-Secrets.
 import { handleAgent, runCron } from "./agent-core.mjs";
 import { agentStore, readOnlyVault } from "./agent-store.mjs";
+import { auftragStore, readOnlyPostfach } from "./agent-auftrag-store.mjs";
 
-const deps = (env) => ({ store: agentStore(env.AGENT), vaultStore: readOnlyVault(env.DB), env, connectors: {} });
+// ab 1.6.0: auftraege = gemeinsame Auftragswarteschlange (D1 des Agenten); postfach = NUR LESEND das Ergebnisfach des
+// gekoppelten Claude-Postfachs (Nachweis der Einmal-Kennung), kein Schreiben in die Synchronisierung
+const deps = (env) => ({ store: agentStore(env.AGENT), vaultStore: readOnlyVault(env.DB), auftraege: auftragStore(env.AGENT), postfach: readOnlyPostfach(env.DB), env, connectors: {} });
 
 export default {
   async fetch(request, env) {
@@ -15,7 +18,8 @@ export default {
     const url = new URL(request.url);
     // Browser: nur die eigene App. Ohne Herkunft (Wächter in GitHub Actions) nur die öffentliche Statusabfrage.
     // Ausnahme: Rückruf der Google-Zustimmung (Weiterleitung von Google, geschützt durch einen einmaligen Zustand)
-    const offen = request.method === "GET" && (url.pathname === "/v1/agent/health" || url.pathname === "/v1/agent/google/rueckruf");
+    // ab 1.6.0: Claude-Kanal und KI-Nachweis (Server-zu-Server, eigene Prüfung über Einmal-Kennung bzw. Sitzung)
+    const offen = (request.method === "GET" && (url.pathname === "/v1/agent/health" || url.pathname === "/v1/agent/google/rueckruf")) || (request.method === "POST" && /^\/v1\/agent\/(claude\/(sitzung|auftraege|annehmen|ergebnis|abbrechen)|ki-nachweis)$/.test(url.pathname));
     if (reqOrigin ? reqOrigin !== origin : !offen) return new Response("forbidden", { status: 403 });
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     try {
