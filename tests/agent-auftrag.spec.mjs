@@ -540,3 +540,52 @@ test("Endstatus und Übergänge vollständig; jeder offene Status hat einen Ausw
     }
   }
 });
+
+test("Claude-Kanal mit dem echten Skript der geplanten Aufgabe (ki-aufgabe.mjs): anmelden, holen, annehmen, abgeben – Postfach-Token nur beim Postfach", async () => {
+  const { agentHolen, agentPost } = await import("../scripts/ki-aufgabe.mjs");
+  const S = await setup({ syncDown: true });
+  await S.call("claude/koppeln", { k: S.k40 });
+  await runCron(S.deps, { now: T0 });
+  await runCron(S.deps, { now: T0 + H + 60e3 });
+  await runCron(S.deps, { now: T0 + 6 * H + 60e3 });
+  const t = T0 + 7 * H;
+  const SYNC = "https://sync.example.invalid",
+    AG = "https://agent.example.invalid";
+  const token = "e".repeat(64); // künstliches Postfach-Token (in der Claude-Umgebung setzt es der Netzwerk-Proxy ein)
+  const gesehen = [];
+  const orig = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    const h = init.headers || {};
+    gesehen.push({ url: String(url), token: h["x-vl-task-token"] || null });
+    if (String(url) === SYNC + "/v1/task/in") {
+      expect(h["x-vl-task-token"]).toBe(token);
+      const k = "t:" + S.k40 + ":in";
+      if ((init.method || "GET") === "GET") {
+        const v = await S.vs.get(k);
+        return v ? new Response(JSON.stringify(v)) : new Response("", { status: 404 });
+      }
+      const b = JSON.parse(init.body);
+      await S.vs.put(k, { version: (b.expected || 0) + 1, body: b.body, updatedAt: t });
+      return new Response(JSON.stringify({ ok: true }));
+    }
+    if (String(url).startsWith(AG + "/v1/agent/")) {
+      const r = await handleAgent({ method: "POST", path: new URL(url).pathname, auth: null, body: init.body, client: "7.7.7.7", now: Date.now() }, S.deps); // das Skript stempelt mit der echten Uhrzeit
+      return new Response(r.body, { status: r.status });
+    }
+    return new Response("", { status: 404 });
+  };
+  try {
+    const p = await agentHolen(SYNC, AG, token);
+    expect(p.auftraege.length).toBe(1);
+    const x = p.auftraege[0];
+    const an = await agentPost(AG, "annehmen", { sitzung: p.sitzung, id: x.id, ver: x.ver });
+    expect(an.status).toBe(200);
+    const erg = { zusammenfassung: "Ursache: vorübergehender Ausfall der Plattform; keine Codeänderung nötig. Empfehlung: Statusseite beobachten und bei Wiederholung den Worker prüfen.", befunde: ["503 der Synchronisierung"], quellen: [] };
+    expect((await agentPost(AG, "ergebnis", { sitzung: p.sitzung, id: x.id, ver: an.j.ver, ergebnis: erg })).status).toBe(200);
+    expect((await S.deps.auftraege.get(x.id)).status).toBe("ausgefuehrt");
+  } finally {
+    globalThis.fetch = orig;
+  }
+  // Das Postfach-Token ging nie an den Agenten
+  expect(gesehen.filter((g) => g.url.startsWith(AG)).every((g) => !g.token)).toBe(true);
+});

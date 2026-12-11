@@ -11,6 +11,11 @@
 //   node scripts/ki-aufgabe.mjs melden wartung ok|fehler "kurzer Text ohne Unternehmensdaten"   Rückmeldung für die Überwachung
 //   node scripts/ki-aufgabe.mjs alarm [datei]       offene Störungsmeldung der App (höchstens eine) – Exit 3, wenn keine vorliegt
 //   node scripts/ki-aufgabe.mjs melden stoerung ok|fehler "<Kennung>: …"   Rückmeldung zu einer Störung (Kennung nennen!)
+//   ab 2.41 – Aufträge des Hintergrund-Agenten (Claude-Kanal, Sitzung über Einmal-Kennung im Postfach):
+//   node scripts/ki-aufgabe.mjs agent-holen [datei]                  Aufträge abholen (Exit 3, wenn keiner vorliegt)
+//   node scripts/ki-aufgabe.mjs agent-annehmen <datei> <id>          Auftrag annehmen (erst danach bearbeiten)
+//   node scripts/ki-aufgabe.mjs agent-abgeben <datei> <id> <erg.json> Ergebnis {zusammenfassung, befunde, vorschlaege, quellen}
+//   node scripts/ki-aufgabe.mjs agent-abbrechen <datei> <id> "<Grund>"
 // Ergebnisformat: {"posts": <Antwort im Format vivalink-studio-plan>, "analysis": {"text": "…", "actions": <vivalink-actions>}}
 import { readFile, writeFile } from "node:fs/promises";
 
@@ -107,6 +112,37 @@ export async function melden(base, kind, ok, summary, token) {
   return abgeben(base, { heartbeat: { kind, ok: !!ok, summary: String(summary || "").slice(0, 300) } }, "", token);
 }
 
+/* ---------- ab App 2.41: Claude-Kanal des Hintergrund-Agenten ----------
+   Die geplante Aufgabe meldet sich mit einer Einmal-Kennung im Postfach (Fach „in“, Token setzt der Netzwerk-Proxy ein)
+   beim Agenten an und erhält eine Sitzung (30 Min.). Danach: Aufträge abholen, annehmen, Ergebnis abgeben oder abbrechen.
+   Der Agent prüft jedes Ergebnis selbst; erst danach gilt ein Auftrag als abgeschlossen. */
+export async function agentPost(agentBase, pfad, body) {
+  const r = await fetch(agentBase.replace(/\/$/, "") + "/v1/agent/claude/" + pfad, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  let j = null;
+  try {
+    j = await r.json();
+  } catch {
+    j = null;
+  }
+  return { status: r.status, j };
+}
+export async function agentAnmelden(base, agentBase, token) {
+  for (let versuch = 0; versuch < 2; versuch++) {
+    const nonce = [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, "0")).join("");
+    await abgeben(base, { heartbeat: { kind: "agent", ok: true, summary: "nonce:" + nonce } }, "", token);
+    const r = await agentPost(agentBase, "sitzung", { nonce });
+    if (r.status === 200 && r.j && r.j.sitzung) return r.j.sitzung;
+    if (r.status !== 401) throw new Error("Agent: Sitzung nicht möglich (" + r.status + (r.j && r.j.error ? ": " + r.j.error : "") + ")");
+  }
+  throw new Error("Agent: Einmal-Kennung nicht bestätigt (Postfach gekoppelt? App › Hintergrund-Agent › Claude-Postfach koppeln)");
+}
+export async function agentHolen(base, agentBase, token) {
+  const sitzung = await agentAnmelden(base, agentBase, token);
+  const r = await agentPost(agentBase, "auftraege", { sitzung });
+  if (r.status !== 200) throw new Error("Agent: Abruf fehlgeschlagen (" + r.status + ")");
+  return { sitzung, auftraege: r.j.auftraege || [] };
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const [cmd, file] = process.argv.slice(2);
   let base = process.env.VL_SYNC_URL;
@@ -147,6 +183,38 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       const t = JSON.stringify(a, null, 2);
       if (file) await writeFile(file, t);
       else console.log(t);
+    } else if (cmd && cmd.startsWith("agent-")) {
+      // Aufrufe: agent-holen [datei] · agent-annehmen <datei> <id> · agent-abgeben <datei> <id> <ergebnis.json> · agent-abbrechen <datei> <id> "<Grund>"
+      let agentBase = process.env.VL_AGENT_URL;
+      if (!agentBase) {
+        const cfg = await readFile(new URL("../js/config.js", import.meta.url), "utf8");
+        agentBase = (cfg.match(/"(https:\/\/vivalink-agent\.[a-z0-9.-]+\.workers\.dev)"/) || [])[1];
+      }
+      if (!agentBase) throw new Error("Keine Agent-Adresse (VL_AGENT_URL oder js/config.js)");
+      const datei = file || "agent-auftrag.json";
+      const [, , , , id, extra, ...rest] = process.argv;
+      if (cmd === "agent-holen") {
+        const p = await agentHolen(base, agentBase);
+        await writeFile(datei, JSON.stringify(p, null, 2));
+        if (!p.auftraege.length) {
+          console.error("Kein Auftrag des Agenten vorhanden.");
+          process.exit(3);
+        }
+        console.log(JSON.stringify(p.auftraege.map((a) => ({ id: a.id, art: a.art, titel: a.titel, auftrag: a.auftrag, regeln: a.regeln, format: a.format })), null, 2));
+      } else {
+        const st = JSON.parse(await readFile(datei, "utf8"));
+        const a = (st.auftraege || []).find((x) => x.id === id);
+        if (!a) throw new Error("Auftrag " + id + " nicht in " + datei);
+        let r;
+        if (cmd === "agent-annehmen") {
+          r = await agentPost(agentBase, "annehmen", { sitzung: st.sitzung, id, ver: a.ver });
+          if (r.status === 200) (a.ver = r.j.ver), await writeFile(datei, JSON.stringify(st, null, 2));
+        } else if (cmd === "agent-abgeben") r = await agentPost(agentBase, "ergebnis", { sitzung: st.sitzung, id, ver: a.ver, ergebnis: JSON.parse(await readFile(extra, "utf8")) });
+        else if (cmd === "agent-abbrechen") r = await agentPost(agentBase, "abbrechen", { sitzung: st.sitzung, id, ver: a.ver, grund: [extra, ...rest].join(" ").slice(0, 200) });
+        else throw new Error("Unbekannter Befehl");
+        console.log(JSON.stringify({ status: r.status, ...(r.j || {}) }));
+        if (r.status !== 200) process.exit(1);
+      }
     } else if (cmd === "melden" && file) {
       const [, , , kind, status, ...text] = process.argv;
       console.log(JSON.stringify(await melden(base, kind, status === "ok", text.join(" "))));
