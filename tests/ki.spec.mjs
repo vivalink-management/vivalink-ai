@@ -3,7 +3,7 @@
 // Ausweichen auf den lokalen Assistenten. Nichts wird an einen echten KI-Dienst gesendet.
 import { test, expect } from "@playwright/test";
 import { createHash } from "node:crypto";
-import { handleKi, BUDGET, KI_MODEL, KI_MODELS, STT_MODEL, estimateChat, parseOwners } from "../server/ki-core.mjs";
+import { handleKi, BUDGET, KI_MODEL, KI_MODELS, STT_MODEL, KI_VERSION, estimateChat, parseOwners } from "../server/ki-core.mjs";
 import { readFileSync } from "node:fs";
 import { seed, state } from "./helpers.mjs";
 import { v2State } from "./fixtures.mjs";
@@ -253,7 +253,7 @@ test("Gegenstelle: gleichzeitige Anfragen überschreiten das Budget nicht, Auswe
   // 4) Status: ohne Zugang, ohne Daten, ohne KI-Aufruf
   const c0 = calls.length;
   r = await handleKi({ method: "GET", path: "/v1/ki/status" }, { ai, store });
-  expect(JSON.parse(r.body)).toEqual({ ok: true, service: "vivalink-ki", budget: BUDGET });
+  expect(JSON.parse(r.body)).toEqual({ ok: true, service: "vivalink-ki", budget: BUDGET, version: KI_VERSION, agentModus: false }); // ab 1.1.0: Version und Agent-Modus, weiterhin ohne Daten
   expect(calls.length).toBe(c0);
 });
 

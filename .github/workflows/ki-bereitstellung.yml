@@ -1,0 +1,52 @@
+# Geschützte Bereitstellung des KI-Workers „vivalink-ki“ (ab App 2.41 / KI 1.1.0).
+# - Nur manueller Start, nur vom Zweig main, nur im Environment „ki-bereitstellung“ (persönliche Freigabe des Gründers in
+#   GitHub; das Environment erlaubt nur main). Das Token liegt ausschließlich als Environment-Secret CLOUDFLARE_KI_API_TOKEN vor.
+# - Ablauf: Konfiguration prüfen → Token-Berechtigungen prüfen (nur vivalink-ki) → vorherige Version festhalten →
+#   neue Version hochladen (noch nicht aktiv) → aktivieren → Gesundheitsprüfung → bei Fehler automatische Rückkehr.
+# - Modus „probe“: nur Prüfungen und Bündel-Test, nichts wird hochgeladen oder aktiviert.
+# - Keine Zugangsdaten in Protokollen: das Token wird nur als Umgebungsvariable an Node und wrangler übergeben.
+name: KI-Worker bereitstellen (geschützt)
+
+on:
+  workflow_dispatch:
+    inputs:
+      modus:
+        description: "probe = nur prüfen (nichts hochladen) · bereitstellen = hochladen, aktivieren, prüfen, bei Fehler zurück"
+        required: true
+        default: "probe"
+        type: choice
+        options: [probe, bereitstellen]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ki-bereitstellung
+  cancel-in-progress: false
+
+jobs:
+  bereitstellen:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: ki-bereitstellung
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Prüfungen ohne Zugang (Syntax, Bereitstellungssperre, Tests des KI-Workers)
+        run: |
+          npm run check:syntax
+          npm run check:deploy
+          npx playwright test tests/ki.spec.mjs tests/ki-bereitstellung.spec.mjs --project=chromium-desktop
+      - name: Bereitstellung (${{ inputs.modus }})
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_KI_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ vars.CF_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          if [ -n "$CF_ACCOUNT_ID" ]; then echo "::add-mask::$CF_ACCOUNT_ID"; fi
+          if [ "${{ inputs.modus }}" = "bereitstellen" ]; then node scripts/ki-bereitstellung.mjs; else node scripts/ki-bereitstellung.mjs --probe; fi

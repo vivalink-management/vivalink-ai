@@ -194,6 +194,100 @@ Ein Konnektor ist ein Modul `run(type, args)`. Seine Zugänge liegen nur als Wor
 - Vorgänge: `web_pruefung:sicherheit:webseite` (Hinweis mit `_headers`-Vorschlag), `web_pruefung:inhalt:webseite` (Hinweis), `gesundheit:web_links:webseite` (Störung), `web_domain:webseite:<host>` (Vorschlag „neue Hauptadresse übernehmen“). Alle erledigen sich, sobald der Befund verschwindet. Keine Domain-, DNS- oder Webseitenänderung.
 - Tests: `tests/agent-web.spec.mjs`, `tests/agent-update-140.spec.mjs`, App/Layout in `tests/agent-app.spec.mjs` und `tests/layout.spec.mjs`. Anleitung: `docs/WEBSEITE.md`.
 
+## 8a. Ab Agent 1.6.0: zentrale Auftragswarteschlange, Werkzeugkatalog, Management-Kreislauf, Claude-Kanal
+
+**Rollen (keine Parallelsysteme):**
+- **Agent:** zentraler Taktgeber, alle 15 Minuten.
+- **KI-Worker:** analysiert und plant, sobald er bereitgestellt ist; Agent-Modus mit Einmal-Kennung.
+- **App:** alles, was Ende-zu-Ende-verschlüsselte Daten braucht.
+- **Claude:** aufwendige Recherche und Technik, über das Postfach.
+
+**Auftragsmodell** (`server/agent-auftrag.mjs`, Tabelle `ag_auftraege` in der Agent-Datenbank):
+- 13 Zustände von „erkannt“ bis „erfolgreich“, „fehlgeschlagen“, „abgebrochen“ oder „nicht mehr nötig“.
+- Übergänge nur nach einer festen Tabelle.
+- „ausgeführt“ nur mit Nachweis, „erfolgreich“ nur mit bestandener Prüfung. Ein Auftrag ist nie abgeschlossen, nur weil
+  ein Vorschlag oder eine Anfrage existiert.
+- **Schutz:**
+  - eindeutiger Schlüssel für offene Aufträge (keine Dubletten)
+  - Versionsprüfung bei jedem Wechsel
+  - Lease je Ausführer: Agent 30 Min., App 2 h, Claude 26 h; abgelaufene Leases werden fortgesetzt
+  - höchstens 5 neue Aufträge je Lauf und 30 je Tag, 8 Schritte und 3 Versuche
+  - 12 h Abkühlung bei unverändertem Zustand
+  - Unteraufträge nur eine Ebene tief
+- Abschluss-Aufträge werden nach 90 Tagen gelöscht.
+
+**Werkzeuge** (`WERKZEUGE`, eingefroren):
+- Nur die Klassen „lesen“ und „vorbereiten“.
+- Unabhängige Richtlinienprüfung `werkzeugPruefen`:
+  - unbekannt oder verboten
+  - Not-Aus
+  - Stufe des Bereichs
+  - Quelle
+  - Argument-Schema und erlaubte Kontextfelder
+- Kein beliebiger Code, kein Senden, Veröffentlichen, Zahlen oder Ändern externer Konten.
+
+**Kreislauf** (in jedem zeitgesteuerten Lauf):
+1. Leases zurücksetzen
+2. Veränderungen erkennen: Störung, wiederkehrende Störung, Webseiten-Sicherheit, Kunden-App im Store,
+   Besucher-Veränderung, erste Einnahmen, überfällige Kundenanfragen, Lagebild täglich, Erfolgsprüfung montags,
+   Befunde der Zusammenfassung (nur wenn freigegeben, derzeit aus)
+3. Nicht mehr Nötiges schließen
+4. Planen und prüfen
+5. Ausführen oder an Claude bzw. die App übergeben
+6. Ergebnis prüfen
+7. Lernen und Kennzahlen
+
+**Claude-Kanal (über das bestehende Aufgaben-Postfach, kein automatischer Aufruf):**
+1. Die App koppelt das Postfach. Übertragen wird nur `sha256("vivalink-task:"+Token)` gekürzt auf 40 Zeichen, nie das
+   Token.
+2. Eine geplante Claude-Aufgabe meldet sich mit einer Einmal-Kennung an. Sie schreibt die Kennung ins Postfach „in“
+   (`scripts/ki-aufgabe.mjs agent-holen`).
+3. Der Agent findet die Kennung im Postfach (nur lesend) und gibt eine Sitzung für 30 Minuten aus.
+4. Stufen: Auftrag erstellt → übermittelt → angenommen (`agent-annehmen`) → Ergebnis eingegangen (`agent-abgeben`,
+   strenges Schema) → überprüft.
+5. Ergebnisse landen als **externer** Vorgang im Eingang. Sie sind Informationsquelle, keine Arbeitsanweisung.
+
+Höchstens 3 offene und 4 neue Claude-Aufträge je Tag.
+
+**App-Aufträge:**
+- Die App holt höchstens alle 30 Minuten bis zu 3 Aufträge ab und führt sie nur auf dem Gerät aus.
+- Sie meldet nur `{ok, art, anzahl}` zurück, keine Inhalte.
+- Beispiel: „Kunden-App im App Store“ wird als Einschätzung im Gedächtnis zur Bestätigung abgelegt.
+
+**Endpunkte** (Zugang wie bisher, nur Tresor des Gründers):
+- `auftraege` mit den Aktionen liste, abbrechen, app_holen und app_ergebnis
+- `claude/koppeln`, `claude/entkoppeln`
+- `zusammenfassung` mit den Aktionen status, widerrufen, freigeben und speichern; freigeben und speichern derzeit 423
+
+Ohne Herkunftsangabe, mit Mengenbegrenzung und 423 bei Not-Aus:
+- `claude/(sitzung|auftraege|annehmen|ergebnis|abbrechen)`
+- `ki-nachweis`
+
+**Kosten:**
+- je Lauf wenige zusätzliche D1-Zeilen; eigene Grenzen wie bisher
+- KI-Agent-Modus: höchstens 6 Anfragen am Tag und eigenes Teilbudget (2000 Neuronen) im kostenlosen Kontingent
+- keine neuen Bindungen oder Secrets
+
+**Tests:**
+- `tests/agent-auftrag.spec.mjs` mit allen Szenarien aus §18, inklusive Skript-Ende-zu-Ende
+- `tests/ui-2410.spec.mjs` (App)
+- `tests/ki-bereitstellung.spec.mjs` (KI-Bereitstellung)
+
+### KI-Worker: geschützter Bereitstellungsablauf (ab 2.41)
+- Workflow `.github/workflows/ki-bereitstellung.yml`:
+  - nur manueller Start, nur `main`
+  - Environment `ki-bereitstellung` mit persönlicher Freigabe des Gründers
+  - Token `CLOUDFLARE_KI_API_TOKEN` nur als Environment-Secret
+- Ablauf (`scripts/ki-bereitstellung.mjs`):
+  1. Konfiguration und Token-Rechte prüfen (nur `vivalink-ki`)
+  2. aktive Version als Rückkehrpunkt merken
+  3. hochladen, aktivieren
+  4. Gesundheit und Version prüfen
+  5. bei Fehler automatisch zurück auf die vorherige Version
+- Modus „probe“ macht nur eine Trockenprüfung ohne Änderung.
+- Bindungen und Secrets bleiben erhalten; keine vertraulichen Werte im Protokoll.
+- Ich stelle den KI-Worker **nicht** selbst bereit. Du startest den Workflow und gibst ihn im Environment frei.
+
 ## 9. Bereitstellung (nur nach Freigabe)
 
 ### Agent 1.4.0 (vorbereitet, nicht bereitgestellt)

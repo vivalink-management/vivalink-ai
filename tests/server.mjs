@@ -8,6 +8,7 @@ import { sqliteD1 } from "./sqlite-d1.mjs";
 import { handleKpi, memoryRepo, buildKpisV2, V2_KEYS, V2_HISTORY_KEYS } from "../server/kpi-core.mjs";
 import { handleAgent, runCron } from "../server/agent-core.mjs";
 import { agentStore, readOnlyVault } from "../server/agent-store.mjs";
+import { auftragStore, readOnlyPostfach } from "../server/agent-auftrag-store.mjs";
 // Nur für Tests: Gegenstelle der Verwaltung (gleiche Logik wie die spätere Edge Function) mit künstlichen Kennzahlen
 const kpiRepo = memoryRepo([
   { key: "reg_total", date: "2026-03-09", value: 321 },
@@ -82,9 +83,12 @@ const kpiBodyV2 = (variant, now = Date.now()) => {
    Gerätezugang aus dem Tresor dieses Test-Servers (nur lesend); Gesundheitscheck gegen diesen Test-Server.
    Anbindung „intern“ ist eine Attrappe (zählt nur); Senden/Veröffentlichen gibt es nicht (Richtlinie). /__agent-cron löst einen zeitgesteuerten Lauf aus. */
 const agentSent = [];
+const agentDb = sqliteD1();
 const agentDeps = {
-  store: agentStore(sqliteD1()),
+  store: agentStore(agentDb),
   vaultStore: readOnlyVault(d1),
+  auftraege: auftragStore(agentDb), // ab 1.6.0 wie im Worker: gemeinsame Auftragswarteschlange im Agenten-Speicher
+  postfach: readOnlyPostfach(d1), // nur lesend: Postfach „in“ (Einmal-Kennung des Claude-Kanals)
   env: { APP_URL: `http://127.0.0.1:${port}/`, SYNC_URL: `http://127.0.0.1:${port}/agent-test-sync`, ALLOWED_ORIGIN: `http://127.0.0.1:${port}` },
   connectors: { intern: { run: async (type, args) => (agentSent.push({ type, args }), { ok: true, text: "ausgeführt (Testattrappe)" }) } },
   /* Erreichbarkeitsprüfung: künstliche Adressen (*.example.invalid) antworten aus agentWeb, alles andere wie gewohnt */
@@ -130,6 +134,15 @@ http
       const c = { store: agentDeps.store, created: 0, steps: 0, now: Date.now(), env: {}, protokoll: (e) => agentDeps.store.log(e) };
       const r = await createItem(c, b);
       return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(r));
+    }
+    if (path === "/__agent-auftrag") {
+      // nur Testumgebung: App-Auftrag direkt in die Warteschlange legen (POST) bzw. lesen (GET ?id=)
+      const q = new URL(req.url, "http://x").searchParams;
+      if (req.method === "GET") return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(await agentDeps.auftraege.get(q.get("id"))));
+      const o = JSON.parse((await readBody(req)) || "{}");
+      const now = Date.now();
+      const a = { id: o.id, schluessel: "test:" + o.id, typ: "appstore_start", status: "wartet_ausfuehrung", ausfuehrer: "app", prio: 200, created: now, updated: now, titel: o.titel || "Testauftrag", ziel: "app_start", dringlichkeit: "mittel", kontext: o.kontext || {}, app: { art: o.art, kontext: o.kontext || {} }, plan: [], nachweis: [], versuche: 0, maxVersuche: 3, faellig: now, verlauf: [], quelle: "test" };
+      return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ ok: await agentDeps.auftraege.add(a) }));
     }
     if (path === "/__agent-owner") {
       // nur Testumgebung: Eigentümer setzen wie später per Worker-Secret (Prüfsumme „agent:<Tresor-Kennung>“)

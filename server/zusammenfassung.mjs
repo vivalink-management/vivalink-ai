@@ -1,74 +1,119 @@
-/* ab 2.40 (vorbereitet, NICHT aktiv): freigegebene, datensparsame Zusammenfassung für den Hintergrund-Agenten.
-   Zweck: Der Agent soll auch bei ausgeschalteten Geräten Fristen, Handlungsschwerpunkte und offene Vorarbeiten
-   erkennen können – ohne allgemeinen Entschlüsselungsschlüssel und ohne Zugriff auf den verschlüsselten Tresor.
+/* Datensparsame Unternehmenszusammenfassung für den Hintergrund-Agenten – Version 2 (ab Agent 1.6.0 / App 2.41).
+   STATUS: Infrastruktur vorhanden, Übertragung AUS (ZF_AKTIV = false). Aktivierung nur mit ausdrücklicher Freigabe des
+   Gründers (Codeänderung + Bereitstellung); bis dahin lehnt der Agent jedes Speichern und jede Zustimmung ab (423) und
+   die App sendet nichts.
 
-   Grundsätze (Vorgaben des Gründers, Auftrag 2.40 §7):
-   - Standardmäßig AUS (ZF_AKTIV = false). Diese Datei ist in keinen Endpunkt des Agenten eingebunden und wird nicht
-     bereitgestellt; eine Aktivierung braucht die ausdrückliche Freigabe des Gründers.
-   - Nur eine Positivliste von Feldern wird angenommen; alles andere wird verworfen (privates Gedächtnis, Chats,
-     personenbezogene Kundendaten, Zugangsdaten, Finanzbeträge können so gar nicht gespeichert werden).
-   - Jede Zusammenfassung trägt Erstellzeit und Prüfsumme; der Agent erkennt veraltete Stände.
-   - Widerruf löscht die gespeicherte Zusammenfassung sofort und vollständig.
-   - Keine Kosten: gespeichert würde in der vorhandenen D1-Datenbank des Agenten (kostenloser Tarif). */
+   Grundsatz v2 (Auftrag 2.41 §9): KEINE freien Texte. Jedes Feld ist ein fester Kategorienwert, eine kleine Zahl, ein
+   Datum oder ein Wahrheitswert. Unbekannte Felder oder Werte → die GANZE Zusammenfassung wird abgelehnt (nicht nur das
+   Feld verworfen). Der Schutz hängt damit nicht an Suchmustern: Aufgabentitel, Gedächtnisinhalte, Namen, E-Mail-Adressen,
+   Telefonnummern, Beträge, Rechnungs- und Bankdaten oder Zugangsdaten passen in kein Feld.
+   Einzige Ausnahme: der Name der bestätigten Startregion (nur Buchstaben, Leerzeichen, Bindestrich; 2–40 Zeichen).
 
-export const ZF_VERSION = 1;
+   Freigabe: ausdrückliche Zustimmung in der App (mit Vorschau), Freigabe-Epoche gegen das Wiederherstellen veralteter
+   Freigaben (jeder Widerruf erhöht die Epoche; Zusammenfassungen einer alten Epoche werden abgelehnt), Widerruf löscht
+   sofort und funktioniert immer, Aufbewahrung höchstens 14 Tage, veraltet nach 3 Tagen, im Protokoll nur die Prüfsumme. */
+
+export const ZF_VERSION = 2;
 export const ZF_AKTIV = false;
-export const ZF_MAX_ALTER = 3 * 864e5; // älter als 3 Tage → veraltet
-export const ZF_MAX_BYTES = 8000;
+export const ZF_MAX_ALTER = 3 * 864e5; // älter als 3 Tage → veraltet (keine Aussage mehr)
+export const ZF_AUFBEWAHRUNG = 14 * 864e5; // danach gelöscht
+export const ZF_MAX_BYTES = 6000;
 
-/* Positivliste: Feld → Prüfer. Texte werden gekürzt; Zahlen nur als kleine Zähler (keine Beträge). */
-const txt = (n) => (v) => (typeof v === "string" ? v.replace(/[\u0000-\u001f]/g, " ").trim().slice(0, n) : undefined);
-const datum = (v) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
-const zaehler = (v) => (Number.isInteger(v) && v >= 0 && v <= 10000 ? v : undefined);
-const liste = (max, f) => (v) => (Array.isArray(v) ? v.slice(0, max).map(f).filter((x) => x !== undefined) : undefined);
-const obj = (schema) => (v) => {
-  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
+export const ZF_KAT = Object.freeze({
+  // Phasen-Kennungen der App (js/kontext.js KX_PHASEN)
+  phase: Object.freeze(["unbekannt", "vor_start", "store", "start", "kunden", "meetups", "umsatz", "wachstum"]),
+  ziel: Object.freeze(["nutzergewinnung", "app_start", "meetup", "marketing", "stabilitaet", "finanzen", "organisation", "partnerschaften"]),
+  // Handlungsschwerpunkte der App (js/strategie.js)
+  thema: Object.freeze(["start", "meetup", "nutzer", "grundlagen", "technik", "finanzen", "aufgaben"]),
+  aufgabe: Object.freeze(["nutzer", "meetup", "app", "marketing", "technik", "finanzen", "organisation", "recht", "partner", "sonstiges"]),
+  prioritaet: Object.freeze(["hoch", "mittel", "niedrig"]),
+  trend: Object.freeze(["steigend", "gleich", "fallend", "unbekannt"]),
+  marketingZiel: Object.freeze(["bekanntheit", "anmeldungen", "meetup_teilnahme", "community", "unbekannt"]),
+});
+/* Vollständige Feldliste (wird in der App als Vorschau-Erklärung und im Bericht verwendet) */
+export const ZF_FELDER = Object.freeze({
+  v: "Formatversion (2)",
+  erstellt: "Erstellzeit",
+  epoche: "Freigabe-Epoche (Schutz vor veralteten Freigaben)",
+  phase: "Unternehmensphase (feste Kategorie)",
+  region: "Bestätigte Startregion (nur Ortsname, nur wenn bestätigt)",
+  ziele: "Unternehmensziele als Kategorien (höchstens 5, ohne Text)",
+  schwerpunkte: "Handlungsschwerpunkte: Thema, Rang, selbstständig erledigbar (höchstens 5, ohne Titel)",
+  aufgaben: "Aufgaben je Kategorie: offen, überfällig, nächste Frist (ohne Titel)",
+  fristen: "Fristen der nächsten 14 Tage: Kategorie, Datum, Priorität (höchstens 10, ohne Titel)",
+  zaehler: "Anzahlen: offene und überfällige Aufgaben, offene Entwürfe und Entscheidungen",
+  kennzahlen: "Echte Registrierungen, aktive Nutzer, Meetup-Anmeldungen (nur bestätigte Zahlen ohne Testkonten und Formularanmeldungen), Stand, Trend",
+  marketing: "Marketingziel (Kategorie), geplante Entwürfe 14 Tage, veröffentlichte Beiträge 30 Tage",
+  massnahmen: "Ergebnisse bisheriger Maßnahmen: wirksam, unwirksam, offen, ohne Bewertung (Anzahlen)",
+  meetup: "Nächstes Meetup: Datum und ob ein Ort feststeht (nicht der Ort)",
+  aktualitaet: "Stand der Kennzahlen und der Aufgaben (Datum)",
+});
+
+/* ---------- strenge Prüfer (lehnen ab statt zu verwerfen) ---------- */
+class Ablehnung extends Error {}
+const nein = (feld, grund) => {
+  throw new Ablehnung(feld + ": " + grund);
+};
+const DATUM_RE = /^\d{4}-\d{2}-\d{2}$/;
+const datum = (leer = false) => (v, f) => (v == null && leer ? null : typeof v === "string" && DATUM_RE.test(v) && !isNaN(Date.parse(v + "T12:00:00Z")) ? v : nein(f, "kein Datum"));
+const zahl = (max, leer = false) => (v, f) => (v == null && leer ? null : Number.isInteger(v) && v >= 0 && v <= max ? v : nein(f, "keine erlaubte Zahl"));
+const bool = (v, f) => (typeof v === "boolean" ? v : nein(f, "kein Wahrheitswert"));
+const kat = (l) => (v, f) => (typeof v === "string" && ZF_KAT[l].includes(v) ? v : nein(f, "unbekannter Wert"));
+const objekt = (schema) => (v, f) => {
+  if (!v || typeof v !== "object" || Array.isArray(v)) nein(f, "kein Objekt");
+  for (const k of Object.keys(v)) if (!(k in schema)) nein(f + "." + k, "unbekanntes Feld");
   const o = {};
-  for (const [k, f] of Object.entries(schema)) {
-    const x = f(v[k]);
-    if (x !== undefined && x !== "") o[k] = x;
-  }
-  return Object.keys(o).length ? o : undefined;
+  for (const [k, p] of Object.entries(schema)) o[k] = p(v[k], f + "." + k);
+  return o;
 };
-const SCHEMA = {
-  phase: obj({ id: txt(20), name: txt(120) }),
-  schwerpunkte: liste(5, obj({ titel: txt(120), thema: txt(20), selbst: (v) => (typeof v === "boolean" ? v : undefined), frist: datum })),
-  fristen: liste(10, obj({ titel: txt(120), datum })),
-  meetup: obj({ datum, ortBekannt: (v) => (typeof v === "boolean" ? v : undefined) }),
-  zaehler: obj({ aufgabenOffen: zaehler, aufgabenUeberfaellig: zaehler, entwuerfeOffen: zaehler, entscheidungenOffen: zaehler }),
+const liste = (max, p) => (v, f) => {
+  if (!Array.isArray(v)) nein(f, "keine Liste");
+  if (v.length > max) nein(f, "zu viele Einträge");
+  return v.map((x, i) => p(x, f + "[" + i + "]"));
 };
-/* Muster, die nie in einer Zusammenfassung stehen dürfen (zweite Sicherung nach der Positivliste) */
-const VERBOTEN = [
-  [/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i, "E-Mail-Adresse"],
-  [/\+?\d[\d ()/-]{7,}\d/, "Telefonnummer"],
-  [/\b(sk|rk|pk)_(live|test)_[A-Za-z0-9]{8,}|\bghp_[A-Za-z0-9]{20,}|\bBearer\s+[A-Za-z0-9._-]{16,}/, "Zugangsdaten"],
-  [/\bDE\d{2}[ ]?\d{4}/, "Kontonummer"],
-  [/\d[\d.,]*\s*(€|eur\b|euro\b)|€\s*\d/i, "Geldbetrag"],
-  [/\b(passwort|kennwort|password)\b/i, "Zugangsdaten"],
-];
+const optional = (p) => (v, f) => (v === undefined ? undefined : p(v, f));
+const REGION_RE = /^[A-Za-zÄÖÜäöüß][A-Za-zÄÖÜäöüß -]{1,39}$/;
 
-/* Liefert { ok, daten, verworfen, fehler } – daten enthält nur zugelassene, geprüfte Felder. */
+const SCHEMA = {
+  v: (v, f) => (v === ZF_VERSION ? v : nein(f, "unbekannte Version")),
+  erstellt: (v, f) => (Number.isInteger(v) && v > 1.7e12 ? v : nein(f, "keine Zeit")),
+  epoche: zahl(1e6),
+  phase: kat("phase"),
+  region: optional(objekt({ name: (v, f) => (typeof v === "string" && REGION_RE.test(v) ? v : nein(f, "kein Ortsname")), bestaetigt: (v, f) => (v === true ? v : nein(f, "nur bestätigte Region")) })),
+  ziele: liste(5, kat("ziel")),
+  schwerpunkte: liste(5, objekt({ thema: kat("thema"), rang: (v, f) => (Number.isInteger(v) && v >= 1 && v <= 5 ? v : nein(f, "Rang 1–5")), selbst: bool })),
+  aufgaben: liste(10, objekt({ kategorie: kat("aufgabe"), offen: zahl(10000), ueberfaellig: zahl(10000), naechsteFrist: datum(true) })),
+  fristen: liste(10, objekt({ kategorie: kat("aufgabe"), datum: datum(), prioritaet: kat("prioritaet") })),
+  zaehler: objekt({ aufgabenOffen: zahl(10000), aufgabenUeberfaellig: zahl(10000), entwuerfeOffen: zahl(10000), entscheidungenOffen: zahl(10000) }),
+  kennzahlen: objekt({ registrierungenEcht: zahl(1e7, true), aktiveNutzer: zahl(1e7, true), meetupAnmeldungen: zahl(1e6, true), stand: datum(true), trend: kat("trend") }),
+  marketing: objekt({ ziel: kat("marketingZiel"), entwuerfeGeplant14: zahl(1000), veroeffentlicht30: zahl(1000) }),
+  massnahmen: objekt({ wirksam: zahl(10000), unwirksam: zahl(10000), offen: zahl(10000), ohneBewertung: zahl(10000) }),
+  meetup: optional(objekt({ datum: datum(), ortBekannt: bool })),
+  aktualitaet: objekt({ kennzahlen: datum(true), aufgaben: datum() }),
+};
+const PFLICHT = ["v", "erstellt", "epoche", "phase", "ziele", "schwerpunkte", "aufgaben", "fristen", "zaehler", "kennzahlen", "marketing", "massnahmen", "aktualitaet"];
+
+/* Liefert { ok, daten } oder { ok: false, fehler } – bei jedem unbekannten Feld oder Wert wird ALLES abgelehnt. */
 export function pruefeZusammenfassung(roh, now = Date.now()) {
-  if (!roh || typeof roh !== "object") return { ok: false, fehler: "keine Zusammenfassung" };
-  if (roh.v !== ZF_VERSION) return { ok: false, fehler: "unbekannte Version" };
-  const erstellt = Number(roh.erstellt);
-  if (!Number.isFinite(erstellt) || erstellt > now + 5 * 60e3) return { ok: false, fehler: "Erstellzeit fehlt oder liegt in der Zukunft" };
-  const daten = { v: ZF_VERSION, erstellt };
-  const verworfen = Object.keys(roh).filter((k) => !(k in SCHEMA) && k !== "v" && k !== "erstellt" && k !== "hash");
-  for (const [k, f] of Object.entries(SCHEMA)) {
-    const x = f(roh[k]);
-    if (x !== undefined) daten[k] = x;
+  try {
+    if (!roh || typeof roh !== "object" || Array.isArray(roh)) nein("zusammenfassung", "kein Objekt");
+    for (const k of Object.keys(roh)) if (!(k in SCHEMA) && k !== "hash") nein(k, "unbekanntes Feld");
+    for (const k of PFLICHT) if (roh[k] === undefined) nein(k, "fehlt");
+    const daten = {};
+    for (const [k, p] of Object.entries(SCHEMA)) {
+      const x = p(roh[k], k);
+      if (x !== undefined) daten[k] = x;
+    }
+    if (daten.erstellt > now + 5 * 60e3) nein("erstellt", "liegt in der Zukunft");
+    const json = JSON.stringify(daten);
+    if (json.length > ZF_MAX_BYTES) nein("zusammenfassung", "zu groß");
+    daten.hash = pruefsumme(json);
+    if (roh.hash && roh.hash !== daten.hash) nein("hash", "Prüfsumme stimmt nicht – Übertragung unvollständig oder verändert");
+    return { ok: true, daten };
+  } catch (e) {
+    if (e instanceof Ablehnung) return { ok: false, fehler: e.message };
+    return { ok: false, fehler: "ungültig" };
   }
-  const json = JSON.stringify(daten);
-  // nur freie Texte prüfen (Datumsangaben und Zeitstempel würden sonst als Telefonnummer gelten)
-  const texte = [];
-  const sammeln = (v, k) => (typeof v === "string" ? k !== "datum" && texte.push(v) : v && typeof v === "object" && Object.entries(v).forEach(([kk, vv]) => sammeln(vv, Array.isArray(v) ? k : kk)));
-  sammeln(daten, "");
-  for (const [re, art] of VERBOTEN) if (texte.some((x) => re.test(x))) return { ok: false, fehler: "enthält unzulässige Angabe (" + art + ")" };
-  if (json.length > ZF_MAX_BYTES) return { ok: false, fehler: "zu groß" };
-  daten.hash = pruefsumme(json);
-  if (roh.hash && roh.hash !== daten.hash) return { ok: false, fehler: "Prüfsumme stimmt nicht – Übertragung unvollständig oder verändert" };
-  return { ok: true, daten, verworfen };
 }
 
 /* Kleine, stabile Prüfsumme (FNV-1a, 32 Bit) – erkennt Änderungen, ist kein Sicherheitsmerkmal. */
@@ -77,42 +122,65 @@ export function pruefsumme(s) {
   for (let i = 0; i < s.length; i++) (h ^= s.charCodeAt(i)), (h = Math.imul(h, 0x01000193) >>> 0);
   return h.toString(16).padStart(8, "0");
 }
-
 export const zfVeraltet = (z, now = Date.now()) => !z || now - z.erstellt > ZF_MAX_ALTER;
 
-/* Speicher-Schnittstelle: kv = { get(k), put(k, v), delete(k) } (D1 oder Attrappe). freigabe = { an: bool, seit }. */
-export async function zfSpeichern(kv, vid, roh, freigabe, now = Date.now(), aktiv = ZF_AKTIV) {
-  if (!aktiv) return { ok: false, fehler: "nicht aktiviert – Freigabe des Gründers fehlt" };
-  if (!freigabe || freigabe.an !== true) return { ok: false, fehler: "keine Freigabe" };
+/* ---------- Freigabe-Zustand im Agenten (kv = Agenten-Speicher mit getMeta/putMeta) ---------- */
+const K_FREIGABE = "zf:freigabe",
+  K_DATEN = "zf:daten";
+export async function zfFreigabe(kv, now = Date.now()) {
+  const f = await kv.getMeta(K_FREIGABE, now);
+  return { an: false, epoche: 0, seit: null, widerrufen: null, ...((f && f.v) || {}) };
+}
+/* Zustimmung: nur bei aktivierter Infrastruktur; ohne Aktivierung bleibt alles aus */
+export async function zfFreigeben(kv, wer, now = Date.now(), aktiv = ZF_AKTIV) {
+  if (!aktiv) return { ok: false, aus: true, fehler: "Übertragung serverseitig ausgeschaltet – Aktivierung braucht die ausdrückliche Freigabe des Gründers" };
+  const f = await zfFreigabe(kv, now);
+  const n = { an: true, epoche: f.epoche, seit: now, widerrufen: f.widerrufen, wer: String(wer || "").slice(0, 24) };
+  await kv.putMeta(K_FREIGABE, n);
+  return { ok: true, freigabe: n };
+}
+/* Widerruf: sofort und immer möglich (auch ausgeschaltet), löscht gespeicherte Daten und erhöht die Epoche */
+export async function zfWiderrufen(kv, now = Date.now()) {
+  const f = await zfFreigabe(kv, now);
+  await kv.putMeta(K_DATEN, null, now); // sofort abgelaufen = nicht mehr lesbar; die Bereinigung löscht die Zeile
+  const n = { an: false, epoche: f.epoche + 1, seit: null, widerrufen: now };
+  await kv.putMeta(K_FREIGABE, n);
+  return { ok: true, geloescht: !(await kv.getMeta(K_DATEN, now)), epoche: n.epoche };
+}
+export async function zfSpeichern(kv, roh, now = Date.now(), aktiv = ZF_AKTIV) {
+  if (!aktiv) return { ok: false, aus: true, fehler: "Übertragung serverseitig ausgeschaltet" };
+  const f = await zfFreigabe(kv, now);
+  if (!f.an) return { ok: false, fehler: "keine Freigabe" };
   const r = pruefeZusammenfassung(roh, now);
   if (!r.ok) return r;
-  await kv.put("zf:" + vid, JSON.stringify(r.daten));
-  return { ok: true, hash: r.daten.hash, verworfen: r.verworfen };
+  if (r.daten.epoche !== f.epoche) return { ok: false, fehler: "veraltete Freigabe (Epoche " + r.daten.epoche + " statt " + f.epoche + ")" };
+  if (f.widerrufen && r.daten.erstellt <= f.widerrufen) return { ok: false, fehler: "vor dem letzten Widerruf erstellt" };
+  if (f.seit && r.daten.erstellt < f.seit - 60e3) return { ok: false, fehler: "vor der Freigabe erstellt" };
+  await kv.putMeta(K_DATEN, r.daten, now + ZF_AUFBEWAHRUNG);
+  return { ok: true, hash: r.daten.hash };
 }
-export async function zfWiderrufen(kv, vid) {
-  await kv.delete("zf:" + vid);
-  return { ok: true, geloescht: (await kv.get("zf:" + vid)) == null };
+export async function zfLesen(kv, now = Date.now()) {
+  const f = await zfFreigabe(kv, now);
+  if (!f.an) return null; // ohne gültige Freigabe nie verwenden
+  const z = await kv.getMeta(K_DATEN, now);
+  if (!z || !z.v || z.v.epoche !== f.epoche) return null;
+  return { ...z.v, veraltet: zfVeraltet(z.v, now) };
 }
-export async function zfLesen(kv, vid, now = Date.now()) {
-  const raw = await kv.get("zf:" + vid);
-  if (!raw) return null;
-  const z = JSON.parse(raw);
-  return { ...z, veraltet: zfVeraltet(z, now) };
+/* Status für die App (ohne Inhalte) */
+export async function zfStatus(kv, now = Date.now(), aktiv = ZF_AKTIV) {
+  const f = await zfFreigabe(kv, now);
+  const z = f.an ? await zfLesen(kv, now) : null;
+  return { aktiv, version: ZF_VERSION, an: f.an, epoche: f.epoche, seit: f.seit, widerrufen: f.widerrufen, gespeichert: z ? { erstellt: z.erstellt, hash: z.hash, veraltet: z.veraltet } : null, felder: ZF_FELDER, kategorien: ZF_KAT };
 }
 
-/* Was der Agent mit einer gültigen Zusammenfassung selbstständig vorbereiten könnte (nur Hinweise, keine Aktion). */
-export function zfVorarbeit(z, heute) {
+/* Was der Agent aus einer gültigen Zusammenfassung erkennen kann (nur Kategorien und Anzahlen, keine Titel) */
+export function zfBefunde(z, heute) {
   if (!z) return [];
-  if (z.veraltet) return [{ art: "veraltet", t: "Zusammenfassung ist älter als 3 Tage – App öffnen, damit sie neu erstellt wird. Bis dahin keine Aussage." }];
-  const H = [];
-  for (const f of z.fristen || []) {
-    const tage = Math.round((Date.parse(f.datum + "T12:00:00Z") - Date.parse(heute + "T12:00:00Z")) / 864e5);
-    if (tage < 0) H.push({ art: "ueberfaellig", t: "„" + f.titel + "“ ist seit " + -tage + " Tag(en) überfällig." });
-    else if (tage <= 2) H.push({ art: "frist", t: "„" + f.titel + "“ ist in " + tage + " Tag(en) fällig." });
-  }
-  if (z.meetup && z.meetup.datum && z.meetup.ortBekannt === false) {
-    const tage = Math.round((Date.parse(z.meetup.datum + "T12:00:00Z") - Date.parse(heute + "T12:00:00Z")) / 864e5);
-    if (tage >= 0 && tage <= 14) H.push({ art: "meetup", t: "Meetup in " + tage + " Tag(en) – Ort noch nicht festgelegt." });
-  }
-  return H;
+  if (z.veraltet) return [{ art: "zf_veraltet", t: "Zusammenfassung älter als 3 Tage – keine Aussage, bis die App sie erneuert." }];
+  const B = [];
+  const tage = (d) => Math.round((Date.parse(d + "T12:00:00Z") - Date.parse(heute + "T12:00:00Z")) / 864e5);
+  for (const a of z.aufgaben || []) if (a.ueberfaellig >= 3) B.push({ art: "ueberfaellig_kategorie", kategorie: a.kategorie, n: a.ueberfaellig, t: a.ueberfaellig + " überfällige Aufgaben in der Kategorie „" + a.kategorie + "“." });
+  if (z.meetup && z.meetup.ortBekannt === false && tage(z.meetup.datum) >= 0 && tage(z.meetup.datum) <= 14) B.push({ art: "meetup_ohne_ort", tage: tage(z.meetup.datum), t: "Meetup in " + tage(z.meetup.datum) + " Tag(en) – Ort noch nicht festgelegt." });
+  if (["start", "kunden"].includes(z.phase) && z.kennzahlen && z.kennzahlen.registrierungenEcht === 0) B.push({ art: "keine_nutzer_nach_start", t: "Kunden-App veröffentlicht, aber noch keine bestätigte echte Registrierung." });
+  return B;
 }

@@ -29,6 +29,7 @@ async function agentRefresh() {
     await kvPut("agent-cache", { status: st, items: AGENT.items, at: AGENT.at }).catch(() => {});
     if (typeof belegeAuto === "function") await belegeAuto().catch(() => 0); // ab 2.33: Rechnungen/Mahnungen → Finanz-Entwurf
     if (typeof agentDatenLaden === "function") await agentDatenLaden().catch(() => null); // ab 2.34: Stripe und Besucherzahlen (höchstens alle 30 Min.)
+    if (typeof auftraegeAppAusfuehren === "function" && st.auftraege) await auftraegeAppAusfuehren().catch(() => 0); // ab 2.41: App-Aufträge (höchstens alle 30 Min.)
   } catch (err) {
     AGENT.error = err.message;
     AGENT.errorCode = err.code || err.status || "";
@@ -258,7 +259,7 @@ async function agentSheet(msg = "") {
   }
   if (AGENT.status) agentPaint(msg, true);
   else sheet(`<h1>Hintergrund-Agent</h1><p class="mut" id="agLoad">Wird geladen …</p><button data-a="close">Schließen</button>`);
-  await agentRefresh();
+  await Promise.all([agentRefresh(), typeof auftraegeLaden === "function" ? auftraegeLaden() : null]); // ab 2.41: Aufträge parallel
   if (my !== AG_SEQ) return; // inzwischen erneut geöffnet oder Aktion ausgeführt
   const sh = $("#sheet");
   if (!sh || sh.hidden || !sh.querySelector("#agState, #agLoad")) return; // Fenster geschlossen oder anderes Fenster offen
@@ -321,6 +322,8 @@ ${agGrp("agUeb", "pulse", "tuerkis", "Überwachung", "Erreichbarkeit, Webseiten-
 ${e ? agGrp("agMail", "mail", "blau", "E-Mail-Verbindung", mailAuf ? "Aufmerksamkeit nötig" : "nur Kopfzeilen lesen", agentEmailHtml(e, conf), mailAuf) : ""}
 ${agGrp("agStufen", "shield", "violett", "Autonomiestufen", "was der Agent selbst tun darf", `<details class="agd"><summary class="mut">Was bedeuten die Stufen?</summary><p class="mut">0 Aus · 1 Beobachten (nur lesen) · 2 Vorbereiten (Entwürfe, keine Außenwirkung) · 3 Ausführen nach deiner Freigabe · 4 selbstständig nach Regeln (nur interne Vorgänge, nie aus externen Quellen). Auf keiner Stufe erlaubt (dauerhaft): E-Mails senden, auf Instagram veröffentlichen, Kommentare oder Nachrichten beantworten, folgen oder liken, Zahlungen, Verträge, kostenpflichtige Dienste, Änderungen an externen Konten.</p></details>${st.stufenGrenze < 4 ? `<p class="mut">Derzeit auf dem Server freigegeben: höchstens Stufe ${st.stufenGrenze} (${esc(st.stufen[st.stufenGrenze])}).</p>` : ""}${lv}
 ${conf && conf.startsWith("stufe:") ? `<div class="card rec warn" id="agConfirm"><b>Stufe erhöhen?</b><p>${esc(conf.slice(6))}</p><div class="row"><button class="p" data-a="agLevels" data-v="ok">Ja, übernehmen</button><button data-a="agCancel">Abbrechen</button></div></div>` : `<button data-a="agLevels">Stufen speichern</button>`}`, !!(conf && conf.startsWith("stufe:")))}
+${typeof auftraegeHtml === "function" && st.auftraege !== undefined ? agGrp("agAuftraege", "tasks", "blau", "Aufträge", st.auftraege ? (st.auftraege.offen ? st.auftraege.offen + " offen" : "keine offenen") + " · zentrale Warteschlange" : "Agent ohne Warteschlange", auftraegeHtml()) : ""}
+${typeof zusammenfassungHtml === "function" && st.auftraege !== undefined ? agGrp("agZusammen", "lock", "violett", "Zusammenfassung", AUF.zf && AUF.zf.aktiv ? "für den Agenten · verfügbar" : "für den Agenten · Übertragung aus", zusammenfassungHtml()) : ""}
 ${agGrp("agKont", "chart", "gold", "Kontingente", (q.req || 0) + " Anfragen heute · kostenlos", kontingent)}
 ${agGrp("agProt", "info", "grau", "Protokoll", "chronologisch, mit Ergebnis", `<button data-a="agLog">Protokoll laden</button><div id="agLogBox"></div>${AGENT.recent.length ? `<h2>Zuletzt erledigt</h2><div class="lgrp">` + AGENT.recent.slice(0, 10).map((i) => `<div class="logrow"><span class="mut">${agTime(i.updated)}</span><span>${esc(i.titel)}</span><span class="chip">${esc(i.status)}</span>${i.grund ? `<span class="mut">${esc(i.grund)}</span>` : ""}</div>`).join("") + "</div>" : ""}`)}
 <button data-a="close">Schließen</button>`);
@@ -390,6 +393,7 @@ function agentLocal(msg = "") {
 async function agentAction(a, id, b) {
   if (a === "agent") return (AG_LOG = { list: [], n: 30, max: 200 }), agentSheet();
   if (a === "agCancel") return (AGENT.confirm = null), agentLocal();
+  if (/^ag(Auf|Zf)/.test(a) && typeof auftragAction === "function") return auftragAction(a, id, b);
   if (a === "agKs") {
     // Antwortgerüst in das Entwurfsfenster übernehmen; Nachrichtentext fügt der Gründer selbst aus Gmail ein (der Agent hat ihn nicht)
     const it = AGENT.items.find((x) => x.id === id);

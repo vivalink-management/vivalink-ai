@@ -74,6 +74,8 @@ function pruefe(text, datei) {
   if (!!t.ai !== def.ai) fehler.push(def.ai ? "KI-Bindung fehlt" : "KI-Bindung ist für diesen Worker nicht vorgesehen");
   const vars = t.vars || {};
   if (vars.ALLOWED_ORIGIN !== "https://vivalink-management.github.io") fehler.push("ALLOWED_ORIGIN muss die App-Adresse sein");
+  // ab KI 1.1.0: Rückfrage an den Agenten (Einmal-Kennung) – nur die eigene Agent-Adresse auf workers.dev
+  if (t.name === "vivalink-ki" && vars.AGENT_URL != null && !/^https:\/\/vivalink-agent\.[a-z0-9-]+\.workers\.dev$/.test(String(vars.AGENT_URL))) fehler.push("AGENT_URL muss die workers.dev-Adresse von vivalink-agent sein");
   if (t.name === "vivalink-agent" && !(Number(vars.AGENT_MAX_STUFE) >= 0 && Number(vars.AGENT_MAX_STUFE) <= 2)) fehler.push("AGENT_MAX_STUFE muss 0–2 sein (höher nur mit ausdrücklicher Freigabe des Gründers und Änderung dieser Prüfung)");
   const unbekannt = t._tabellen.filter((x) => !["vars", "d1_databases", "ai", "triggers", "observability"].includes(x));
   if (unbekannt.length) fehler.push("unbekannte Abschnitte: " + unbekannt.join(", "));

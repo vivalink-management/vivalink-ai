@@ -24,7 +24,15 @@ export const MAX_TOKENS = 800;
 // ab 2.40 (vorbereitet, wirkt erst nach Bereitstellung des KI-Workers): Antwortlänge je Anfrage. Die App sendet „kurz“
 // für einfache Fragen und „lang“ für Pläne und Analysen; ohne Angabe bleibt es bei 800 (ältere Apps unverändert).
 // 1.200 Ausgabe-Token kosten laut Preisliste rund 245 Neurons – das Tagesbudget (8.000) wird wie bisher vorab reserviert.
-export const LAENGE = { kurz: 400, normal: MAX_TOKENS, lang: 1200 };
+export const LAENGE = { kurz: 400, normal: MAX_TOKENS, lang: 1500 };
+/* ab 1.1.0: „lang“ nur, solange das Tagesbudget reicht; darunter automatisch „normal“ (keine abgeschnittenen Antworten
+   durch ein leeres Budget, keine kostenpflichtigen Kontingente) */
+export const LANG_AB_REST = 3000;
+export const KI_VERSION = "1.1.0";
+/* ab 1.1.0: Agent-Modus (Hintergrund-Agent ohne Gerätezugang): eigenes Teilbudget, Antwortlänge je Zweck, keine Werkzeuge */
+export const AGENT_BUDGET = 2000;
+export const AGENT_ZWECK = Object.freeze({ plan: 700, bewertung: 450, analyse: 900 });
+export const agentUrlOk = (u) => /^https:\/\/vivalink-agent\.[a-z0-9-]+\.workers\.dev$/.test(String(u || ""));
 export const maxTokens = (l) => LAENGE[l] || MAX_TOKENS;
 export const PER_HOUR = 120;
 export const AUTH_FAILS = 30; // Fehlversuche je Absender in 10 Minuten
@@ -142,10 +150,11 @@ function cleanTools(t) {
    eine Liste; ist sie leer, wird jede Anfrage abgelehnt. */
 export const ownerHash = (vault) => sha256hex("agent:" + vault);
 export const parseOwners = (s) => String(s || "").split(",").map((x) => x.trim()).filter((x) => /^[0-9a-f]{64}$/.test(x));
-export async function handleKi({ method, path, auth, body, client = "", now = Date.now() }, { ai, store, models = KI_MODELS, owners }) {
+export async function handleKi({ method, path, auth, body, client = "", now = Date.now() }, { ai, store, models = KI_MODELS, owners, agentUrl = null, fetchFn = null }) {
   try {
-    // Erreichbarkeit für die App (ohne Zugang, ohne Daten, ohne KI-Aufruf)
-    if (method === "GET" && path === "/v1/ki/status") return json(200, { ok: true, service: "vivalink-ki", budget: BUDGET });
+    // Erreichbarkeit für die App (ohne Zugang, ohne Daten, ohne KI-Aufruf); ab 1.1.0 mit Version und Agent-Modus
+    if (method === "GET" && path === "/v1/ki/status") return json(200, { ok: true, service: "vivalink-ki", budget: BUDGET, version: KI_VERSION, agentModus: !!(agentUrlOk(agentUrl) && fetchFn) });
+    if (method === "POST" && path === "/v1/ki/agent") return await handleAgentModus({ body, client, now }, { ai, store, models, agentUrl, fetchFn });
     if (method !== "POST" || !/^\/v1\/ki\/(chat|stt)$/.test(path)) return json(404, { error: "not found" });
     if (await blocked(store, client, now)) return json(429, { error: "too many attempts" });
     if (typeof body !== "string" || body.length > 3_000_000) return json(413, { error: "too large" });
@@ -180,7 +189,11 @@ export async function handleKi({ method, path, auth, body, client = "", now = Da
     // aufzurufen (Live-Diagnose 27.11.2026: mit angebotenen Werkzeugen rief Llama sie sonst erneut auf)
     if (cm[cm.length - 1].role === "tool") tools = [];
     // Schätzung mit dem teuersten möglichen Modell der Liste (falls auf das nächste ausgewichen wird)
-    const mt = maxTokens(b.laenge);
+    let mt = maxTokens(b.laenge);
+    if (b.laenge === "lang") {
+      const d = (await store.get("ki:tag:" + day(now))) || { neurons: 0 };
+      if (BUDGET - d.neurons < LANG_AB_REST) mt = LAENGE.normal;
+    }
     const est = Math.max(...models.map((m) => estimateChat(messages, tools, m, mt)));
     const r = await reserve(store, b.vault, est, now);
     if (!r.ok) return json(429, { error: r.why, remaining: r.remaining });
@@ -222,4 +235,59 @@ function safeJson(s) {
   } catch {
     return {};
   }
+}
+
+/* ab 1.1.0: Agent-Modus. Kein Gerätezugang: Der Hintergrund-Agent legt eine Einmal-Kennung an; der KI-Worker fragt beim
+   Agenten nach, ob Kennung und Prüfsumme der Nachrichten stimmen (nur einmal gültig, 2 Minuten). Eigenes Teilbudget
+   (AGENT_BUDGET) innerhalb des Tagesbudgets; keine Werkzeuge; Antwortlänge je Zweck. Ohne AGENT_URL → 404. */
+async function handleAgentModus({ body, client, now }, { ai, store, models, agentUrl, fetchFn }) {
+  if (!agentUrlOk(agentUrl) || !fetchFn) return json(404, { error: "not found" });
+  if (await blocked(store, client, now)) return json(429, { error: "too many attempts" });
+  if (typeof body !== "string" || body.length > 30000) return json(413, { error: "too large" });
+  let b;
+  try {
+    b = JSON.parse(body);
+  } catch {
+    return json(400, { error: "bad json" });
+  }
+  if (!/^[0-9a-f]{40}$/.test(String(b.nonce || "")) || !AGENT_ZWECK[b.zweck]) return json(400, { error: "bad request" });
+  const cm = cleanMessages(b.messages),
+    messages = cm && normalizeMessages(cm);
+  if (!messages || cm.some((m) => m.role === "tool")) return json(400, { error: "bad request" });
+  const h = await sha256hex(JSON.stringify(b.messages));
+  let ok = false;
+  try {
+    const r = await fetchFn(agentUrl + "/v1/agent/ki-nachweis", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ nonce: b.nonce, h }) });
+    ok = r.ok && (await r.json()).ok === true;
+  } catch {
+    ok = false;
+  }
+  if (!ok) {
+    await authFailed(store, client, now);
+    return json(401, { error: "unauthorized" });
+  }
+  const mt = AGENT_ZWECK[b.zweck];
+  const est = Math.max(...models.map((m) => estimateChat(messages, [], m, mt)));
+  const ak = "ki:agent:" + day(now);
+  const a = (await store.get(ak)) || { neurons: 0 };
+  if (a.neurons + est > AGENT_BUDGET) return json(429, { error: "budget" });
+  const r = await reserve(store, "agent", est, now);
+  if (!r.ok) return json(429, { error: r.why });
+  await store.put(ak, { neurons: a.neurons + est }, 3 * 86400);
+  for (const m of models) {
+    try {
+      const out = await ai.run(m, { messages, max_tokens: mt, temperature: 0.2 });
+      const u = out && out.usage;
+      const [ni, no] = rate(m);
+      const used = u && Number.isFinite(u.prompt_tokens) ? Math.max(1, Math.ceil(u.prompt_tokens * ni + (u.completion_tokens || 0) * no)) : est;
+      await book(store, r, used);
+      return json(200, { text: String((out && out.response) || "").slice(0, 4000), model: m, usage: { neurons: used } });
+    } catch (e) {
+      if (/\b(410|403|5028|5035|404|5007)\b/.test(String((e && e.message) || e))) continue;
+      await book(store, r, est);
+      return json(503, { error: "unavailable" });
+    }
+  }
+  await book(store, r, 0);
+  return json(503, { error: "unavailable" });
 }

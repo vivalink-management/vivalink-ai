@@ -255,7 +255,10 @@ async function taskFetch(api = null) {
     if (!e || !isId(e.id) || (c.done || []).includes(e.id)) continue;
     rep.entries++;
     const at = Date.parse(e.at) || Date.now();
-    if (e.heartbeat && typeof e.heartbeat === "object") {
+    if (e.heartbeat && typeof e.heartbeat === "object" && e.heartbeat.kind === "agent") {
+      // ab 2.41: Einmal-Kennung der Claude-Aufgabe für den Hintergrund-Agenten (Anmeldung im Claude-Kanal) – kein Lauf,
+      // keine Rückmeldung, kein Inhalt; nur als erledigt vermerken
+    } else if (e.heartbeat && typeof e.heartbeat === "object") {
       // Rückmeldung einer geplanten Aufgabe (z. B. Wartung): nur Art, Erfolg und kurze Zusammenfassung ohne Unternehmensdaten
       const hb = e.heartbeat;
       if (hb.kind === "stoerung" && typeof incidentAck === "function") rep.acked += await incidentAck(hb);
