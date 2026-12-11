@@ -290,45 +290,80 @@ test("Lernen: bewährte Maßnahmen, wiederkehrende Bereiche und liegengebliebene
   expect(g.errors).toEqual([]);
 });
 
-test("Agent-Zusammenfassung (aus): App baut nur datensparsame Felder; Server nimmt nur Positivliste an, ist aus, Widerruf löscht", async ({ page }) => {
+/* ab 2.41: Zusammenfassung v2 – nur Kategorien, Zahlen, Daten; der Server lehnt jede Abweichung vollständig ab */
+const zfKv = () => {
+  const m = new Map();
+  return {
+    m,
+    getMeta: async (k, now = Date.now()) => {
+      const e = m.get(k);
+      return e && (!e.exp || e.exp > now) ? { v: e.v } : null;
+    },
+    putMeta: async (k, v, exp) => void m.set(k, { v, exp: exp || 0 }),
+  };
+};
+test("Agent-Zusammenfassung v2 (aus): App baut nur Kategorien; Server lehnt jedes fremde Feld ab, ist aus, Widerruf löscht, alte Freigaben wirken nicht", async ({ page }) => {
   const g = await guard(page);
   await open(page);
   await lage(page, "vor");
   const z = await page.evaluate(() => {
-    S.tasks.push({ id: "s1", title: "Rechnung 120 € an info@example.invalid schicken", due: today(), done: false, updatedAt: 1 });
+    S.tasks.push({ id: "s1", title: "Rechnung 120 € an info@example.invalid schicken", prio: "hoch", area: "Finanzen", due: today(), done: false, updatedAt: 1 });
     S.memory.push({ id: "geheim", cat: "Privat", title: "Privates", text: "Streng vertraulich XYZ", status: "confirmed", active: true, private: true, createdAt: 1, updatedAt: 1 });
-    return zfBauen(S);
+    return zfBauen(S, Date.now(), 0);
   });
   const js = JSON.stringify(z);
-  expect(js).not.toMatch(/Streng vertraulich|info@example|120 €/);
-  expect(js).toMatch(/\[Betrag entfernt\]/);
-  expect(Object.keys(z).sort()).toEqual(["erstellt", "fristen", "meetup", "phase", "schwerpunkte", "v", "zaehler"].sort());
-  // Server-Baustein: standardmäßig aus
-  expect(ZF.ZF_AKTIV).toBe(false);
-  const kv = new Map();
-  const K = { get: async (k) => kv.get(k) ?? null, put: async (k, v) => void kv.set(k, v), delete: async (k) => void kv.delete(k) };
-  const V = "a".repeat(32);
-  expect((await ZF.zfSpeichern(K, V, z, { an: true })).ok).toBe(false);
-  expect(kv.size).toBe(0);
-  // mit (künstlicher) Aktivierung und Freigabe: nur Positivliste, unbekannte Felder verworfen
-  const r = await ZF.zfSpeichern(K, V, { ...z, gedaechtnis: "Geheim", kunden: [{ name: "Max" }] }, { an: true }, Date.now(), true);
-  expect(r.ok).toBe(true);
-  expect(r.verworfen.sort()).toEqual(["gedaechtnis", "kunden"]);
-  expect(kv.get("zf:" + V)).not.toMatch(/Geheim|Max/);
-  expect((await ZF.zfSpeichern(K, V, z, { an: false }, Date.now(), true)).ok).toBe(false);
-  // verbotene Inhalte werden auch innerhalb erlaubter Felder abgelehnt
-  expect(ZF.pruefeZusammenfassung({ ...z, fristen: [{ titel: "Zahlung 50 € prüfen", datum: day(1) }] }).fehler).toMatch(/Geldbetrag/);
-  expect(ZF.pruefeZusammenfassung({ ...z, fristen: [{ titel: "Mail an kontakt@example.invalid", datum: day(1) }] }).fehler).toMatch(/E-Mail/);
+  // keine freien Texte: weder Aufgabentitel noch Gedächtnis, Beträge, E-Mail-Adressen
+  expect(js).not.toMatch(/Streng vertraulich|example\.invalid|120|Rechnung|Spiele|Datenkonflikt|Formular/);
+  expect(Object.keys(z).sort()).toEqual(["aktualitaet", "aufgaben", "epoche", "erstellt", "fristen", "kennzahlen", "marketing", "massnahmen", "meetup", "phase", "region", "schwerpunkte", "v", "zaehler", "ziele"].sort());
+  expect(z.v).toBe(2);
+  expect(z.phase).toBe("vor_start");
+  expect(z.region).toEqual({ name: "Musterstadt", bestaetigt: true });
+  expect(z.fristen.every((f) => Object.keys(f).sort().join() === "datum,kategorie,prioritaet")).toBe(true);
+  expect(z.aufgaben.find((a) => a.kategorie === "finanzen").offen).toBe(1);
+  // Formularanmeldungen sind keine Registrierungen: ohne bestätigte Kennzahl bleibt der Wert leer (nicht 40, nicht 0)
+  expect(z.kennzahlen.registrierungenEcht).toBe(null);
+  expect(z.meetup).toEqual({ datum: day(10), ortBekannt: false });
+  // Vom Server unverändert angenommen (gleiche Kategorien in App und Agent)
+  const ok = ZF.pruefeZusammenfassung(z);
+  expect(ok.fehler || "").toBe("");
+  expect(ok.ok).toBe(true);
+  // Ablehnung des GANZEN Objekts bei fremden Feldern oder freien Texten
+  expect(ZF.pruefeZusammenfassung({ ...z, gedaechtnis: "Geheim" }).ok).toBe(false);
+  expect(ZF.pruefeZusammenfassung({ ...z, fristen: [{ kategorie: "finanzen", datum: day(1), prioritaet: "hoch", titel: "Zahlung 50 €" }] }).fehler).toMatch(/unbekanntes Feld/);
+  expect(ZF.pruefeZusammenfassung({ ...z, phase: "Kunden-App in Musterstadt" }).fehler).toMatch(/unbekannter Wert/);
+  expect(ZF.pruefeZusammenfassung({ ...z, region: { name: "kontakt@example.invalid", bestaetigt: true } }).ok).toBe(false);
+  expect(ZF.pruefeZusammenfassung({ ...z, region: { name: "Musterstadt", bestaetigt: false } }).ok).toBe(false);
+  expect(ZF.pruefeZusammenfassung({ ...z, zaehler: { ...z.zaehler, aufgabenOffen: 1.5 } }).ok).toBe(false);
   expect(ZF.pruefeZusammenfassung({ ...z, hash: "00000000" }).fehler).toMatch(/Prüfsumme/);
-  // Veraltung und Vorarbeit
-  const L = await ZF.zfLesen(K, V, Date.now() + 4 * 864e5);
-  expect(L.veraltet).toBe(true);
-  expect(ZF.zfVorarbeit(L, day(0))[0].art).toBe("veraltet");
-  const frisch = await ZF.zfLesen(K, V);
-  expect(ZF.zfVorarbeit(frisch, day(0)).map((h) => h.art)).toContain("meetup");
-  // Widerruf löscht vollständig
-  expect((await ZF.zfWiderrufen(K, V)).geloescht).toBe(true);
-  expect(await ZF.zfLesen(K, V)).toBe(null);
+  // Server: standardmäßig aus – Freigabe und Speichern abgelehnt, nichts gespeichert
+  expect(ZF.ZF_AKTIV).toBe(false);
+  const K = zfKv();
+  expect((await ZF.zfFreigeben(K, "gruender")).ok).toBe(false);
+  expect((await ZF.zfSpeichern(K, z)).ok).toBe(false);
+  expect(K.m.has("zf:daten")).toBe(false);
+  // mit künstlicher Aktivierung: ohne Freigabe nichts; mit Freigabe gespeichert und lesbar
+  const t0 = Date.now();
+  expect((await ZF.zfSpeichern(K, z, t0, true)).fehler).toMatch(/keine Freigabe/);
+  expect((await ZF.zfFreigeben(K, "gruender", t0, true)).ok).toBe(true);
+  expect((await ZF.zfSpeichern(K, { ...z, erstellt: t0 + 1000 }, t0 + 2000, true)).ok).toBe(true);
+  expect((await ZF.zfLesen(K, t0 + 3000)).phase).toBe("vor_start");
+  // veraltet nach 3 Tagen
+  expect((await ZF.zfLesen(K, t0 + 4 * 864e5)).veraltet).toBe(true);
+  expect(ZF.zfBefunde({ veraltet: true }, day(0))[0].art).toBe("zf_veraltet");
+  // Widerruf: löscht sofort, erhöht die Epoche; alte Zusammenfassungen und alte Epochen werden nicht wieder angenommen
+  const w = await ZF.zfWiderrufen(K, t0 + 5000);
+  expect(w.geloescht).toBe(true);
+  expect(w.epoche).toBe(1);
+  expect(await ZF.zfLesen(K, t0 + 6000)).toBe(null);
+  expect((await ZF.zfFreigeben(K, "gruender", t0 + 7000, true)).ok).toBe(true);
+  expect((await ZF.zfSpeichern(K, { ...z, erstellt: t0 + 8000 }, t0 + 9000, true)).fehler).toMatch(/veraltete Freigabe/);
+  expect((await ZF.zfSpeichern(K, { ...z, epoche: 1, erstellt: t0 + 4000 }, t0 + 9000, true)).fehler).toMatch(/Widerruf|Freigabe/);
+  expect((await ZF.zfSpeichern(K, { ...z, epoche: 1, erstellt: t0 + 8000 }, t0 + 9000, true)).ok).toBe(true);
+  // Status ohne Inhalte, mit vollständiger Feldliste
+  const st = await ZF.zfStatus(K, t0 + 9500);
+  expect(Object.keys(st.felder).length).toBe(15);
+  expect(Object.keys(st.gespeichert).sort()).toEqual(["erstellt", "hash", "veraltet"]); // nur Metadaten, keine Inhalte
+  expect(st).not.toHaveProperty("phase");
   expect(g.errors).toEqual([]);
 });
 

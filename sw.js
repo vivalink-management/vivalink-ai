@@ -61,6 +61,7 @@ const F = [
   "js/strategie.js",
   "js/incident.js",
   "js/agent.js",
+  "js/auftraege.js",
   "js/daten.js",
   "js/chat.js",
   "js/voice.js",

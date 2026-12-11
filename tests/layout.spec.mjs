@@ -510,6 +510,12 @@ for (const small of [false, 375, 320]) {
         [3, { area: "kundenservice", titel: "Absage, Storno oder Erstattung: „Sehr langer Betreff zur Veranstaltungsteilnahmeabsage am Wochenende“", detail: "E-Mail von privates Postfach (ungelesen).", sev: 2, extern: true, quelle: "email", due: Date.now() - 3600e3, idem: "email:layout" }],
       ])
         await page.evaluate(async (o) => fetch("/__agent-item", { method: "POST", body: JSON.stringify(o) }), o), void i;
+      // ab 2.41: Auftrag mit langem Titel in der Warteschlange (App-Ausführung ruht, damit er offen angezeigt wird)
+      await page.evaluate(async (t) => {
+        await kvPut("auftrag-app-at", Date.now());
+        const id = [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, "0")).join("");
+        await fetch("/__agent-auftrag", { method: "POST", body: JSON.stringify({ id, art: "ueberfaellige_aufgaben", titel: t }) });
+      }, "Auftrag: " + lang);
       const found = {};
       const check = async (name) => {
         await page.waitForTimeout(200);
@@ -524,6 +530,8 @@ for (const small of [false, 375, 320]) {
       await check("Hintergrund-Agent");
       // ab 2.36: alle Bereiche (Überwachung, E-Mail, Stufen, Kontingente, Protokoll) und technische Details aufgeklappt
       await page.evaluate(() => document.querySelectorAll("#sheet details").forEach((d) => (d.open = true)));
+      await expect(page.locator("#agAuf")).toBeVisible(); // ab 2.41: Aufträge und Zusammenfassung (Vorschau)
+      await expect(page.locator("#agZf")).toBeVisible();
       await check("Hintergrund-Agent/alle Bereiche aufgeklappt");
       await page.evaluate(() => document.querySelectorAll("#sheet details").forEach((d) => (d.open = false)));
       // Zustand „nicht verbunden“: Offenlegung und Knopf „Google verbinden“ (ab 2.29.1)

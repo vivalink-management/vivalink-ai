@@ -330,39 +330,104 @@ function kxNutzerPlan(T = S) {
   return B;
 }
 
-/* ---------- ab 2.40 (vorbereitet, AUS): datensparsame Zusammenfassung für den Hintergrund-Agenten ----------
-   Wird nur gebaut und angezeigt (Vorschau), NICHT übertragen. Eine Übertragung braucht die ausdrückliche Freigabe des
-   Gründers und eine Bereitstellung des Agenten (server/zusammenfassung.mjs, dort ebenfalls aus).
-   Enthalten: Phase, bis zu 5 Handlungsschwerpunkte (nur Titel), Fristen offener Aufgaben (Titel + Datum), Meetup-Datum
-   und ob ein Ort feststeht, Zähler. Nicht enthalten: Gedächtnis-Inhalte, Chats, Kundendaten, Zugangsdaten, Beträge. */
-const ZF_VERSION = 1;
-const ZF_ENTFERNEN = (s) =>
-  String(s || "")
-    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[E-Mail entfernt]")
-    .replace(/\+?\d[\d ()/-]{7,}\d/g, "[Nummer entfernt]")
-    .replace(/\d[\d.,]*\s*(€|eur\b|euro\b)|€\s*\d[\d.,]*/gi, "[Betrag entfernt]")
-    .slice(0, 120);
-function zfBauen(T = S, now = Date.now()) {
+/* ---------- ab 2.41 (vorbereitet, AUS): Zusammenfassung v2 für den Hintergrund-Agenten – NUR Kategorien ----------
+   Wird nur gebaut und als Vorschau angezeigt, NICHT übertragen. Eine Übertragung braucht die ausdrückliche Freigabe des
+   Gründers und eine Bereitstellung des Agenten (server/zusammenfassung.mjs, ZF_AKTIV = false).
+   Grundsatz: kein freier Text. Aufgabentitel, Gedächtnis, Chats, Namen, Kundendaten, Beträge, Zugangsdaten passen in kein
+   Feld; der Agent lehnt jede Zusammenfassung mit unbekanntem Feld oder Wert vollständig ab. Einzige Ausnahme: der Name der
+   bestätigten Startregion (nur Buchstaben). Feldliste: ZF_FELDER in server/zusammenfassung.mjs. */
+const ZF_VERSION = 2;
+// Aufgabenbereiche der App (CATS) → feste Kategorien; unbekannte Bereiche → „sonstiges“
+const ZF_AUFGABE = { Ziele: "organisation", Geschäftsmodell: "organisation", Entscheidung: "organisation", Meetup: "meetup", Marketing: "marketing", Instagram: "marketing", App: "app", Webseite: "technik", Finanzen: "finanzen", Kennzahl: "sonstiges", Problem: "sonstiges" };
+const ZF_THEMA = ["start", "meetup", "nutzer", "grundlagen", "technik", "finanzen", "aufgaben"];
+const ZF_PHASE = ["unbekannt", "vor_start", "store", "start", "kunden", "meetups", "umsatz", "wachstum"];
+// Ziele nur aus Zielwerten, die der Gründer bei Kennzahlen eingetragen hat (keine abgeleiteten Ziele, nichts erfunden)
+const ZF_ZIEL_KPI = { reg_total: "nutzergewinnung", reg_week: "nutzergewinnung", active_users: "nutzergewinnung", invites: "nutzergewinnung", signups: "meetup", attend: "meetup", inc: "finanzen", followers: "marketing" };
+const zfRegionOk = (o) => typeof o === "string" && /^[A-Za-zÄÖÜäöüß][A-Za-zÄÖÜäöüß -]{1,39}$/.test(o);
+function zfBauen(T = S, now = Date.now(), epoche = 0) {
   const t = today();
   const sp = kxSchwerpunkte(T, 5);
+  const ph = sp.phase;
   const offen = (T.tasks || []).filter((x) => !x.deleted && !x.done);
+  const kat = (x) => ZF_AUFGABE[x.area] || "sonstiges";
+  const A = {};
+  for (const x of offen) {
+    const a = (A[kat(x)] = A[kat(x)] || { kategorie: kat(x), offen: 0, ueberfaellig: 0, naechsteFrist: null });
+    a.offen++;
+    if (x.due && x.due < t) a.ueberfaellig++;
+    if (x.due && x.due >= t && (!a.naechsteFrist || x.due < a.naechsteFrist)) a.naechsteFrist = x.due;
+  }
+  const M = (k) => (T.metrics || []).find((m) => m.key === k);
+  const best = (k) => {
+    const m = M(k),
+      c = m && typeof cur === "function" ? cur(m) : null;
+    return c && c.status === "confirmed" && Number.isInteger(Number(c.value)) && Number(c.value) >= 0 ? { v: Number(c.value), d: c.date } : null;
+  };
+  const reg = best("reg_total");
+  let trend = "unbekannt";
+  const rm = M("reg_total");
+  if (rm && typeof valid === "function") {
+    const v = valid(rm).filter((e) => e.status === "confirmed");
+    if (v.length >= 2) {
+      const a = Number(v[v.length - 2].value),
+        b = Number(v[v.length - 1].value);
+      trend = b > a ? "steigend" : b < a ? "fallend" : "gleich";
+    }
+  }
+  const ziele = [];
+  for (const m of T.metrics || []) if (m.goal !== "" && m.goal != null && Number(m.goal) > 0 && ZF_ZIEL_KPI[m.key] && !ziele.includes(ZF_ZIEL_KPI[m.key])) ziele.push(ZF_ZIEL_KPI[m.key]);
+  const posts = T.studio ? T.studio.posts.filter((p) => !p.deleted && !p.demo) : [];
+  const ms = (T.tasks || []).filter((x) => !x.deleted && x.measure);
+  const stK = [reg, best("active_users"), best("signups")].filter(Boolean).map((x) => x.d).sort().pop() || null;
+  const region = ph.region && zfRegionOk(ph.region.ort) ? { name: ph.region.ort, bestaetigt: true } : undefined;
   const z = {
     v: ZF_VERSION,
     erstellt: now,
-    phase: { id: sp.phase.id, name: ZF_ENTFERNEN(sp.phase.name) },
-    schwerpunkte: sp.liste.map((h) => ({ titel: ZF_ENTFERNEN(h.titel), thema: h.k, selbst: !!h.selbst })),
+    epoche,
+    phase: ZF_PHASE.includes(ph.id) ? ph.id : "unbekannt",
+    ziele: ziele.slice(0, 5),
+    schwerpunkte: sp.liste.filter((h) => ZF_THEMA.includes(h.k)).map((h, i) => ({ thema: h.k, rang: i + 1, selbst: !!h.selbst })),
+    aufgaben: Object.values(A)
+      .sort((a, b) => b.offen - a.offen)
+      .slice(0, 10),
     fristen: offen
-      .filter((x) => x.due && x.due <= addDays(t, 14))
+      .filter((x) => x.due && x.due >= t && x.due <= addDays(t, 14))
       .sort((a, b) => (a.due < b.due ? -1 : 1))
       .slice(0, 10)
-      .map((x) => ({ titel: ZF_ENTFERNEN(x.title), datum: x.due })),
+      .map((x) => ({ kategorie: kat(x), datum: x.due, prioritaet: ["hoch", "mittel", "niedrig"].includes(x.prio) ? x.prio : "mittel" })),
     zaehler: {
       aufgabenOffen: offen.length,
       aufgabenUeberfaellig: offen.filter((x) => x.due && x.due < t).length,
-      entwuerfeOffen: T.studio ? T.studio.posts.filter((p) => !p.deleted && !p.demo && p.status === "entwurf").length : 0,
+      entwuerfeOffen: posts.filter((p) => p.status === "entwurf").length,
       entscheidungenOffen: (T.dec || []).filter((d) => !d.deleted && d.status === "offen").length,
     },
+    // nur bestätigte Zahlen (keine Einschätzungen, keine Formularanmeldungen, keine Testkonten – diese stehen nicht in reg_total)
+    kennzahlen: { registrierungenEcht: reg ? reg.v : null, aktiveNutzer: best("active_users") ? best("active_users").v : null, meetupAnmeldungen: best("signups") ? best("signups").v : null, stand: stK, trend },
+    marketing: {
+      ziel: "unbekannt",
+      entwuerfeGeplant14: posts.filter((p) => p.status !== "veroeffentlicht" && p.status !== "abgelehnt" && p.date && p.date >= t && p.date <= addDays(t, 14)).length,
+      veroeffentlicht30: posts.filter((p) => p.status === "veroeffentlicht" && p.date && p.date >= addDays(t, -30) && p.date <= t).length,
+    },
+    massnahmen: { wirksam: ms.filter((x) => x.measure.outcome === "wirksam").length, unwirksam: ms.filter((x) => x.measure.outcome === "nicht-wirksam").length, offen: ms.filter((x) => !x.measure.outcome && !x.done).length, ohneBewertung: ms.filter((x) => x.measure.outcome === "unklar" || (!x.measure.outcome && x.done)).length },
+    aktualitaet: { kennzahlen: stK, aufgaben: t },
   };
-  if (T.meetup && T.meetup.date) z.meetup = { datum: T.meetup.date, ortBekannt: !!String(T.meetup.place || "").trim() };
+  if (region) z.region = region;
+  if (T.meetup && T.meetup.date && /^\d{4}-\d{2}-\d{2}$/.test(T.meetup.date)) z.meetup = { datum: T.meetup.date, ortBekannt: !!String(T.meetup.place || "").trim() };
   return z;
+}
+/* Lesbare Vorschau (genau das, was übertragen würde – nur Kategorien und Zahlen) */
+function zfVorschau(z) {
+  const L = [];
+  L.push("Phase: " + z.phase);
+  if (z.region) L.push("Startregion (bestätigt): " + z.region.name);
+  L.push("Ziele: " + (z.ziele.join(", ") || "–"));
+  L.push("Schwerpunkte: " + (z.schwerpunkte.map((s) => s.rang + ". " + s.thema + (s.selbst ? " (selbstständig)" : "")).join(", ") || "–"));
+  L.push("Aufgaben: " + (z.aufgaben.map((a) => a.kategorie + " " + a.offen + (a.ueberfaellig ? " (" + a.ueberfaellig + " überfällig)" : "")).join(", ") || "keine"));
+  L.push("Fristen 14 Tage: " + (z.fristen.map((f) => f.kategorie + " " + f.datum).join(", ") || "keine"));
+  const k = z.kennzahlen;
+  L.push("Kennzahlen (bestätigt): Registrierungen " + (k.registrierungenEcht ?? "–") + ", aktive Nutzer " + (k.aktiveNutzer ?? "–") + ", Meetup-Anmeldungen " + (k.meetupAnmeldungen ?? "–") + ", Trend " + k.trend);
+  L.push("Marketing: " + z.marketing.entwuerfeGeplant14 + " geplant (14 Tage), " + z.marketing.veroeffentlicht30 + " veröffentlicht (30 Tage)");
+  L.push("Maßnahmen: " + z.massnahmen.wirksam + " wirksam, " + z.massnahmen.unwirksam + " unwirksam, " + z.massnahmen.offen + " offen");
+  if (z.meetup) L.push("Nächstes Meetup: " + z.meetup.datum + (z.meetup.ortBekannt ? ", Ort steht fest" : ", Ort offen"));
+  return L;
 }
