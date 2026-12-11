@@ -122,16 +122,34 @@ export async function waitClip(page) {
   return clip(page);
 }
 /* Freier Port für eigene Test-Server (statt fester Nummern je Arbeitsprozess – vermeidet Überschneidungen) */
+// Freie Ports für eigene Testserver. Früher: Port 0 vom Betriebssystem, sofort wieder freigegeben – parallel laufende
+// Testprozesse konnten dann denselben Port erhalten (Lauf #508, 11.12.2026: der Server für Version 2.18.1 startete nicht,
+// weil ein anderer Test den Port schon belegte, und der Test sprach mit einem 2.41.0-Server). Jetzt: jeder parallele
+// Testprozess bekommt einen eigenen festen Bereich unterhalb der vom Betriebssystem zufällig vergebenen Ports
+// (Linux ab 32768), innerhalb des Bereichs fortlaufend und nur, wenn der Port wirklich frei ist.
+// Belegt sind sonst nur feste Ports: 4173–4500, 8787, 9231 und 25400+ (PostgreSQL der Verwaltungs-Tests).
+export const PORT_BASIS = 26000,
+  PORT_BEREICH = 250,
+  PORT_PROZESSE = 24;
+let portZaehler = 0;
+export function portBereich(index = Number(process.env.TEST_PARALLEL_INDEX || 0)) {
+  const i = Number.isInteger(index) && index >= 0 ? index % PORT_PROZESSE : 0;
+  return [PORT_BASIS + i * PORT_BEREICH, PORT_BASIS + (i + 1) * PORT_BEREICH - 1];
+}
 export async function freePort() {
   const { createServer } = await import("node:net");
-  return new Promise((ok, no) => {
-    const s = createServer();
-    s.once("error", no);
-    s.listen(0, "127.0.0.1", () => {
-      const p = s.address().port;
-      s.close(() => ok(p));
+  const [von] = portBereich();
+  const frei = (port) =>
+    new Promise((ok) => {
+      const s = createServer();
+      s.once("error", () => ok(false));
+      s.listen(port, "127.0.0.1", () => s.close(() => ok(true)));
     });
-  });
+  for (let n = 0; n < PORT_BEREICH; n++) {
+    const port = von + (portZaehler++ % PORT_BEREICH);
+    if (await frei(port)) return port;
+  }
+  throw new Error("kein freier Testport im Bereich ab " + von);
 }
 
 // Update-Tests: keine echten Server. Fremde Adressen werden blockiert. Anfragen an die Synchronisierungsadresse der App

@@ -74,9 +74,17 @@ test("KI 1.1.0: Teilbudget des Agenten und lange Antworten nur bei ausreichendem
 });
 
 /* Attrappe der Cloudflare-API (nur GET) und von wrangler */
-function cloudflare({ vorher = "11111111-1111-4111-8111-111111111111", tokenOk = true, gesundNach = "1.1.0", deployFehler = false } = {}) {
+const LIVE_BINDUNGEN = [
+  { type: "plain_text", name: "ALLOWED_ORIGIN" },
+  { type: "plain_text", name: "KI_MODELS" },
+  { type: "ai", name: "AI" },
+  { type: "d1", name: "DB", id: "e7fe02bf-a75d-4b6a-b641-28ae887b75ff" },
+  { type: "secret_text", name: "KI_OWNER" },
+];
+function cloudflare({ vorher = "11111111-1111-4111-8111-111111111111", tokenOk = true, gesundNach = "1.1.0", deployFehler = false, bindungen = LIVE_BINDUNGEN, deployments = null } = {}) {
   const aufrufe = [],
-    befehle = [];
+    befehle = [],
+    umgebungen = [];
   let aktiv = "alt";
   const fetchFn = async (url, init = {}) => {
     aufrufe.push({ url, auth: (init.headers || {}).authorization || null, origin: (init.headers || {}).origin || null, method: init.method || "GET" });
@@ -86,13 +94,14 @@ function cloudflare({ vorher = "11111111-1111-4111-8111-111111111111", tokenOk =
     const p = url.replace("https://api.cloudflare.com/client/v4", "");
     if (p.startsWith("/accounts?")) return ok([{ id: "f".repeat(32) }]);
     if (p.endsWith("/tokens/verify")) return tokenOk ? ok({ status: "active", expires_on: new Date(Date.now() + 30 * 864e5).toISOString() }) : no(401);
-    if (p.endsWith("/workers/scripts/vivalink-ki/settings")) return ok({});
-    if (p.endsWith("/workers/scripts/vivalink-ki/deployments")) return ok({ deployments: [{ versions: [{ version_id: vorher, percentage: 100 }] }] });
+    if (p.endsWith("/workers/scripts/vivalink-ki/settings")) return ok(bindungen ? { bindings: bindungen } : {});
+    if (p.endsWith("/workers/scripts/vivalink-ki/deployments")) return ok({ deployments: deployments || [{ created_on: "2026-12-01T10:00:00Z", versions: [{ version_id: vorher, percentage: 100 }] }] });
     if (p.endsWith("/workers/scripts")) return ok([{ id: "vivalink-ki" }]);
     return no(403);
   };
-  const run = (args) => {
+  const run = (args, opt = {}) => {
     befehle.push(args.join(" "));
+    umgebungen.push(opt.accountId || null);
     if (args[0] === "versions" && args[1] === "upload") return { code: 0, text: "Uploaded vivalink-ki\nWorker Version ID: 22222222-2222-4222-8222-222222222222" };
     if (args[0] === "versions" && args[1] === "deploy") {
       if (args[2].startsWith("2222") && deployFehler) return { code: 1, text: "Fehler" };
@@ -101,7 +110,7 @@ function cloudflare({ vorher = "11111111-1111-4111-8111-111111111111", tokenOk =
     }
     return { code: 0, text: "" };
   };
-  return { fetchFn, run, aufrufe, befehle, aktiv: () => aktiv };
+  return { fetchFn, run, aufrufe, befehle, umgebungen, aktiv: () => aktiv };
 }
 const leise = () => {};
 const sofort = async () => {};
@@ -121,6 +130,41 @@ test("Bereitstellung: Prüfung → Rückkehrpunkt → Hochladen → Aktivieren �
     expect(a.method).toBe("GET");
   }
   expect(cf.aufrufe.filter((a) => a.url === STATUS_URL).every((a) => !a.auth && a.origin === "https://vivalink-management.github.io")).toBe(true);
+  // wrangler bekommt die Kontokennung (sonst scheitert die Kontosuche mit einem auf einen Worker beschränkten Token)
+  expect(cf.umgebungen.every((a) => a === "f".repeat(32))).toBe(true);
+});
+
+test("Bereitstellung: Rückkehrpunkt ist die jüngste Bereitstellung, unabhängig von der Sortierung der API", async () => {
+  const cf = cloudflare({
+    deployments: [
+      { created_on: "2026-11-01T10:00:00Z", versions: [{ version_id: "33333333-3333-4333-8333-333333333333", percentage: 100 }] },
+      { created_on: "2026-12-05T10:00:00Z", versions: [{ version_id: "44444444-4444-4444-8444-444444444444", percentage: 100 }] },
+    ],
+  });
+  const r = await bereitstellen({ fetchFn: cf.fetchFn, run: cf.run, token: "t", log: leise, probe: true, warten: sofort });
+  expect(r).toMatchObject({ ok: true, vorher: "44444444-4444-4444-8444-444444444444" });
+});
+
+test("Bereitstellung: würde eine Variable oder Bindung verloren gehen, abweichen oder ist sie nicht ablesbar → nichts wird hochgeladen (auch nicht im Trockenlauf gebaut)", async () => {
+  const faelle = [
+    [...LIVE_BINDUNGEN, { type: "plain_text", name: "NUR_LIVE" }], // ginge verloren
+    LIVE_BINDUNGEN.map((b) => (b.type === "d1" ? { ...b, id: "00000000-0000-4000-8000-000000000000" } : b)), // andere Datenbank
+    null, // nicht ablesbar
+  ];
+  for (const bindungen of faelle) {
+    for (const probe of [false, true]) {
+      const cf = cloudflare({ bindungen });
+      const r = await bereitstellen({ fetchFn: cf.fetchFn, run: cf.run, token: "t", log: leise, probe, warten: sofort });
+      expect(r.ok).toBe(false);
+      expect(cf.befehle).toEqual([]);
+      expect(r.schritte.at(-1).name).toMatch(/Bindungen/);
+    }
+  }
+  // Secrets (z. B. KI_OWNER) stehen nie in der Konfiguration und bleiben erhalten → kein Hindernis; neue Variable erlaubt
+  const cf = cloudflare();
+  const r = await bereitstellen({ fetchFn: cf.fetchFn, run: cf.run, token: "t", log: leise, probe: true, warten: sofort });
+  expect(r.ok).toBe(true);
+  expect(r.schritte.find((x) => /Bindungen/.test(x.name)).detail).toMatch(/unverändert, neu: AGENT_URL/);
 });
 
 test("Bereitstellung: Fehler der Gesundheitsprüfung oder Aktivierung → automatische Rückkehr zur vorherigen Version", async () => {
@@ -162,6 +206,11 @@ test("Geschützter Ablauf: nur manuell, nur main, Environment ki-bereitstellung,
   expect((y.match(/secrets\./g) || []).length).toBe(1);
   expect(y).not.toMatch(/echo .*TOKEN|set -x/);
   expect(y).toMatch(/permissions:\n  contents: read/);
+  // Browser für die Tests werden im Ablauf selbst installiert (Lauf #1 scheiterte daran), vor den Tests
+  const inst = y.indexOf("npx playwright install --with-deps chromium");
+  expect(inst).toBeGreaterThan(0);
+  expect(inst).toBeLessThan(y.indexOf("npx playwright test"));
+  expect(y.indexOf("npx playwright test")).toBeLessThan(y.indexOf("node scripts/ki-bereitstellung.mjs"));
   // Agent-Adresse in der KI-Konfiguration nur als eigene workers.dev-Adresse
   const toml = readFileSync(new URL("../server/ki-wrangler.toml", import.meta.url), "utf8");
   expect(pruefeKonfiguration(toml, "ki-wrangler.toml").ok).toBe(true);

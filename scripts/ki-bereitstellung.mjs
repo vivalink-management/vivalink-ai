@@ -17,7 +17,7 @@ import { spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { pruefeToken } from "./pruefe-token.mjs";
-import { pruefeKonfiguration } from "./check-deploy.mjs";
+import { pruefeKonfiguration, leseToml } from "./check-deploy.mjs";
 import { KI_VERSION } from "../server/ki-core.mjs";
 
 export const WRANGLER = "wrangler@4.168.0";
@@ -46,7 +46,10 @@ export async function kontoErmitteln(fetchFn, token, vorgabe) {
 }
 export async function aktiveVersion(fetchFn, token, accountId) {
   const r = await cfGet(fetchFn, token, "/accounts/" + accountId + "/workers/scripts/" + WORKER + "/deployments");
-  const d = r.ok && r.j.result && Array.isArray(r.j.result.deployments) ? r.j.result.deployments[0] : null;
+  // jüngste Bereitstellung nach Zeitpunkt (nicht auf die Sortierung der API verlassen)
+  const L = r.ok && r.j.result && Array.isArray(r.j.result.deployments) ? r.j.result.deployments.slice() : [];
+  L.sort((a, b) => (Date.parse(b && b.created_on) || 0) - (Date.parse(a && a.created_on) || 0));
+  const d = L[0] || null;
   const v = d && Array.isArray(d.versions) ? d.versions.find((x) => x.percentage === 100) || d.versions[0] : null;
   return v && UUID.test(v.version_id) ? v.version_id : null;
 }
@@ -70,9 +73,38 @@ export async function gesundheit(fetchFn, erwartet, { versuche = 6, warten = (ms
   }
   return { ok: false, detail: letzter };
 }
-/* wrangler ausführen; die Ausgabe wird nur nach Versionskennungen durchsucht und gekürzt protokolliert */
-export function wranglerLauf(args) {
-  const r = spawnSync("npx", ["-y", WRANGLER, ...args], { cwd: fileURLToPath(new URL("../server/", import.meta.url)), encoding: "utf8", env: process.env, timeout: 300000 });
+/* Bindungen der aktiven Version mit der neuen Konfiguration vergleichen (nur lesend). „versions upload“ übernimmt
+   Secrets, ersetzt aber Variablen und Bindungen durch die Konfiguration: Was live vorhanden ist und in der Konfiguration
+   fehlt, ginge verloren – dann keine Bereitstellung. Nicht ablesbar → im Zweifel sperren. */
+export async function bindungenAbgleichen(fetchFn, token, accountId, tomlText) {
+  const r = await cfGet(fetchFn, token, "/accounts/" + accountId + "/workers/scripts/" + WORKER + "/settings");
+  const live = r.ok && r.j.result && Array.isArray(r.j.result.bindings) ? r.j.result.bindings : null;
+  if (!live) return { ok: false, detail: "Bindungen der aktiven Version nicht ablesbar (Status " + r.status + ")" };
+  const t = leseToml(tomlText);
+  const neu = new Map();
+  for (const k of Object.keys(t.vars || {})) neu.set(k, { type: "plain_text" });
+  if (t.ai && t.ai.binding) neu.set(t.ai.binding, { type: "ai" });
+  for (const d of t.d1_databases || []) neu.set(d.binding, { type: "d1", id: d.database_id });
+  const fehlt = [],
+    abweichend = [];
+  for (const b of live) {
+    if (!b || !b.name || ["secret_text", "secret_key"].includes(b.type)) continue; // Secrets bleiben erhalten
+    const n = neu.get(b.name);
+    if (!n) fehlt.push(b.name);
+    else if (b.type === "d1" && n.type === "d1" && b.id && b.id !== n.id) abweichend.push(b.name + " (andere Datenbank)");
+    else if (n.type !== (b.type === "plain_text" || b.type === "json" ? "plain_text" : b.type)) abweichend.push(b.name + " (anderer Typ)");
+  }
+  const zusatz = [...neu.keys()].filter((k) => !live.some((b) => b && b.name === k));
+  const ok = !fehlt.length && !abweichend.length;
+  return { ok, fehlt, abweichend, zusatz, detail: ok ? "unverändert" + (zusatz.length ? ", neu: " + zusatz.join(", ") : "") : [fehlt.length ? "würden fehlen: " + fehlt.join(", ") : "", abweichend.join(", ")].filter(Boolean).join("; ") };
+}
+
+/* wrangler ausführen; die Ausgabe wird nur nach Versionskennungen durchsucht und gekürzt protokolliert.
+   Die Kontokennung geht als CLOUDFLARE_ACCOUNT_ID mit (sonst sucht wrangler das Konto selbst – mit einem auf einen
+   Worker beschränkten Token scheitert das). */
+export function wranglerLauf(args, { accountId } = {}) {
+  const env = { ...process.env, WRANGLER_SEND_METRICS: "false", ...(accountId ? { CLOUDFLARE_ACCOUNT_ID: accountId } : {}) };
+  const r = spawnSync("npx", ["-y", WRANGLER, ...args], { cwd: fileURLToPath(new URL("../server/", import.meta.url)), encoding: "utf8", env, timeout: 300000 });
   return { code: r.status, text: (r.stdout || "") + "\n" + (r.stderr || "") };
 }
 
@@ -82,7 +114,8 @@ export async function bereitstellen({ fetchFn = fetch, token, accountId: vorgabe
   const ende = (ok, extra = {}) => ({ ok, schritte, ...extra });
   if (!token) return (s("Token vorhanden", false, "CLOUDFLARE_API_TOKEN fehlt (nur im Environment „ki-bereitstellung“)"), ende(false));
   // 1. Konfiguration
-  const k0 = pruefeKonfiguration(await readFile(new URL("../server/ki-wrangler.toml", import.meta.url), "utf8"), "ki-wrangler.toml");
+  const tomlText = await readFile(new URL("../server/ki-wrangler.toml", import.meta.url), "utf8");
+  const k0 = pruefeKonfiguration(tomlText, "ki-wrangler.toml");
   const k = k0.ok && k0.name !== WORKER ? { ok: false, fehler: ["Name ist nicht " + WORKER] } : k0;
   if (!s("Konfiguration (nur vivalink-ki, keine Routen, Domains, fremden Datenbanken)", k.ok, k.ok ? "" : k.fehler.join("; "))) return ende(false);
   // 2. Token
@@ -94,17 +127,20 @@ export async function bereitstellen({ fetchFn = fetch, token, accountId: vorgabe
   // 3. Rückkehrpunkt
   const vorher = await aktiveVersion(fetchFn, token, accountId);
   if (!s("Vorherige Version festgehalten", !!vorher, vorher || "keine aktive Version gefunden – ohne Rückkehrpunkt keine Bereitstellung")) return ende(false);
+  const b = await bindungenAbgleichen(fetchFn, token, accountId, tomlText);
+  if (!s("Bindungen und Variablen (nichts geht verloren)", b.ok, b.detail)) return ende(false, { vorher });
+  const opt = { accountId };
   if (probe) {
-    const d = run(["deploy", "-c", "ki-wrangler.toml", "--dry-run", "--outdir", "/tmp/ki-probe"]);
+    const d = run(["deploy", "-c", "ki-wrangler.toml", "--dry-run", "--outdir", "/tmp/ki-probe"], opt);
     s("Trockenlauf: Bündel gebaut (nichts hochgeladen)", d.code === 0, d.code === 0 ? "" : "wrangler Exit " + d.code);
     return ende(d.code === 0, { vorher, probe: true });
   }
   // 4. Hochladen (noch nicht aktiv)
-  const up = run(["versions", "upload", "-c", "ki-wrangler.toml", "--message", "KI " + KI_VERSION + " (geschützter Ablauf)"]);
+  const up = run(["versions", "upload", "-c", "ki-wrangler.toml", "--message", "KI " + KI_VERSION + " (geschützter Ablauf)"], opt);
   const neu = versionAusAusgabe(up.text);
   if (!s("Neue Version hochgeladen (noch nicht aktiv)", up.code === 0 && !!neu, neu || "wrangler Exit " + up.code)) return ende(false, { vorher });
   // 5. Aktivieren
-  const dep = run(["versions", "deploy", neu + "@100%", "-y", "-c", "ki-wrangler.toml", "--message", "KI " + KI_VERSION]);
+  const dep = run(["versions", "deploy", neu + "@100%", "-y", "-c", "ki-wrangler.toml", "--message", "KI " + KI_VERSION], opt);
   let fehler = dep.code === 0 ? null : "Aktivierung fehlgeschlagen (wrangler Exit " + dep.code + ")";
   s("Neue Version aktiviert", !fehler, fehler || neu);
   // 6. Gesundheit
@@ -114,7 +150,7 @@ export async function bereitstellen({ fetchFn = fetch, token, accountId: vorgabe
     else return ende(true, { vorher, neu, agentModus: g.agentModus });
   }
   // 7. Automatische Rückkehr
-  const rb = run(["versions", "deploy", vorher + "@100%", "-y", "-c", "ki-wrangler.toml", "--message", "Rückkehr nach Fehler"]);
+  const rb = run(["versions", "deploy", vorher + "@100%", "-y", "-c", "ki-wrangler.toml", "--message", "Rückkehr nach Fehler"], opt);
   s("Rückkehr zur vorherigen Version", rb.code === 0, vorher);
   const g2 = await gesundheit(fetchFn, null, { warten });
   s("Gesundheit nach Rückkehr", g2.ok, g2.ok ? "Version " + (g2.version || "ohne Kennung") : g2.detail);
