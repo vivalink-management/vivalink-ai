@@ -1,5 +1,41 @@
 # Änderungsprotokoll
 
+## 2.41.0 (11.12.2026) – Zentrale Auftragswarteschlange, Management-Kreislauf im Agenten, Claude-Kanal, Zusammenfassung v2
+
+- **Agent 1.6.0 als zentraler Taktgeber** (`server/agent-auftrag.mjs`, `server/agent-auftrag-store.mjs`, neu):
+  - gemeinsame Auftragswarteschlange mit 13 Zuständen und festen Übergängen
+  - „ausgeführt“ nur mit Nachweis, „erfolgreich“ nur mit bestandener Prüfung
+  - Schutz vor Dubletten, gleichzeitiger Bearbeitung und Endlosschleifen; Fortsetzung nach Unterbrechung (Lease)
+- **Werkzeugkatalog mit unabhängiger Richtlinienprüfung:** nur lesen und vorbereiten; Not-Aus, Stufen, Quelle,
+  Argument- und Kontextprüfung; kein beliebiger Code.
+- **Management-Kreislauf in jedem Lauf**, ausgelöst durch Veränderungen: Störung, wiederkehrende Störung,
+  Webseiten-Sicherheit, Kunden-App im Store, Besucher-Veränderung, erste Einnahmen, überfällige Kundenanfragen,
+  Lagebild, Erfolgsprüfung. Wirkung wird gemessen, ohne Erfolge zu behaupten.
+- **Claude-Kanal über das bestehende Postfach:**
+  - Einmal-Kennung und Sitzung
+  - Stufen erstellt / übermittelt / angenommen / eingegangen / überprüft
+  - strenges Ergebnisschema; Ergebnisse als externe Information
+  - Befehle `agent-holen`, `agent-annehmen`, `agent-abgeben`, `agent-abbrechen` in `scripts/ki-aufgabe.mjs`
+  - kein automatischer Aufruf von Claude
+- **App:**
+  - Abschnitt „Aufträge“ im Hintergrund-Agenten: offen und zuletzt, Status, Schritte, Nachweis, Prüfung,
+    Claude-Stufen, Lagebild, Lernstand, 7-Tage-Zahlen, Abbrechen
+  - „Claude-Postfach koppeln“, übertragen wird nur eine Prüfsumme
+  - App-Aufträge laufen nur auf dem Gerät; zurück gehen nur Status und Anzahl
+  - Einmal-Kennungen des Agenten im Postfach werden ignoriert
+- **Zusammenfassung v2** (vorbereitet, Übertragung AUS): nur feste Kategorien, Zahlen und Daten (15 Felder, siehe
+  `docs/AGENT-ZUSAMMENFASSUNG.md`)
+  - Vorschau und Feldliste in der App; „Freigeben“ deaktiviert
+  - Widerruf löscht und erhöht die Epoche; alte Freigaben werden nicht wiederhergestellt
+- **KI-Worker 1.1.0** (vorbereitet, nicht bereitgestellt):
+  - Version im Status
+  - lange Antworten (1500 Token) nur bei ausreichendem Tagesbudget
+  - Agent-Modus mit Einmal-Kennung und eigenem Teilbudget
+  - geschützter Bereitstellungsablauf über das GitHub-Environment `ki-bereitstellung`: persönliche Freigabe,
+    Token-Prüfung, Rückkehrpunkt, Gesundheitsprüfung, automatische Rückkehr
+- **Web Push:** nur geprüft (`docs/WEB-PUSH-PRUEFUNG.md`), nichts aktiviert.
+- Kein neues Datenformat der App; Rork, Kunden-App, Kundendatenbank und Webseite unverändert.
+
 ## 2.40.0 (10.12.2026) – Handlungsschwerpunkte, belegte Phasen, Lösungsentwicklung, Statusstufen
 
 - **Handlungsschwerpunkte statt Einzelbefunde** (`js/strategie.js`, neu):

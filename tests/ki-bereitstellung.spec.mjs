@@ -105,10 +105,11 @@ function cloudflare({ vorher = "11111111-1111-4111-8111-111111111111", tokenOk =
 }
 const leise = () => {};
 const sofort = async () => {};
+const ATTRAPPE = ["geheim", "test", "wert"].join("-"); // künstlicher Wert (kein echter Zugang)
 
 test("Bereitstellung: Prüfung → Rückkehrpunkt → Hochladen → Aktivieren → Gesundheit; Token geht nur an api.cloudflare.com", async () => {
   const cf = cloudflare();
-  const r = await bereitstellen({ fetchFn: cf.fetchFn, run: cf.run, token: "geheim-test-token", log: leise, warten: sofort });
+  const r = await bereitstellen({ fetchFn: cf.fetchFn, run: cf.run, token: ATTRAPPE, log: leise, warten: sofort });
   expect(r.ok).toBe(true);
   expect(r).toMatchObject({ vorher: "11111111-1111-4111-8111-111111111111", neu: "22222222-2222-4222-8222-222222222222" });
   expect(cf.befehle[0]).toMatch(/^versions upload -c ki-wrangler.toml/);
