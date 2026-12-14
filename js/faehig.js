@@ -50,6 +50,11 @@ const FAEHIG = [
   { id: "chat-massnahme", policy: "chat.measure", wo: "app", aus: false, netz: false, lokal: true, chat: true, auftrag: true, n: "Empfehlung als Maßnahme mit Erfolgskontrolle anlegen" },
   { id: "claude-paket", policy: "task.publish", wo: "app", aus: false, netz: true, lokal: false, chat: true, n: "Auftrag mit öffentlichen Fakten für die geplante Claude-Aufgabe bereitstellen" },
   { id: "loesung", policy: "plan.apply", wo: "app", aus: false, netz: false, lokal: true, chat: true, n: "Vorbereitete Lösungen übernehmen (neue Fristen, Prioritäten, Ergänzungen aus bestätigtem Wissen, Zielvorschlag)" },
+  // ab 2.44: Kategorie-Freigaben – Stufe 2; selbst nur, solange du die jeweilige Kategorie eingeschaltet hast (Mehr › Autonomie)
+  { id: "kat-fristen", policy: "kat.fristen", wo: "app", aus: false, netz: false, lokal: true, n: "Kategorie-Freigabe: Fristen und Prioritäten selbst ordnen" },
+  { id: "kat-wissen", policy: "kat.wissen", wo: "app", aus: false, netz: false, lokal: true, n: "Kategorie-Freigabe: Gedächtnis und Markenprofil aus bestätigten Einträgen ergänzen" },
+  { id: "kat-widerspruch", policy: "kat.widerspruch", wo: "app", aus: false, netz: false, lokal: true, n: "Kategorie-Freigabe: veraltete Gedächtnis-Dubletten ersetzen" },
+  { id: "kat-entwuerfe", policy: "kat.entwuerfe", wo: "app", aus: false, netz: false, lokal: true, n: "Kategorie-Freigabe: unveröffentlichte Instagram-Entwürfe aufräumen" },
   { id: "gedaechtnis", policy: "chat.memory", wo: "app", aus: false, netz: false, lokal: true, chat: true, n: "Information ins Gedächtnis übernehmen" },
   { id: "massnahme-start", policy: "measure.start", wo: "app", aus: false, netz: false, lokal: true, n: "Maßnahme starten" },
   { id: "post-frei", policy: "post.approve", wo: "app", aus: false, netz: false, lokal: true, n: "Instagram-Beitrag freigeben" },

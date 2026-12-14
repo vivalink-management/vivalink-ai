@@ -32,7 +32,8 @@ test("Start: Übersicht, Empfehlungen, Meetup, Kennzahlen, Navigation", async ({
   await expect(page.locator('button[data-a="allMet"]')).toHaveText("Weniger anzeigen");
   for (const id of ["tasks", "memory", "ai", "more", "home"]) {
     await nav(page, id);
-    await expect(page.locator(`nav button[data-id="${id}"]`)).toHaveClass(/on/);
+    // ab 2.44: Gedächtnis liegt unter „Mehr“ (kein eigener Navigationsknopf) – dann ist „Mehr“ hervorgehoben
+    await expect(page.locator(`nav button[data-id="${id === "memory" ? "more" : id}"]`)).toHaveClass(/on/);
   }
 });
 

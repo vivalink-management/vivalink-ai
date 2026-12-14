@@ -217,9 +217,48 @@ async function lageErfassen(c, kit = {}) {
     appLetzterAbruf: await g("app:letzterAbruf"),
     anpassung: (await g("lernen:anpassung")) || {}, // ab 1.7.0: aus Erfahrung angepasste Dringlichkeiten
     lernstand: await g("lernen:stand"),
-    // ab 1.7.0: einmal je Agent-Version ein gekennzeichneter Integrationstest (abschaltbar mit INTEGRATIONSTEST_AUS=1)
-    integrationstest: kit.version && c.env.INTEGRATIONSTEST_AUS !== "1" && !(await g("integrationstest:" + kit.version)) ? { id: kit.version } : null,
+    // ab 1.7.0: einmal je Agent-Version ein gekennzeichneter Integrationstest (abschaltbar mit INTEGRATIONSTEST_AUS=1);
+    // ab 1.9.0 auch je KI-Worker-Version (nach einer neuen KI-Bereitstellung wird die Verbindung erneut geprüft)
+    integrationstest: await testKennung(c, kit, g),
   };
+}
+/* ab 1.9.0: Version des KI-Workers – höchstens alle 6 Stunden ein lesender Statusabruf (kein KI-Aufruf, kein Kontingent) */
+async function kiVersion(c) {
+  if (!c.env.KI_URL || typeof c.fetch !== "function") return null;
+  const m = ((await c.store.getMeta("ki:versionStand", c.now)) || {}).v;
+  if (m && c.now - m.at < 6 * 3600e3) return m.v;
+  let v = m ? m.v : null;
+  try {
+    const r = await c.fetch(String(c.env.KI_URL).replace(/\/$/, "") + "/v1/ki/status", { headers: { origin: c.env.ALLOWED_ORIGIN || "" } });
+    const t = r && r.ok ? await r.text() : "";
+    v = (t.match(/"version":"(\d+\.\d+\.\d+)"/) || [])[1] || v;
+  } catch {
+    /* nicht erreichbar: letzte bekannte Version behalten */
+  }
+  await c.store.putMeta("ki:versionStand", { v, at: c.now }, c.now + 30 * 864e5);
+  return v;
+}
+async function testKennung(c, kit, g) {
+  if (!kit.version || c.env.INTEGRATIONSTEST_AUS === "1") return null;
+  const kiV = await kiVersion(c);
+  const id = kit.version + (kiV ? "+ki" + kiV : "");
+  return (await g("integrationstest:" + id)) ? null : { id };
+}
+/* ab 1.9.0: Ein neuer Integrationstest macht ältere, noch nicht beendete Tests überholt. Sie bleiben in der Historie,
+   werden nicht weiter ausgeführt (auch nicht ihre Claude- und App-Teilaufträge) und zählen nie als Erfolg. */
+export async function testsUeberholen(c, neuId) {
+  let n = 0;
+  const L = await c.auftraege.liste({ status: OFFENSTATUS, limit: 200 });
+  const alt = L.filter((a) => a.typ === "integrationstest" && !a.eltern && a.id !== neuId);
+  const ids = new Set(alt.map((a) => a.id));
+  for (const a of [...L.filter((k) => k.eltern && ids.has(k.eltern)), ...alt]) {
+    const nach = (UEBERGANG[a.status] || []).includes("nicht_mehr_noetig") ? "nicht_mehr_noetig" : (UEBERGANG[a.status] || []).includes("abgebrochen") ? "abgebrochen" : null;
+    if (!nach) continue; // bereits ausgeführt: wird regulär geprüft, nie nachträglich als Erfolg umgedeutet
+    const r = await wechsel(c, a, nach, { pruefung: { ok: false, art: "ueberholt", text: "überholt durch einen neueren Integrationstest – nicht als Erfolg gewertet" } }, { grund: "überholt (neuerer Integrationstest)" }).catch(() => null);
+    if (r) n++;
+  }
+  if (n) zaehle(c, "test_veraltet", n);
+  return n;
 }
 export function besucherVergleich(webstat, heute) {
   const t = (webstat && webstat.tage) || {};
@@ -983,7 +1022,10 @@ export async function kreislauf(c, s, deps, kit) {
     for (const k of P.erkennen(st, c.now)) {
       const r = await auftragAnlegen(c, typ, k);
       if (r.ok) out.neu++;
-      if (r.ok && typ === "integrationstest") await c.store.putMeta("integrationstest:" + st.integrationstest.id, { id: r.auftrag.id, at: c.now }, c.now + 400 * 864e5);
+      if (r.ok && typ === "integrationstest") {
+        await c.store.putMeta("integrationstest:" + st.integrationstest.id, { id: r.auftrag.id, at: c.now }, c.now + 400 * 864e5);
+        out.ueberholt = await testsUeberholen(c, r.auftrag.id);
+      }
       if (r.why === "Grenze je Lauf" || r.why === "Tagesgrenze") break;
     }
   }

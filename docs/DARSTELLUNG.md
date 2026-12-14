@@ -87,3 +87,27 @@ Gerätebericht des Gründers:
 **Keine vermutete Korrektur am Titel:** Eine Ursache ist im Browser weiterhin nicht messbar (Chromium in iPhone- und
 iPad-Größe: ganzzahlige Lage, keine Ebene, keine Überlagerung). Der Gründer prüft auf dem Gerät mit dem neuen
 Vergleich, ob Zeile A so weich wirkt wie der Titel und ob B, D oder E schärfer sind. Daraus folgt die gezielte Änderung.
+
+## 2.44: „Vivalink Management AI“, „Aufgaben“ und „Neu“ unscharf
+
+Gemeinsam ist den drei Stellen nur die **Lage**: Sie stehen jeweils als oberstes Element direkt unter der Statusleiste
+(Startseite bzw. Aufgaben). Schrift, Gewicht und Elementart unterscheiden sich (Titel 800, Seitentitel 800/22 px,
+Knopf 700 auf Farbfläche).
+
+Statisch erneut geprüft (Kopf, `.pghead`, `main`, `#app`, `body`): keine Transformation, kein Filter oder
+Hintergrundfilter, keine Transparenz, kein `will-change`, keine feste oder haftende Position am Element. Fest sind nur der
+Randstreifen oben (`body::before`, seit 2.43, deckend, Ebene 10 – liegt über, nicht unter dem Inhalt) und die untere
+Leiste. Im Browser (Chromium, iPhone- und iPad-Größe) ist keine Ursache messbar; das ist kein Beweis für das Gerät.
+
+**Hypothese (nicht bewiesen):** iOS zeichnet im Home-Bildschirm-Modus unter und knapp unter der Statusleiste einen
+eigenen Übergang (Systemeffekt am oberen Rand). Eine öffentliche Dokumentation dazu gibt es nicht; bekannt ist ein
+WebKit-Fehler zu installierten Web-Apps und der Statusleiste in iOS 26.1 (WebKit-Bug 301994).
+
+**Keine vermutete Korrektur.** Neu ist die **Probe G** im „Vergleich auf der Startseite“ (Mehr › Diagnose ›
+Darstellung prüfen › Vergleich auf der Startseite): Sie zeigt den Abstand des Titels zur Oberkante und verschiebt den
+ganzen Inhalt vorübergehend 48 Punkte tiefer (nicht gespeichert, „Vergleich beenden“ stellt alles her).
+
+- Wirkt der Titel mit Probe G scharf → Ursache ist die Lage am oberen Rand; dann wird der obere Abstand dauerhaft
+  angepasst.
+- Wirkt er weiterhin weich → die Lage ist ausgeschlossen; dann entscheiden die Zeilen B–E (Schriftstärke, Ebene,
+  Glättung).

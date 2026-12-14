@@ -219,7 +219,9 @@ function auftragHtml(a, offen) {
   const plan = (a.plan || []).length ? `<ol class="mut" style="font-size:13px;margin:4px 0 0 18px;padding:0">${a.plan.map((p) => `<li>${esc(p.werkzeug)} – ${esc(p.status || "offen")}${p.ergebnis ? ": " + esc(p.ergebnis) : ""}</li>`).join("")}</ol>` : "";
   const nachweis = (a.nachweis || []).length ? `<div class="mut" style="font-size:13px">Nachweis: ${a.nachweis.slice(-3).map(esc).join(" · ")}</div>` : "";
   const pr = a.pruefung ? `<div style="font-size:13px" class="${a.pruefung.ok ? "t-ok" : "t-warn"}">Prüfung: ${esc(a.pruefung.text || (a.pruefung.ok ? "bestanden" : "nicht bestanden"))}</div>` : "";
-  return `<details class="card agauf" data-id="${esc(a.id)}"><summary><span class="chip ${ton}">${esc(a.statusName || a.status)}</span> ${esc(a.titel)}</summary>
+  // ab 2.44: überholte Integrationstests sind weder offen noch erfolgreich
+  const name = a.pruefung && a.pruefung.art === "ueberholt" ? "überholt" : a.statusName || a.status;
+  return `<details class="card agauf" data-id="${esc(a.id)}"><summary><span class="chip ${ton}">${esc(name)}</span> ${esc(a.titel)}</summary>
 <div class="mut" style="font-size:13px">${esc(a.ausfuehrer)} · ${esc(a.dringlichkeit || "")} · angelegt ${agTime(a.created)}${a.versuche ? " · Versuche " + a.versuche : ""}</div>${stufen}${plan}${nachweis}${pr}
 ${offen ? `<button class="s" data-a="agAufStop" data-id="${esc(a.id)}">Auftrag abbrechen</button>` : ""}</details>`;
 }
@@ -249,7 +251,7 @@ function autonomieHtml(au) {
   const z = (k, v) => `<div class="kv"><span>${k}</span><b>${esc(String(v ?? 0))}</b></div>`;
   return `<details class="card agd" id="agAutonomie"><summary><b>Selbstständigkeit (7 Tage)</b> <span class="mut">· ${esc(String((s.ausfuehrung || 0) + (s.belegteWirkung || 0)))} erledigt</span></summary>
 ${z("selbst erkannt", a.selbstErkannt)}${z("selbst erledigt (ohne Routine)", a.selbstErledigt)}${z("Routine (Lagebild, Prüfungen)", a.routineErledigt)}${z("an Claude verteilt / erfolgreich", (a.claudeDelegiert || 0) + " / " + (a.claudeErfolgreich || 0))}${z("bei geschlossener App erledigt", a.beiGeraetAus)}${z("Doppelungen vermieden", a.dublettenVermieden)}${z("Recherche wiederverwendet", a.wiederverwendet)}${z("übersprungen (kein Erfolg)", a.uebersprungen)}${z("fehlgeschlagen/abgebrochen", a.fehlgeschlagen)}${z("deine Eingriffe", a.manuell)}
-<div class="mut" style="font-size:13px">Stufen: Analyse ${esc(String(s.analyse || 0))} · Vorbereitung ${esc(String(s.vorbereitung || 0))} · Ausführung ${esc(String(s.ausfuehrung || 0))} · belegte Wirkung ${esc(String(s.belegteWirkung || 0))}${test ? " · Testaufträge getrennt: " + esc(String(test)) : ""}</div>
+<div class="mut" style="font-size:13px">Stufen: Analyse ${esc(String(s.analyse || 0))} · Vorbereitung ${esc(String(s.vorbereitung || 0))} · Ausführung ${esc(String(s.ausfuehrung || 0))} · belegte Wirkung ${esc(String(s.belegteWirkung || 0))}${test ? " · Testaufträge getrennt: " + esc(String(test)) : ""}${a.test && a.test.veraltet ? " (davon überholt: " + esc(String(a.test.veraltet)) + ")" : ""}</div>
 <div class="mut" style="font-size:13px">Geschäftlich (getrennt): ${esc(g.text || "unbekannt")}</div></details>`;
 }
 /* ab 2.43: „erfolgreich“ aufgeteilt – Routine (Lagebild, Prüfungen), eigene Erledigung, Claude, App; Tests getrennt.

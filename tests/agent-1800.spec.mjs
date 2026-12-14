@@ -99,7 +99,7 @@ async function zfSetzen(S, z, t) {
 const meetupErgebnis = (x) => ({ zusammenfassung: "Recherche " + x.art + " (künstlich): In Musterstadt gibt es zwei öffentliche Räume mit Tischen; Bedingungen und Kosten sind öffentlich nicht angegeben und müssten erfragt werden.", befunde: ["Kein Spielecafé in Musterstadt gefunden", "Bürgerhaus Musterstadt vermietet Räume – Bedingungen unbekannt"], vorschlaege: [{ titel: "Bürgerhaus Musterstadt anfragen", begruendung: "zentrale Lage" }], quellen: ["https://example.invalid/buergerhaus"] });
 
 test("1.8.0 Version", () => {
-  expect(AGENT_VERSION).toBe("1.8.1");
+  expect(AGENT_VERSION).toBe("1.9.0");
 });
 
 test("1.8.0 KI-Fehlerklassen: nicht erreichbar, Rückweg blockiert, Anmeldung, Agent-Modus aus, Kontingent, Modell – eindeutig getrennt", () => {
@@ -382,4 +382,51 @@ test("1.8.1 Torprüfung des Workers: jede Server-zu-Server-Route des Kerns (Clau
     t = routen(tor);
   expect(k).toContain("ki-probe");
   expect(t).toEqual(k);
+});
+
+test("1.9.0 Integrationstest je KI-Version: neue KI-Bereitstellung → neuer Test, der alte (samt Claude-/App-Teil) wird überholt, bleibt in der Historie, zählt nie als Erfolg; keine Doppelung", async () => {
+  let kiV = "1.1.0";
+  const S = await setup({ status: () => [200, JSON.stringify({ ok: true, service: "vivalink-ki", agentModus: true, version: kiV })] }, ENV);
+  S.z.agent = async () => [[401, '{"error":"unauthorized"}']]; // alter KI-Worker: Rückweg blockiert
+  await S.cron(T0);
+  let tests = await oberste(S, "integrationstest");
+  expect(tests.length).toBe(1);
+  expect(tests[0].titel).toContain("1.9.0+ki1.1.0");
+  const alt = tests[0];
+  // weitere Läufe mit gleicher Version: kein zweiter Test
+  for (let t = T0 + 15 * 60e3; t < T0 + 3 * H; t += 15 * 60e3) await S.cron(t);
+  expect((await oberste(S, "integrationstest")).length).toBe(1);
+  // KI-Worker 1.1.1 bereitgestellt (Rückweg funktioniert) → nach spätestens 6 Stunden erkannt
+  kiV = "1.1.1";
+  S.z.agent = null;
+  await S.cron(T0 + 7 * H);
+  tests = await oberste(S, "integrationstest");
+  expect(tests.length).toBe(2);
+  const a1 = tests.find((x) => x.id === alt.id),
+    neu = tests.find((x) => x.id !== alt.id);
+  expect(neu.titel).toContain("1.9.0+ki1.1.1");
+  expect(a1.status).toBe("nicht_mehr_noetig");
+  expect(a1.pruefung).toMatchObject({ ok: false, art: "ueberholt" });
+  const kinder = (await S.alle()).filter((k) => k.eltern === alt.id);
+  expect(kinder.length).toBeGreaterThan(0);
+  for (const k of kinder) expect(["nicht_mehr_noetig", "abgebrochen"]).toContain(k.status);
+  // überholter Test wird nicht mehr ausgeführt (kein weiterer KI-Aufruf mit seiner Kennung)
+  const ue = await S.call("auftraege", {}, { now: T0 + 7 * H + 60e3 });
+  expect(ue.status).toBe(200);
+  const kz = ue.j.autonomie || ue.j.kennzahlen || {};
+  const txt = JSON.stringify(kz);
+  expect(txt).toMatch(/"veraltet":[1-9]/);
+  expect(JSON.stringify(ue.j)).not.toMatch(/"selbstErledigt":[1-9]/);
+  // neuer Test läuft durch: App, Claude, KI
+  const h = await S.call("auftraege", { aktion: "app_holen" }, { now: T0 + 7 * H + 2 * 60e3 });
+  const x = h.j.auftraege.find((a) => a.art === "integrationstest" && a.eltern === neu.id);
+  expect(x).toBeTruthy();
+  await S.call("auftraege", { aktion: "app_ergebnis", id: x.id, ver: x.ver, ergebnis: { ok: true, art: "integrationstest", anzahl: 0 } }, { now: T0 + 7 * H + 3 * 60e3 });
+  await S.call("claude/koppeln", { k: S.k40 }, { now: T0 + 8 * H });
+  const bearbeitet = await S.claudeBearbeiten(T0 + 8 * H, () => ({ zusammenfassung: "INTEGRATIONSTEST: Auftrag über die geplante Aufgabe und den Claude-Kanal des Agenten abgeholt und beantwortet.", befunde: ["Kanal funktioniert"] }));
+  expect(bearbeitet.every((b) => !kinder.some((k) => k.id === b.id))).toBe(true); // Claude bekommt den überholten Test nicht
+  for (let t = T0 + 8 * H + 15 * 60e3; t < T0 + 10 * H; t += 15 * 60e3) await S.cron(t);
+  const fertig = (await oberste(S, "integrationstest")).find((y) => y.id === neu.id);
+  expect(fertig.status).toBe("erfolgreich");
+  expect((await oberste(S, "integrationstest")).find((y) => y.id === alt.id).status).toBe("nicht_mehr_noetig"); // nie nachträglich erfolgreich
 });

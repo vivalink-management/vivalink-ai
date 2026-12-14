@@ -70,7 +70,7 @@ test.describe("Beschädigte Daten", () => {
     expect((await state(page)).tasks).toEqual([]);
     expect((await kv(page, "corrupt-last")).raw.memory).toBe("kein Array");
     await nav(page, "studio");
-    await expect(page.locator("h1")).toHaveText("Instagram-Studio");
+    await expect(page.locator("h1")).toHaveText("Insta");
     expect(g.errors).toEqual([]);
   });
 });

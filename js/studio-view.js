@@ -48,7 +48,7 @@ function vStudio() {
   const slots = planSlots(ym).length;
   const unrated = all.filter((p) => p.status === "veroeffentlicht" && !p.metrics);
   const L = S.studio.learned || {};
-  return `<div class="row sp"><h1>Instagram-Studio</h1><button class="s" data-a="stBrand">Markenprofil</button></div>
+  return `<div class="row sp"><h1>Insta</h1><button class="s" data-a="stBrand">Markenprofil</button></div>
 ${miss.length ? `<div class="card rec warn">Markenprofil vervollständigen: ${miss.join(", ")}. Ohne diese Angaben verweisen Beiträge nur auf die Website.<div class="row" style="margin-top:6px"><button class="s p" data-a="stBrand">Jetzt ergänzen</button></div></div>` : ""}
 <div class="row sp"><button class="s" data-a="stMonth" data-id="-1">‹</button><h2 style="margin:0">${monthName(ym)}</h2><button class="s" data-a="stMonth" data-id="1">›</button></div>
 ${monthOverview(ym, all)}

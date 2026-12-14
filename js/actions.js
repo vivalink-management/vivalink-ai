@@ -73,6 +73,11 @@ const POLICY = {
   "lauf.run": { lvl: 0, n: "Management-Lauf: Lage erfassen, analysieren, erlaubte Arbeiten erledigen, Rest vorbereiten, Ergebnis prüfen" },
   "studio.check": { lvl: 1, n: "Unbelegte oder veraltete Instagram-Entwürfe zur Prüfung markieren (nichts wird gelöscht)" },
   "plan.link": { lvl: 1, n: "Hinweise mit passenden vorhandenen Aufgaben verknüpfen" },
+  // ab 2.44: Kategorie-Freigaben – Stufe 2; automatisch nur mit einer aktiven Freigabe der jeweiligen Kategorie (js/autonomy.js)
+  "kat.fristen": { lvl: 2, n: "Kategorie „Fristen und Prioritäten ordnen“ selbst übernehmen" },
+  "kat.wissen": { lvl: 2, n: "Kategorie „Gedächtnis und Markenprofil aus bestätigten Einträgen ergänzen“ selbst übernehmen" },
+  "kat.widerspruch": { lvl: 2, n: "Kategorie „Veraltete Gedächtnis-Dubletten ersetzen“ selbst übernehmen" },
+  "kat.entwuerfe": { lvl: 2, n: "Kategorie „Unveröffentlichte Instagram-Entwürfe aufräumen“ selbst übernehmen" },
 };
 const LVL = ["automatisch", "automatisch mit Rückgängig-Punkt", "nur nach deiner Freigabe", "nie automatisch"];
 let ACTIONS = [];

@@ -78,7 +78,15 @@ export async function open(page) {
   await page.goto("/");
   await ready(page);
 }
-export const nav = (page, id) => page.click(`nav button[data-id="${id}"]`);
+/* ab 2.44: untere Leiste = Start, Aufgaben, Insta, KI-Chat, Mehr. Das Gedächtnis liegt unter „Mehr › Gedächtnis“. */
+export const nav = async (page, id) => {
+  if (id !== "memory") return page.click(`nav button[data-id="${id}"]`);
+  // ältere Versionen (vor 2.44, z. B. in Update-/Rückbau-Tests) hatten einen eigenen Knopf „Gedächtnis“
+  const alt = page.locator('nav button[data-id="memory"]');
+  if (await alt.count()) return alt.click();
+  await page.click('nav button[data-id="more"]');
+  await page.click('#app .lrow[data-a="tab"][data-id="memory"]');
+};
 /* Tab „KI-Chat“ → Bereich „Aufträge an ChatGPT/Claude“ (seit 2.11 hinter der Umschaltung Chat | Aufträge) */
 export async function openAuftraege(page) {
   await nav(page, "ai");

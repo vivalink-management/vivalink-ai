@@ -70,7 +70,7 @@ test("Testversion: Hinweis, eigener Name, eigener Speicher, Demodaten, Übernahm
   // Studio-Demo: Monatsplan mit Grafiken ohne KI
   await page.click('nav button[data-id="more"]');
   await page.click('button[data-a="demoStudio"]');
-  await expect(page.locator("#toast")).toContainText("Demo-Beiträge mit Grafiken im Studio");
+  await expect(page.locator("#toast")).toContainText("Demo-Beiträge mit Grafiken in Insta");
   await expect(page.locator("[data-thumb] canvas").first()).toBeVisible();
   // Eigener Speicher: Datenbank "vivalink-test", keine Datenbank "vivalink"
   const dbs = await page.evaluate(async () => (indexedDB.databases ? (await indexedDB.databases()).map((d) => d.name) : null));

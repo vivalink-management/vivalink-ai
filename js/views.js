@@ -58,13 +58,19 @@ function vHome() {
 <button class="prog" data-a="tab" data-id="tasks" id="dayProg">${ringSvg(dp.pct)}<div><b>Tagesfortschritt</b><span class="mut">${progText}</span></div><span class="chev">${ic("chevron")}</span></button>
 ${weeklyCardHtml()}${statusHtml(open.length, over, act)}${typeof lsgUndoHtml === "function" ? lsgUndoHtml() : ""}${manageHtml(L)}
 <h2>Kennzahlen</h2>${kpiGridHtml()}${anyVal ? "" : '<p class="mut">Noch keine Werte. Sie kommen automatisch aus der Verwaltung, sobald sie gekoppelt ist (Mehr › Kennzahlen aus der Verwaltung), oder du trägst sie ein.</p>'}${showAllMet ? goalsHtml(true) + devsHtml() + '<h3 class="sec">Alle Kennzahlen</h3>' + S.metrics.map(mCardHtml).join("") : ""}<div class="row"><button class="s" data-a="allMet" aria-expanded="${showAllMet}">${showAllMet ? "Weniger anzeigen" : "Alle Kennzahlen (" + S.metrics.length + ")"}</button></div>
-${systemHtml()}${meetupHtml()}${studioHomeCard()}<h2>Empfehlungen</h2>` + topHtml(skip)
+${systemWarnHtml()}${meetupHtml()}${studioHomeCard()}<h2>Empfehlungen</h2>` + topHtml(skip)
   );
 }
-/* Status der Management AI und angebundenen Systeme – nur Zustand, Tippen öffnet die Details */
-function systemHtml() {
-  const z = (a, icon, ton, name, txt) => `<button class="lrow" data-a="${a}">${icBox(icon, ton)}<div><b>${name}</b><span class="mut">${esc(txt)}</span></div><span class="chev">${ic("chevron")}</span></button>`;
-  return `<h2>Systeme</h2><div class="lgrp" id="systeme">${z("agent", "agent", "tuerkis", "Hintergrund-Agent", agentTile())}${z("sync", "sync", "blau", "Synchronisierung", syncLine())}${z("fin", "finance", "gold", "Finanzen", finTile())}</div>`;
+/* ab 2.44 (Auftrag des Gründers): kein Abschnitt „Systeme“ mehr auf der Startseite – Hintergrund-Agent, Synchronisierung
+   und Finanzen gibt es nur unter „Mehr“. Hier erscheint nur eine Warnung mit Verweis, wenn etwas deine Aufmerksamkeit braucht. */
+function systemWarnHtml() {
+  const W = [];
+  const ag = agentTile();
+  if (/Not-Aus|nicht erreichbar|Keine Rückmeldung/.test(ag)) W.push(["agent", "Hintergrund-Agent: " + ag]);
+  const st = typeof SYNC_STATE !== "undefined" ? SYNC_STATE : null;
+  if (syncUrl() && st && st.revoked) W.push(["sync", "Synchronisierung: dieses Gerät ist abgemeldet"]);
+  if (!W.length) return "";
+  return `<div class="card rec warn" id="sysWarn">${W.map(([a, t]) => `<button class="lrow" data-a="${a}"><div><b>${esc(t)}</b><span class="mut">Details unter Mehr</span></div><span class="chev">${ic("chevron")}</span></button>`).join("")}</div>`;
 }
 function studioHomeCard() {
   if (!S.studio) return "";
@@ -162,7 +168,8 @@ function memList() {
     : '<p class="mut">Keine Einträge gefunden. Trage Wissen über Vivalink ein, damit die KI später darauf aufbauen kann.</p>';
 }
 function vMem() {
-  return `<div class="pghead"><h1>Gedächtnis</h1><button class="p" data-a="newMem">${ic("plus")}Neu</button></div>
+  // ab 2.44: Gedächtnis liegt unter „Mehr“ – Rückweg oben links
+  return `<button class="s back" data-a="tab" data-id="more">‹ Mehr</button><div class="pghead"><h1>Gedächtnis</h1><button class="p" data-a="newMem">${ic("plus")}Neu</button></div>
 <input id="q" placeholder="Suchen" value="${esc(mf.q)}">
 <div class="chips"><button class="${mf.cat ? "" : "on"}" data-a="cat" data-id="">Alle</button>${CATS.map((c) => `<button class="${mf.cat === c ? "on" : ""}" data-a="cat" data-id="${esc(c)}">${c}</button>`).join("")}</div>
 ${memCareCard()}<label><input type="checkbox" id="hist" ${mf.hist ? "checked" : ""} style="width:auto;margin-right:6px">Auch ersetzte Einträge zeigen</label><div id="list">${memList()}</div>`;
@@ -197,7 +204,8 @@ function vMore() {
     oc = openConflicts(),
     th = themeGet();
   return `<h1>Mehr</h1><p class="mut" style="margin:0 2px 4px">Werkzeuge, Geräte und Einstellungen.</p>
-${IS_TEST && typeof demoCard === "function" ? demoCard() : ""}<div class="sec">Werkzeuge</div><div class="lgrp">${lrow("fin", "finance", "gold", "Finanzen", "Einnahmen, laufende Kosten, Liquidität und Prognose – nur auf deinen Geräten")}${lrow("dat", "stripe", "blau", "Stripe und Besucherzahlen", "Monatssummen aus Stripe und Besuche der Webseite, nur lesend abgerufen")}${lrow("lage", "compass", "tuerkis", "Lage und Fristen", "Alle Bereiche und Fristen der nächsten 30 Tage")}${lrow("wp", "calendar", "mint", "Wochenplan", "Aufgaben und Zeitbedarf der Woche planen")}${lrow("dec", "decide", "violett", "Entscheidungen", "Optionen bewerten, Szenarien, Prüftermin – du entscheidest")}${lrow("lern", "bulb", "gold", "Lernstand der Empfehlungen", "Was umgesetzt, zurückgestellt oder wirksam war")}${lrow("report", "chart", "mint", "Wochenbericht", "Automatisch aus deinen Daten – ohne KI")}${lrow("monthRv", "calendar", "gold", "Monatsrückblick", "Monatsabschluss und Rückblick")}${lrow("kpi", "chart", "orange", "Kennzahlen aus der Verwaltung", "Zusammengefasste Kennzahlen automatisch übernehmen")}${lrow("mail", "mail", "rosa", "E-Mail-Antwort entwerfen", "Text einfügen, Entwurf kopieren, selbst in Gmail senden")}</div>
+${IS_TEST && typeof demoCard === "function" ? demoCard() : ""}<div class="sec">Wissen</div><div class="lgrp">${lrow("tab", "memory", "violett", "Gedächtnis", pl(S.memory.filter((m) => m.active).length, "aktiver Eintrag", "aktive Einträge") + " · Fakten, Entscheidungen, Ziele, Erkenntnisse", ' data-id="memory"')}</div>
+<div class="sec">Werkzeuge</div><div class="lgrp">${lrow("fin", "finance", "gold", "Finanzen", "Einnahmen, laufende Kosten, Liquidität und Prognose – nur auf deinen Geräten")}${lrow("dat", "stripe", "blau", "Stripe und Besucherzahlen", "Monatssummen aus Stripe und Besuche der Webseite, nur lesend abgerufen")}${lrow("lage", "compass", "tuerkis", "Lage und Fristen", "Alle Bereiche und Fristen der nächsten 30 Tage")}${lrow("wp", "calendar", "mint", "Wochenplan", "Aufgaben und Zeitbedarf der Woche planen")}${lrow("dec", "decide", "violett", "Entscheidungen", "Optionen bewerten, Szenarien, Prüftermin – du entscheidest")}${lrow("lern", "bulb", "gold", "Lernstand der Empfehlungen", "Was umgesetzt, zurückgestellt oder wirksam war")}${lrow("report", "chart", "mint", "Wochenbericht", "Automatisch aus deinen Daten – ohne KI")}${lrow("monthRv", "calendar", "gold", "Monatsrückblick", "Monatsabschluss und Rückblick")}${lrow("kpi", "chart", "orange", "Kennzahlen aus der Verwaltung", "Zusammengefasste Kennzahlen automatisch übernehmen")}${lrow("mail", "mail", "rosa", "E-Mail-Antwort entwerfen", "Text einfügen, Entwurf kopieren, selbst in Gmail senden")}</div>
 <div class="sec">Automatik und Geräte</div><div class="lgrp">${lrow("agent", "agent", "tuerkis", "Hintergrund-Agent", agentUrl() ? esc(agentTile()) + " · Eingang, Not-Aus, Protokoll" : "Vorbereitet, noch nicht freigegeben")}${lrow("sync", "sync", "blau", "Synchronisierung iPhone ↔ iPad", esc(syncLine()))}${lrow("auto", "shield", "mint", "Autonomie und Berechtigungen", "Ablauf, Stufen und widerrufbare Berechtigungen")}${lrow("snaps", "backup", "grau", "Automatische Sicherung", "Täglicher Sicherungspunkt der letzten 7 Tage – manuelle Backups sind nicht nötig")}</div>
 ${oc.length ? `<h2 id="konflikte">Datenkonflikte (${oc.length})</h2><p class="mut">Derselbe Eintrag wurde auf zwei Geräten unterschiedlich geändert. Bis zu deiner Entscheidung gilt die neuere Version. Nichts wurde gelöscht.</p>` + oc.map(conflictHtml).join("") : ""}
 <div class="sec">Technik</div><div class="lgrp">${lrow("diag", "pulse", "rosa", "Diagnose", "Zustand, Speichertest, Integritätsprüfung, Fehlerprotokoll – ohne Inhalte")}${lrow("aiTest", "cpu", "violett", "KI-Test auf diesem Gerät", "WebGPU: " + (gpu ? "verfügbar" : "nicht verfügbar") + " · lokales Modell testen, Daten bleiben unverändert")}${oc.length ? "" : `<div class="lrow">${icBox("conflict", "grau")}<div><b>Datenkonflikte</b><span class="mut">Keine offenen Konflikte.</span></div></div>`}</div>
@@ -256,12 +264,15 @@ function render() {
     navEl.innerHTML = [
       ["home", "Start", "home"],
       ["tasks", "Aufgaben", "tasks"],
-      ["memory", "Gedächtnis", "memory"],
-      ["studio", "Studio", "studio"],
+      ["studio", "Insta", "studio"],
       ["ai", "KI-Chat", "chat"],
       ["more", "Mehr", "more"],
     ]
-      .map((x) => `<button class="${tab === x[0] ? "on" : ""}" data-a="tab" data-id="${esc(x[0])}"${tab === x[0] ? ' aria-current="page"' : ""}>${ic(x[2])}<span>${x[1]}</span></button>`)
+      // ab 2.44: Gedächtnis liegt unter „Mehr“ – dort bleibt „Mehr“ markiert
+      .map((x) => {
+        const on = tab === x[0] || (x[0] === "more" && tab === "memory");
+        return `<button class="${on ? "on" : ""}" data-a="tab" data-id="${esc(x[0])}"${on ? ' aria-current="page"' : ""}>${ic(x[2])}<span>${x[1]}</span></button>`;
+      })
       .join("");
   }
   if (tab === "studio") paintThumbs();

@@ -3,7 +3,7 @@
 // Maßnahmen, KI-Auswertung eines Chats auf Tippen, Pflege (veraltet/ungeprüft/doppelt), Löschen, Datenschutzhinweis.
 // Nur künstliche Daten; KI-Gegenstelle mit Attrappe.
 import { test, expect } from "@playwright/test";
-import { state } from "./helpers.mjs";
+import { state, nav } from "./helpers.mjs";
 import { setupVoice, msgCount } from "./voice-fakes.mjs";
 
 const ask = async (page, q) => {
@@ -127,7 +127,7 @@ test("Gedächtnis-Ansicht: Art, Prüfbedarf (veraltet/ungeprüft/doppelt), Best�
     add({ id: "d2", cat: "Meetup", title: "Testort ist das Café am Markt.", date: "2026-03-02" });
     await save();
   });
-  await page.click('nav button[data-id="memory"]');
+  await nav(page, "memory");
   await expect(page.locator("#memCare")).toContainText("vielleicht veraltet");
   await expect(page.locator("#memCare")).toContainText("ungeprüft");
   await expect(page.locator("#memCare")).toContainText("Dublette");

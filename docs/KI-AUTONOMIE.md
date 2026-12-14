@@ -78,7 +78,7 @@ Eine KI, die **jederzeit sofort** auf Ereignisse reagiert, braucht eine API. Die
    - wöchentliche Inhalte und Analyse
    - wöchentliche technische Wartung: Tests ausführen, Fehler auf einem eigenen Zweig beheben, Pull Request; ohne Veröffentlichung
 
-### Störungsprüfung (ab 2.16, zweimal täglich)
+### Störungsprüfung (ab 2.16; ab 2.44 viermal täglich: 7:37, 11:37, 19:37, 22:37 Uhr Berlin)
 - Die App erkennt schwere, anhaltende technische Störungen selbst (`js/incident.js`) und legt eine Meldung mit nur
   technischen Angaben in den Auftrag des Aufgaben-Postfachs (Feld `alarme`).
 - Claude-Aufgabe „Vivalink: Störungsprüfung“ (7:37 und 19:37 Uhr): `node scripts/ki-aufgabe.mjs alarm` – ohne offene
