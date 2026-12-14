@@ -61,7 +61,12 @@ test("T1: Handlungsschwerpunkte statt Einzelbefunde – gebündelt, begründet, 
     // Meetup-Punkte sind EIN Schwerpunkt (Ort fehlt + Spiele besorgen), nicht mehrere Maßnahmen
     const meet = r.B.filter((b) => /^\d\. [^–]*Meetup/.test(b.t));
     expect(meet.length).toBe(1);
-    expect(meet[0].t).toMatch(/Umfasst: .*Spiele für das Meetup besorgen/);
+    // ab 2.43: Umfang steht in den aufklappbaren Einzelheiten direkt unter dem Schwerpunkt
+    const iM = r.B.indexOf(meet[0]);
+    const iN = r.B.findIndex((b, j) => j > iM && /^\d\. /.test(b.t));
+    const zuM = r.B.slice(iM, iN < 0 ? undefined : iN).map((b) => b.t).join("\n");
+    expect(zuM).toMatch(/Umfasst: .*Spiele für das Meetup besorgen/);
+    for (const re of [/Zielergebnis: /, /Erledige ich selbst: /, /Bereite ich nur vor: /, /Braucht dich: /]) expect(zuM).toMatch(re);
     // Veröffentlichung vor Technik; technisches Detail ohne Datenverlust steht nicht vorn
     const nr = (re) => r.B.findIndex((b) => /^\d\. /.test(b.t) && re.test(b.t));
     expect(nr(/Veröffentlichung der Kunden-App/)).toBeGreaterThanOrEqual(0);

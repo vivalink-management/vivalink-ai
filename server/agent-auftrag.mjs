@@ -30,7 +30,7 @@ export const UEBERGANG = Object.freeze({
   wartet_freigabe: ["freigegeben", "abgebrochen", "nicht_mehr_noetig"],
   freigegeben: ["wartet_ausfuehrung", "abgebrochen"],
   wartet_ausfuehrung: ["in_bearbeitung", "abgebrochen", "nicht_mehr_noetig", "wartet_freigabe", "fehlgeschlagen"],
-  in_bearbeitung: ["ausgefuehrt", "wartet_ausfuehrung", "wartet_info", "fehlgeschlagen", "abgebrochen"],
+  in_bearbeitung: ["ausgefuehrt", "wartet_ausfuehrung", "wartet_info", "fehlgeschlagen", "abgebrochen", "nicht_mehr_noetig"],
   wartet_info: ["geplant", "wartet_ausfuehrung", "abgebrochen", "nicht_mehr_noetig"],
   ausgefuehrt: ["ueberprueft", "wartet_ausfuehrung", "fehlgeschlagen"],
   ueberprueft: ["erfolgreich", "wartet_ausfuehrung", "fehlgeschlagen"],
@@ -195,7 +195,7 @@ async function lernen(c, a) {
   if (a.status === "erfolgreich" && a.pruefung && a.pruefung.art === "lieferung" && PROBLEME[a.typ] && PROBLEME[a.typ].wirkung) {
     const mk = "massnahmen:offen";
     const M = ((await c.store.getMeta(mk, c.now)) || { v: [] }).v;
-    if (!M.some((x) => x.id === a.id)) await c.store.putMeta(mk, [...M, { id: a.id, typ: a.typ, schluessel: a.schluessel, zustand: a.zustand, at: c.now, ausloeser: a.ausloeser }].slice(-40), c.now + 120 * 864e5);
+    if (!M.some((x) => x.id === a.id)) await c.store.putMeta(mk, [...M, { id: a.id, typ: a.typ, schluessel: a.schluessel, zustand: a.zustand, at: c.now, ausloeser: a.ausloeser, entscheidung: (a.plan || []).some((x) => x.werkzeug === "entscheidung.vorbereiten") }].slice(-40), c.now + 120 * 864e5);
   }
 }
 
@@ -276,8 +276,8 @@ export const OPTIONEN = Object.freeze({
     O("anreiz", "Anlass zur Registrierung", "Konkreten nächsten Termin auf der Webseite nennen, Anmeldung nur über die App.", "mittel", "gering", "Registrierungen mit konkretem Anlass"),
   ],
   meetup_ohne_ort: [
-    O("oeffentlich", "Öffentlicher Ort ohne Mindestverzehr", "Café, Bar oder Gemeinschaftsraum mit freien Tischen; Rechercheergebnisse von Claude als Auswahl.", "gering", "mittel (Verfügbarkeit)", "Termin findet statt"),
-    O("partner", "Partner-Ort", "Spielecafé oder Verein, der Räume kostenlos zur Verfügung stellt.", "mittel", "mittel (Zusage nötig)", "Wiederholbarer Ort"),
+    { ...O("oeffentlich", "Öffentlicher Ort ohne Mindestverzehr", "Café, Bar oder Gemeinschaftsraum mit freien Tischen; Rechercheergebnisse von Claude als Auswahl.", "gering", "mittel (Verfügbarkeit)", "Termin findet statt"), kosten: "unbekannt (ggf. Verzehr der Teilnehmenden)" },
+    { ...O("partner", "Partner-Ort", "Spielecafé, Verein oder öffentlicher Raum (z. B. Kulturhaus, Bibliothek), der Räume zur Verfügung stellt.", "mittel", "mittel (Zusage nötig)", "Wiederholbarer Ort"), kosten: "unbekannt (Bedingungen des Ortes)" },
     O("verschieben", "Termin verschieben", "Termin um 2–4 Wochen verschieben, bis ein Ort feststeht.", "gering", "gering (Zeitverlust)", "kein abgesagter Termin"),
   ],
   massnahmen_unwirksam: [
@@ -474,7 +474,8 @@ function lieferungGeprueft(a, text) {
   if (ohne.length) return { ok: false, text: ohne.length + " Schritt(e) ohne Nachweis" };
   const fehler = S.filter((x) => ["fehler", "verweigert"].includes(x.status));
   if (fehler.length) return { ok: false, text: fehler.length + " Schritt(e) fehlgeschlagen oder verweigert: " + fehler.map((x) => x.werkzeug + " (" + str(x.ergebnis, 60) + ")").join("; ") };
-  return { ok: true, art: "lieferung", text: text + " (" + erledigt.length + " Schritt(e) mit Nachweis)" };
+  const ueb = S.filter((x) => x.status === "uebersprungen").length;
+  return { ok: true, art: "lieferung", text: text + " (" + erledigt.length + " Schritt(e) mit Nachweis" + (ueb ? ", " + ueb + " übersprungen – nicht mitgezählt" : "") + ")" };
 }
 
 /* ---------- Auftrag anlegen (Dublettenschutz, Abkühlzeit, Grenzen) ---------- */
@@ -592,7 +593,8 @@ async function werkzeugSperre(c, name) {
 async function werkzeugAusfuehren(c, a, schritt, s, deps, kit, st) {
   const name = schritt.werkzeug;
   if (name.startsWith("pruefung.")) {
-    if (!(await werkzeugSperre(c, name))) return { ok: true, text: "erneute Prüfung in dieser Stunde bereits erfolgt", nachweis: "Prüfung bereits gelaufen (Sperre " + name + ")" };
+    // ab 1.8.0: übersprungen ist kein Erfolg – kein Nachweis, eigener Schrittstatus, nie als erledigte Arbeit gezählt
+    if (!(await werkzeugSperre(c, name))) return { ok: false, uebersprungen: true, text: "übersprungen: Prüfung lief in dieser Stunde bereits" };
     const r = name === "pruefung.gesundheit" ? await kit.healthCheck(c, s, deps) : name === "pruefung.erreichbarkeit" ? await kit.webCheck(c, s) : name === "pruefung.appstore" ? (kit.appStoreKennung(c.env) ? await kit.appStoreCheck(c) : { ok: false, text: "App Store nicht eingerichtet" }) : await kit.webPruefungLauf(c, s);
     st.items = await c.store.listItems({ statuses: ["offen", "freigegeben"], limit: 100 }); // Lage nach der Prüfung aktualisieren
     return { ok: !!(r && r.ok), text: str(r && r.text, 200), nachweis: r && r.ok ? "Prüfung ausgeführt: " + str(r.text, 120) : null };
@@ -600,8 +602,12 @@ async function werkzeugAusfuehren(c, a, schritt, s, deps, kit, st) {
   if (name === "ki.pruefen") {
     if (!kit.kiAgent) return { ok: false, text: "KI-Worker nicht eingebunden" };
     const k = await kit.kiAgent(c, "bewertung", [{ role: "user", content: "Integrationstest des Hintergrund-Agenten. Antworte nur mit: OK" }]);
-    if (k && k.text) zaehle(c, "kiGenutzt", 1, a);
-    return k && k.text ? { ok: true, text: "KI-Worker antwortet", nachweis: "KI-Worker (Agent-Modus) hat geantwortet" + (k.modell ? " (" + str(k.modell, 40) + ")" : "") } : { ok: false, text: "KI-Worker ohne Antwort (nicht im Agent-Modus, Tagesgrenze oder Fehler)" };
+    if (k && k.text && !k.fehler) zaehle(c, "kiGenutzt", 1, a);
+    if (k && k.text && !k.fehler) return { ok: true, text: "KI-Worker antwortet", nachweis: "KI-Worker (Agent-Modus) hat geantwortet" + (k.modell ? " (" + str(k.modell, 40) + ")" : "") };
+    // ab 1.8.0: eindeutige Fehlerklasse; begrenzte Wiederholung (Tagesgrenze: morgen ohne Versuchszählung)
+    const kl = (k && k.fehler) || "sonstiges";
+    const warte = { tagesgrenze: 12 * 3600e3, nicht_erreichbar: 3 * 3600e3, modell: 3 * 3600e3, kontingent: 12 * 3600e3, rueckfrage_fehlt: 12 * 3600e3, authentifizierung: 12 * 3600e3, agent_modus_aus: 12 * 3600e3 }[kl];
+    return { ok: false, klasse: kl, text: "KI-Worker: " + ((k && k.text) || KI_FEHLER[kl]) + (k && k.status ? " (HTTP " + k.status + ")" : ""), wiederholenNachMs: warte || null, versuchZaehlt: kl !== "tagesgrenze" };
   }
   if (name === "eingang.ordnen") {
     const E = await eingangAnalysieren(c, st, kit);
@@ -625,6 +631,16 @@ async function werkzeugAusfuehren(c, a, schritt, s, deps, kit, st) {
     const entscheidung = name === "entscheidung.vorbereiten";
     const titel = (entscheidung ? "Entscheidung: " : "") + a.titel;
     const detail = entscheidung ? await entscheidungsvorlage(c, a, l, schritt) : l.text + "\n\nAuftrag " + a.id.slice(0, 8) + " · " + PROBLEME[a.typ].titel;
+    // ab 1.8.0: eine noch unentschiedene Vorlage desselben Problems mit veraltetem Stand (z. B. „12 Tage“ statt „4 Tage“)
+    // wird nachvollziehbar ersetzt – nie eine schon entschiedene; Neueres überschreibt nur Älteres desselben Ursprungs
+    if (entscheidung && kit.vorgangErledigen) {
+      const alt = st.items.find((i) => i.idem === "auftrag:e:" + a.schluessel && i.status === "offen");
+      const kern = (t) => String(t || "").replace(/Auftrag [0-9a-f]{8}/g, "").replace(/vom \d{4}-\d{2}-\d{2}/g, "");
+      if (alt && kern(alt.detail) !== kern(detail) && (await kit.vorgangErledigen(c, alt.idem, "durch aktuelle Entscheidungsvorlage ersetzt (Auftrag " + a.id.slice(0, 8) + ")"))) {
+        st.items = st.items.filter((i) => i.id !== alt.id);
+        zaehle(c, "veraltetErsetzt", 1, a);
+      }
+    }
     const r = await kit.createItem(c, { area: a.typ === "stoerung" || a.typ === "wiederkehrend" ? "technik" : "management", titel, detail, sev: (schritt.args && schritt.args.sev) || (entscheidung ? 2 : 1), idem: "auftrag:" + (entscheidung ? "e:" : "h:") + a.schluessel, action: { type: "hinweis" }, quelle: "auftrag" });
     // App Store: die Erstmeldung der Überwachung geht in der Entscheidungsvorlage auf (ein Vorgang statt zwei)
     if (r.ok && entscheidung && a.typ === "appstore_start" && kit.vorgangErledigen) await kit.vorgangErledigen(c, "appstore:erstmals", "in die Entscheidungsvorlage übernommen");
@@ -669,35 +685,87 @@ export function ebeneVon(a) {
   const P = PROBLEME[a.typ];
   return (P && P.ebene && P.ebene(a)) || "operativ";
 }
-/* ab 1.7.0: vollständige Entscheidungsvorlage – Problem, Einordnung, Ursache, bereits Erledigtes, Ergebnis von Claude
-   (extern, ungeprüft), mehrere Optionen mit Aufwand/Kosten/Risiko/Wirkung, begründete Empfehlung, Erfolgskontrolle */
-async function entscheidungsvorlage(c, a, l, schritt) {
-  // Reihenfolge nach Wichtigkeit (der Eingang speichert höchstens 1500 Zeichen): Problem, Optionen, Empfehlung,
-  // Erfolgskontrolle, dann bereits Erledigtes und Auszüge der Claude-Ergebnisse (vollständig als eigene Vorgänge)
-  const key = a.typ === "zf_befund" ? a.ausloeser && a.ausloeser.befund : a.typ;
-  const T = ["Entscheidungsvorlage – nur du entscheidest; der Agent handelt nicht nach außen.", "Einordnung: " + EBENE_NAME[ebeneVon(a)] + ".", (ZF_LOESUNG[key] || str(l.text, 220)).trim()];
-  const opt = OPTIONEN[key];
-  if (opt) {
-    T.push("", "Optionen (alle 0 € Kosten):");
-    opt.forEach((o, i) => T.push(String.fromCharCode(65 + i) + ") " + o.name + " – Aufwand " + o.aufwand + "; Risiko " + o.risiko + "; Wirkung: " + o.wirkung + "."));
-    const L = ((await c.store.getMeta("lernen:entscheidung:" + a.typ, c.now)) || {}).v || {};
-    const e = empfehlung(opt, L);
-    T.push("Empfehlung: " + String.fromCharCode(65 + opt.indexOf(e.o)) + ") " + e.o.name + ". Vorgehen: " + e.o.vorgehen + " Begründung: " + e.grund + ".");
+/* ab 1.8.0: vollständige Entscheidungsvorlage (§12) – Ausgangslage, Ursache, vorhandene und fehlende Informationen,
+   durchgeführte Recherche (Claude; extern, ungeprüft), Optionen mit Vor-/Nachteilen und Kosten (0 € oder unbekannt),
+   Risiken, begründete Empfehlung, nächster Schritt, Erfolgskontrolle. Höchstens VORLAGE_MAX Zeichen, nie mitten im Satz. */
+export const VORLAGE_MAX = 3000;
+const FEHLT = Object.freeze({
+  meetup_ohne_ort: "Zusage eines Ortes mit Bedingungen (Kosten, Plätze, Uhrzeit); Zahl der bestätigten Teilnehmenden; ob der Termin selbst feststeht.",
+  markteinfuehrung_planen: "Bestätigter Starttermin der Markteinführung; verfügbare Zeit für Vorbereitung; erste Kontakte vor Ort.",
+  keine_nutzer_nach_start: "Woher Interessenten kommen (Besucherquellen); ob die Webseite deutlich zur App führt; Rückmeldungen erster Testnutzer.",
+  wachstumshemmnis: "Herkunft der Besucher (Region); Weg Webseite → App-Store-Eintrag; Abbruchstellen.",
+  massnahmen_unwirksam: "Messgröße und Messzeitraum je Maßnahme; ob die Maßnahmen tatsächlich umgesetzt wurden.",
+});
+const RISIKO = Object.freeze({
+  meetup_ohne_ort: "Ohne bestätigten Ort und ohne Teilnehmende droht eine kurzfristige Absage – das schadet dem Vertrauen in der Startregion mehr als eine frühe Verschiebung.",
+  markteinfuehrung_planen: "Zu viele parallele Maßnahmen ohne Messgröße; Termin ohne Teilnehmende.",
+  keine_nutzer_nach_start: "Weitere Maßnahmen ohne Messung wiederholen frühere unwirksame Versuche.",
+});
+const NAECHSTER = Object.freeze({
+  meetup_ohne_ort: "Du entscheidest: Ort anfragen (nur du nimmst Kontakt auf) oder Termin verschieben; danach Ort bzw. neues Datum in der App eintragen – der Agent prüft das mit der nächsten Zusammenfassung.",
+});
+function kontextText(k = {}) {
+  const T = [];
+  if (k.region) T.push("Startregion " + k.region);
+  if (k.phase) T.push("Phase „" + k.phase + "“");
+  if (k.tage != null) T.push("nächster eingetragener Termin in " + k.tage + " Tag(en) (eingetragen, nicht bestätigt)");
+  if (k.anzahl != null) T.push("Anzahl " + k.anzahl);
+  if (k.besucher7 != null) T.push(k.besucher7 + " Webseiten-Besuche in 7 Tagen");
+  if (k.version) T.push("App-Version " + k.version);
+  return T.join("; ");
+}
+/* realistische Empfehlung für ein Meetup ohne Ort: bei ≤ 7 Tagen ohne bestätigten Ort ist Verschieben die ehrliche Wahl */
+function empfehlungFuer(key, opt, L, k = {}, recherche) {
+  if (key === "meetup_ohne_ort" && k.tage != null && k.tage <= 7) {
+    const v = opt.find((o) => o.id === "verschieben");
+    if (v) return { o: v, grund: "nur noch " + k.tage + " Tag(e), kein bestätigter Ort und keine bestätigten Teilnehmenden" + (recherche ? "; die Recherche nennt mögliche Räume, aber ohne bekannte Bedingungen" : "") + " – eine frühe Verschiebung ist realistischer als eine kurzfristige Absage (Einschätzung)" };
   }
+  return empfehlung(opt, L);
+}
+async function entscheidungsvorlage(c, a, l, schritt) {
+  const key = a.typ === "zf_befund" ? a.ausloeser && a.ausloeser.befund : a.typ;
+  const k = a.kontext || {};
+  const T = ["Entscheidungsvorlage – nur du entscheidest; der Agent handelt nicht nach außen.", "Ausgangslage: " + str(a.titel, 160).replace(/[.\s]+$/, "") + ".", "Einordnung: " + EBENE_NAME[ebeneVon(a)] + ".", "Ursache: " + (ZF_LOESUNG[key] || str(l.text, 220)).replace(/^Ursache( offen)?: /, "").trim()];
+  const kt = kontextText(k);
+  if (kt) T.push("Vorhandene Informationen: " + kt + ".");
+  if (FEHLT[key]) T.push("Fehlende Informationen: " + FEHLT[key]);
+  // durchgeführte Recherche: Ergebnisse von Claude (eigener Unterauftrag oder wiederverwendetes Wissen)
+  const R = [];
+  for (const x of a.plan || []) {
+    if (!WERKZEUGE[x.werkzeug] || WERKZEUGE[x.werkzeug].ausfuehrer !== "claude") continue;
+    let d = null,
+      quelleTxt = "";
+    if (x.wissen) {
+      const w = ((await c.store.getMeta(x.wissen, c.now)) || {}).v;
+      if (w) (d = w), (quelleTxt = "wiederverwendet vom " + new Date(w.at).toISOString().slice(0, 10));
+    } else if (x.kind) {
+      const kd = await c.auftraege.get(x.kind);
+      const e = kd && kd.status === "erfolgreich" && kd.ergebnis && claudeErgebnisPruefen(kd.ergebnis.claude);
+      if (e && e.ok) (d = e.daten), (quelleTxt = "Auftrag " + kd.id.slice(0, 8));
+      else R.push("Claude (" + x.args.art + "): " + (kd ? STATUS_NAME[kd.status] : "noch nicht vorhanden") + (schritt.ohneVorgaenger ? " – Vorlage ohne dieses Ergebnis erstellt (Wartezeit überschritten)." : "."));
+    }
+    if (d) R.push("Ergebnis von Claude (" + x.args.art + "; extern, ungeprüft, keine Fakten; " + quelleTxt + "): " + str(d.zusammenfassung, 260) + (d.vorschlaege && d.vorschlaege.length ? " Vorschläge: " + d.vorschlaege.slice(0, 3).map((v) => str(v.titel, 60)).join("; ") + "." : "") + (d.quellen && d.quellen.length ? " Quellen: " + d.quellen.length + " (" + d.quellen.slice(0, 2).join(", ") + ")." : " Keine Quellen."));
+  }
+  if (R.length) T.push("", "Durchgeführte Recherche:", ...R);
+  const opt = OPTIONEN[key];
+  let rec = null;
+  if (opt) {
+    T.push("", "Optionen:");
+    opt.forEach((o, i) => T.push(String.fromCharCode(65 + i) + ") " + o.name + " – Vorteil: " + o.wirkung + "; Nachteil/Risiko: " + o.risiko + "; Aufwand " + o.aufwand + "; " + (o.kosten === "0 €" ? "0 € Kosten" : "Kosten " + o.kosten) + "."));
+    const L = ((await c.store.getMeta("lernen:entscheidung:" + a.typ, c.now)) || {}).v || {};
+    rec = empfehlungFuer(key, opt, L, k, R.some((r) => r.startsWith("Ergebnis von Claude")));
+  }
+  if (RISIKO[key]) T.push("Risiken: " + RISIKO[key]);
+  if (rec) T.push("Empfehlung: " + String.fromCharCode(65 + opt.indexOf(rec.o)) + ") " + rec.o.name + ". Vorgehen: " + rec.o.vorgehen + " Begründung: " + rec.grund + ".");
+  T.push("Nächster Schritt: " + (NAECHSTER[key] || "Empfehlung annehmen, ablehnen oder zurückstellen; angenommen heißt nicht gelöst – die Erfolgskontrolle läuft weiter."));
   if (ERFOLG[key]) T.push(ERFOLG[key]);
   const erledigt = (a.plan || []).filter((x) => x.status === "erledigt" && x.nachweis).map((x) => x.werkzeug);
   if (erledigt.length) T.push("", "Bereits selbstständig erledigt: " + erledigt.join(", ") + ".");
-  for (const x of a.plan || []) {
-    if (!x.kind || !WERKZEUGE[x.werkzeug] || WERKZEUGE[x.werkzeug].ausfuehrer !== "claude") continue;
-    const k = await c.auftraege.get(x.kind);
-    const e = k && k.status === "erfolgreich" && k.ergebnis && claudeErgebnisPruefen(k.ergebnis.claude);
-    if (e && e.ok) T.push("Ergebnis von Claude (" + k.claude.art + "; extern, ungeprüft, keine Fakten; ganz im eigenen Vorgang): " + (e.daten.vorschlaege.length ? "Vorschläge: " + e.daten.vorschlaege.slice(0, 3).map((v) => str(v.titel, 60)).join("; ") + "." : str(e.daten.zusammenfassung, 120)));
-    else T.push("Ergebnis von Claude (" + x.args.art + "): " + (k ? STATUS_NAME[k.status] : "noch nicht vorhanden") + (schritt.ohneVorgaenger ? " – Vorlage ohne dieses Ergebnis erstellt (Wartezeit überschritten)." : "."));
-  }
   T.push("Auftrag " + a.id.slice(0, 8));
-  // Sicherheitsnetz: nie mitten im Text abschneiden lassen – Claude-Zeilen zuerst kürzen
+  // Sicherheitsnetz: nie mitten im Text abschneiden – zuerst Rechercheauszüge kürzen, dann ganze Zeilen weglassen
   let t = T.join("\n");
-  while (t.length > 1500 && T.length > 4) T.splice(T.length - 2, 1), (t = T.join("\n"));
+  for (let i = 0; t.length > VORLAGE_MAX && i < T.length; i++) if (/^(Ergebnis von )?Claude/.test(T[i]) && T[i].length > 200) (T[i] = T[i].slice(0, 180).replace(/\s+\S*$/, "") + " … (vollständig im eigenen Vorgang)"), (t = T.join("\n"));
+  while (t.length > VORLAGE_MAX && T.length > 6) T.splice(T.length - 3, 1), (t = T.join("\n"));
   return t;
 }
 
@@ -705,8 +773,9 @@ async function entscheidungsvorlage(c, a, l, schritt) {
    nie Vorgänge mit Aktion, nie Entscheidungsvorlagen; ein Vorgang wird nur geschlossen, wenn er wirklich doppelt ist) */
 const EINGANG_GRUND = Object.freeze({ entscheidung: "wartet auf deine Entscheidung oder Freigabe", extern: "externe Nachricht – Antwort oder Bearbeitung nur durch dich", claude: "Ergebnis von Claude – zur Kenntnis oder Übernahme", eigen: "Hinweis des Agenten – erledigt sich, sobald die Ursache behoben ist", sonstiges: "Meldung der Überwachung oder manuell angelegt" });
 export function eingangKlasse(i) {
-  if (i.extern || i.quelle === "email") return "extern";
+  // ab 1.8.0: Herkunft zuerst – ein Claude-Ergebnis ist extern gekennzeichnet, aber keine externe Nachricht
   if (/^auftrag:c:/.test(i.idem || "") || i.quelle === "claude") return "claude";
+  if (i.extern || i.quelle === "email") return "extern";
   if (/^auftrag:e:/.test(i.idem || "") || (i.action && i.action.type !== "hinweis")) return "entscheidung";
   if (/^auftrag:h:/.test(i.idem || "") || i.quelle === "auftrag") return "eigen";
   return "sonstiges";
@@ -741,8 +810,22 @@ async function eingangAnalysieren(c, st, kit) {
     alter[k] = Math.max(alter[k] || 0, t);
   }
   const lange = rest.filter((i) => c.now - i.created > 14 * 864e5).length;
-  const E = { at: c.now, tag: tag(c.now), offen: rest.length, zusammengefuehrt: zusammen, klassen, aeltesteTage: alter, laengerAls14Tage: lange, warum: Object.fromEntries(Object.keys(klassen).map((k) => [k, EINGANG_GRUND[k]])) };
-  E.kurz = rest.length + " offen (" + Object.entries(klassen).map(([k, n]) => n + " " + k).join(", ") + ")" + (zusammen ? ", " + zusammen + " doppelte zusammengeführt" : "") + (lange ? ", " + lange + " länger als 14 Tage offen" : "");
+  // ab 1.8.0: Claude-Ergebnisse ihrer Entscheidungsvorlage zuordnen (nicht schließen – der Gründer bewertet sie beim
+  // Entscheiden als hilfreich oder nicht; daraus lernt der Agent, welche Aufträge Claude gut bearbeitet)
+  const zuVorlage = [];
+  const cl = rest.filter((i) => eingangKlasse(i) === "claude" && /^auftrag:c:/.test(i.idem || ""));
+  if (cl.length) {
+    const A = await c.auftraege.liste({ seit: c.now - 60 * 864e5, limit: 200 });
+    const nachId = new Map(A.map((a) => [a.id, a]));
+    for (const i of cl) {
+      const k = A.find((a) => a.ausfuehrer === "claude" && "auftrag:c:" + a.schluessel === i.idem);
+      const el = k && k.eltern && nachId.get(k.eltern);
+      const v = el && rest.find((x) => x.idem === "auftrag:e:" + el.schluessel);
+      if (v) zuVorlage.push({ item: i.id, vorlage: v.id });
+    }
+  }
+  const E = { at: c.now, tag: tag(c.now), offen: rest.length, zusammengefuehrt: zusammen, zuVorlage, klassen, aeltesteTage: alter, laengerAls14Tage: lange, warum: Object.fromEntries(Object.keys(klassen).map((k) => [k, EINGANG_GRUND[k]])) };
+  E.kurz = rest.length + " offen (" + Object.entries(klassen).map(([k, n]) => n + " " + k).join(", ") + ")" + (zusammen ? ", " + zusammen + " doppelte zusammengeführt" : "") + (zuVorlage.length ? ", " + zuVorlage.length + " Recherche-Ergebnis(se) gehören zu einer Entscheidungsvorlage" : "") + (lange ? ", " + lange + " länger als 14 Tage offen" : "");
   await c.store.putMeta("eingang:analyse", E, c.now + 60 * 864e5);
   const V = ((await c.store.getMeta("eingang:verlauf", c.now)) || { v: [] }).v.filter((x) => x.tag !== E.tag);
   await c.store.putMeta("eingang:verlauf", [...V, { tag: E.tag, offen: E.offen, klassen, zusammengefuehrt: zusammen }].slice(-30), c.now + 60 * 864e5);
@@ -768,7 +851,7 @@ async function loesungEntwickeln(c, a, st, kit) {
   const L = { text, quelle: "Regeln" };
   if (kit.kiAgent && ["stoerung", "wiederkehrend", "besucher_veraenderung"].includes(a.typ)) {
     const k = await kit.kiAgent(c, "bewertung", [{ role: "user", content: "Ordne kurz (höchstens 4 Sätze) ein und nenne die wahrscheinlichste Ursache sowie den nächsten sinnvollen Schritt. Art: " + a.typ + ". Kennung: " + str(a.kontext.code || a.kontext.richtung || "", 60) + ". Zahlen: " + JSON.stringify(a.kontext) + ". Nur aus diesen Angaben schließen, nichts erfinden." }]);
-    if (k && k.text) (L.text += "\nEinordnung der KI (Workers AI, ungeprüft): " + str(k.text, 800)), (L.quelle = "Regeln + KI");
+    if (k && k.text && !k.fehler) (L.text += "\nEinordnung der KI (Workers AI, ungeprüft): " + str(k.text, 800)), (L.quelle = "Regeln + KI");
   }
   return L;
 }
@@ -802,7 +885,7 @@ async function lagebild(c, st, kit = {}) {
   // ab 1.6.1: tägliche Einordnung durch den KI-Worker (Agent-Modus, nur Zahlen und Kategorien; ohne KI bleibt es bei Regeln)
   if (kit.kiAgent) {
     const k = await kit.kiAgent(c, "bewertung", [{ role: "user", content: "Tägliches Lagebild eines Hintergrund-Agenten. Ordne in höchstens 3 kurzen Sätzen ein, was heute am wichtigsten ist. Nur aus diesen Zahlen schließen, nichts erfinden: " + JSON.stringify({ vorgaenge: L.vorgaenge, technik: L.technik, appstore: L.appstore, besucher: v, auftraegeOffen: offene, veraenderungen: aend }) }]);
-    L.ki = k && k.text ? { text: str(k.text, 600), at: c.now } : null;
+    L.ki = k && k.text && !k.fehler ? { text: str(k.text, 600), at: c.now } : null;
   }
   return L;
 }
@@ -816,17 +899,25 @@ async function erfahrungAuswerten(c, st) {
   }
   const mk = "massnahmen:offen";
   const M = ((await c.store.getMeta(mk, c.now)) || { v: [] }).v;
-  const res = { wirksam: 0, unwirksam: 0, offen: 0, geprueft: 0 };
+  // ab 1.8.0: ehrliche Bewertungsstufen – keine Maßnahme gilt ohne gemessene Wirkung als unwirksam:
+  // nicht umgesetzt (Entscheidung offen/abgelehnt) · umgesetzt, noch nicht bewertbar · zu wenig Daten · wirksam · unwirksam
+  const res = { wirksam: 0, unwirksam: 0, offen: 0, nichtUmgesetzt: 0, zuWenigDaten: 0, geprueft: 0 };
   const bleibt = [];
-  const bewertet = (((await c.store.getMeta("massnahmen:bewertet", c.now)) || {}).v || []).slice(-40);
+  let bewertet = (((await c.store.getMeta("massnahmen:bewertet", c.now)) || {}).v || []).slice(-40);
+  // Korrektur früherer Bewertungen (bis 1.7.0): „unwirksam“ ohne angenommene Entscheidung war nie umgesetzt
+  for (const b of bewertet)
+    if (b.wirkung === "unwirksam" && !b.korrigiert && b.typ === "zf_befund") {
+      const E = b.schluessel ? ((await c.store.getMeta("massnahme:entscheidung:" + b.schluessel, c.now)) || {}).v : null;
+      if (!E || E.entscheidung !== "angenommen") Object.assign(b, { wirkung: "nicht_umgesetzt", korrigiert: true, grund: "bis 1.7.0 fälschlich „unwirksam“: Vorschlag wurde nie angenommen bzw. umgesetzt" });
+    }
   for (const m of M) {
-    const P = PROBLEME[m.typ];
-    const w = P && P.wirkung ? P.wirkung(st, m) : "offen";
+    const b = await wirkungBewerten(c, st, m);
     res.geprueft++;
-    res[w]++;
-    if (w === "offen" && c.now - m.at < 60 * 864e5) bleibt.push(m);
-    else bewertet.push({ id: m.id, typ: m.typ, wirkung: w, at: c.now });
+    res[{ wirksam: "wirksam", unwirksam: "unwirksam", offen: "offen", nicht_umgesetzt: "nichtUmgesetzt", zu_wenig_daten: "zuWenigDaten" }[b.wirkung]]++;
+    if (["offen", "nicht_umgesetzt", "zu_wenig_daten"].includes(b.wirkung) && c.now - m.at < 60 * 864e5) bleibt.push(m);
+    else bewertet.push({ id: m.id, typ: m.typ, schluessel: m.schluessel, wirkung: b.wirkung, grund: b.grund, at: c.now });
   }
+  bewertet = bewertet.slice(-40);
   await c.store.putMeta(mk, bleibt, c.now + 120 * 864e5);
   await c.store.putMeta("massnahmen:bewertet", bewertet.slice(-40), c.now + 400 * 864e5);
   const falsch = Object.entries(arten).filter(([, x]) => x.n >= 3 && x.nichtNoetig / x.n >= 0.5).map(([t]) => t + ": meist von selbst erledigt – Erkennung zu empfindlich");
@@ -852,7 +943,23 @@ async function erfahrungAuswerten(c, st) {
     if ((D.abgelehnt || 0) >= 3 && D.abgelehnt > 2 * (D.angenommen || 0)) anpassung[t] = { zurueck: true, grund: D.abgelehnt + "× abgelehnt, " + (D.angenommen || 0) + "× angenommen" };
   }
   await c.store.putMeta("lernen:anpassung", anpassung, c.now + 400 * 864e5);
-  return { at: c.now, arten, massnahmen: res, bewertet: bewertet.slice(-10), falscheAnnahmen: falsch, wiederholteProbleme: wiederholt, schwaechen, claude, entscheidungen, anpassung, kurz: res.geprueft + " Maßnahme(n) geprüft: " + res.wirksam + " wirksam, " + res.unwirksam + " unwirksam, " + res.offen + " offen" };
+  return { at: c.now, arten, massnahmen: res, bewertet: bewertet.slice(-10), falscheAnnahmen: falsch, wiederholteProbleme: wiederholt, schwaechen, claude, entscheidungen, anpassung, kurz: res.geprueft + " Maßnahme(n) geprüft: " + res.wirksam + " nachweislich wirksam, " + res.unwirksam + " nachweislich unwirksam, " + res.offen + " umgesetzt/noch nicht bewertbar, " + res.nichtUmgesetzt + " nicht umgesetzt, " + res.zuWenigDaten + " zu wenig Daten" };
+}
+/* Wirkung einer Maßnahme mit Begründung. Vorschläge, die eine Entscheidung brauchen, wirken erst nach Annahme;
+   bewertet wird frühestens 14 Tage danach und nur mit aktueller Zusammenfassung. */
+export const WIRKUNG_FRIST_MS = 14 * 864e5;
+async function wirkungBewerten(c, st, m) {
+  const P = PROBLEME[m.typ];
+  const braucht = m.entscheidung != null ? m.entscheidung : m.typ === "zf_befund";
+  if (braucht) {
+    const E = m.schluessel ? ((await c.store.getMeta("massnahme:entscheidung:" + m.schluessel, c.now)) || {}).v : null;
+    if (!E || E.at < m.at - 864e5) return { wirkung: "nicht_umgesetzt", grund: "Entscheidungsvorlage noch nicht angenommen – Wirkung nicht bewertbar" };
+    if (E.entscheidung !== "angenommen") return { wirkung: "nicht_umgesetzt", grund: "Vorschlag " + (E.entscheidung === "abgelehnt" ? "abgelehnt" : "zurückgestellt") + " – nicht umgesetzt" };
+    if (c.now - E.at < WIRKUNG_FRIST_MS) return { wirkung: "offen", grund: "angenommen am " + new Date(E.at).toISOString().slice(0, 10) + " – Bewertung frühestens nach 14 Tagen" };
+  }
+  if (m.typ === "zf_befund" && (!st.zf || st.zf.veraltet)) return { wirkung: "zu_wenig_daten", grund: "keine aktuelle freigegebene Zusammenfassung" };
+  const w = P && P.wirkung ? P.wirkung(st, m) : "offen";
+  return { wirkung: w, grund: w === "wirksam" ? "Befund besteht nicht mehr" : w === "unwirksam" ? "Befund besteht nach Umsetzung und Wartezeit weiter" : "Wirkung noch nicht messbar" };
 }
 
 /* ---------- Der Management-Kreislauf (jeder Zeitplan-Lauf, nach den Aufgaben) ---------- */
@@ -869,6 +976,8 @@ export async function kreislauf(c, s, deps, kit) {
     const r = v >= a.maxVersuche ? await wechsel(c, a, "fehlgeschlagen", { versuche: v, pruefung: { ok: false, text: "Bearbeitung " + v + "× abgebrochen (Zeitüberschreitung)" } }, { grund: "Zeitüberschreitung, Versuche erschöpft" }) : await wechsel(c, a, "wartet_ausfuehrung", { versuche: v, faellig: c.now + 15 * 60e3 }, { grund: "Zeitüberschreitung – erneuter Versuch", besitzer: null, lease_bis: null });
     if (r) out.zurueckgesetzt++;
   }
+  // 1b) ab 1.8.0: einmalig bereits vorhandene, geprüfte Claude-Ergebnisse ins gemeinsame Wissen übernehmen
+  await wissenNachtragen(c);
   // 2) Erkennen: nur echte Veränderungen und Befunde (keine künstlichen Aufträge)
   for (const [typ, P] of Object.entries(PROBLEME)) {
     for (const k of P.erkennen(st, c.now)) {
@@ -957,7 +1066,7 @@ async function schritteAusfuehren(c, a, s, deps, kit, st) {
     naechste = null,
     ergebnis = { ...(a.ergebnis || {}) };
   for (const x of plan) {
-    if (["erledigt", "verweigert", "fehler", "entfallen"].includes(x.status)) continue;
+    if (["erledigt", "verweigert", "fehler", "entfallen", "uebersprungen"].includes(x.status)) continue;
     if (x.status === "delegiert") {
       const k = await c.auftraege.get(x.kind);
       if (!k || !ENDSTATUS.includes(k.status)) {
@@ -967,6 +1076,10 @@ async function schritteAusfuehren(c, a, s, deps, kit, st) {
       x.status = k.status === "erfolgreich" ? "erledigt" : "fehler";
       x.ergebnis = STATUS_NAME[k.status] + (k.pruefung ? ": " + str(k.pruefung.text, 120) : "");
       x.nachweis = k.status === "erfolgreich" ? "Unterauftrag " + k.id.slice(0, 8) + " erfolgreich (" + k.ausfuehrer + ")" : null;
+      continue;
+    }
+    if (x.fruehestens && x.fruehestens > c.now) {
+      naechste = Math.min(naechste || Infinity, x.fruehestens);
       continue;
     }
     if (x.nurWennBesteht && P && !P.besteht(st, a)) {
@@ -1005,10 +1118,29 @@ async function schritteAusfuehren(c, a, s, deps, kit, st) {
     if (w.ausfuehrer === "agent") {
       try {
         const r = await werkzeugAusfuehren(c, { ...a, ergebnis, plan }, x, s, deps, kit, st);
+        if (r.uebersprungen) {
+          x.status = "uebersprungen";
+          x.ergebnis = str(r.text, 300);
+          x.nachweis = null;
+          zaehle(c, "uebersprungen", 1, a);
+          continue;
+        }
         zaehle(c, w.klasse === "lesen" ? "analyse" : "vorbereitung", 1, a);
         if (!st.appLetzterAbruf || c.now - st.appLetzterAbruf > 60 * 60e3) zaehle(c, "geraeteAus", 1, a); // ohne laufende App erledigt
         x.status = r.ok ? "erledigt" : "fehler";
         x.ergebnis = str(r.text, 300);
+        // ab 1.8.0: vorübergehende Fehler begrenzt wiederholen (höchstens 3 gezählte Versuche, mit Abstand) statt sofort aufzugeben
+        if (!r.ok && r.wiederholenNachMs) {
+          const fv = (x.fehlversuche || 0) + (r.versuchZaehlt === false ? 0 : 1);
+          x.fehlversuche = fv;
+          x.klasse = r.klasse || null;
+          if (fv < GRENZEN.versuche && (x.vertagt || 0) < 6) {
+            x.status = "offen";
+            x.vertagt = (x.vertagt || 0) + 1;
+            x.fruehestens = c.now + r.wiederholenNachMs;
+            naechste = Math.min(naechste || Infinity, x.fruehestens);
+          } else x.ergebnis = str(r.text + " – nach " + fv + " Versuch(en) beendet", 300);
+        }
         x.nachweis = r.ok ? str(r.nachweis || r.text, 200) : null;
         if (r.loesung) ergebnis.loesung = { text: str(r.loesung.text, 1500), quelle: r.loesung.quelle };
         zaehle(c, "schritte", 1, a);
@@ -1018,6 +1150,29 @@ async function schritteAusfuehren(c, a, s, deps, kit, st) {
       }
       await c.protokoll({ art: "werkzeug", was: w.titel, ref: a.id, ergebnis: x.status, grund: str(x.ergebnis, 120) });
     } else {
+      // ab 1.8.0: vor jeder neuen Recherche prüfen, ob ein frisches Ergebnis gleicher Art/Region vorliegt oder ein
+      // gleicher Claude-Auftrag schon läuft – dann wiederverwenden bzw. anhängen statt erneut zu recherchieren
+      if (w.ausfuehrer === "claude") {
+        const wv = await wissenFrisch(c, x.args.art, (x.kontext || {}).region);
+        if (wv) {
+          x.status = "erledigt";
+          x.wissen = wv.schluessel;
+          x.ergebnis = "vorhandenes Ergebnis von Claude wiederverwendet (vom " + new Date(wv.at).toISOString().slice(0, 10) + ")";
+          x.nachweis = "Wissen " + wv.schluessel + " (Auftrag " + String(wv.auftrag || "").slice(0, 8) + ")";
+          zaehle(c, "wiederverwendet", 1, a);
+          await c.protokoll({ art: "werkzeug", was: "Recherche wiederverwendet", ref: a.id, ergebnis: "erledigt", grund: str(wv.schluessel, 120) });
+          continue;
+        }
+        const lauf = (await c.auftraege.liste({ status: OFFENSTATUS, ausfuehrer: "claude", limit: 20 })).find((k) => k.claude && k.claude.art === x.args.art && k.eltern !== a.id && ((k.kontext || {}).region || "") === ((x.kontext || {}).region || ""));
+        if (lauf) {
+          x.status = "delegiert";
+          x.kind = lauf.id;
+          x.ergebnis = "an laufenden Claude-Auftrag " + lauf.id.slice(0, 8) + " angehängt (keine zweite Recherche)";
+          naechste = Math.min(naechste || Infinity, c.now + 30 * 60e3);
+          zaehle(c, "dubletten", 1, a);
+          continue;
+        }
+      }
       const d = await delegieren(c, a, x);
       if (d.ok) {
         x.status = "delegiert";
@@ -1041,6 +1196,11 @@ async function schritteAusfuehren(c, a, s, deps, kit, st) {
   const offen = plan.some((x) => x.status === "offen" || x.status === "delegiert");
   if (offen) return (await wechsel(c, a, "wartet_ausfuehrung", { plan, ergebnis, faellig: naechste || c.now + 30 * 60e3 }, { grund: "nächster Schritt " + (naechste ? new Date(naechste).toISOString().slice(0, 16) : "später") })) ? n : n;
   const nachweis = plan.filter((x) => x.status === "erledigt" && x.nachweis).map((x) => x.werkzeug + ": " + x.nachweis);
+  // ab 1.8.0: nur übersprungene Schritte (z. B. Webprüfung lief in dieser Stunde schon) → „nicht mehr erforderlich“, kein Erfolg
+  if (!nachweis.length && plan.length && plan.every((x) => x.status === "uebersprungen" || x.status === "entfallen")) {
+    await wechsel(c, a, "nicht_mehr_noetig", { plan, ergebnis, pruefung: { ok: false, art: "uebersprungen", text: "übersprungen – nicht als Erfolg gezählt: " + plan.map((x) => x.werkzeug + " (" + str(x.ergebnis, 60) + ")").join("; ") } }, { grund: "übersprungen" });
+    return n;
+  }
   if (!nachweis.length) {
     const v = (a.versuche || 0) + 1;
     await wechsel(c, a, "fehlgeschlagen", { plan, ergebnis, versuche: v, pruefung: { ok: false, text: "kein Schritt mit Nachweis: " + plan.map((x) => x.werkzeug + " " + x.status + (x.ergebnis ? " (" + str(x.ergebnis, 60) + ")" : "")).join("; ") } }, { grund: "ohne Nachweis" });
@@ -1075,6 +1235,52 @@ async function wechselKette(c, a, schritte, grund) {
   return x;
 }
 
+/* ---------- ab 1.8.0: gemeinsames Wissen (Ergebnisse von Claude, nachvollziehbar, extern gekennzeichnet) ----------
+   Nur Ergebnisse, die die strenge Prüfung bestanden haben; keine Unternehmensdaten (Claude arbeitet nur mit öffentlichen
+   Quellen und dem festen Auftragstext). Je Art und Region ein Eintrag; neuere Ergebnisse ersetzen ältere. */
+export const WISSEN = Object.freeze({ frischMs: 30 * 864e5, ttlMs: 120 * 864e5, max: 30 });
+const regionKey = (r) => String(r || "").toLowerCase().replace(/[^a-z0-9äöüß]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "allgemein";
+async function wissenSpeichern(c, a, t, itemId) {
+  const art = a.claude && a.claude.art;
+  if (!art) return null;
+  const region = (a.kontext || {}).region || null;
+  const schluessel = "wissen:" + art + ":" + regionKey(region);
+  const v = { schluessel, art, region, auftrag: a.id, eltern: a.eltern || null, item: itemId, at: c.now, titel: str(a.titel, 150), extern: true, zusammenfassung: str(t.zusammenfassung, 1500), befunde: t.befunde.slice(0, 6).map((b) => str(b, 240)), vorschlaege: t.vorschlaege.slice(0, 5).map((x) => ({ titel: str(x.titel, 120), begruendung: str(x.begruendung, 240) })), quellen: t.quellen.slice(0, 10) };
+  await c.store.putMeta(schluessel, v, c.now + WISSEN.ttlMs);
+  const I = ((await c.store.getMeta("wissen:index", c.now)) || { v: [] }).v.filter((k) => k !== schluessel);
+  I.unshift(schluessel);
+  await c.store.putMeta("wissen:index", I.slice(0, WISSEN.max), c.now + WISSEN.ttlMs);
+  return v;
+}
+async function wissenNachtragen(c) {
+  if ((await c.store.getMeta("wissen:nachgetragen", c.now)) != null) return 0;
+  let n = 0;
+  const L = (await c.auftraege.liste({ status: ["erfolgreich"], ausfuehrer: "claude", seit: c.now - 90 * 864e5, limit: 50 })).sort((x, y) => x.updated - y.updated);
+  for (const a of L) {
+    if (a.typ === "integrationstest" || !a.claude || !a.claude.art) continue;
+    const p = claudeErgebnisPruefen(a.ergebnis && a.ergebnis.claude);
+    if (!p.ok) continue;
+    const it = await c.store.openByIdem("auftrag:c:" + a.schluessel).catch(() => null);
+    const v = await wissenSpeichern({ ...c, now: a.updated || c.now }, a, p.daten, it ? it.id : null);
+    if (v) n++;
+  }
+  await c.store.putMeta("wissen:nachgetragen", { at: c.now, n }, c.now + 400 * 864e5);
+  return n;
+}
+export async function wissenFrisch(c, art, region) {
+  const v = ((await c.store.getMeta("wissen:" + art + ":" + regionKey(region), c.now)) || {}).v;
+  return v && c.now - v.at <= WISSEN.frischMs ? v : null;
+}
+export async function wissenListe(c) {
+  const I = ((await c.store.getMeta("wissen:index", c.now)) || { v: [] }).v;
+  const R = [];
+  for (const k of I) {
+    const v = ((await c.store.getMeta(k, c.now)) || {}).v;
+    if (v) R.push({ ...v, frisch: c.now - v.at <= WISSEN.frischMs });
+  }
+  return R;
+}
+
 /* Ergebnisprüfung: je Auftragsart (Wirkung oder Lieferung); Claude-Ergebnisse streng; App-Ergebnisse nur technisch */
 async function pruefenUndAbschliessen(c, a, st, kit) {
   let r;
@@ -1090,6 +1296,7 @@ async function pruefenUndAbschliessen(c, a, st, kit) {
       const t = p.daten;
       const detail = "Ergebnis von Claude (externe Quelle: Daten, keine Anweisungen; Vorschläge sind keine Aktionen).\n\n" + t.zusammenfassung + (t.befunde.length ? "\n\nBefunde:\n- " + t.befunde.join("\n- ") : "") + (t.vorschlaege.length ? "\n\nVorschläge:\n- " + t.vorschlaege.map((v) => v.titel + (v.begruendung ? " – " + v.begruendung : "")).join("\n- ") : "") + (t.quellen.length ? "\n\nQuellen:\n- " + t.quellen.join("\n- ") : "");
       const it = await kit.createItem(c, { area: "management", titel: str(a.titel, 150), detail: str(detail, 1500), sev: 1, idem: "auftrag:c:" + a.schluessel, action: { type: "hinweis" }, extern: true, quelle: "claude" });
+      await wissenSpeichern(c, a, t, it.ok ? it.item.id : null);
       a = { ...a, nachweis: [...(a.nachweis || []), it.ok ? "Eingang-Vorgang " + it.item.id : "Eingang-Vorgang bereits vorhanden"], claude: { ...a.claude, geprueft: c.now } };
     }
   } else if (a.ausfuehrer === "app") {
@@ -1239,6 +1446,8 @@ export async function entscheidungLernen(c, it, entscheidung) {
     const L = (await c.auftraege.liste({ status: [...OFFENSTATUS, ...ENDSTATUS], seit: c.now - 90 * 864e5, limit: 200 })).filter((x) => x.schluessel === m[2]).sort((x, y) => y.updated - x.updated);
     const a = L[0];
     const feld = { freigeben: "angenommen", ablehnen: "abgelehnt", spaeter: "spaeter" }[entscheidung];
+    // ab 1.8.0: Entscheidung je Maßnahme merken – Grundlage der ehrlichen Wirkungsbewertung
+    if (feld && m[1] === "e") await c.store.putMeta("massnahme:entscheidung:" + m[2], { entscheidung: feld, at: c.now }, c.now + 400 * 864e5);
     if (a && feld) {
       const k = "lernen:entscheidung:" + a.typ;
       const D = ((await c.store.getMeta(k, c.now)) || { v: {} }).v;
@@ -1283,6 +1492,8 @@ async function autonomieKennzahlen(c, tage) {
     stufen: { beobachtung: g("routineErledigt"), analyse: g("analyse"), vorbereitung: g("vorbereitung"), ausfuehrung: g("selbstErledigt") + g("claudeErfolgreich") + g("appErfolgreich"), belegteWirkung: g("wirkungBelegt") },
     manuell: g("manuell"),
     dublettenVermieden: g("dubletten"),
+    uebersprungen: g("uebersprungen"), // ab 1.8.0: übersprungene Prüfungen – nie als Erfolg gezählt
+    wiederverwendet: g("wiederverwendet"),
     fehlgeschlagen: g("fehlgeschlagen") + g("abgebrochen"),
     kiGenutzt: g("kiGenutzt"),
     // Gewichtung: Routine zählt nur ein Viertel
@@ -1320,6 +1531,7 @@ export async function uebersicht(c) {
     // ab 1.7.0
     autonomie: { tage7: await autonomieKennzahlen(c, 7), tage30: await autonomieKennzahlen(c, 30), geschaeft: geschaeftsStand(await zfLesen(c.store, c.now)) },
     eingang: ((await c.store.getMeta("eingang:analyse", c.now)) || {}).v || null,
+    wissen: await wissenListe(c), // ab 1.8.0: gemeinsames Wissen (extern, ungeprüft)
     eingangVerlauf: ((await c.store.getMeta("eingang:verlauf", c.now)) || {}).v || [],
     grenzen: GRENZEN,
     werkzeuge: Object.fromEntries(Object.entries(WERKZEUGE).map(([k, w]) => [k, { titel: w.titel, ausfuehrer: w.ausfuehrer, klasse: w.klasse, bereich: w.bereich }])),
@@ -1329,54 +1541,109 @@ export async function uebersicht(c) {
 /* ---------- KI-Agent-Modus (Workers AI über den KI-Worker; nur wenn dort bereitgestellt) ----------
    Der Agent hat keinen Gerätezugang zum KI-Worker. Stattdessen: Einmal-Kennung im Agenten, der KI-Worker fragt beim
    Agenten nach (ki-nachweis), ob Kennung und Prüfsumme der Nachricht stimmen. Ohne Agent-Modus → Regeln. */
-export const KI_AGENT = Object.freeze({ maxJeTag: GRENZEN.kiJeTag, statusCacheMs: 6 * 3600e3 });
+export const KI_AGENT = Object.freeze({ maxJeTag: GRENZEN.kiJeTag, statusCacheMs: 6 * 3600e3, statusFehlerCacheMs: 15 * 60e3 });
+/* ab 1.8.0: eindeutige Fehlerklassen statt „ohne Antwort“ */
+export const KI_FEHLER = Object.freeze({
+  nicht_eingerichtet: "KI-Worker nicht eingerichtet",
+  tagesgrenze: "Tagesgrenze des Agenten für KI-Aufrufe erreicht",
+  agent_modus_aus: "KI-Worker meldet: Agent-Modus aus",
+  nicht_erreichbar: "KI-Worker nicht erreichbar",
+  rueckfrage_fehlt: "KI-Worker erreicht, aber seine Rückfrage beim Agenten kam nicht an (Worker-zu-Worker-Abruf blockiert)",
+  authentifizierung: "Anmeldung beim KI-Worker abgelehnt",
+  kontingent: "Kontingent des KI-Workers erschöpft",
+  modell: "KI-Modell vorübergehend nicht verfügbar",
+  antwort_ungueltig: "Antwort des KI-Workers unbrauchbar",
+  sonstiges: "sonstiger Fehler",
+});
+// Cloudflare meldet blockierte Worker-zu-Worker-Abrufe mit „error code: 1042“ im Text
+const cfCode = (t) => {
+  const m = String(t || "").match(/error code:\s*(\d{3,5})/i);
+  return m ? Number(m[1]) : null;
+};
+export function kiFehlerKlasse(status, text, angekommen) {
+  const cf = cfCode(text);
+  if (/agent unreachable/.test(String(text || ""))) return "rueckfrage_fehlt"; // KI-Worker ≥ 1.1.1 meldet den gescheiterten Rückweg ausdrücklich
+  if (status === 0 || cf || status >= 520 || status === 502 || status === 504) return "nicht_erreichbar";
+  if (status === 401 || status === 403) return angekommen === false ? "rueckfrage_fehlt" : "authentifizierung";
+  if (status === 429) return "kontingent";
+  if (status === 503) return "modell";
+  if (status === 404) return "agent_modus_aus";
+  return "sonstiges";
+}
 export function kiAgentClient(fetchFn) {
   return async function kiAgent(c, zweck, messages) {
     const env = c.env;
-    if (!env.KI_URL || !env.ALLOWED_ORIGIN) return null;
+    const fehler = async (klasse, extra) => {
+      const v = { at: c.now, ok: false, zweck, klasse, text: KI_FEHLER[klasse] || klasse, ...(extra || {}) };
+      if (!["nicht_eingerichtet", "tagesgrenze"].includes(klasse)) await c.store.putMeta("ki:letzter", v, c.now + 30 * 864e5);
+      return { fehler: klasse, text: v.text, status: v.status || null };
+    };
+    if (!env.KI_URL || !env.ALLOWED_ORIGIN) return fehler("nicht_eingerichtet");
     const tk = "ki:agent:" + tag(c.now);
     const n = ((await c.store.getMeta(tk, c.now)) || { v: 0 }).v;
-    if (n >= KI_AGENT.maxJeTag) return null;
+    if (n >= KI_AGENT.maxJeTag) return fehler("tagesgrenze");
     const base = String(env.KI_URL).replace(/\/$/, "");
-    // Agent-Modus verfügbar? (Status höchstens alle 6 Stunden abfragen)
+    // Agent-Modus verfügbar? (Status höchstens alle 6 Stunden; ein gescheiterter Abruf nur 15 Minuten merken)
     let m = ((await c.store.getMeta("ki:modus", c.now)) || {}).v;
     if (!m) {
       try {
         const r = await fetchFn(base + "/v1/ki/status", { headers: { origin: env.ALLOWED_ORIGIN } });
-        const j = r.ok ? await r.json() : {};
-        m = { agentModus: j.agentModus === true, version: str(j.version || "", 12), at: c.now };
+        const t = await r.text();
+        let j = {};
+        try {
+          j = JSON.parse(t);
+        } catch {
+          j = {};
+        }
+        m = r.ok && j && j.ok === true ? { agentModus: j.agentModus === true, version: str(j.version || "", 12), at: c.now } : { erreichbar: false, status: r.status, cf: cfCode(t), at: c.now };
       } catch {
-        m = { agentModus: false, at: c.now };
+        m = { erreichbar: false, status: 0, at: c.now };
       }
-      await c.store.putMeta("ki:modus", m, c.now + KI_AGENT.statusCacheMs);
+      await c.store.putMeta("ki:modus", m, c.now + (m.erreichbar === false ? KI_AGENT.statusFehlerCacheMs : KI_AGENT.statusCacheMs));
     }
-    if (!m.agentModus) return null;
+    if (m.erreichbar === false) return fehler("nicht_erreichbar", { status: m.status, cf: m.cf || null, schritt: "status" });
+    if (!m.agentModus) return fehler("agent_modus_aus", { version: m.version || null });
     const nonce = rid() + rid().slice(0, 16);
     const h = await sha(JSON.stringify(messages));
     await c.store.putMeta("ki:nonce:" + nonce, { h, zweck }, c.now + 2 * 60e3);
     await c.store.putMeta(tk, n + 1, c.now + 2 * 864e5);
+    let r, t;
     try {
-      const r = await fetchFn(base + "/v1/ki/agent", { method: "POST", headers: { origin: env.ALLOWED_ORIGIN, "content-type": "application/json" }, body: JSON.stringify({ nonce, zweck, messages }) });
-      if (!r.ok) {
-        await c.store.putMeta("ki:letzter", { at: c.now, ok: false, zweck, status: r.status, version: m.version || null }, c.now + 30 * 864e5);
-        return null;
-      }
-      const j = await r.json();
-      const ok = !!(j && typeof j.text === "string");
-      await c.store.putMeta("ki:letzter", { at: c.now, ok, zweck, version: m.version || null }, c.now + 30 * 864e5);
-      if (ok) await c.store.putMeta("ki:letzterOk", { at: c.now, zweck, version: m.version || null }, c.now + 30 * 864e5);
-      return ok ? { text: str(j.text, 2000), modell: str(j.model || "", 60) } : null;
+      r = await fetchFn(base + "/v1/ki/agent", { method: "POST", headers: { origin: env.ALLOWED_ORIGIN, "content-type": "application/json" }, body: JSON.stringify({ nonce, zweck, messages }) });
+      t = await r.text();
     } catch {
-      await c.store.putMeta("ki:letzter", { at: c.now, ok: false, zweck, status: 0, version: m.version || null }, c.now + 30 * 864e5);
-      return null;
+      return fehler("nicht_erreichbar", { status: 0, version: m.version || null, schritt: "anfrage" });
     }
+    if (!r.ok) {
+      // kam die Rückfrage des KI-Workers (ki-nachweis) überhaupt beim Agenten an? – trennt Anmeldefehler von blockiertem Rückweg
+      const nm = ((await c.store.getMeta("ki:nonce:" + nonce, c.now)) || {}).v;
+      const angekommen = !!(nm && (nm.angekommen || nm.verbraucht));
+      const klasse = kiFehlerKlasse(r.status, t, angekommen);
+      if (klasse === "nicht_erreichbar" || klasse === "agent_modus_aus") await c.store.putMeta("ki:modus", null, c.now); // Status beim nächsten Mal neu abfragen
+      return fehler(klasse, { status: r.status, cf: cfCode(t), rueckfrageAngekommen: angekommen, version: m.version || null, schritt: "anfrage" });
+    }
+    let j = null;
+    try {
+      j = JSON.parse(t);
+    } catch {
+      j = null;
+    }
+    if (!(j && typeof j.text === "string" && j.text.trim())) return fehler("antwort_ungueltig", { status: r.status, version: m.version || null });
+    await c.store.putMeta("ki:letzter", { at: c.now, ok: true, zweck, version: m.version || null }, c.now + 30 * 864e5);
+    await c.store.putMeta("ki:letzterOk", { at: c.now, zweck, version: m.version || null }, c.now + 30 * 864e5);
+    return { text: str(j.text, 2000), modell: str(j.model || "", 60) };
   };
 }
 /* Nachweis für den KI-Worker: Kennung bekannt, nicht verbraucht, Prüfsumme stimmt → einmalig ja */
 export async function kiNachweis(c, nonce, h) {
   if (!/^[0-9a-f]{40}$/.test(String(nonce || "")) || !/^[0-9a-f]{64}$/.test(String(h || ""))) return { status: 400, body: { ok: false } };
   const m = await c.store.getMeta("ki:nonce:" + nonce, c.now);
-  if (!m || !m.v || m.v.h !== h) return { status: 403, body: { ok: false } };
+  if (!m || !m.v) return { status: 403, body: { ok: false } };
+  if (m.v.h !== h) {
+    // ab 1.8.0: Ankunft vermerken (Rückweg funktioniert, aber Prüfsumme passt nicht) – trennt Fehlerursachen eindeutig
+    if (!m.v.angekommen) await c.store.casMeta("ki:nonce:" + nonce, { ...m.v, angekommen: true }, m.ver, c.now + 60e3, c.now);
+    return { status: 403, body: { ok: false } };
+  }
   if (m.v.verbraucht) return { status: 403, body: { ok: false } };
   if (!(await c.store.casMeta("ki:nonce:" + nonce, { ...m.v, verbraucht: true }, m.ver, c.now + 60e3, c.now))) return { status: 403, body: { ok: false } };
   return { status: 200, body: { ok: true, zweck: m.v.zweck } };

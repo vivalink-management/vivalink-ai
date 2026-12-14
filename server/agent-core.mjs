@@ -24,7 +24,7 @@ import { stripeJob, webStatJob, datenAntwort, fingerabdruck, stripeAktiv, FEHLER
 import { kreislauf, kiAgentClient, kiNachweis, uebersicht, gruenderAbbrechen, appHolen, appErgebnis, claudeKoppeln, claudeEntkoppeln, claudeSitzung, claudeSitzungOk, claudeAuftraege, claudeAnnehmen, claudeErgebnis, claudeAbbrechen, entscheidungLernen, OFFENSTATUS } from "./agent-auftrag.mjs";
 import { pushStatus, pushAbo, pushAbmelden, pushPruefen, pushBereit } from "./agent-push.mjs";
 import { zfStatus, zfFreigeben, zfSpeichern, zfWiderrufen, ZF_AKTIV } from "./zusammenfassung.mjs";
-export const AGENT_VERSION = "1.7.0";
+export const AGENT_VERSION = "1.8.0";
 
 /* Bereiche: Standardstufe und Obergrenze */
 export const AREAS = {
@@ -257,7 +257,7 @@ export async function createItem(c, { area, titel, detail = "", sev = 1, idem, a
     created: c.now,
     updated: c.now,
     titel: str(titel, 160),
-    detail: str(detail, 1500),
+    detail: str(detail, String(key).startsWith("auftrag:e:") ? 3000 : 1500), // ab 1.8.0: vollständige Entscheidungsvorlagen
     sev,
     extern: !!extern,
     quelle,
@@ -877,7 +877,7 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
     return json(200, { ok: run ? now - run.v.at < LIMITS.staleRunMs : false, service: "vivalink-agent", version: AGENT_VERSION, letzterLaufMin: age, notaus: s.notaus || (deps.env || {}).AGENT_AUS === "1", stoerungen: open });
   }
   // ab 1.6.0: Claude-Kanal (Sitzung über Einmal-Kennung im Postfach) und Nachweis für den KI-Worker – ohne Gerätezugang
-  const cm = method === "POST" && path.match(/^\/v1\/agent\/(claude\/(sitzung|auftraege|annehmen|ergebnis|abbrechen)|ki-nachweis)$/);
+  const cm = method === "POST" && path.match(/^\/v1\/agent\/(claude\/(sitzung|auftraege|annehmen|ergebnis|abbrechen|ki-probe)|ki-nachweis)$/);
   if (cm) {
     if (await blocked(store, client, now)) return json(429, { error: "too many attempts" });
     if (typeof body !== "string" || body.length > 20000) return json(413, { error: "too large" });
@@ -906,6 +906,19 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
       if (!(await claudeSitzungOk(c, b.sitzung))) {
         await authFailed(store, client, now);
         return json(401, { error: "Sitzung ungültig oder abgelaufen" });
+      }
+      if (cm[2] === "ki-probe") {
+        // ab 1.8.0: echter, kontrollierter KI-Aufruf über den Agenten (höchstens 3 je Tag, zählt zur KI-Tagesgrenze)
+        const pk = "ki:probe:" + new Date(now).toISOString().slice(0, 10);
+        const pn = ((await c.store.getMeta(pk, now)) || { v: 0 }).v;
+        if (pn >= 3) return json(429, { error: "höchstens 3 Prüfaufrufe je Tag" });
+        await c.store.putMeta(pk, pn + 1, now + 2 * 864e5);
+        const t0 = Date.now();
+        const k = await KIT.kiAgent(c, "bewertung", [{ role: "user", content: "Kontrollierter Prüfaufruf des Hintergrund-Agenten. Antworte nur mit: OK" }]);
+        const ok = !!(k && k.text && !k.fehler);
+        await c.protokoll({ art: "ki", was: "KI-Prüfaufruf (Claude-Kanal)", ergebnis: ok ? "ok" : "fehler", grund: ok ? "Antwort erhalten" : str(k && k.text, 120) });
+        const l = ((await c.store.getMeta("ki:letzter", now)) || {}).v || null;
+        return json(200, { ok, ms: Date.now() - t0, antwort: ok ? str(k.text, 200) : null, modell: ok ? k.modell || null : null, fehler: ok ? null : { klasse: k && k.fehler, text: k && k.text, status: (l && l.status) || null, cf: (l && l.cf) || null, rueckfrageAngekommen: l ? (l.rueckfrageAngekommen ?? null) : null, schritt: (l && l.schritt) || null } });
       }
       const id = str(b.id, 32),
         ver = Number(b.ver);
@@ -1085,9 +1098,12 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
         }
       }
       const to = def && def.klasse === "vorbereiten" && it.action.type === "hinweis" ? "erledigt" : "freigegeben";
-      await c.store.setStatus(it.id, "offen", to, { freigabe: { wer, at: now } }, now);
-      await c.protokoll({ art: "entscheidung", wer, was: to === "erledigt" ? "zur Kenntnis genommen" : "freigegeben", bereich: it.area, ref: it.id });
-      return json(200, { status: to });
+      // ab 1.8.0: Entscheidungsvorlagen (auftrag:e:) werden „angenommen“, nicht „zur Kenntnis genommen“ – angenommen heißt
+      // nicht gelöst: Erfolgskontrolle bleibt offen, bis eine Wirkung gemessen ist
+      const vorlage = String(it.idem || "").startsWith("auftrag:e:");
+      await c.store.setStatus(it.id, "offen", to, { freigabe: { wer, at: now }, ...(vorlage ? { entscheidung: "angenommen" } : {}) }, now);
+      await c.protokoll({ art: "entscheidung", wer, was: vorlage ? "Empfehlung angenommen" : to === "erledigt" ? "zur Kenntnis genommen" : "freigegeben", bereich: it.area, ref: it.id });
+      return json(200, { status: to, ...(vorlage ? { entscheidung: "angenommen" } : {}) });
     }
     if (what === "ausfuehren") {
       if (!JOBS[b.job] || JOBS[b.job].everyRun) return json(400, { error: "aufgabe" });

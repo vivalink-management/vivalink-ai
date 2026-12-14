@@ -99,8 +99,9 @@ test("Agent: Kategorien, nur gleiche interne Hinweise zusammengefasst (nie Rechn
     const A = [
       it({ titel: "Webseite langsam", detail: "Antwortzeit hoch" }),
       it({ titel: "Webseite langsam", detail: "Antwortzeit hoch" }),
-      it({ titel: "Rechnung März", detail: "Rechnung 1" }),
-      it({ titel: "Rechnung März", detail: "Rechnung 1" }),
+      // ab 2.43: Belege entstehen nur aus E-Mails (Herkunft vor Inhalt, siehe ui-2430/agent-1700)
+      it({ titel: "Rechnung März", detail: "Rechnung 1", quelle: "email" }),
+      it({ titel: "Rechnung März", detail: "Rechnung 1", quelle: "email" }),
       it({ titel: "Neue E-Mail", detail: "x", extern: true, quelle: "email" }),
       it({ titel: "Neue E-Mail", detail: "x", extern: true, quelle: "email" }),
       it({ titel: "Reparatur", detail: "y", action: { type: "technik.reparatur" } }),

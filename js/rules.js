@@ -21,9 +21,25 @@ function ratioFindings(add) {
   const ac = q(val("active_users"), val("reg_total"));
   if (ac != null && ac < 0.3 && val("reg_total").value >= 30)
     add("q-active", "metric", 1, "annahme", `Nur ${pct(ac)} der Registrierten in den letzten 30 Tagen aktiv`, "Reaktivierung planen: Instagram-Beitrag zum nächsten Meetup und eine Einladungsrunde an länger inaktive Mitglieder.", [`Aktiv ${num(val("active_users").value)} von ${num(val("reg_total").value)}.`, "Richtwert (Annahme): mindestens 30 %."], "studio");
+  // ab 2.43: eine Quote ohne Datenbasis ist unbekannt, nicht schlecht – 0 % bei 0 verschickten Einladungen ist kein Befund
   const ir = val("invite_rate");
-  if (ir && ir.value < 20)
+  const irB = ir ? quoteHatBasis("invite_rate") : null;
+  // ein Wert über 0 % belegt verschickte Einladungen; 0 % zählt nur mit nachweislich verschickten Einladungen
+  if (ir && ir.value < 20 && irB !== false && (ir.value > 0 || irB === true))
     add("q-invite", "metric", 1, "annahme", `Annahmequote der Einladungen niedrig (${num(ir.value)} %)`, "Einladungstext, Zeitpunkt und Zielgruppe prüfen; eine Variante testen und in zwei Wochen vergleichen.", ["Richtwert (Annahme): mindestens 20 %."], "ai");
+}
+/* ab 2.43: Hat eine Quote eine Datenbasis? null = unbekannt (keine Grundgröße erfasst), false = Grundgröße 0, true = vorhanden.
+   Gilt für alle Anzeigen und Empfehlungen: unbekannt ≠ 0, und 0 % ohne Grundgesamtheit ist keine schlechte Quote. */
+const QUOTE_BASIS = Object.freeze({ invite_rate: ["einladungen_verschickt_30_tage", "invites"] });
+function quoteHatBasis(k, T = S) {
+  const B = QUOTE_BASIS[k];
+  if (!B) return true;
+  const v2 = typeof KPI_STATE !== "undefined" && KPI_STATE && KPI_STATE.v2 && KPI_STATE.v2.current;
+  if (v2 && v2[B[0]] && v2[B[0]].value != null) return v2[B[0]].value > 0;
+  const m = (T.metrics || []).find((x) => x.key === B[1]),
+    c = m && typeof cur === "function" ? cur(m) : null;
+  if (!c || ago(c.date) > 30) return null;
+  return c.value > 0;
 }
 /* ab 2.36.1: Ergebnis nur während EINER Darstellung wiederverwenden (die Startseite fragt mehrfach). render() setzt
    FIND_MEMO auf {} und danach wieder auf null – außerhalb davon wird immer neu ausgewertet. */
@@ -448,8 +464,13 @@ function findingsCalc() {
   if (typeof datenFindings === "function") datenFindings(add); // ab 2.34: Stripe/Besucherzahlen veraltet, Auffälligkeiten
   if (typeof incidentFinding === "function") incidentFinding(add); // Störung an Claude gemeldet (ab 2.16)
   if (typeof kxFindings === "function") kxFindings(add); // ab 2.38: bereichsübergreifende Lücken (Markenprofil ↔ Unternehmenswissen, Phase)
-  const md = typeof kpiMeetupFinding === "function" ? kpiMeetupFinding() : null;
+  let mk = meetupKonflikt(S, t);
+  // nur Meetup-Karte gegen Verwaltung: dafür gibt es den genaueren Hinweis mt-verw (gleiche Regel: nichts wird überschrieben)
+  if (mk && mk.G.every((g) => g.Q.every((q) => q.quelle === "Meetup-Karte" || /^Verwaltung/.test(q.quelle)))) mk = null;
+  const md = typeof kpiMeetupFinding === "function" && !(mk && mk.G.some((g) => g.Q.some((q) => /^Verwaltung/.test(q.quelle)))) ? kpiMeetupFinding() : null;
   if (md) add("mt-verw", "meetup", 2, "fakt", md.title, md.detail, ["Quelle: Kennzahlen aus der Verwaltung"], null);
+  // ab 2.43: Meetup-Datum aus allen Quellen abgleichen – nie automatisch überschreiben, die Entscheidung bleibt beim Gründer
+  if (mk) add("mt-konflikt", "meetup", 2, "fakt", mk.title, mk.detail, mk.why, "meetup");
   const sg = S.suggest || {},
     hasT = (id) => S.tasks.some((x) => !x.done && !x.deleted && x.fid === id),
     // ab 2.36.1: vor kurzem (7 Tage) als Aufgabe erledigt → erst wieder zeigen, wenn das Problem danach weiter besteht
@@ -599,6 +620,92 @@ function proposalsDeduped() {
         }),
     }))
     .filter((pr) => pr.items.length);
+}
+/* ab 2.43: alle Wochenanalysen zu EINER nachvollziehbaren Liste zusammenführen – neu, wiederholt (seit wann, wie oft),
+   nicht mehr vorgeschlagen (veraltet, standardmäßig nicht angehakt). Wiederholtes Vertagen ist keine Lösung: ab dem
+   dritten Mal wird ausdrücklich eine Entscheidung verlangt. */
+function proposalsMerged() {
+  if (typeof PROPOSALS === "undefined" || !Array.isArray(PROPOSALS) || !PROPOSALS.length) return null;
+  const P = [...PROPOSALS].sort((a, b) => b.at - a.at);
+  const open = liveTasks().filter((x) => !x.done);
+  const L = [];
+  for (const pr of P)
+    for (const it of pr.items || []) {
+      const g = L.find((x) => sameIntent(x.title, it.title));
+      if (g) {
+        g.mal++;
+        g.seit = Math.min(g.seit, pr.at);
+      } else L.push({ ...it, after: null, mal: 1, seit: pr.at, neuste: pr.at, ausNeuester: pr.id === P[0].id });
+    }
+  if (!L.length) return null;
+  const items = L.map((it, i) => {
+    const d = open.find((y) => sameIntent(y.title, it.title));
+    return { ...it, n: i + 1, neu: it.mal === 1 && it.ausNeuester, veraltet: !it.ausNeuester, ...(d ? { dup: d.title } : {}) };
+  });
+  return { id: "__alle", ids: P.map((x) => x.id), at: P[0].at, quellen: P.map((x) => x.at), items, neu: items.filter((x) => x.neu).length, wiederholt: items.filter((x) => x.mal > 1).length, veraltet: items.filter((x) => x.veraltet).length };
+}
+/* ---------- ab 2.43: Meetup-Datum aus mehreren Quellen ----------
+   Ursache der Meldung 09.12 / 12.12 / 18.12: Meetup-Karte, Gedächtnis, Aufgaben und Instagram-Entwürfe nannten verschiedene
+   Daten, nichts glich sie ab. Regel: neuere Angaben werden nie durch ältere ersetzt; die App überschreibt NICHTS
+   selbstständig – sie zeigt alle Angaben mit Änderungszeit und nennt die zuletzt geänderte als wahrscheinlich gültig. */
+const MT_DATUM_RE = /\b(\d{1,2})\.(\d{1,2})\.(?:(\d{4}|\d{2})\b)?/g;
+function mtDaten(text, t = today()) {
+  const out = [],
+    ref = new Date(t + "T12:00");
+  for (const m of String(text || "").matchAll(MT_DATUM_RE)) {
+    const d = +m[1],
+      mo = +m[2];
+    if (d < 1 || d > 31 || mo < 1 || mo > 12) continue;
+    let y = m[3] ? (m[3].length === 2 ? 2000 + +m[3] : +m[3]) : ref.getFullYear();
+    // ohne Jahr: das Jahr, das dem heutigen Tag am nächsten liegt (Dezember ↔ Januar)
+    if (!m[3]) {
+      const c = [y - 1, y, y + 1].map((j) => [j, Math.abs(new Date(j, mo - 1, d, 12) - ref)]).sort((a, b) => a[1] - b[1]);
+      y = c[0][0];
+    }
+    const iso = y + "-" + String(mo).padStart(2, "0") + "-" + String(d).padStart(2, "0");
+    if (!out.includes(iso)) out.push(iso);
+  }
+  return out;
+}
+const MT_WORT = /\b(meetup|meet-up|treffen|stammtisch)\b/i;
+function meetupQuellen(T = S, t = today()) {
+  const Q = [],
+    min = addDays(t, -21),
+    max = addDays(t, 120),
+    imFenster = (d) => d >= min && d <= max;
+  if (T.meetup && T.meetup.date) Q.push({ quelle: "Meetup-Karte", datum: T.meetup.date, at: T.meetup.updatedAt || 0, haupt: true });
+  if (typeof KPI_MEETUP_DIFF !== "undefined" && KPI_MEETUP_DIFF && KPI_MEETUP_DIFF.verwaltung) Q.push({ quelle: "Verwaltung (Kunden-App)", datum: KPI_MEETUP_DIFF.verwaltung, at: (typeof KPI_STATE !== "undefined" && KPI_STATE && KPI_STATE.last) || 0 });
+  for (const m of (T.memory || []).filter((x) => x.active !== false && !x.deleted && !x.supersededBy)) {
+    const txt = (m.title || "") + " " + (m.text || "");
+    if (!MT_WORT.test(txt) || /\b(abgesagt|stattgefunden|war am|rückblick)\b/i.test(txt)) continue;
+    for (const d of mtDaten(txt, t).filter(imFenster)) Q.push({ quelle: "Gedächtnis „" + str(m.title, 50) + "“", datum: d, at: m.updatedAt || m.createdAt || 0, id: m.id });
+  }
+  for (const x of (T.tasks || []).filter((y) => !y.done && !y.deleted && MT_WORT.test(y.title || "")))
+    for (const d of mtDaten(x.title, t).filter(imFenster)) Q.push({ quelle: "Aufgabe „" + str(x.title, 50) + "“", datum: d, at: x.updatedAt || x.createdAt || 0, id: x.id });
+  const P = (T.studio && T.studio.posts) || [];
+  for (const p of P.filter((y) => !y.deleted && !y.demo && y.meetupDate && /entwurf|geplant|freigegeben/.test(y.status || "") && imFenster(y.meetupDate)))
+    Q.push({ quelle: "Instagram-Entwurf „" + str(p.title || "ohne Titel", 40) + "“", datum: p.meetupDate, at: p.updatedAt || 0, id: p.id });
+  return Q;
+}
+function meetupKonflikt(T = S, t = today()) {
+  const Q = meetupQuellen(T, t),
+    daten = [...new Set(Q.map((q) => q.datum))];
+  if (daten.length < 2) return null;
+  // zuletzt geänderte Angabe = wahrscheinlich gültig; ältere Angaben überschreiben nie neuere
+  const neu = [...Q].sort((a, b) => b.at - a.at)[0];
+  const G = daten
+    .map((d) => ({ d, Q: Q.filter((q) => q.datum === d), at: Math.max(...Q.filter((q) => q.datum === d).map((q) => q.at)) }))
+    .sort((a, b) => b.at - a.at);
+  const z = (at) => (at ? " (geändert " + new Date(at).toLocaleDateString("de-DE") + ")" : " (Änderungszeit unbekannt)");
+  return {
+    title: "Meetup-Datum widersprüchlich: " + G.map((g) => fmt(g.d)).join(" / "),
+    detail:
+      G.map((g) => fmt(g.d) + ": " + g.Q.map((q) => q.quelle + z(q.at)).join(", ")).join(" · ") +
+      ". Zuletzt geändert: " + neu.quelle + " mit " + fmt(neu.datum) + " – wahrscheinlich gültig, aber nicht automatisch übernommen. Bitte die richtige Angabe in der Meetup-Karte bestätigen und die anderen ändern.",
+    why: ["Quellen: " + [...new Set(Q.map((q) => q.quelle.replace(/ „.*$/, "")))].join(", "), "Neuere Angaben werden nie durch ältere ersetzt; welche gilt, entscheidest du"],
+    neu,
+    G,
+  };
 }
 function pickTop(F) {
   const n = {},

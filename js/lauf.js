@@ -13,19 +13,44 @@
 
 const LAUF_RE = [
   // „Erledige alles, was du (selbstständig) kannst“, „Kümmere dich um …“, „Arbeite die offenen Punkte ab“
-  /\b(erledige|erledigst|übernimm|übernimmst|kümmere dich|kümmer dich|arbeite|arbeitest|bearbeite|mach|mache|führe|setze|setz|löse|räum|räume)\b[^?]{0,80}\b(alles|alle|was du|was ihr|selbst|selbstständig|selbständig|eigenständig|möglich|offene[n]?|probleme|punkte|baustellen|ab\b|um\b|durch\b)/i,
+  /\b(erledige|erledigst|übernimm|übernimmst|kümmere dich|kümmer dich|arbeite|arbeitest|bearbeite|mach|mache|führe|setze|setz|löse|räum|räume)\b[^?]{0,80}\b(alles|alle|was du|was ihr|selbst|selbstständig|selbständig|eigenständig|möglich|offene[n]?|problem(e)?|punkte|baustellen|ab\b|um\b|durch\b)/i,
   // „Analysiere … und erledige / bereite … vor / löse …“
   /\b(analysiere|prüfe|untersuche|schau dir)\b[^?]{0,160}\b(erledige|erledigen|löse|lösen|bereite[^.?]{0,60}vor|vorbereiten|setze[^.?]{0,40}um|umsetzen|kümmere)/i,
   // „Kannst du alles erledigen, was …“ (höfliche Bitte = Auftrag)
   /^(bitte\s+)?(kannst|könntest|würdest) du (bitte )?(alles|die offenen|alle)\b[^?]{0,80}\b(erledigen|abarbeiten|übernehmen|lösen)/i,
   /\b(management-?lauf|arbeitslauf)\b/i,
 ];
+// ab 2.43: Fragen nach dem, was ich erledigen KÖNNTE („Welche davon kannst du selbstständig erledigen?“), sind keine
+// Arbeitsaufträge – vorher startete „Analysiere … welche davon kannst du erledigen?“ fälschlich den Management-Lauf
+const LAUF_FRAGE_NEIN = /\bwelche[rsn]?\b[^?]{0,60}\b(kannst|könntest|würdest|darfst)\s+du\b[^?]{0,100}\?/i;
 const LAUF_NEIN = /\b(erledige|mach|mache|führe)\s+(bitte\s+)?(noch\s+)?nicht\b|\b(nicht|nichts|keine?n?)\b[^.?!]{0,30}\b(erledigen|ausführen|ändern|machen|anfassen)\b|\bnur (eine )?(analyse|einschätzung|übersicht|meinung)\b|\bwas würdest du\b|\bwelche[rsn]?\b[^?]{0,40}\bkönntest du\b/i;
 function laufFrage(text) {
   const t = String(text || "").replace(/\s+/g, " ").trim();
-  if (LAUF_NEIN.test(t)) return false;
+  if (LAUF_NEIN.test(t) || LAUF_FRAGE_NEIN.test(t)) return false;
   return LAUF_RE.some((re) => re.test(t));
 }
+/* ab 2.43: Absicht einer Chat-Nachricht – bestimmt, ob etwas verändert werden darf. Nur Arbeits-, Problemlösungs- und
+   Ausführungsaufträge lösen Arbeit aus; Informations-, Analyse- und Fähigkeitsfragen ändern nie etwas. */
+const ABSICHT = Object.freeze({
+  info: "Informationsfrage – ändert nichts",
+  analyse: "strategische Analyse – ändert nichts",
+  faehigkeit: "Frage nach meinen Fähigkeiten – ändert nichts",
+  recherche: "Rechercheauftrag – vorhandene Ergebnisse zuerst, sonst Recherche über Claude",
+  entscheidung: "Entscheidung – triffst nur du",
+  problem: "Problemlösungsauftrag – erlaubte Arbeit wird ausgeführt",
+  arbeit: "Arbeitsauftrag – erlaubte Arbeit wird ausgeführt",
+  ausfuehrung: "Ausführungsauftrag – erlaubte Arbeit wird ausgeführt",
+});
+function chatAbsicht(text) {
+  const t = String(text || "").replace(/\s+/g, " ").trim();
+  if (laufFrage(t)) return /\b(problem\w*|lösung\w*|ursache\w*)\b/i.test(t) ? "problem" : /\b(führe|setze|setz)\b[^?]{0,60}\b(aus|um)\b/i.test(t) ? "ausfuehrung" : "arbeit";
+  if (typeof faehigFrage === "function" && faehigFrage(t) && !/\b(maßnahmen|schritte|prioritäten)\b/i.test(t)) return "faehigkeit";
+  if (/\b(recherchier\w*|recherche)\b/i.test(t)) return "recherche";
+  if (/\b(soll(en)? (ich|wir)|entscheide|entscheidung zwischen)\b/i.test(t)) return "entscheidung";
+  if (/\b(analysier\w*|maßnahmen|strateg\w*|prioritäten|wichtigste[nr]?|unternehmenszustand|lage)\b/i.test(t)) return "analyse";
+  return "info";
+}
+const absichtBlock = (a) => ({ k: "hinweis", t: "Verstanden als: " + ABSICHT[a] + "." });
 
 /* ab 2.40: Stufen der Arbeit – nie eine höhere Stufe melden, als belegt ist:
    erkannt → Lösung entwickelt → vorbereitet (freigabebereit) → ausgeführt → Ergebnis geprüft → Wirkung nachgewiesen */
@@ -193,13 +218,13 @@ async function laufOnce(opt, T) {
       const v = h.vorarbeit.filter((x) => !/^vorbereitete Lösung/.test(x));
       if (v.length) R.entwickelt.push({ t: h.titel, d: v.join("; ") + "." });
     }
-    if (typeof spOrtFehlt === "function" && spOrtFehlt(T) && T.meetup && T.meetup.date) R.recherche = spRecherche("ort", T);
+    if (typeof spOrtFehlt === "function" && spOrtFehlt(T) && T.meetup && T.meetup.date) R.recherche = typeof rechercheOderWissen === "function" ? rechercheOderWissen("ort", T, now) : [{ k: "vorlage", t: spRecherche("ort", T) }];
   }
   // Wirkung nur aus ausgewerteten Maßnahmen (deine Auswertung „wirksam“) – nie aus einer Ausführung allein
   for (const x of liveTasks(T).filter((x) => x.measure && x.measure.outcome === "wirksam" && x.measure.checkAt && x.measure.checkAt >= addDays(t, -60)).slice(0, 4)) R.wirksam.push({ t: x.title, d: "von dir als wirksam ausgewertet (" + fmt(x.measure.checkAt) + ")" });
   // Technische Grenzen, die diesen Lauf betreffen
   if (F1.some((f) => /^(m-nv|m-st-ig|ig-rate)/.test(f.id) || /follower|reichweite/i.test(f.title))) R.technisch.push({ t: "Instagram-Werte automatisch abrufen", d: "keine Verbindung zu Instagram – Werte bitte unter Kennzahlen eintragen" });
-  R.technisch.push({ t: "Diese Arbeit bei ausgeschalteten Geräten erledigen", d: "Deine Daten sind Ende-zu-Ende-verschlüsselt; der Server kann sie nicht auswerten. Der Lauf startet deshalb beim Öffnen der App; der Hintergrund-Agent überwacht in der Zwischenzeit." });
+  R.technisch.push({ t: "Was ohne geöffnetes Gerät läuft", d: "Der Hintergrund-Agent arbeitet auch bei ausgeschalteten Geräten: Überwachung, Lagebild, Aufträge, Recherchen über Claude und Entscheidungsvorlagen aus der freigegebenen Zusammenfassung (nur Kategorien und Zahlen). Was deine verschlüsselten Einträge selbst ändert (Aufgaben, Entwürfe, Gedächtnis), läuft beim Öffnen der App – der Schlüssel liegt nur auf deinen Geräten." });
   if (R.notaus) R.nichtErlaubt.unshift({ t: "Ausführung", d: "Not-Aus ist eingeschaltet – ich habe nur analysiert und vorbereitet, nichts ausgeführt." });
   if (R.wiederholt) R.unnoetig.unshift({ t: "Erneute Ausführung", d: "Seit dem letzten Lauf um " + new Date(R.letzter.at).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) + " hat sich nichts geändert – nichts doppelt ausgeführt." });
   // 7. Ergebnis am Datenstand prüfen (nicht an einer Behauptung)
@@ -223,22 +248,25 @@ function laufBloecke(R) {
   const n = R.erledigt.length;
   B.push({ k: "h", t: "Management-Lauf " + new Date(R.at).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) });
   B.push({ k: "fakt", t: (R.notaus ? "Not-Aus aktiv: nur analysiert. " : "") + pl(n, "Arbeit", "Arbeiten") + " ausgeführt und geprüft, " + (R.angefordert.length ? R.angefordert.length + " angefordert (Ergebnis steht aus), " : "") + pl(R.entwickelt.length, "Lösung", "Lösungen") + " entwickelt, " + pl(R.vorbereitet.length, "Lösung", "Lösungen") + " freigabebereit, " + R.wartet.length + " " + (R.wartet.length === 1 ? "Punkt wartet" : "Punkte warten") + " auf Angaben von dir." });
+  // ab 2.43: Ergebnisse und Entscheidungen zuerst; Grenzen, Technisches und Unnötiges als aufklappbare Einzelheiten
+  const DETAIL = new Set(["nichtErlaubt", "technisch", "unnoetig"]);
   const grp = (k, L, f) => {
     if (!L.length) return;
-    B.push({ k: "h", t: LAUF_GRUPPEN[k] });
-    for (const x of L.slice(0, 8)) B.push({ k: "fakt", t: f(x) });
-    if (L.length > 8) B.push({ k: "hinweis", t: "… und " + (L.length - 8) + " weitere." });
+    const d = DETAIL.has(k) ? { d: 1 } : {};
+    B.push({ k: "h", t: LAUF_GRUPPEN[k], ...d });
+    for (const x of L.slice(0, 8)) B.push({ k: "fakt", t: f(x), ...d });
+    if (L.length > 8) B.push({ k: "hinweis", t: "… und " + (L.length - 8) + " weitere.", ...d });
   };
   grp("erledigt", R.erledigt, (x) => x.t + (x.d ? ": " + x.d : "") + (x.ergebnis ? " (" + x.ergebnis + ")" : ""));
   grp("angefordert", R.angefordert, (x) => x.t + " – " + x.d);
   grp("entwickelt", R.entwickelt, (x) => x.t + " – " + x.d);
-  if (R.recherche) B.push({ k: "hinweis", t: "Rechercheauftrag für den Meetup-Ort (ich habe keinen Internetzugang zur Recherche und erfinde keine Orte – zum Kopieren für Claude oder ChatGPT):" }, { k: "vorlage", t: R.recherche });
+  if (R.recherche) B.push(...R.recherche); // ab 2.43: vorhandene Claude-Recherche statt Kopierauftrag
   grp("vorbereitet", R.vorbereitet, (x) => x.t + " – " + x.d);
   grp("wartet", R.wartet, (x) => x.t + " – " + x.d);
   grp("nichtErlaubt", R.nichtErlaubt, (x) => x.t + " – " + x.d);
   grp("technisch", R.technisch, (x) => x.t + " – " + x.d);
   grp("unnoetig", R.unnoetig, (x) => x.t + " – " + x.d);
-  if (R.pruefung.length) B.push({ k: "h", t: "Ergebnisprüfung" }, ...R.pruefung.map((t) => ({ k: "fakt", t })));
+  if (R.pruefung.length) B.push({ k: "h", t: "Ergebnisprüfung", d: 1 }, ...R.pruefung.map((t) => ({ k: "fakt", t, d: 1 })));
   grp("wirksam", R.wirksam, (x) => x.t + " – " + x.d);
   if (!R.wirksam.length) B.push({ k: "hinweis", t: "Wirkung nachgewiesen: noch keine – Ausführen und Prüfen belegt keine Wirkung; dafür braucht es deine Auswertung einer Maßnahme." });
   if (R.vorbereitet.length) B.push({ k: "hinweis", t: "Mit „Alle übernehmen“ unten übernimmst du die vorbereiteten Lösungen mit einem Tipp (Rückgängig-Punkt wird vorher angelegt)." });

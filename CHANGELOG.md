@@ -1,5 +1,44 @@
 # Änderungsprotokoll
 
+## 2.43.0 (14.12.2026) – Agent 1.8.0: KI-Fehlerursachen, gemeinsames Wissen, vollständige Entscheidungsvorlagen, ehrliche Wirkung, Datenkonflikte
+
+- **KI-Worker:** Fehler werden eindeutig unterschieden: nicht erreichbar, Rückweg zum Agenten blockiert, Anmeldung
+  abgelehnt, Agent-Modus aus, Kontingent, Modell, Tagesgrenze. Neuer echter Prüfaufruf über den Claude-Kanal
+  (höchstens 3 am Tag). Wahrscheinliche Ursache der Meldung „KI-Worker ohne Antwort“: Cloudflare blockiert Aufrufe
+  zwischen Workern derselben Zone (Fehler 1042). Beide Worker erhalten `global_fetch_strictly_public`.
+  Der KI-Worker 1.1.1 meldet einen blockierten Rückweg als eigenen Fehler; seine Bereitstellung bleibt ein geschützter
+  Schritt des Gründers.
+- **Integrationstest:** vorübergehende Fehler werden höchstens dreimal mit Abstand wiederholt. Der Gesamtauftrag gilt
+  erst als erfolgreich, wenn alle Pflichtschritte erledigt sind. Danach endet er kontrolliert, ohne Schleife.
+- **Gemeinsames Wissen:** geprüfte Claude-Ergebnisse werden je Thema und Region 30 Tage wiederverwendet. Ein laufender
+  Claude-Auftrag wird mitgenutzt statt doppelt beauftragt. Chat, Strategie und Entscheidungsvorlagen zeigen das
+  Ergebnis, gekennzeichnet als extern. Ein Kopierauftrag erscheint nur, wenn weder ein Ergebnis noch ein laufender
+  Auftrag vorliegt.
+- **Einordnung nach Herkunft:** ein Claude-Ergebnis ist „Recherche-Ergebnis“, nie „Rechnung/Beleg“. Belege kommen nur
+  aus E-Mails. Finanz-Entwürfe waren nicht betroffen.
+- **Entscheidungsvorlagen** enthalten alle Abschnitte: Ausgangslage, Ursache, vorhandene und fehlende Informationen,
+  Recherche, Optionen mit Vor- und Nachteilen, Kosten (0 € oder „unbekannt“), Risiken, Empfehlung, nächster Schritt und
+  Erfolgskontrolle. Die Knöpfe lauten „Empfehlung annehmen“, „Ablehnen“ und „Zurückstellen“; „angenommen“ heißt nicht
+  „gelöst“. Veraltete, noch unentschiedene Vorlagen werden nachvollziehbar ersetzt. Das zugehörige Claude-Ergebnis
+  hängt an der Vorlage.
+- **Chat:** erkennt die Absicht (Information, Analyse, Fähigkeit, Recherche, Entscheidung, Arbeits-, Problemlösungs-
+  oder Ausführungsauftrag). Fragen ändern nie etwas. „5 Maßnahmen“ nennt je Maßnahme Warum, Zielergebnis, was die KI
+  selbst erledigt, was sie nur vorbereitet und was dich braucht. Lange Berichte zeigen Wichtiges zuerst, Einzelheiten
+  sind aufklappbar.
+- **Lernen:** „unwirksam“ nur bei gemessener Wirkung. Die Zustände sind: nicht umgesetzt / umgesetzt, noch nicht
+  bewertbar / zu wenig Daten / nachweislich wirksam / nachweislich unwirksam. Falsche Altbewertungen werden korrigiert.
+- **Datenkonflikte:** widersprüchliche Meetup-Daten (Karte, Verwaltung, Gedächtnis, Aufgaben, Instagram-Entwürfe)
+  werden mit Änderungszeit angezeigt und nie überschrieben; ein unklarer Termin geht nicht an den Agenten. Eine ältere
+  Zusammenfassung überschreibt nie eine neuere. Eine Quote ohne Datenbasis (0 % bei 0 Einladungen) gilt als „unbekannt“.
+- **Kennzahlen:** „erfolgreich“ aufgeteilt nach Routine, eigener Arbeit, Claude, App und Tests. Eine übersprungene
+  Prüfung zählt nicht als Erfolg. Belegte Geschäftswirkung wird getrennt ausgewiesen.
+- **Wochenvorschläge:** alle Analysen in einer Karte zusammengeführt, mit „neu“, „wiederholt“ und „nicht mehr
+  vorgeschlagen“.
+- **Oberer Rand:** deckender Randstreifen gegen die Randunschärfe von iOS, nur auf Geräten mit oberem
+  Sicherheitsbereich. Die Wirkung ist auf dem echten iPhone noch zu bestätigen.
+- Keine neuen Rechte, keine Kosten, kein neues Datenformat, Web Push weiter aus, Ende-zu-Ende-Verschlüsselung und
+  Zusammenfassungsumfang unverändert.
+
 ## 2.42.0 (14.12.2026) – Agent 1.7.0: strategische Befunde, Ursache vor Symptom, Lösungsvergleich, Eingang ordnen, Lernen, Autonomiekennzahlen, Integrationstest
 
 - **Strategie:** neue Befunde aus der freigegebenen Zusammenfassung (Markteinführung planen, Marketing-Stillstand,

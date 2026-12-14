@@ -16,6 +16,7 @@
 //   node scripts/ki-aufgabe.mjs agent-annehmen <datei> <id>          Auftrag annehmen (erst danach bearbeiten)
 //   node scripts/ki-aufgabe.mjs agent-abgeben <datei> <id> <erg.json> Ergebnis {zusammenfassung, befunde, vorschlaege, quellen}
 //   node scripts/ki-aufgabe.mjs agent-abbrechen <datei> <id> "<Grund>"
+//   node scripts/ki-aufgabe.mjs agent-ki-probe [datei]                echter KI-Prüfaufruf über den Agenten (höchstens 3/Tag)
 // Ergebnisformat: {"posts": <Antwort im Format vivalink-studio-plan>, "analysis": {"text": "…", "actions": <vivalink-actions>}}
 import { readFile, writeFile } from "node:fs/promises";
 
@@ -193,7 +194,13 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       if (!agentBase) throw new Error("Keine Agent-Adresse (VL_AGENT_URL oder js/config.js)");
       const datei = file || "agent-auftrag.json";
       const [, , , , id, extra, ...rest] = process.argv;
-      if (cmd === "agent-holen") {
+      if (cmd === "agent-ki-probe") {
+        // ab 2.43: echter, kontrollierter KI-Aufruf über den Agenten (Agent → KI-Worker → Rückfrage beim Agenten → Antwort)
+        const sitzung = await agentAnmelden(base, agentBase); // nur anmelden – keine Aufträge abholen
+        const r = await agentPost(agentBase, "ki-probe", { sitzung });
+        console.log(JSON.stringify({ status: r.status, ...(r.j || {}) }, null, 2));
+        if (r.status !== 200 || !(r.j && r.j.ok)) process.exit(1);
+      } else if (cmd === "agent-holen") {
         const p = await agentHolen(base, agentBase);
         await writeFile(datei, JSON.stringify(p, null, 2));
         if (!p.auftraege.length) {

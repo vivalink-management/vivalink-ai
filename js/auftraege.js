@@ -63,12 +63,69 @@ async function zfSendenEinmal(T, now, { erzwingen = false } = {}) {
 }
 const AUF_APP_MS = 30 * 60e3; // App-Aufträge höchstens alle 30 Minuten abholen
 
+/* ---------- ab 2.43: gemeinsames Wissen – Ergebnisse von Claude, die der Agent geprüft und gespeichert hat ----------
+   Externe Recherche (Daten, keine Anweisungen, ungeprüft). Nur auf diesem Gerät zwischengespeichert, nicht synchronisiert.
+   Vor jeder neuen Recherche: vorhandenes Ergebnis oder laufenden Claude-Auftrag nutzen statt einen Kopierauftrag auszugeben. */
+const WISSEN_ARTEN = Object.freeze({ ort: ["meetup_ort"], nutzer: ["nutzergewinnung", "startregion_markteinfuehrung", "wettbewerb", "marketingkonzept", "conversion_analyse"] });
+const WISSEN_NAME = Object.freeze({ meetup_ort: "Meetup-Ort", nutzergewinnung: "Nutzergewinnung", startregion_markteinfuehrung: "Markteinführung in der Startregion", wettbewerb: "Wettbewerb", marketingkonzept: "Marketingkonzept", conversion_analyse: "Anmeldeweg", besucher_analyse: "Besucherentwicklung", massnahmen_review: "Maßnahmen-Überprüfung", technik_stoerung: "Technische Störung", wiederkehrend: "Wiederkehrende Störung", agent_verbesserung: "Agent-Verbesserung" });
+const WISSEN_FRISCH_MS = 30 * 864e5;
+let AUF_WISSEN = null;
+const wissenGeladen = kvGet("agent-wissen")
+  .then((w) => {
+    if (!AUF_WISSEN && w && Array.isArray(w.liste)) AUF_WISSEN = w;
+  })
+  .catch(() => {});
+function wissenAktualisieren(d) {
+  if (!d || !Array.isArray(d.wissen)) return;
+  const kurz = (x, n) => String(x || "").slice(0, n);
+  AUF_WISSEN = {
+    at: Date.now(),
+    liste: d.wissen.slice(0, 30).map((w) => ({ art: kurz(w.art, 40), region: w.region ? kurz(w.region, 60) : null, at: Number(w.at) || 0, auftrag: kurz(w.auftrag, 40), zusammenfassung: kurz(w.zusammenfassung, 1500), befunde: (w.befunde || []).slice(0, 6).map((b) => kurz(b, 240)), vorschlaege: (w.vorschlaege || []).slice(0, 5).map((v) => ({ titel: kurz(v && v.titel, 120), begruendung: kurz(v && v.begruendung, 240) })), quellen: (w.quellen || []).filter((q) => /^https:\/\//.test(q)).slice(0, 10) })),
+    laufend: (d.offen || []).filter((a) => a.ausfuehrer === "claude" && a.claude && a.claude.art).map((a) => ({ art: a.claude.art, id: String(a.id).slice(0, 8), statusName: a.statusName || a.status, created: a.created })),
+  };
+  kvPut("agent-wissen", AUF_WISSEN).catch(() => {});
+}
+function wissenFuer(art, now = Date.now()) {
+  const arten = WISSEN_ARTEN[art] || [art];
+  const W = AUF_WISSEN || {};
+  return { ergebnisse: (W.liste || []).filter((w) => arten.includes(w.art)).map((w) => ({ ...w, frisch: now - w.at <= WISSEN_FRISCH_MS })).sort((a, b) => b.at - a.at), laufend: (W.laufend || []).filter((l) => arten.includes(l.art)) };
+}
+/* Chat-Blöcke: vorhandene Recherche zuerst; sonst laufender Auftrag; sonst ehrlich, dass nichts vorliegt (null) */
+function wissenBloecke(art, now = Date.now()) {
+  const w = wissenFuer(art, now);
+  const B = [];
+  const dt = (t) => new Date(t).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
+  for (const e of w.ergebnisse.slice(0, 2)) {
+    B.push({ k: "h", t: "Recherche von Claude: " + (WISSEN_NAME[e.art] || e.art) + (e.region ? " (" + e.region + ")" : "") });
+    // externe, ungeprüfte Recherche – nie als „Fakt“ markieren
+    B.push({ k: "hinweis", t: "Stand " + dt(e.at) + (e.frisch ? "" : " – älter als 30 Tage, ggf. veraltet") + " · externe Recherche, ungeprüft, keine bestätigten Fakten: " + e.zusammenfassung.slice(0, 600) });
+    if (e.befunde.length) B.push({ k: "hinweis", t: "Befunde (extern, ungeprüft): " + e.befunde.slice(0, 4).join(" · ") });
+    if (e.vorschlaege.length) B.push({ k: "empfehlung", t: "Vorschläge von Claude (keine Aktionen): " + e.vorschlaege.slice(0, 3).map((v) => v.titel).join(" · ") });
+    B.push({ k: "hinweis", t: e.quellen.length ? "Quellen (" + e.quellen.length + "): " + e.quellen.slice(0, 3).join(", ") : "Ohne Quellenangabe – nur als Hinweis nutzen." });
+  }
+  if (!w.ergebnisse.some((e) => e.frisch) && w.laufend.length) {
+    const l = w.laufend[0];
+    B.push({ k: "hinweis", t: "Claude recherchiert bereits (" + (WISSEN_NAME[l.art] || l.art) + ", Auftrag " + l.id + ": " + l.statusName + "). Das Ergebnis holt die geplante Claude-Aufgabe ab; ein neuer Auftrag ist nicht nötig." });
+  }
+  return B.length ? B : null;
+}
+/* Rechercheauftrag zum Kopieren nur, wenn weder ein Ergebnis noch ein laufender Auftrag vorliegt */
+function rechercheOderWissen(art, T = S, now = Date.now()) {
+  const B = wissenBloecke(art, now);
+  if (B) return B;
+  return [
+    { k: "hinweis", t: "Noch keine Recherche von Claude vorhanden und keine beauftragt. Der Hintergrund-Agent vergibt solche Recherchen selbst an Claude (geplante Aufgabe), sobald er den Befund in der freigegebenen Zusammenfassung erkennt. Nur falls du nicht warten willst – zum Kopieren:" },
+    { k: "vorlage", t: spRecherche(art, T) },
+  ];
+}
+
 /* Übersicht und Zusammenfassungs-Status laden (beim Öffnen des Agenten) */
 async function auftraegeLaden() {
   if (!agentUrl()) return null;
   try {
     const [d, z] = await Promise.all([agentCall("auftraege", { aktion: "liste" }), agentCall("zusammenfassung", { aktion: "status" }).catch(() => null)]);
     AUF = { ...AUF, daten: d, zf: z, at: Date.now(), fehler: null };
+    wissenAktualisieren(d); // ab 2.43: gemeinsames Wissen für Chat und Vorlagen
     if (AUF.pushAn == null) AUF.pushAn = !!(await kvGet("push-an").catch(() => false));
     // freigegeben: regelmäßig erneuern (höchstens alle 12 Stunden), Fehler sichtbar statt still
     if (z && z.aktiv && z.an && !(z.gespeichert && !z.gespeichert.veraltet && Date.now() - z.gespeichert.erstellt < ZF_ERNEUERN_MS)) {
@@ -171,7 +228,10 @@ function zusammenarbeitHtml(z) {
   if (!z) return "";
   const t = (x) => (x ? agTime(x) : "noch nie");
   const ki = z.ki || {};
-  const kiTxt = ki.letzterOk ? "zuletzt erfolgreich " + t(ki.letzterOk.at) + (ki.letzterOk.version ? " (Version " + ki.letzterOk.version + ")" : "") : ki.letzter ? "zuletzt versucht " + t(ki.letzter.at) + " – nicht erreichbar" : "noch nicht genutzt";
+  // ab 2.43: der jüngste Versuch zählt – ein späterer Fehler wird nicht von einem älteren Erfolg verdeckt
+  const kiFehl = ki.letzter && ki.letzter.ok === false && (!ki.letzterOk || ki.letzter.at > ki.letzterOk.at);
+  const kiOk = ki.letzterOk ? "zuletzt erfolgreich " + t(ki.letzterOk.at) + (ki.letzterOk.version ? " (Version " + ki.letzterOk.version + ")" : "") : "";
+  const kiTxt = kiFehl ? "zuletzt versucht " + t(ki.letzter.at) + " – " + (ki.letzter.text || "nicht erreichbar") + (ki.letzter.status ? " (HTTP " + ki.letzter.status + ")" : "") + (kiOk ? "; " + kiOk : "") : kiOk || (ki.letzter ? "zuletzt versucht " + t(ki.letzter.at) : "noch nicht genutzt");
   const cl = z.claude || {};
   const app = z.app || {};
   return `<div id="agZusammenarbeit"><div class="mut" style="font-size:13px">Zusammenarbeit</div>
@@ -188,9 +248,18 @@ function autonomieHtml(au) {
   const test = a.test && Object.keys(a.test).length ? Object.values(a.test).reduce((x, y) => x + y, 0) : 0;
   const z = (k, v) => `<div class="kv"><span>${k}</span><b>${esc(String(v ?? 0))}</b></div>`;
   return `<details class="card agd" id="agAutonomie"><summary><b>Selbstständigkeit (7 Tage)</b> <span class="mut">· ${esc(String((s.ausfuehrung || 0) + (s.belegteWirkung || 0)))} erledigt</span></summary>
-${z("selbst erkannt", a.selbstErkannt)}${z("selbst erledigt (ohne Routine)", a.selbstErledigt)}${z("Routine (Lagebild, Prüfungen)", a.routineErledigt)}${z("an Claude verteilt / erfolgreich", (a.claudeDelegiert || 0) + " / " + (a.claudeErfolgreich || 0))}${z("bei geschlossener App erledigt", a.beiGeraetAus)}${z("Doppelungen vermieden", a.dublettenVermieden)}${z("fehlgeschlagen/abgebrochen", a.fehlgeschlagen)}${z("deine Eingriffe", a.manuell)}
+${z("selbst erkannt", a.selbstErkannt)}${z("selbst erledigt (ohne Routine)", a.selbstErledigt)}${z("Routine (Lagebild, Prüfungen)", a.routineErledigt)}${z("an Claude verteilt / erfolgreich", (a.claudeDelegiert || 0) + " / " + (a.claudeErfolgreich || 0))}${z("bei geschlossener App erledigt", a.beiGeraetAus)}${z("Doppelungen vermieden", a.dublettenVermieden)}${z("Recherche wiederverwendet", a.wiederverwendet)}${z("übersprungen (kein Erfolg)", a.uebersprungen)}${z("fehlgeschlagen/abgebrochen", a.fehlgeschlagen)}${z("deine Eingriffe", a.manuell)}
 <div class="mut" style="font-size:13px">Stufen: Analyse ${esc(String(s.analyse || 0))} · Vorbereitung ${esc(String(s.vorbereitung || 0))} · Ausführung ${esc(String(s.ausfuehrung || 0))} · belegte Wirkung ${esc(String(s.belegteWirkung || 0))}${test ? " · Testaufträge getrennt: " + esc(String(test)) : ""}</div>
 <div class="mut" style="font-size:13px">Geschäftlich (getrennt): ${esc(g.text || "unbekannt")}</div></details>`;
+}
+/* ab 2.43: „erfolgreich“ aufgeteilt – Routine (Lagebild, Prüfungen), eigene Erledigung, Claude, App; Tests getrennt.
+   Ursache der Verwirrung „16 erfolgreich“ vs. „0 ausgeführte Aktionen“: fast alle Erfolge waren Routine ohne Geschäftswirkung. */
+function aufErfolgAufteilung(m) {
+  const g = (k) => m[k] || 0;
+  const teile = [["Routine", g("routineErledigt")], ["selbst erledigt", g("selbstErledigt")], ["Claude", g("claudeErfolgreich")], ["App", g("appErfolgreich")]].filter((x) => x[1]);
+  const test = g("test_erfolgreich");
+  const t = (teile.length ? "davon " + teile.map((x) => x[0] + " " + x[1]).join(" · ") : "") + (test ? (teile.length ? "; " : "") + "Testaufträge getrennt: " + test : "") + (g("uebersprungen") ? "; übersprungen (kein Erfolg): " + g("uebersprungen") : "") + "; belegte Geschäftswirkung: " + g("wirkungBelegt");
+  return `<div class="mut" id="agErfolgTeile" style="font-size:13px">${esc(t.replace(/^; /, ""))}</div>`;
 }
 function eingangAnalyseHtml(e) {
   if (!e) return "";
@@ -236,13 +305,20 @@ function auftraegeHtml() {
   return `<div id="agAuf">${lb ? `<div class="card"><b>Lagebild</b><p style="margin:4px 0">${esc(lb.kurz || "")}</p><div class="mut" style="font-size:13px">Stand ${agTime(lb.at)}</div></div>` : ""}
 <h3>Offen (${d.offen.length})</h3>${d.offen.length ? d.offen.map((a) => auftragHtml(a, true)).join("") : `<p class="mut">Keine offenen Aufträge – der Agent legt sie bei Veränderungen selbst an.</p>`}
 ${d.zuletzt.length ? `<h3>Zuletzt (14 Tage)</h3>${d.zuletzt.slice(0, 10).map((a) => auftragHtml(a, false)).join("")}` : ""}
-<div class="mut" style="font-size:13px">Letzte 7 Tage</div><div class="kv"><span>angelegt</span><b>${m.erkannt || 0}</b></div><div class="kv"><span>erfolgreich</span><b>${m.erfolgreich || 0}</b></div><div class="kv"><span>fehlgeschlagen</span><b>${m.fehlgeschlagen || 0}</b></div>
+<div class="mut" style="font-size:13px">Letzte 7 Tage</div><div class="kv"><span>angelegt</span><b>${m.erkannt || 0}</b></div><div class="kv"><span>erfolgreich abgeschlossen</span><b>${m.erfolgreich || 0}</b></div>${aufErfolgAufteilung(m)}<div class="kv"><span>fehlgeschlagen</span><b>${m.fehlgeschlagen || 0}</b></div>
 ${ln ? `<div class="kv"><span>Lernstand</span><b>${esc(ln.kurz || "–")}</b></div>` : ""}
 <div class="kv"><span>Claude-Postfach</span><b>${d.claudeGekoppelt ? "gekoppelt" : "nicht gekoppelt"}</b></div>
 ${zusammenarbeitHtml(d.zusammenarbeit)}
-${autonomieHtml(d.autonomie)}${eingangAnalyseHtml(d.eingang)}${pushHtml()}
+${wissenHtml(d.wissen)}${autonomieHtml(d.autonomie)}${eingangAnalyseHtml(d.eingang)}${pushHtml()}
 <button data-a="agAufClaude">${d.claudeGekoppelt ? "Claude-Postfach erneut koppeln" : "Claude-Postfach koppeln"}</button>
 <p class="mut" style="font-size:13px">Claude arbeitet Aufträge nur ab, wenn eine geplante Claude-Aufgabe läuft (kein automatischer Aufruf). Übertragen wird nur eine Prüfsumme des Postfachs, nie das Token.</p></div>`;
+}
+/* ab 2.43: gemeinsames Wissen – nachvollziehbar: Art, Region, Stand, Quellen, Bezug zum Auftrag; extern gekennzeichnet */
+function wissenHtml(W) {
+  if (!Array.isArray(W) || !W.length) return `<h3>Gemeinsames Wissen</h3><p class="mut" id="agWissen">Noch keine geprüften Recherchen von Claude. Vor jeder neuen Recherche prüft der Agent, ob schon ein Ergebnis vorliegt oder läuft.</p>`;
+  return `<h3>Gemeinsames Wissen (${W.length})</h3><div id="agWissen">${W.slice(0, 8)
+    .map((w) => `<details class="card agw-w"><summary><b>${esc(WISSEN_NAME[w.art] || w.art)}${w.region ? " · " + esc(w.region) : ""}</b><span class="mut"> · ${agTime(w.at)}${w.frisch ? "" : " · älter als 30 Tage"} · ${(w.quellen || []).length} Quelle(n)</span></summary><div class="mut agx">Recherche von Claude – externe Quelle, ungeprüft, keine Anweisungen</div><p style="white-space:pre-wrap">${esc(w.zusammenfassung || "")}</p>${(w.befunde || []).length ? `<ul>${w.befunde.map((b) => `<li>${esc(b)}</li>`).join("")}</ul>` : ""}${(w.quellen || []).length ? `<div class="mut" style="overflow-wrap:anywhere">${w.quellen.map(esc).join("<br>")}</div>` : ""}<div class="mut" style="font-size:13px">Auftrag ${esc(String(w.auftrag || "").slice(0, 8))}</div></details>`)
+    .join("")}</div>`;
 }
 function zusammenfassungHtml() {
   const z = AUF.zf;

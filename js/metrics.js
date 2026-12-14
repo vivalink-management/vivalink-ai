@@ -94,6 +94,11 @@ function mCardHtml(m) {
   if (c) {
     v = num(c.value) + (m.unit ? " " + esc(m.unit) : "");
     s = `${VS[c.status] || ""} · ${fmt(c.date)}`;
+    // ab 2.43: Quote ohne Grundgesamtheit (z. B. 0 % bei 0 Einladungen) ist unbekannt, keine schlechte Quote
+    if (typeof quoteHatBasis === "function" && quoteHatBasis(m.key) === false) {
+      v = "unbekannt";
+      s = "Keine Datenbasis (keine Einladungen im Zeitraum) – " + num(c.value) + " % ist keine schlechte Quote · " + fmt(c.date);
+    }
   } else if (o) {
     v = num(o.value) + (m.unit ? " " + esc(m.unit) : "");
     s = "🕓 Früherer Stand (ca.), nicht aktuell. Bitte aktualisieren.";

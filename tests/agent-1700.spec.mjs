@@ -3,7 +3,7 @@
 // Entscheidungen, Integrationstest über alle Komponenten, keine Doppelübertragung der Zusammenfassung.
 // Künstliche Daten (Musterstadt), D1 als SQLite, Netz als Attrappe; geprüft wird der tatsächliche Zustand.
 import { test, expect } from "@playwright/test";
-import { handleAgent, runCron, sha256hex } from "../server/agent-core.mjs";
+import { handleAgent, runCron, sha256hex, AGENT_VERSION } from "../server/agent-core.mjs";
 import { agentStore, readOnlyVault } from "../server/agent-store.mjs";
 import { auftragStore, readOnlyPostfach } from "../server/agent-auftrag-store.mjs";
 import { GRENZEN, PROBLEME, OPTIONEN, eingangKlasse, ebeneVon } from "../server/agent-auftrag.mjs";
@@ -123,7 +123,7 @@ test("1.7.0 Strategie: App im Store ohne Registrierungen → Markteinführung pl
   expect(e.detail).toMatch(/A\) Lokale Community zuerst/);
   expect(e.detail).toMatch(/B\) Partner vor Ort/);
   expect(e.detail).toMatch(/0 € Kosten/);
-  expect(e.detail.length).toBeLessThanOrEqual(1500);
+  expect(e.detail.length).toBeLessThanOrEqual(3000); // ab 1.8.0: vollständige Vorlage (§12 2.43), höchstens 3000 Zeichen
   expect(e.detail).toMatch(/Auftrag [0-9a-f]{8}/); // vollständig, nicht abgeschnitten
   expect(e.detail).toMatch(/Empfehlung: A\)/);
   expect(e.detail).toMatch(/Erfolgskontrolle/);
@@ -133,8 +133,8 @@ test("1.7.0 Strategie: App im Store ohne Registrierungen → Markteinführung pl
   const ext = (await S.deps.store.listItems({ statuses: ["offen"] })).filter((i) => i.quelle === "claude");
   expect(ext.length).toBe(2);
   for (const i of ext) expect(i.extern).toBe(true);
-  // Optionen haben immer Aufwand, Kosten 0 €, Risiko und Wirkung
-  for (const L of Object.values(OPTIONEN)) for (const o of L) expect(o).toMatchObject({ kosten: "0 €", aufwand: expect.any(String), risiko: expect.any(String), wirkung: expect.any(String) });
+  // Optionen haben immer Aufwand, Kosten (0 € oder ehrlich „unbekannt“ – ab 1.8.0, nie ein erfundener Betrag), Risiko und Wirkung
+  for (const L of Object.values(OPTIONEN)) for (const o of L) expect(o).toMatchObject({ kosten: expect.stringMatching(/^(0 €|unbekannt \(.+\))$/), aufwand: expect.any(String), risiko: expect.any(String), wirkung: expect.any(String) });
 });
 
 test("1.7.0 Abhängigkeit mit Höchstwartezeit: ohne Claude-Ergebnis entsteht die Vorlage nach 72 Stunden trotzdem (ehrlich gekennzeichnet) – nichts blockiert dauerhaft", async () => {
@@ -222,7 +222,9 @@ test("1.7.0 Eingang ordnen: doppelte eigene Hinweise zusammengeführt (neuester 
   expect((await S.deps.store.getMeta("eingang:verlauf")).v.length).toBe(1);
   const log = await S.deps.store.readLog(0, 500);
   expect(log.some((e) => /zusammengeführt mit/.test(e.grund || ""))).toBe(true);
-  expect(eingangKlasse({ idem: "auftrag:c:x", quelle: "claude", extern: true })).toBe("extern");
+  // ab 1.8.0 (Auftrag 2.43 §7/§13: Herkunft vor Inhalt): ein Claude-Ergebnis ist eine Recherche, keine externe Nachricht
+  expect(eingangKlasse({ idem: "auftrag:c:x", quelle: "claude", extern: true })).toBe("claude");
+  expect(eingangKlasse({ idem: "email:1", quelle: "email", extern: true })).toBe("extern");
   // Kennzahl: vermiedene Doppelungen
   const u = await S.call("auftraege", { aktion: "liste" }, { now: T0 + 20 * 60e3 });
   expect(u.j.autonomie.tage7.dublettenVermieden).toBeGreaterThanOrEqual(2);
@@ -233,7 +235,7 @@ test("1.7.0 Integrationstest über App, Agent, KI-Worker und Claude: einmal je V
   const S = await setup({ kiAgent: true }, ENV);
   await runCron(S.deps, { now: T0 });
   const [it] = await oberste(S, "integrationstest");
-  expect(it.titel).toMatch(/^TEST – Integrationstest 1\.7\.0/);
+  expect(it.titel.startsWith("TEST – Integrationstest " + AGENT_VERSION)).toBe(true);
   expect(it.plan.map((x) => [x.werkzeug, x.status])).toEqual([["ki.pruefen", "erledigt"], ["claude.analyse", "delegiert"], ["app.uebernehmen", "delegiert"]]);
   expect(S.net.calls.some((c) => c.url === "https://ki.test/v1/ki/agent" && /Integrationstest/.test(c.body))).toBe(true);
   // App holt und erledigt ihren Teil

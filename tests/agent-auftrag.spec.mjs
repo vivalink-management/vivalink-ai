@@ -2,7 +2,7 @@
 // Datenbanken wie Cloudflare D1 (SQLite), Netz als Attrappe. Geprüft wird immer der tatsächliche Zustand
 // (Status in der Datenbank, Nachweise, Eingang, Protokoll) – nicht nur Rückgabewerte.
 import { test, expect } from "@playwright/test";
-import { handleAgent, runCron, sha256hex, istVerboten, stufenCap, defaultSettings, normSettings } from "../server/agent-core.mjs";
+import { handleAgent, runCron, sha256hex, AGENT_VERSION, istVerboten, stufenCap, defaultSettings, normSettings } from "../server/agent-core.mjs";
 import { agentStore, readOnlyVault } from "../server/agent-store.mjs";
 import { auftragStore, readOnlyPostfach } from "../server/agent-auftrag-store.mjs";
 import { WERKZEUGE, werkzeugPruefen, wechsel, auftragAnlegen, claudeErgebnisPruefen, GRENZEN, UEBERGANG, AUFTRAG_STATUS, ENDSTATUS, PROBLEME, besucherVergleich } from "../server/agent-auftrag.mjs";
@@ -68,6 +68,26 @@ async function claudeSitzung(S, now) {
   expect(r.status).toBe(200);
   return r.j.sitzung;
 }
+
+test("1.8.0 Übersprungene Prüfung (lief in dieser Stunde schon) ist kein Erfolg: eigener Status, kein Nachweis, eigene Zählung", async () => {
+  const S = await setup({ syncDown: true });
+  await runCron(S.deps, { now: T0 });
+  const t1 = T0 + H + 60e3;
+  // eine andere Prüfung hat die Stundensperre schon belegt
+  await S.deps.store.putMeta("wz:pruefung.gesundheit:" + Math.floor(t1 / H), 1, t1 + H);
+  S.deps.fetch = fakeNet({});
+  await runCron(S.deps, { now: t1 });
+  const [a] = await S.nachTyp("stoerung");
+  expect(a.plan[1].status).toBe("uebersprungen");
+  expect(a.plan[1].nachweis).toBeNull();
+  expect(a.plan[1].ergebnis).toMatch(/übersprungen/);
+  expect(a.status).not.toBe("erfolgreich");
+  expect((a.nachweis || []).join(" ")).not.toMatch(/pruefung\.gesundheit/);
+  const m = (await S.deps.store.getMeta("auftrag:metrik:" + new Date(t1).toISOString().slice(0, 10), t1)).v;
+  expect(m.uebersprungen).toBe(1);
+  expect(m.selbstErledigt || 0).toBe(0); // die Störung zählt nicht als selbst erledigt
+  expect(a.status).toBe("wartet_ausfuehrung"); // Störung besteht weiter → Claude-Schritt später, kein Abschluss
+});
 
 test("§18 Problem erkennen → Lösungsplan → Werkzeuge → interne Arbeit ausgeführt → Ergebnis geprüft (Störung, Geräte aus)", async () => {
   const S = await setup({ syncDown: true });
@@ -533,7 +553,7 @@ test("Lagebild, Besuchervergleich, Erfolgsprüfung und Kennzahlen der Autonomie 
   expect(u.j.lagebild.tag).toBe("2026-12-07");
   expect(Object.keys(u.j.werkzeuge).length).toBe(Object.keys(WERKZEUGE).length);
   const status = await S.call("status", {}, { now: MO + H });
-  expect(status.j.version).toBe("1.7.0");
+  expect(status.j.version).toBe(AGENT_VERSION);
   expect(status.j.auftraege.lagebild).toMatch(/Störung|Vorgänge/);
 });
 

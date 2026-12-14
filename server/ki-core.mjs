@@ -28,7 +28,7 @@ export const LAENGE = { kurz: 400, normal: MAX_TOKENS, lang: 1500 };
 /* ab 1.1.0: „lang“ nur, solange das Tagesbudget reicht; darunter automatisch „normal“ (keine abgeschnittenen Antworten
    durch ein leeres Budget, keine kostenpflichtigen Kontingente) */
 export const LANG_AB_REST = 3000;
-export const KI_VERSION = "1.1.0";
+export const KI_VERSION = "1.1.1";
 /* ab 1.1.0: Agent-Modus (Hintergrund-Agent ohne Gerätezugang): eigenes Teilbudget, Antwortlänge je Zweck, keine Werkzeuge */
 export const AGENT_BUDGET = 2000;
 export const AGENT_ZWECK = Object.freeze({ plan: 700, bewertung: 450, analyse: 900 });
@@ -255,13 +255,23 @@ async function handleAgentModus({ body, client, now }, { ai, store, models, agen
     messages = cm && normalizeMessages(cm);
   if (!messages || cm.some((m) => m.role === "tool")) return json(400, { error: "bad request" });
   const h = await sha256hex(JSON.stringify(b.messages));
-  let ok = false;
+  let ok = false,
+    weg = true;
   try {
     const r = await fetchFn(agentUrl + "/v1/agent/ki-nachweis", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ nonce: b.nonce, h }) });
-    ok = r.ok && (await r.json()).ok === true;
+    const t = await r.text();
+    // ab 1.1.1: Rückweg zum Agenten gescheitert (z. B. Cloudflare 1042, Zeitüberschreitung) ≠ Anmeldung abgelehnt
+    // Der Agent antwortet immer mit JSON; eine Cloudflare-Fehlerseite („error code: 1042“) oder ein anderer Text ist der gescheiterte Rückweg.
+    try {
+      ok = r.ok && JSON.parse(t).ok === true;
+    } catch {
+      weg = false;
+    }
+    if (/error code:/i.test(t)) weg = false;
   } catch {
-    ok = false;
+    weg = false;
   }
+  if (!weg) return json(502, { error: "agent unreachable" });
   if (!ok) {
     await authFailed(store, client, now);
     return json(401, { error: "unauthorized" });

@@ -81,7 +81,7 @@ const LIVE_BINDUNGEN = [
   { type: "d1", name: "DB", id: "e7fe02bf-a75d-4b6a-b641-28ae887b75ff" },
   { type: "secret_text", name: "KI_OWNER" },
 ];
-function cloudflare({ vorher = "11111111-1111-4111-8111-111111111111", tokenOk = true, gesundNach = "1.1.0", deployFehler = false, bindungen = LIVE_BINDUNGEN, deployments = null } = {}) {
+function cloudflare({ vorher = "11111111-1111-4111-8111-111111111111", tokenOk = true, gesundNach = KI_VERSION, deployFehler = false, bindungen = LIVE_BINDUNGEN, deployments = null } = {}) {
   const aufrufe = [],
     befehle = [],
     umgebungen = [];
@@ -215,4 +215,23 @@ test("Geschützter Ablauf: nur manuell, nur main, Environment ki-bereitstellung,
   const toml = readFileSync(new URL("../server/ki-wrangler.toml", import.meta.url), "utf8");
   expect(pruefeKonfiguration(toml, "ki-wrangler.toml").ok).toBe(true);
   expect(pruefeKonfiguration(toml.replace(/AGENT_URL = ".*"/, 'AGENT_URL = "https://boese.example.invalid"'), "ki-wrangler.toml").ok).toBe(false);
+});
+
+test("KI 1.1.1: gescheiterter Rückweg zum Agenten (Cloudflare-Fehlerseite 1042, Netzfehler) → 502, ohne Modellaufruf und ohne Anmeldesperre; Ablehnung bleibt 401", async () => {
+  const messages = [{ role: "user", content: "x" }];
+  const anfrage = (n) => ({ method: "POST", path: "/v1/ki/agent", body: JSON.stringify({ nonce: n.repeat(40), zweck: "bewertung", messages }), client: "2.2.2.2", now: Date.UTC(2026, 11, 14) });
+  for (const fetchFn of [async () => new Response("error code: 1042", { status: 403 }), async () => { throw new Error("timeout"); }]) {
+    const store = memStore(),
+      ai = fakeAi();
+    const r = await handleKi(anfrage("d"), { ai, store, agentUrl: AGENT, fetchFn });
+    expect(r.status).toBe(502);
+    expect(JSON.parse(r.body).error).toBe("agent unreachable");
+    expect(ai.calls.length).toBe(0);
+    expect([...store.m.keys()].some((k) => /fail|block|sperr/i.test(k))).toBe(false);
+  }
+  const store = memStore(),
+    ai = fakeAi();
+  const r = await handleKi(anfrage("e"), { ai, store, agentUrl: AGENT, fetchFn: async () => new Response(JSON.stringify({ ok: false }), { status: 403 }) });
+  expect(r.status).toBe(401);
+  expect(ai.calls.length).toBe(0);
 });

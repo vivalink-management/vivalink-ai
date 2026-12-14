@@ -386,6 +386,31 @@ Testaufträge werden getrennt gezählt (`test_…`). Der Geschäftserfolg steht 
     - Mit echten Daten des Agenten geprüft.
 - Ich stelle den KI-Worker **nicht** selbst bereit. Du startest den Workflow und gibst ihn im Environment frei.
 
+## 8c. Ab Agent 1.8.0: KI-Fehlerklassen, Prüfaufruf, gemeinsames Wissen, Wirkungsbewertung, Konfliktschutz
+
+- **KI-Fehlerklassen** (`KI_FEHLER`, `kiFehlerKlasse`): `nicht_erreichbar`, `rueckfrage_fehlt` (der KI-Worker erreicht
+  den Agenten nicht, z. B. Cloudflare 1042), `authentifizierung`, `agent_modus_aus`, `kontingent`, `modell`,
+  `tagesgrenze`. Gespeichert in `ki:letzter` mit Schritt, Status, Cloudflare-Code und ob die Rückfrage ankam.
+  Wiederholung mit Wartezeit je Klasse (3 h bzw. 12 h), höchstens 3 gezählte Versuche, dann kontrolliertes Ende.
+- **Prüfaufruf** `POST /v1/agent/claude/ki-probe` (Claude-Sitzung, höchstens 3 je Tag): ein echter, kurzer
+  KI-Aufruf mit Rückfrage; Antwort oder Fehlerklasse. Skript: `node scripts/ki-aufgabe.mjs agent-ki-probe`.
+- **Netz:** `compatibility_flags = ["global_fetch_strictly_public"]` in `agent-wrangler.toml` und `ki-wrangler.toml`
+  (Aufrufe zwischen Workern derselben Zone gehen über das öffentliche Netz statt an Fehler 1042 zu scheitern).
+- **Gemeinsames Wissen** (`WISSEN`: frisch 30 Tage, Aufbewahrung 120 Tage, höchstens 30): Meta `wissen:<art>:<region>`
+  mit Zusammenfassung, Befunden, Vorschlägen und Quellen (extern gekennzeichnet). Vor jeder Delegation an Claude:
+  frisches Wissen wiederverwenden, sonst an einen laufenden gleichen Auftrag anhängen. Einmaliges Nachtragen aus
+  früheren erfolgreichen Claude-Aufträgen (`wissen:nachgetragen`).
+- **Entscheidungsvorlage** (höchstens 3000 Zeichen): Ausgangslage, Einordnung, Ursache, vorhandene/fehlende
+  Informationen, Recherche, Optionen (Vorteil, Nachteil/Risiko, Aufwand, Kosten 0 € oder unbekannt), Risiken,
+  Empfehlung, nächster Schritt, Erfolgskontrolle. Veraltete unentschiedene Vorlage wird ersetzt; Claude-Ergebnisse des
+  Auftrags werden an die Vorlage angehängt. „Freigeben“ einer Vorlage = „Empfehlung angenommen“ (Protokoll).
+- **Wirkung** (`wirkungBewerten`): nicht umgesetzt / offen (< 14 Tage nach Annahme) / zu wenig Daten / wirksam /
+  unwirksam. Ohne angenommene Entscheidung nie „unwirksam“; Altbewertungen werden korrigiert (`korrigiert: true`).
+- **Übersprungen ≠ Erfolg:** eine wegen der Stundensperre nicht ausgeführte Prüfung hat den Schrittstatus
+  `uebersprungen`, keinen Nachweis und eine eigene Zählung. Besteht ein Auftrag nur aus übersprungenen Schritten,
+  endet er als „nicht mehr erforderlich“.
+- **Zusammenfassung:** eine ältere (`erstellt` kleiner als gespeichert) wird abgelehnt – neuere Daten bleiben.
+
 ## 9. Bereitstellung (nur nach Freigabe)
 
 ### Agent 1.4.0 (vorbereitet, nicht bereitgestellt)

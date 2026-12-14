@@ -191,13 +191,28 @@ function memActDetail(x) {
   const p = memProposal(x.args);
   return `<div class="memprev"><div><span class="mut">Titel:</span> ${esc(p.title || "–")}</div><div><span class="mut">Art · Kategorie:</span> ${esc(MEM_ART[p.art] + " · " + p.cat)}</div><div><span class="mut">Inhalt:</span> ${p.text ? esc(p.text) : '<b class="warn-t">fehlt – bitte ergänzen (wird ohne Inhalt nicht gespeichert)</b>'}</div>${p.quelle === "eigene Worte" ? '<div class="mut">Inhalt aus deiner Nachricht übernommen.</div>' : ""}</div>`;
 }
+/* ab 2.43: lange Berichte – Wichtiges zuerst, Einzelheiten (Blöcke mit d:1) aufklappbar; Text und Reihenfolge bleiben gleich */
+const chatBlockHtml = (b) => (b.k === "h" ? `<div class="cb-h">${esc(b.t)}</div>` : `<div class="cb cb-${esc(b.k)}">${b.k !== "ki" && AS_LABEL[b.k] ? `<span class="chip cb-l">${AS_LABEL[b.k]}</span> ` : ""}${b.k === "ki" ? kiMarken(mdLite(b.t)) : mdLite(b.t)}</div>`);
+function chatBloeckeHtml(B) {
+  const out = [];
+  for (let i = 0; i < B.length; ) {
+    if (!B[i].d) {
+      out.push(chatBlockHtml(B[i++]));
+      continue;
+    }
+    const G = [];
+    while (i < B.length && B[i].d) G.push(B[i++]);
+    const titel = G[0].k === "h" ? G[0].t : "Einzelheiten";
+    const rest = G[0].k === "h" ? G.slice(1) : G;
+    out.push(`<details class="cb-det"><summary>${esc(titel)}<span class="mut"> · ${rest.length} ${rest.length === 1 ? "Punkt" : "Punkte"}</span></summary>${rest.map(chatBlockHtml).join("")}</details>`);
+  }
+  return out.join("");
+}
 function msgHtml(m) {
   const mine = m.role === "user";
   const body = mine
     ? mdLite(m.text)
-    : (m.blocks || [{ k: "ki", t: m.text }])
-        .map((b) => (b.k === "h" ? `<div class="cb-h">${esc(b.t)}</div>` : `<div class="cb cb-${esc(b.k)}">${b.k !== "ki" && AS_LABEL[b.k] ? `<span class="chip cb-l">${AS_LABEL[b.k]}</span> ` : ""}${b.k === "ki" ? kiMarken(mdLite(b.t)) : mdLite(b.t)}</div>`))
-        .join("");
+    : chatBloeckeHtml(m.blocks || [{ k: "ki", t: m.text }]);
   const acts = (m.actions || [])
     .map(
       (x) =>

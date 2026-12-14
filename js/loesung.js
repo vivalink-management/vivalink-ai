@@ -262,6 +262,10 @@ function lsgVorbereitet(f, T = S) {
       },
     };
   }
+  if (f.id === "mt-konflikt" && typeof meetupKonflikt === "function") {
+    const mk = meetupKonflikt(T);
+    if (mk) return { fehlt: "Welches Meetup-Datum gilt: " + mk.G.map((g) => fmt(g.d)).join(", ") + "? Zuletzt geändert: " + mk.neu.quelle + " (" + fmt(mk.neu.datum) + "). Trage das gültige Datum in der Meetup-Karte ein und ändere die anderen Angaben – ich überschreibe nichts selbst." };
+  }
   if (f.id === "mt-past" && T.meetup && T.meetup.date) return { fehlt: "Hat das Meetup am " + fmt(T.meetup.date) + " stattgefunden? Wenn ja: Teilnehmerzahl unter Kennzahlen; wenn nein: kurz im Gedächtnis „abgesagt“ vermerken – danach Datum und Ort des nächsten Meetups." };
   // ab 2.40: fehlender Ort → Entscheidungsvorlage (Kriterien, Optionen, Empfehlung, Rechercheauftrag) statt nur „fehlt“
   if (f.id === "mt-ms" && /Ort/.test(f.title) && typeof spVorlageOrt === "function" && spOrtFehlt(T)) {

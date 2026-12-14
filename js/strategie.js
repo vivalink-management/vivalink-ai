@@ -14,6 +14,7 @@
    Kriterien, Optionen aus bestätigtem Wissen, Risiken, Empfehlung und einem fertigen Rechercheauftrag für Claude oder
    ChatGPT. Die App hat keinen Internetzugang zur Recherche – sie erfindet daher keine Orte, Preise oder Öffnungszeiten. */
 
+const SP_ZIEL = { start: "Termin der Markteinführung festgelegt und Weg von der Webseite in die App geprüft", meetup: "Meetup mit bestätigtem Ort, Datum und Anmeldungen – oder bewusst verschoben statt kurzfristig abgesagt", nutzer: "erste bestätigte echte Registrierungen in der neuen App (Zielwert legst du fest)", grundlagen: "bestätigte Ziele und Angaben, auf die sich jede Empfehlung stützt", technik: "keine offene technische Störung, Daten gesichert", finanzen: "vollständige, geprüfte Ausgaben und Einnahmen", aufgaben: "überfällige Aufgaben erledigt oder bewusst neu terminiert" };
 const SP_ARTEN = { strategisch: "strategischer Schwerpunkt", operativ: "operative Maßnahme", technisch: "technisches Thema", verwaltung: "Verwaltung", info: "fehlende Grundlagen" };
 const SP_RE = {
   start: /kunden-?app|veröffentlich\w* der (kunden-)?app|app ?store|startreife|veröffentlichungsreife|markteinführung|testflight|anmeldeweg|stand der kunden-app/i,
@@ -212,13 +213,16 @@ function spVorlageOrt(T = S) {
   const bekannt = spBekannteOrte(T);
   const optionen = [...bekannt.slice(0, 2).map((b) => ({ n: b.n, risiko: "Bekannt aus " + b.q + " – Verfügbarkeit am Termin prüfen", q: b.q })), ...SP_ORT_ARTEN.slice(0, 4 - Math.min(2, bekannt.length)).map((a) => ({ n: a + (ort ? " in " + ort : ""), risiko: "Konkreten Ort per Recherche finden; Kosten und Verfügbarkeit unbekannt", q: "Ortsart (keine Recherche – kein konkreter Ort erfunden)" }))];
   const empfehlung = bekannt.length ? "„" + bekannt[0].n + "“ zuerst prüfen: bereits bekannt (" + bekannt[0].q + "), dadurch geringeres Risiko. Alternativ eine der Ortsarten über den Rechercheauftrag." : "Für ein erstes Meetup mit kleiner Gruppe eignet sich meist ein Ort ohne Miete mit ruhigem, reservierbarem Bereich; konkrete Orte bitte über den Rechercheauftrag finden – ich erfinde keine. (Empfehlung, keine Recherche)";
+  // ab 2.43: frische Recherche von Claude (über den Agenten) fließt direkt in die Vorlage ein – extern, ungeprüft
+  const cw = typeof wissenFuer === "function" ? wissenFuer("ort").ergebnisse.find((e) => e.frisch) : null;
   return {
+    claude: cw ? { at: cw.at, text: cw.zusammenfassung.slice(0, 400), quellen: cw.quellen.length } : null,
     titel: "Ort für das Meetup" + (u.date ? " am " + fmt(u.date) : "") + (ort ? " in " + ort : ""),
     frage: "Welcher Ort passt am besten für das Meetup" + (u.date ? " am " + fmt(u.date) : "") + "?",
     kriterien: SP_ORT_KRIT.map(([n, g]) => ({ n, g })),
     optionen,
     risiken: ["Ohne festen Ort wirken Einladungen und Ankündigungen nicht.", "Lauter Ort erschwert das Kennenlernen.", "Kosten pro Person (Mindestverzehr) können Teilnehmende abschrecken."],
-    empfehlung,
+    empfehlung: cw ? "Recherche von Claude vom " + new Date(cw.at).toLocaleDateString("de-DE") + " (extern, ungeprüft, " + cw.quellen.length + " Quelle(n)): " + cw.zusammenfassung.slice(0, 300) + " – " + empfehlung : empfehlung,
     recherche: spRecherche("ort", T),
     bekannt,
   };
@@ -274,6 +278,9 @@ function spBloecke(T = S, n = 5) {
   if (ph.unbekannt.length) B.push({ k: "hinweis", t: "Unbekannt: " + ph.unbekannt.join(", ") + "." });
   for (const w of ph.widerspruch || []) B.push({ k: "hinweis", t: "Widerspruch: " + w });
   B.push({ k: "h", t: "Die " + (P.liste.length < n ? P.liste.length + " (von " + n + " gefragten)" : n) + " wichtigsten Handlungsschwerpunkte" });
+  // ab 2.43: jede Maßnahme mit Warum, Zielergebnis, was ich selbst erledige, was ich nur vorbereite, was dich braucht;
+  // Einzelheiten (Umfang, Vorarbeit) aufklappbar
+  const namen = (L) => L.slice(0, 3).map((p) => "„" + str(p.m.titel, 60) + "“").join(", ") + (L.length > 3 ? " und " + (L.length - 3) + " weitere" : "");
   P.liste.forEach((h, i) => {
     const T5 = h.teile.filter((p) => p.m.titel !== h.titel);
     const teile = T5.slice(0, 5).map((p) => p.rolle + ": " + str(p.m.titel, 70)).join("; ") + (T5.length > 5 ? "; … " + (T5.length - 5) + " weitere" : "");
@@ -281,7 +288,15 @@ function spBloecke(T = S, n = 5) {
       ? "vollständig selbstständig (alle Teile ohne dich)"
       : "nicht vollständig selbstständig – " +
         [h.anteile.selbst.length && h.anteile.selbst.length + " erledige ich selbst", h.anteile.tipp.length && h.anteile.tipp.length + " vorbereitet (ein Tipp von dir)", h.anteile.auftrag.length && h.anteile.auftrag.length + " auf deinen Auftrag", h.anteile.fehlt.length && h.anteile.fehlt.length + " brauchen eine Angabe von dir", h.anteile.du.length && h.anteile.du.length + " nur durch dich"].filter(Boolean).join(", ");
-    B.push({ k: h.teile.some((p) => p.m.basis === "Fakt") ? "fakt" : "empfehlung", t: i + 1 + ". " + h.titel + " (" + SP_ARTEN[h.art] + ") – Warum: " + h.gruende.slice(0, 4).join("; ") + "." + (teile ? " Umfasst: " + teile + "." : "") + " " + anteil[0].toUpperCase() + anteil.slice(1) + "." + (h.vorarbeit.length ? " Bereits von mir erarbeitet: " + h.vorarbeit.slice(0, 3).join("; ") + "." : "") });
+    B.push({ k: h.teile.some((p) => p.m.basis === "Fakt") ? "fakt" : "empfehlung", t: i + 1 + ". " + h.titel + " (" + SP_ARTEN[h.art] + ") – Warum: " + h.gruende.slice(0, 4).join("; ") + "." });
+    B.push({ k: "fakt", t: "Zielergebnis: " + (SP_ZIEL[h.k] || "Punkte erledigt und Ergebnis geprüft") + "." });
+    const selbst = [...h.anteile.selbst.map((p) => p.m.titel), ...h.vorarbeit];
+    B.push({ k: "fakt", t: "Erledige ich selbst: " + (h.anteile.selbst.length ? namen(h.anteile.selbst) : "keinen Teil vollständig") + (h.vorarbeit.length ? "; bereits erarbeitet: " + h.vorarbeit.slice(0, 3).join("; ") : "") + "." });
+    const vor = [...h.anteile.tipp, ...h.anteile.auftrag];
+    B.push({ k: "fakt", t: "Bereite ich nur vor: " + (vor.length ? namen(vor) + " (du übernimmst mit einem Tipp oder Auftrag)" : "nichts") + "." });
+    const du = [...h.anteile.fehlt, ...h.anteile.du];
+    B.push({ k: "fakt", t: "Braucht dich: " + (du.length ? namen(du) : "nichts – " + (selbst.length ? "läuft ohne dich" : "keine Entscheidung offen")) + "." });
+    B.push({ k: "hinweis", d: 1, t: (anteil[0].toUpperCase() + anteil.slice(1)) + "." + (teile ? " Umfasst: " + teile + "." : "") });
   });
   if (P.liste.length < n) B.push({ k: "hinweis", t: "Mehr belegbare Schwerpunkte gibt es derzeit nicht – ich erfinde keine. Weitere Einzelpunkte gehören zu den genannten Schwerpunkten." });
   B.push({ k: "h", t: "Was ich vollständig selbstständig erledigen kann" });
@@ -320,13 +335,14 @@ function kxNutzerPlan(T = S) {
   B.push({ k: "empfehlung", t: "Erstes Meetup als Startpunkt: Ein konkreter Termin mit Ort ist das stärkste Angebot für neue Nutzer – " + (u.date && u.date >= t ? "Termin " + fmt(u.date) + (u.place ? " in " + u.place : ", Ort fehlt noch (Entscheidungsvorlage ist vorbereitet)") : "noch kein Termin eingetragen") + ". Ich: Ankündigungs-Entwürfe, sobald Datum und Ort bestätigt sind. Du: Termin und Ort festlegen." });
   B.push({ k: "h", t: "Schritt 2 – Vertrauen und lokale Bekanntheit (Woche 1–3)" });
   B.push({ k: "empfehlung", t: "Instagram mit Bezug zu " + ort + ": wer hinter Vivalink steht, wie ein Meetup abläuft, Ankündigung des Termins. " + (posts.length ? pl(posts.length, "vorhandener Entwurf bzw. Beitrag", "vorhandene Entwürfe bzw. Beiträge") + " prüfe ich auf Phase und Wiederholungen." : "Noch keine Beiträge geplant.") + " Ich: Entwürfe ohne unbestätigte Behauptungen. Du: Freigabe und Veröffentlichung. Kosten: 0 €." });
-  B.push({ k: "empfehlung", t: "Persönliche Kontakte und lokale Gruppen: Ankündigung im eigenen Umfeld und in passenden lokalen Gruppen (Vereine, Hochschulgruppen, Veranstaltungskalender). Ich: Rechercheauftrag für konkrete Stellen ist fertig (unten), Textvorlage auf Wunsch. Du: Kontakt aufnehmen. Kosten: 0 €." });
+  B.push({ k: "empfehlung", t: "Persönliche Kontakte und lokale Gruppen: Ankündigung im eigenen Umfeld und in passenden lokalen Gruppen (Vereine, Hochschulgruppen, Veranstaltungskalender). Ich: Recherche konkreter Stellen (Ergebnis von Claude bzw. Auftrag unten), Textvorlage auf Wunsch. Du: Kontakt aufnehmen. Kosten: 0 €." });
   B.push({ k: "h", t: "Schritt 3 – Erstes Meetup durchführen und lernen (Woche 3–6)" });
   B.push({ k: "empfehlung", t: "Nach dem Meetup: Teilnehmerzahl als Kennzahl eintragen, Teilnehmende um Registrierung in der App bitten, nächsten Termin direkt ankündigen. Ich: Rückblick-Entwurf erst nach deiner Bestätigung, Auswertung der Anmeldewege." });
   B.push({ k: "h", t: "Erfolg messen (Zielwerte legst du fest)" });
   B.push({ k: "fakt", t: "Kennzahlen: echte Registrierungen der neuen App (ohne Testkonten), Meetup-Anmeldungen, tatsächliche Teilnahme, Wiederkommen. Ich vergleiche sie nach jedem Schritt und schlage Anpassungen vor; ich erfinde keine Prognosen." });
-  B.push({ k: "h", t: "Rechercheauftrag (zum Kopieren für Claude oder ChatGPT)" });
-  B.push({ k: "vorlage", t: spRecherche("nutzer", T) });
+  // ab 2.43: vorhandene Recherche von Claude nutzen; Kopierauftrag nur, wenn nichts vorliegt oder läuft
+  if (typeof rechercheOderWissen === "function") B.push(...rechercheOderWissen("nutzer", T));
+  else B.push({ k: "h", t: "Rechercheauftrag (zum Kopieren)" }, { k: "vorlage", t: spRecherche("nutzer", T) });
   return B;
 }
 
@@ -412,7 +428,8 @@ function zfBauen(T = S, now = Date.now(), epoche = 0) {
     aktualitaet: { kennzahlen: stK, aufgaben: t },
   };
   if (region) z.region = region;
-  if (T.meetup && T.meetup.date && /^\d{4}-\d{2}-\d{2}$/.test(T.meetup.date)) z.meetup = { datum: T.meetup.date, ortBekannt: !!String(T.meetup.place || "").trim() };
+  // ab 2.43: bei widersprüchlichem Meetup-Datum keinen Termin übertragen – der Agent soll auf kein unklares Datum hin planen
+  if (T.meetup && T.meetup.date && /^\d{4}-\d{2}-\d{2}$/.test(T.meetup.date) && !(typeof meetupKonflikt === "function" && meetupKonflikt(T))) z.meetup = { datum: T.meetup.date, ortBekannt: !!String(T.meetup.place || "").trim() };
   return z;
 }
 /* Lesbare Vorschau (genau das, was übertragen würde – nur Kategorien und Zahlen) */

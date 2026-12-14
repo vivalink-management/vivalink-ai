@@ -162,6 +162,9 @@ export async function zfSpeichern(kv, roh, now = Date.now(), aktiv = ZF_AKTIV) {
   // erneut gespeichert; die vorhandene Prüfsumme gilt weiter (vorher: zwei Prüfsummen in derselben Minute)
   const alt = await kv.getMeta(K_DATEN, now);
   const ohneZeit = (d) => JSON.stringify({ ...d, erstellt: 0, hash: "" });
+  // ab Agent 1.8.0: eine ältere Zusammenfassung (z. B. von einem zweiten Gerät mit veraltetem Meetup-Datum) überschreibt
+  // nie eine neuere – neuere Daten bleiben, der Konflikt wird gemeldet
+  if (alt && alt.v && alt.v.epoche === r.daten.epoche && r.daten.erstellt < alt.v.erstellt) return { ok: false, aelter: true, fehler: "älter als die gespeicherte Zusammenfassung (" + new Date(alt.v.erstellt).toISOString().slice(0, 16).replace("T", " ") + " UTC) – die neueren Daten bleiben" };
   if (alt && alt.v && alt.v.epoche === r.daten.epoche && r.daten.erstellt >= alt.v.erstellt && r.daten.erstellt - alt.v.erstellt < ZF_GLEICH_MS && ohneZeit(alt.v) === ohneZeit(r.daten)) return { ok: true, hash: alt.v.hash, unveraendert: true };
   await kv.putMeta(K_DATEN, r.daten, now + ZF_AUFBEWAHRUNG);
   return { ok: true, hash: r.daten.hash };
