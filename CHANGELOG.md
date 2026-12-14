@@ -1,5 +1,11 @@
 # Änderungsprotokoll
 
+## Agent 1.8.1 (14.12.2026, ohne neue App-Version)
+
+- Der neue KI-Prüfaufruf (`/v1/agent/claude/ki-probe`) wurde nach der Bereitstellung von 1.8.0 von der Torprüfung des
+  Workers mit „forbidden“ abgewiesen, weil die Route nur im Kern, nicht in `agent-worker.js` eingetragen war. Behoben;
+  ein Test gleicht beide Routenlisten jetzt ab. Keine weitere Änderung.
+
 ## 2.43.0 (14.12.2026) – Agent 1.8.0: KI-Fehlerursachen, gemeinsames Wissen, vollständige Entscheidungsvorlagen, ehrliche Wirkung, Datenkonflikte
 
 - **KI-Worker:** Fehler werden eindeutig unterschieden: nicht erreichbar, Rückweg zum Agenten blockiert, Anmeldung

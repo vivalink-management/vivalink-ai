@@ -388,6 +388,8 @@ Testaufträge werden getrennt gezählt (`test_…`). Der Geschäftserfolg steht 
 
 ## 8c. Ab Agent 1.8.0: KI-Fehlerklassen, Prüfaufruf, gemeinsames Wissen, Wirkungsbewertung, Konfliktschutz
 
+> **1.8.1:** Die Route `/v1/agent/claude/ki-probe` ist jetzt auch in der Torprüfung von `agent-worker.js` freigegeben (in 1.8.0 fehlte sie dort → „forbidden“). Ein Test gleicht die Routenlisten von Kern und Worker ab.
+
 - **KI-Fehlerklassen** (`KI_FEHLER`, `kiFehlerKlasse`): `nicht_erreichbar`, `rueckfrage_fehlt` (der KI-Worker erreicht
   den Agenten nicht, z. B. Cloudflare 1042), `authentifizierung`, `agent_modus_aus`, `kontingent`, `modell`,
   `tagesgrenze`. Gespeichert in `ki:letzter` mit Schritt, Status, Cloudflare-Code und ob die Rückfrage ankam.
