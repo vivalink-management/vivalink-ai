@@ -24,7 +24,7 @@ import { stripeJob, webStatJob, datenAntwort, fingerabdruck, stripeAktiv, FEHLER
 import { kreislauf, kiAgentClient, kiNachweis, uebersicht, gruenderAbbrechen, appHolen, appErgebnis, claudeKoppeln, claudeEntkoppeln, claudeSitzung, claudeSitzungOk, claudeAuftraege, claudeAnnehmen, claudeErgebnis, claudeAbbrechen, entscheidungLernen, OFFENSTATUS } from "./agent-auftrag.mjs";
 import { pushStatus, pushAbo, pushAbmelden, pushPruefen, pushBereit } from "./agent-push.mjs";
 import { zfStatus, zfFreigeben, zfSpeichern, zfWiderrufen, ZF_AKTIV } from "./zusammenfassung.mjs";
-export const AGENT_VERSION = "1.8.0";
+export const AGENT_VERSION = "1.8.1";
 
 /* Bereiche: Standardstufe und Obergrenze */
 export const AREAS = {

@@ -99,7 +99,7 @@ async function zfSetzen(S, z, t) {
 const meetupErgebnis = (x) => ({ zusammenfassung: "Recherche " + x.art + " (künstlich): In Musterstadt gibt es zwei öffentliche Räume mit Tischen; Bedingungen und Kosten sind öffentlich nicht angegeben und müssten erfragt werden.", befunde: ["Kein Spielecafé in Musterstadt gefunden", "Bürgerhaus Musterstadt vermietet Räume – Bedingungen unbekannt"], vorschlaege: [{ titel: "Bürgerhaus Musterstadt anfragen", begruendung: "zentrale Lage" }], quellen: ["https://example.invalid/buergerhaus"] });
 
 test("1.8.0 Version", () => {
-  expect(AGENT_VERSION).toBe("1.8.0");
+  expect(AGENT_VERSION).toBe("1.8.1");
 });
 
 test("1.8.0 KI-Fehlerklassen: nicht erreichbar, Rückweg blockiert, Anmeldung, Agent-Modus aus, Kontingent, Modell – eindeutig getrennt", () => {
@@ -367,4 +367,19 @@ test("1.8.0 Datenkonflikt: eine ältere Zusammenfassung (veraltetes Meetup-Datum
   const neuer = await ZF.zfSpeichern(S.deps.store, { ...zfMeetup("2026-12-20"), erstellt: T0 + 3000 }, T0 + 4000, true);
   expect(neuer.ok).toBe(true);
   expect((await ZF.zfLesen(S.deps.store, T0 + 5000)).meetup.datum).toBe("2026-12-20");
+});
+
+test("1.8.1 Torprüfung des Workers: jede Server-zu-Server-Route des Kerns (Claude-Kanal, KI-Nachweis, Prüfaufruf) ist ohne Browser-Herkunft erreichbar – sonst „forbidden“ vor jeder eigenen Prüfung", async () => {
+  const { readFileSync } = await import("node:fs");
+  const kern = readFileSync(new URL("../server/agent-core.mjs", import.meta.url), "utf8");
+  const tor = readFileSync(new URL("../server/agent-worker.js", import.meta.url), "utf8");
+  const routen = (src) => {
+    const m = src.match(/claude\\\/\(([a-z|-]+)\)\|ki-nachweis\)\$/);
+    expect(m, "Routenliste gefunden").toBeTruthy();
+    return m[1].split("|").sort();
+  };
+  const k = routen(kern),
+    t = routen(tor);
+  expect(k).toContain("ki-probe");
+  expect(t).toEqual(k);
 });

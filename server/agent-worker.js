@@ -18,8 +18,8 @@ export default {
     const url = new URL(request.url);
     // Browser: nur die eigene App. Ohne Herkunft (Wächter in GitHub Actions) nur die öffentliche Statusabfrage.
     // Ausnahme: Rückruf der Google-Zustimmung (Weiterleitung von Google, geschützt durch einen einmaligen Zustand)
-    // ab 1.6.0: Claude-Kanal und KI-Nachweis (Server-zu-Server, eigene Prüfung über Einmal-Kennung bzw. Sitzung)
-    const offen = (request.method === "GET" && (url.pathname === "/v1/agent/health" || url.pathname === "/v1/agent/google/rueckruf")) || (request.method === "POST" && /^\/v1\/agent\/(claude\/(sitzung|auftraege|annehmen|ergebnis|abbrechen)|ki-nachweis)$/.test(url.pathname));
+    // ab 1.6.0: Claude-Kanal und KI-Nachweis (Server-zu-Server, eigene Prüfung über Einmal-Kennung bzw. Sitzung); ab 1.8.1 auch der Prüfaufruf
+    const offen = (request.method === "GET" && (url.pathname === "/v1/agent/health" || url.pathname === "/v1/agent/google/rueckruf")) || (request.method === "POST" && /^\/v1\/agent\/(claude\/(sitzung|auftraege|annehmen|ergebnis|abbrechen|ki-probe)|ki-nachweis)$/.test(url.pathname));
     if (reqOrigin ? reqOrigin !== origin : !offen) return new Response("forbidden", { status: 403 });
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     try {
