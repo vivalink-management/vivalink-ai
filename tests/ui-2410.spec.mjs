@@ -1,6 +1,6 @@
 // Version 2.41.0: gemeinsame Auftragswarteschlange in der App (Anzeige, Abbrechen, Ausführung von App-Aufträgen mit
 // Rückmeldung nur als Status und Anzahl), Kopplung des Claude-Postfachs (nur Prüfsumme, nie das Token), Zusammenfassung v2
-// als Vorschau (Übertragung serverseitig aus, Freigeben deaktiviert, Widerruf möglich), Einmal-Kennungen des Agenten im
+// als Vorschau (ab 2.41.1: Freigabe nur nach ausdrücklicher Bestätigung, dann Übertragung; Widerruf löscht), Einmal-Kennungen des Agenten im
 // Postfach werden von der App ignoriert. Eigener Test-Server je Test (Agent-Logik wie der Worker), nur künstliche Daten.
 import { test, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
@@ -77,7 +77,7 @@ test("App-Aufträge: App führt nur auf dem Gerät aus, meldet nur Status und An
   expect(page.errs).toEqual([]);
 });
 
-test("Agent-Ansicht: Aufträge mit Status und Abbrechen, Claude-Postfach koppeln (nur Prüfsumme), Zusammenfassung nur Vorschau", async ({ page }) => {
+test("Agent-Ansicht: Aufträge mit Status und Abbrechen, Claude-Postfach koppeln (nur Prüfsumme), Zusammenfassung mit Bestätigung freigeben, übertragen, widerrufen", async ({ page }) => {
   const base = await serve();
   const ext = await open(page, base);
   expect((await auftrag(base, { id: "c".repeat(32), art: "ueberfaellige_aufgaben", titel: "Testauftrag Warteschlange" })).ok).toBe(true);
@@ -105,16 +105,55 @@ test("Agent-Ansicht: Aufträge mit Status und Abbrechen, Claude-Postfach koppeln
   await page.click('button[data-a="agAufStop"][data-id="' + "c".repeat(32) + '"]');
   await expect(page.locator("#sheet")).toContainText("Auftrag abgebrochen");
   expect((await lesen(base, "c".repeat(32))).status).toBe("abgebrochen");
-  // Zusammenfassung: Vorschau, Feldliste, Freigeben deaktiviert; Widerruf funktioniert
+  // Zusammenfassung (ab 2.41.1): Vorschau; ohne Bestätigung wird nichts übertragen
+  const zf = [];
+  page.on("request", (r) => r.url().endsWith("/v1/agent/zusammenfassung") && zf.push(r.postData() || ""));
   await gruppe(page, "agZusammen");
-  await expect(page.locator("#agZf")).toContainText("Übertragung ausgeschaltet");
+  await expect(page.locator("#agZf")).toContainText("Nicht freigegeben");
   await expect(page.locator("#agZf")).toContainText("Phase:");
-  await expect(page.locator('#agZf button[data-a="agZfFrei"]')).toBeDisabled();
-  expect(bodies.join("\n")).not.toMatch(/"speichern"|"freigeben"/);
+  await expect(page.locator('#agZf button[data-a="agZfFrei"]')).toBeEnabled();
+  await page.click('button[data-a="agZfFrei"]');
+  await expect(page.locator("#agZfFrage")).toBeVisible();
+  await page.click('#agZfFrage button[data-a="agZfNein"]');
+  await expect(page.locator("#sheet")).toContainText("nichts übertragen");
+  expect(zf.join("\n")).not.toMatch(/"speichern"|"freigeben"/);
+  await gruppe(page, "agZusammen");
+  await expect(page.locator("#agZf")).toContainText("Nicht freigegeben");
+  // Freigeben mit Bestätigung → Übertragung (nur Kategorien und Zahlen)
+  await page.click('button[data-a="agZfFrei"]');
+  await page.click('#agZfFrage button[data-a="agZfJa"]');
+  await expect(page.locator("#sheet")).toContainText("Freigegeben und übertragen");
+  const gesendet = zf.find((b) => b.includes('"speichern"'));
+  expect(gesendet).toBeTruthy();
+  expect(gesendet).not.toMatch(/Musterstadt|Vertraulicher|title/);
+  let st = await page.evaluate(() => agentCall("zusammenfassung", { aktion: "status" }));
+  expect(st).toMatchObject({ aktiv: true, an: true });
+  expect(st.gespeichert && st.gespeichert.hash).toBeTruthy();
+  await gruppe(page, "agZusammen");
+  await expect(page.locator("#agZf")).toContainText("freigegeben seit");
+  await expect(page.locator("#agZf")).toContainText(st.gespeichert.hash);
+  await expect(page.locator('#agZf button[data-a="agZfJetzt"]')).toBeVisible();
+  // Erneuerung im Hintergrund höchstens alle 12 Stunden
+  expect(await page.evaluate(() => zfAutoErneuern())).toBe(0); // gerade gesendet
+  const zurueck = (h) => page.evaluate(async (h) => { const g = await kvGet("zf-gesendet"); await kvPut("zf-gesendet", { ...g, at: g.at - h * 3600e3 }); }, h);
+  await zurueck(11);
+  expect(await page.evaluate(() => zfAutoErneuern())).toBe(0); // nach 11 Stunden noch nicht
+  await zurueck(2);
+  expect(await page.evaluate(() => zfAutoErneuern())).toBe(1); // nach 13 Stunden erneuert
+  expect(zf.filter((b) => b.includes('"speichern"')).length).toBe(2);
+  // Widerruf löscht beim Agenten; danach wird nichts mehr übertragen
   await page.click('button[data-a="agZfWiderruf"]');
-  await expect(page.locator("#sheet")).toContainText("Widerrufen");
+  await expect(page.locator("#sheet")).toContainText("beim Agenten gelöscht");
+  st = await page.evaluate(() => agentCall("zusammenfassung", { aktion: "status" }));
+  expect(st).toMatchObject({ an: false, gespeichert: null, epoche: 1 });
+  const n = zf.length;
+  expect(await page.evaluate(() => kvGet("zf-gesendet"))).toBeNull(); // Merker gelöscht → keine Hintergrund-Übertragung mehr
+  expect(await page.evaluate(() => zfAutoErneuern())).toBe(0);
+  expect(await page.evaluate(() => zfSenden(S, Date.now(), { erzwingen: true }).then((r) => r.ok))).toBe(false);
+  expect(zf.slice(n).join("\n")).not.toMatch(/"speichern"/);
   await gruppe(page, "agZusammen");
   await expect(page.locator("#agZf")).toContainText("Epoche 1");
+  await expect(page.locator("#agZf")).toContainText("Nicht freigegeben");
   expect(ext).toEqual([]);
   expect(page.errs).toEqual([]);
 });
@@ -133,5 +172,42 @@ test("Postfach: Einmal-Kennungen des Agenten (Claude-Kanal) werden von der App i
   expect(r.x.ok).toBe(true);
   expect(r.nachher).toBe(r.vorher);
   expect(r.x.heartbeats || 0).toBe(0);
+  expect(page.errs).toEqual([]);
+});
+
+test("Zusammenfassung: verständliche Fehlermeldungen (ausgeschaltet, Netz, abgelaufene Freigabe) – nichts still verloren", async ({ page }) => {
+  const base = await serve();
+  await open(page, base);
+  await page.evaluate(() => agentRefresh());
+  await openAgent(page);
+  await gruppe(page, "agZusammen");
+  // Server meldet „ausgeschaltet“ (423)
+  await page.route("**/v1/agent/zusammenfassung", (r) => (JSON.parse(r.request().postData() || "{}").aktion === "freigeben" ? r.fulfill({ status: 423, contentType: "application/json", body: JSON.stringify({ ok: false, aus: true, fehler: "aus" }) }) : r.fallback()));
+  await page.click('button[data-a="agZfFrei"]');
+  await page.click('#agZfFrage button[data-a="agZfJa"]');
+  await expect(page.locator("#sheet")).toContainText("Nicht möglich");
+  await gruppe(page, "agZusammen");
+  await expect(page.locator("#agZfFehler")).toContainText("ausgeschaltet");
+  await expect(page.locator("#agZfFehler")).toContainText("nichts übertragen");
+  await page.unroute("**/v1/agent/zusammenfassung");
+  // Freigabe klappt, Übertragung scheitert am Netz → ehrlich „freigegeben, aber nicht übertragen“
+  await page.route("**/v1/agent/zusammenfassung", (r) => (JSON.parse(r.request().postData() || "{}").aktion === "speichern" ? r.abort() : r.fallback()));
+  await page.click('button[data-a="agZfFrei"]');
+  await page.click('#agZfFrage button[data-a="agZfJa"]');
+  await expect(page.locator("#sheet")).toContainText("Freigegeben, aber Übertragung fehlgeschlagen");
+  await gruppe(page, "agZusammen");
+  await expect(page.locator("#agZfFehler")).toContainText("nicht erreichbar");
+  await page.unroute("**/v1/agent/zusammenfassung");
+  // Freigabe auf einem anderen Gerät widerrufen → Server lehnt ab (422) → Hinweis „erneut freigeben“
+  await page.route("**/v1/agent/zusammenfassung", (r) => (JSON.parse(r.request().postData() || "{}").aktion === "speichern" ? r.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ ok: false, fehler: "keine Freigabe" }) }) : r.fallback()));
+  await page.click('button[data-a="agZfJetzt"]');
+  await gruppe(page, "agZusammen");
+  await expect(page.locator("#agZfFehler")).toContainText("erneut freigeben");
+  await page.unroute("**/v1/agent/zusammenfassung");
+  // danach klappt es wieder; der Hinweis verschwindet
+  await page.click('button[data-a="agZfJetzt"]');
+  await expect(page.locator("#sheet")).toContainText("Übertragen (Prüfsumme");
+  await gruppe(page, "agZusammen");
+  await expect(page.locator("#agZfFehler")).toHaveCount(0);
   expect(page.errs).toEqual([]);
 });

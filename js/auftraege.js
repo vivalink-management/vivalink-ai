@@ -4,10 +4,56 @@
    - führt Aufträge aus, die verschlüsselte Unternehmensdaten brauchen (nur auf dem Gerät) und meldet dem Agenten nur
      technischen Status und Anzahlen zurück (ok, art, anzahl – keine Inhalte),
    - koppelt das Claude-Postfach (nur die Prüfsumme des Postfach-Schlüssels, nie das Token),
-   - zeigt die Zusammenfassung v2 als Vorschau; die Übertragung bleibt serverseitig AUS (Freigeben deaktiviert),
-     Widerruf ist immer möglich.
+   - zeigt die Zusammenfassung v2 als Vorschau; ab 2.41.1 kann der Gründer sie nach ausdrücklicher Bestätigung
+     freigeben. Erst dann sendet die App sie (nur Kategorien und Zahlen) und erneuert sie höchstens alle 12 Stunden.
+     Widerruf ist immer möglich und löscht beim Agenten sofort.
    Aufträge werden nie als „abgeschlossen“ gezeigt, nur weil ein Vorschlag oder Auftrag existiert: Status kommt vom Agenten. */
-let AUF = { daten: null, zf: null, at: 0, fehler: null, laeuft: false };
+let AUF = { daten: null, zf: null, at: 0, fehler: null, laeuft: false, zfFrage: false, zfFehler: null };
+const ZF_ERNEUERN_MS = 12 * 3600e3; // freigegebene Zusammenfassung höchstens alle 12 Stunden erneuern
+/* Verständliche Fehlermeldungen (statt „Fehler 423“) */
+function zfFehlerText(e) {
+  const s = e && e.status;
+  const f = (e && e.j && (e.j.fehler || e.j.error)) || (e && e.message) || "";
+  if (e && e.code === "netz") return "Der Hintergrund-Agent ist gerade nicht erreichbar (Internetverbindung prüfen). Es wurde nichts übertragen; die App versucht es später erneut.";
+  if (e && e.code === "kopplung") return "Zuerst die Synchronisierung einrichten (Mehr › Synchronisierung).";
+  if (s === 423) return "Die Übertragung ist beim Agenten ausgeschaltet. Es wurde nichts übertragen.";
+  if (s === 403) return "Dieses Gerät ist dem Agenten nicht zugeordnet. Es wurde nichts übertragen.";
+  if (s === 422 && /Freigabe/.test(f)) return "Die Freigabe ist nicht mehr gültig (z. B. nach einem Widerruf auf einem anderen Gerät). Bitte erneut freigeben.";
+  if (s === 422) return "Der Agent hat die Zusammenfassung abgelehnt (" + String(f).slice(0, 120) + "). Es wurde nichts gespeichert.";
+  if (s === 429) return "Zu viele Anfragen – bitte in einigen Minuten erneut versuchen.";
+  return "Nicht möglich: " + String(f || "unbekannter Fehler").slice(0, 160);
+}
+/* Im Hintergrund erneuern (aus agentRefresh): nur wenn auf diesem Gerät schon einmal freigegeben und gesendet wurde */
+async function zfAutoErneuern(T = S, now = Date.now()) {
+  const last = await kvGet("zf-gesendet").catch(() => null);
+  if (!last || now - last.at < ZF_ERNEUERN_MS) return 0;
+  const z = await agentCall("zusammenfassung", { aktion: "status" });
+  AUF.zf = z;
+  if (!z.aktiv || !z.an) {
+    await kvPut("zf-gesendet", null).catch(() => {}); // anderswo widerrufen: nichts mehr senden
+    return 0;
+  }
+  try {
+    const r = await zfSenden(T, now);
+    AUF.zfFehler = r.ok ? null : r.grund || null;
+    return r.ok && !r.uebersprungen ? 1 : 0;
+  } catch (e) {
+    AUF.zfFehler = zfFehlerText(e);
+    return 0;
+  }
+}
+/* Zusammenfassung bauen und senden – nur mit gültiger Freigabe (Status vom Agenten) */
+async function zfSenden(T = S, now = Date.now(), { erzwingen = false } = {}) {
+  const z = AUF.zf;
+  if (!z || !z.aktiv || !z.an) return { ok: false, grund: "nicht freigegeben" };
+  const last = (await kvGet("zf-gesendet").catch(() => null)) || null;
+  if (!erzwingen && last && last.epoche === z.epoche && now - last.at < ZF_ERNEUERN_MS) return { ok: true, uebersprungen: true };
+  const v = zfBauen(T, now, z.epoche || 0);
+  const r = await act("agent.zf_senden", "auto", () => agentCall("zusammenfassung", { aktion: "speichern", zusammenfassung: v }));
+  if (r && r.refused) return { ok: false, grund: r.error };
+  await kvPut("zf-gesendet", { at: now, epoche: z.epoche || 0, hash: r && r.hash }).catch(() => {});
+  return { ok: true, hash: r && r.hash };
+}
 const AUF_APP_MS = 30 * 60e3; // App-Aufträge höchstens alle 30 Minuten abholen
 
 /* Übersicht und Zusammenfassungs-Status laden (beim Öffnen des Agenten) */
@@ -16,6 +62,16 @@ async function auftraegeLaden() {
   try {
     const [d, z] = await Promise.all([agentCall("auftraege", { aktion: "liste" }), agentCall("zusammenfassung", { aktion: "status" }).catch(() => null)]);
     AUF = { ...AUF, daten: d, zf: z, at: Date.now(), fehler: null };
+    // freigegeben: regelmäßig erneuern (höchstens alle 12 Stunden), Fehler sichtbar statt still
+    if (z && z.aktiv && z.an && !(z.gespeichert && !z.gespeichert.veraltet && Date.now() - z.gespeichert.erstellt < ZF_ERNEUERN_MS)) {
+      try {
+        const r = await zfSenden(S, Date.now(), { erzwingen: !z.gespeichert });
+        if (r.ok && !r.uebersprungen) AUF.zf = await agentCall("zusammenfassung", { aktion: "status" }).catch(() => AUF.zf);
+        AUF.zfFehler = r.ok ? null : r.grund || null;
+      } catch (e) {
+        AUF.zfFehler = zfFehlerText(e);
+      }
+    }
   } catch (e) {
     AUF.fehler = e.status === 404 || e.status === 503 ? "Agent noch ohne Auftragswarteschlange (Version 1.6.0 nötig)" : e.message;
   }
@@ -101,6 +157,19 @@ function auftragHtml(a, offen) {
 <div class="mut" style="font-size:13px">${esc(a.ausfuehrer)} · ${esc(a.dringlichkeit || "")} · angelegt ${agTime(a.created)}${a.versuche ? " · Versuche " + a.versuche : ""}</div>${stufen}${plan}${nachweis}${pr}
 ${offen ? `<button class="s" data-a="agAufStop" data-id="${esc(a.id)}">Auftrag abbrechen</button>` : ""}</details>`;
 }
+/* ab 2.41.1: Nachweis, dass KI-Gegenstelle, Claude und App tatsächlich mit dem Agenten zusammenarbeiten */
+function zusammenarbeitHtml(z) {
+  if (!z) return "";
+  const t = (x) => (x ? agTime(x) : "noch nie");
+  const ki = z.ki || {};
+  const kiTxt = ki.letzterOk ? "zuletzt erfolgreich " + t(ki.letzterOk.at) + (ki.letzterOk.version ? " (Version " + ki.letzterOk.version + ")" : "") : ki.letzter ? "zuletzt versucht " + t(ki.letzter.at) + " – nicht erreichbar" : "noch nicht genutzt";
+  const cl = z.claude || {};
+  const app = z.app || {};
+  return `<div id="agZusammenarbeit"><div class="mut" style="font-size:13px">Zusammenarbeit</div>
+<div class="kv"><span>KI-Gegenstelle</span><b>${esc(kiTxt)}${ki.heute != null ? " · heute " + esc(String(ki.heute)) + "/" + esc(String(ki.maxJeTag || 6)) : ""}</b></div>
+<div class="kv"><span>Claude-Sitzung</span><b>${esc(t(cl.letzteSitzung && cl.letzteSitzung.at ? cl.letzteSitzung.at : cl.letzteSitzung))}${cl.abgeholtHeute ? " · heute " + esc(String(cl.abgeholtHeute)) + " Auftrag/Aufträge" : ""}</b></div>
+<div class="kv"><span>App-Abruf</span><b>${esc(t(app.letzterAbruf && app.letzterAbruf.at ? app.letzterAbruf.at : app.letzterAbruf))}</b></div></div>`;
+}
 function auftraegeHtml() {
   const d = AUF.daten;
   if (!d) return `<p class="mut" id="agAufLeer">${esc(AUF.fehler || "Wird geladen …")}</p>`;
@@ -113,6 +182,7 @@ ${d.zuletzt.length ? `<h3>Zuletzt (14 Tage)</h3>${d.zuletzt.slice(0, 10).map((a)
 <div class="mut" style="font-size:13px">Letzte 7 Tage</div><div class="kv"><span>angelegt</span><b>${m.erkannt || 0}</b></div><div class="kv"><span>erfolgreich</span><b>${m.erfolgreich || 0}</b></div><div class="kv"><span>fehlgeschlagen</span><b>${m.fehlgeschlagen || 0}</b></div>
 ${ln ? `<div class="kv"><span>Lernstand</span><b>${esc(ln.kurz || "–")}</b></div>` : ""}
 <div class="kv"><span>Claude-Postfach</span><b>${d.claudeGekoppelt ? "gekoppelt" : "nicht gekoppelt"}</b></div>
+${zusammenarbeitHtml(d.zusammenarbeit)}
 <button data-a="agAufClaude">${d.claudeGekoppelt ? "Claude-Postfach erneut koppeln" : "Claude-Postfach koppeln"}</button>
 <p class="mut" style="font-size:13px">Claude arbeitet Aufträge nur ab, wenn eine geplante Claude-Aufgabe läuft (kein automatischer Aufruf). Übertragen wird nur eine Prüfsumme des Postfachs, nie das Token.</p></div>`;
 }
@@ -125,12 +195,22 @@ function zusammenfassungHtml() {
     v = null;
   }
   const felder = z && z.felder ? Object.entries(z.felder) : [];
-  return `<div id="agZf"><p>${z && z.aktiv ? "Übertragung serverseitig verfügbar." : "<b>Übertragung ausgeschaltet.</b> Es wird nichts gesendet; die Aktivierung braucht deine ausdrückliche Freigabe."}</p>
-<div class="kv"><span>Status</span><b>${z ? (z.an ? "freigegeben" : "nicht freigegeben") + " · Epoche " + (z.epoche || 0) : "unbekannt"}</b></div>
+  const g = z && z.gespeichert;
+  const zeit = (t) => (t ? new Date(t).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : "–");
+  const status = !z ? "unbekannt (Agent nicht erreichbar)" : !z.aktiv ? "beim Agenten ausgeschaltet" : z.an ? "freigegeben seit " + zeit(z.seit) : "nicht freigegeben";
+  const kopf = !z ? `<p class="mut">Status konnte nicht geladen werden – es wird nichts übertragen.</p>` : !z.aktiv ? `<p><b>Übertragung beim Agenten ausgeschaltet.</b> Es wird nichts gesendet.</p>` : z.an ? `<p><b>Freigegeben.</b> Die App überträgt die Zusammenfassung (nur Kategorien und Zahlen) und erneuert sie höchstens alle 12 Stunden.</p>` : `<p><b>Nicht freigegeben.</b> Es wird nichts gesendet, bis du ausdrücklich freigibst.</p>`;
+  const frage = AUF.zfFrage
+    ? `<div class="card rec warn" id="agZfFrage"><b>Zusammenfassung an den Hintergrund-Agenten freigeben?</b><p>Übertragen werden nur die Kategorien und Zahlen aus der Vorschau oben – nie Aufgabentitel, Gedächtnis, Chats, Namen, Kundendaten, Beträge oder Zugangsdaten. Der Agent nutzt sie, um Probleme früher zu erkennen. Widerruf jederzeit, er löscht sofort.</p><div class="row"><button class="p" data-a="agZfJa">Ja, freigeben</button><button data-a="agZfNein">Abbrechen</button></div></div>`
+    : "";
+  const knopf = !z || !z.aktiv ? `<button data-a="agZfFrei" disabled aria-disabled="true">Freigeben (nicht verfügbar)</button>` : z.an ? `<button data-a="agZfJetzt">Jetzt übertragen</button>` : `<button class="p" data-a="agZfFrei">Freigeben …</button>`;
+  return `<div id="agZf">${kopf}
+<div class="kv"><span>Status</span><b>${esc(status)}${z ? " · Epoche " + (z.epoche || 0) : ""}</b></div>
+${z && z.an ? `<div class="kv"><span>Zuletzt übertragen</span><b>${g ? esc(zeit(g.erstellt)) + (g.veraltet ? " (veraltet)" : "") : "noch nicht"}</b></div>${g ? `<div class="kv"><span>Prüfsumme</span><b>${esc(g.hash || "–")}</b></div>` : ""}` : ""}
+${AUF.zfFehler ? `<div class="card rec warn" id="agZfFehler">${esc(AUF.zfFehler)}</div>` : ""}
 ${v ? `<h3>Vorschau (nur Kategorien und Zahlen)</h3><ul class="mut" style="font-size:13px;margin:0 0 0 18px;padding:0">${zfVorschau(v).map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}
 ${felder.length ? `<details class="agd"><summary class="mut">Vollständige Feldliste (${felder.length})</summary><ul class="mut" style="font-size:13px;margin:0 0 0 18px;padding:0">${felder.map(([k, t]) => `<li><b>${esc(k)}</b>: ${esc(t)}</li>`).join("")}</ul></details>` : ""}
 <p class="mut" style="font-size:13px">Nie enthalten: Aufgabentitel, Gedächtnis, Chats, Namen, Kundendaten, Beträge, Zugangsdaten.</p>
-<div class="row"><button data-a="agZfFrei" disabled aria-disabled="true">Freigeben (ausgeschaltet)</button><button data-a="agZfWiderruf">Widerrufen und löschen</button></div></div>`;
+${frage}<div class="row">${frage ? "" : knopf}<button data-a="agZfWiderruf">Widerrufen und löschen</button></div></div>`;
 }
 async function auftragAction(a, id, b) {
   let msg = "";
@@ -142,9 +222,44 @@ async function auftragAction(a, id, b) {
     } else if (a === "agAufClaude") {
       await act("agent.claude_koppeln", "gruender", () => auftragClaudeKoppeln());
       msg = "Claude-Postfach gekoppelt";
+    } else if (a === "agZfFrei") {
+      // erster Schritt: nur Bestätigungsabfrage anzeigen (nichts senden)
+      AUF.zfFrage = true;
+      AUF.zfFehler = null;
+      agentLocal();
+      setTimeout(() => ($("#agZfFrage") || {}).scrollIntoView && $("#agZfFrage").scrollIntoView({ block: "center" }), 50);
+      return true;
+    } else if (a === "agZfNein") {
+      AUF.zfFrage = false;
+      agentLocal("Freigabe abgebrochen – nichts übertragen");
+      return true;
+    } else if (a === "agZfJa" || a === "agZfJetzt") {
+      AUF.zfFrage = false;
+      try {
+        if (a === "agZfJa") {
+          const r = await act("agent.zf_freigeben", "gruender", () => agentCall("zusammenfassung", { aktion: "freigeben" }));
+          if (r && r.refused) throw new Error(r.error);
+          AUF.zf = await agentCall("zusammenfassung", { aktion: "status" });
+        }
+        const s2 = await zfSenden(S, Date.now(), { erzwingen: true });
+        if (!s2.ok) throw new Error(s2.grund || "nicht übertragen");
+        AUF.zfFehler = null;
+        msg = a === "agZfJa" ? "Freigegeben und übertragen (Prüfsumme " + (s2.hash || "–") + ")" : "Übertragen (Prüfsumme " + (s2.hash || "–") + ")";
+      } catch (e) {
+        AUF.zfFehler = zfFehlerText(e);
+        msg = a === "agZfJa" && AUF.zf && AUF.zf.an ? "Freigegeben, aber Übertragung fehlgeschlagen – siehe Hinweis" : "Nicht möglich – siehe Hinweis";
+      }
     } else if (a === "agZfWiderruf") {
-      const r = await act("agent.zf_widerrufen", "gruender", () => agentCall("zusammenfassung", { aktion: "widerrufen" }));
-      msg = r && r.geloescht ? "Widerrufen – gespeicherte Zusammenfassung gelöscht" : "Widerrufen";
+      AUF.zfFrage = false;
+      try {
+        const r = await act("agent.zf_widerrufen", "gruender", () => agentCall("zusammenfassung", { aktion: "widerrufen" }));
+        await kvPut("zf-gesendet", null).catch(() => {});
+        AUF.zfFehler = null;
+        msg = r && r.geloescht ? "Widerrufen – beim Agenten gelöscht, es wird nichts mehr übertragen" : "Widerrufen";
+      } catch (e) {
+        AUF.zfFehler = zfFehlerText(e);
+        msg = "Widerruf nicht möglich – siehe Hinweis";
+      }
     } else return false;
   } catch (e) {
     msg = "Nicht möglich: " + e.message;

@@ -230,7 +230,7 @@ Ein Konnektor ist ein Modul `run(type, args)`. Seine Zugänge liegen nur als Wor
 1. Leases zurücksetzen
 2. Veränderungen erkennen: Störung, wiederkehrende Störung, Webseiten-Sicherheit, Kunden-App im Store,
    Besucher-Veränderung, erste Einnahmen, überfällige Kundenanfragen, Lagebild täglich, Erfolgsprüfung montags,
-   Befunde der Zusammenfassung (nur wenn freigegeben, derzeit aus)
+   Befunde der Zusammenfassung (nur wenn vom Gründer freigegeben)
 3. Nicht mehr Nötiges schließen
 4. Planen und prüfen
 5. Ausführen oder an Claude bzw. die App übergeben
@@ -257,7 +257,24 @@ Höchstens 3 offene und 4 neue Claude-Aufträge je Tag.
 **Endpunkte** (Zugang wie bisher, nur Tresor des Gründers):
 - `auftraege` mit den Aktionen liste, abbrechen, app_holen und app_ergebnis
 - `claude/koppeln`, `claude/entkoppeln`
-- `zusammenfassung` mit den Aktionen status, widerrufen, freigeben und speichern; freigeben und speichern derzeit 423
+- `zusammenfassung` mit den Aktionen status, widerrufen, freigeben und speichern; speichern nur mit gültiger Freigabe
+  (sonst 422), bei `ZF_AKTIV = false` 423
+
+**Ab Agent 1.6.1 (14.12.2026): Zusammenspiel korrigiert** (gefunden mit einer 3-Tage-Simulation des echten Agenten):
+- **Keine Scheinaktivität:** Einmalige Befunde (Kunden-App im Store, Webseiten-Sicherheit) wurden nach Abschluss alle
+  12 Stunden neu angelegt (in 3 Tagen 4- bzw. 6-mal). Jetzt merkt sich der Agent den erledigten Zustand 60 Tage
+  (`fertig:`); nur eine echte Veränderung erzeugt einen neuen Auftrag. Bestehende erledigte Aufträge aus 1.6.0 werden
+  einmalig nachgeschlagen.
+- **Parallele Delegation:** Ein delegierter Schritt blockierte die folgenden (die Claude-Recherche wartete, bis die App
+  ihren Teil abgeholt hatte). Unabhängige Schritte laufen jetzt weiter.
+- **Keine doppelten Eingangseinträge:** Der Webseiten-Befund nutzt den vorhandenen Vorgang der Webseiten-Prüfung;
+  „Kunden-App erstmals im App Store“ geht in der Entscheidungsvorlage auf.
+- **Eingang aufräumen:** Hinweise des Agenten aus Aufträgen, deren Ursache nicht mehr besteht, erledigt er selbst
+  (höchstens 10 je Lauf, protokolliert). Entscheidungen, E-Mail- und Kundenservice-Vorgänge bleiben unberührt.
+- **Nachweis der Zusammenarbeit:** tägliche Einordnung des Lagebilds durch den KI-Worker (nur Zahlen und Kategorien,
+  Teil des Tageslimits von 6); `auftraege` liefert `zusammenarbeit` (KI letzter Aufruf/erfolgreich, Claude letzte
+  Sitzung, App letzter Abruf); die App zeigt das unter Aufträge › Zusammenarbeit.
+- Zusammenfassung v2 verfügbar, Übertragung nur nach persönlicher Freigabe (siehe `docs/AGENT-ZUSAMMENFASSUNG.md`).
 
 Ohne Herkunftsangabe, mit Mengenbegrenzung und 423 bei Not-Aus:
 - `claude/(sitzung|auftraege|annehmen|ergebnis|abbrechen)`

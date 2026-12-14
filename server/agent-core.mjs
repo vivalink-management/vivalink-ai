@@ -23,7 +23,7 @@ import { emailBereit, emailAbruf, emailStatus, googleStart, googleRueckruf, goog
 import { stripeJob, webStatJob, datenAntwort, fingerabdruck, stripeAktiv, FEHLER_ARTEN } from "./agent-daten.mjs";
 import { kreislauf, kiAgentClient, kiNachweis, uebersicht, gruenderAbbrechen, appHolen, appErgebnis, claudeKoppeln, claudeEntkoppeln, claudeSitzung, claudeSitzungOk, claudeAuftraege, claudeAnnehmen, claudeErgebnis, claudeAbbrechen, OFFENSTATUS } from "./agent-auftrag.mjs";
 import { zfStatus, zfFreigeben, zfSpeichern, zfWiderrufen, ZF_AKTIV } from "./zusammenfassung.mjs";
-export const AGENT_VERSION = "1.6.0";
+export const AGENT_VERSION = "1.6.1";
 
 /* Bereiche: Standardstufe und Obergrenze */
 export const AREAS = {
@@ -695,6 +695,13 @@ const KIT = Object.freeze({
     return w ? webPruefung(c, w, { probe, createItem, resolveIdem, eigeneDomains: eigeneDomains(c.env) }) : { ok: false, text: "keine Webseite eingetragen" };
   },
   kiAgent: (c, zweck, messages) => kiAgentClient(c.fetch)(c, zweck, messages),
+  // ab 1.6.1: eigenen Hinweis-Vorgang erledigen (Aufräumen); true, wenn erledigt
+  vorgangErledigen: async (c, idem, grund) => {
+    const it = await c.store.openByIdem(idem);
+    if (!it || it.status !== "offen") return false;
+    await resolveIdem(c, idem, grund);
+    return true;
+  },
 });
 
 /* ---------- Ein Lauf (Zeitplan alle 15 Minuten bzw. manuell) ---------- */
@@ -983,7 +990,7 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
       return json(r.status, r.body);
     }
     if (what === "zusammenfassung") {
-      // ab 1.6.0: datensparsame Zusammenfassung v2 – Übertragung serverseitig AUS (423), Widerruf immer möglich
+      // ab 1.6.0: datensparsame Zusammenfassung v2; ab 1.6.1 verfügbar, Übertragung nur nach persönlicher Freigabe, Widerruf immer möglich
       const aktiv = ZF_AKTIV;
       if (!b.aktion || b.aktion === "status") return json(200, await zfStatus(c.store, now, aktiv));
       if (b.aktion === "widerrufen") {

@@ -1,5 +1,18 @@
 # Änderungsprotokoll
 
+## 2.41.1 (14.12.2026) – Zusammenfassung freigeben, Zusammenspiel App/Agent/KI/Claude korrigiert
+
+- **Zusammenfassung v2:** „Freigeben“ war deaktiviert und ohne Sendeweg (Ursache des Gründer-Befunds). Jetzt:
+  Bestätigungskarte → Freigabe → sofortige Übertragung (nur Kategorien und Zahlen); Erneuerung höchstens alle
+  12 Stunden; Status mit „freigegeben seit“, letzter Übertragung und Prüfsumme; Widerruf löscht beim Agenten und beendet
+  das Senden; verständliche Fehlermeldungen (ausgeschaltet, nicht erreichbar, Freigabe abgelaufen, abgelehnt).
+  Ohne persönliche Freigabe wird nichts übertragen.
+- **Agent 1.6.1:** erledigte einmalige Befunde werden nicht alle 12 Stunden neu angelegt; delegierte Schritte
+  blockieren einander nicht mehr (Claude-Recherche sofort); keine doppelten Eingangseinträge; Hinweise mit behobener
+  Ursache erledigt der Agent selbst; tägliche KI-Einordnung im Lagebild; Nachweis der Zusammenarbeit (KI, Claude, App).
+- **App:** Aufträge › Zusammenarbeit zeigt, wann KI-Worker, Claude und App zuletzt mit dem Agenten gearbeitet haben.
+- Keine neuen Rechte, keine Kosten, kein neues Datenformat; Ende-zu-Ende-Verschlüsselung unverändert.
+
 ## 2.41.0 (11.12.2026) – Zentrale Auftragswarteschlange, Management-Kreislauf im Agenten, Claude-Kanal, Zusammenfassung v2
 
 - **Agent 1.6.0 als zentraler Taktgeber** (`server/agent-auftrag.mjs`, `server/agent-auftrag-store.mjs`, neu):
