@@ -183,19 +183,23 @@ function lsgVorbereitet(f, T = S) {
     const ok = E.filter((x) => x.e.text);
     const teile = E.slice(0, 3).map((x) => (x.e.vorschlag ? `„${x.m.title}“: ${x.e.text}` : x.e.text ? `„${x.m.title}“: Inhalt aus dem bestätigten Eintrag „${x.e.quelle}“` : `„${x.m.title}“ – es fehlt: ${x.e.fehlt}`));
     if (!ok.length) return { fehlt: teile.join(" · ") };
-    return {
-      t: teile.join(" · ").replace(/\.$/, "") + ". Übernommene Texte gelten als Einschätzung, bis du sie bestätigst.",
-      label: "Ergänzungen übernehmen",
-      apply: (T2) =>
-        ok.reduce((n, x) => {
+    const fuelle = (L2) => (T2) =>
+        L2.reduce((n, x) => {
           const m = (T2.memory || []).find((y) => y.id === x.m.id);
           if (!m || !memIncomplete(m)) return n;
           m.text = x.e.text;
           m.status = "estimate";
-          m.changeReason = x.e.vorschlag ? "Zielvorschlag der App aus " + x.e.quelle + " (übernommen durch dich, noch nicht bestätigt)" : "Ergänzt aus dem bestätigten Eintrag „" + x.e.quelle + "“ (vorbereitet von der App, übernommen durch dich)";
+          m.changeReason = x.e.vorschlag ? "Zielvorschlag der App aus " + x.e.quelle + " (übernommen durch dich, noch nicht bestätigt)" : "Ergänzt aus dem bestätigten Eintrag „" + x.e.quelle + "“ (vorbereitet von der App, übernommen " + (x.kat ? "mit deiner Kategorie-Freigabe" : "durch dich") + ")";
           touch(m);
           return n + 1;
-        }, 0),
+        }, 0);
+    const best = ok.filter((x) => !x.e.vorschlag).map((x) => ({ ...x, kat: true }));
+    return {
+      t: teile.join(" · ").replace(/\.$/, "") + ". Übernommene Texte gelten als Einschätzung, bis du sie bestätigst.",
+      label: "Ergänzungen übernehmen",
+      apply: fuelle(ok),
+      // ab 2.44: unter einer Kategorie-Freigabe nur Inhalte aus bestätigten Einträgen – nie Zielvorschläge der App
+      applyKat: best.length ? fuelle(best) : null,
     };
   }
   if (f.id === "g-wid") {

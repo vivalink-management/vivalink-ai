@@ -106,7 +106,7 @@ async function demoAction(a) {
     await save();
     tab = "studio";
     render();
-    return toast(r.added.length + " Demo-Beiträge mit Grafiken im Studio");
+    return toast(r.added.length + " Demo-Beiträge mit Grafiken in Insta");
   }
   if (a === "demoLoad" || a === "demoReset") {
     if (window._dm !== a) {

@@ -239,6 +239,9 @@ for (const small of [false, 375, 320]) {
       await nav(page, "more");
       await page.click('button[data-a="auto"]');
       await check("Autonomie");
+      // ab 2.44: Kategorie-Freigaben aufgeklappt (Erklärungen, Dauer-Auswahl, Einschalten)
+      for (const d of await page.locator("#auKat details.kat summary").all()) await d.click();
+      await check("Autonomie/Kategorie-Freigaben");
       await page.click('#sheet button[data-a="close"]');
       await page.click('button[data-a="sync"]');
       await check("Synchronisierung");

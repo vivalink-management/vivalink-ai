@@ -9,7 +9,7 @@
 
 /* Vorhandene Mittel (nur, was die App sicher weiß – keine Zahlen, keine Zugangsdaten) */
 const RESOURCES =
-  "Vorhandene Mittel ohne Zusatzkosten: diese Management-App (Aufgaben, Kennzahlen, Gedächtnis, Instagram-Studio mit Monatsplan und fertigen Entwürfen, Wochenbericht, Maßnahmenkontrolle, Arbeitsaufträge an ChatGPT/Claude), die Vivalink-App mit Verwaltung (Rork, Supabase), die Webseite vivalink.me, Instagram, kostenlose Cloudflare-Dienste und die bestehenden Abos ChatGPT Plus und Claude Pro (Texte, Konzepte, Grafiken, Analysen, Programmierhilfe). Knappste Ressource ist die Zeit des Gründers (arbeitet allein).";
+  "Vorhandene Mittel ohne Zusatzkosten: diese Management-App (Aufgaben, Kennzahlen, Gedächtnis, Insta-Bereich (Instagram) mit Monatsplan und fertigen Entwürfen, Wochenbericht, Maßnahmenkontrolle, Arbeitsaufträge an ChatGPT/Claude), die Vivalink-App mit Verwaltung (Rork, Supabase), die Webseite vivalink.me, Instagram, kostenlose Cloudflare-Dienste und die bestehenden Abos ChatGPT Plus und Claude Pro (Texte, Konzepte, Grafiken, Analysen, Programmierhilfe). Knappste Ressource ist die Zeit des Gründers (arbeitet allein).";
 const QUALITY_RULES = [
   "Kostenlos zuerst: Prüfe immer zuerst Lösungen mit den vorhandenen Mitteln (0 €). Kostenpflichtiges nur, wenn es klar mehr bringt – dann mit Begründung, warum die kostenlose Lösung nicht reicht.",
   "Kosten nie pauschal: Jeder Betrag braucht eine nachvollziehbare Rechnung als [Annahme] (Menge × Preis, z. B. „7 Tage × 5 € = 35 €“) oder eine Quelle. Ohne Grundlage: „Kosten unbekannt – vorher Angebot einholen“. Zeitaufwand in Stunden.",

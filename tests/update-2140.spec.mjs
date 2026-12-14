@@ -5,7 +5,7 @@
 import { test, expect } from "@playwright/test";
 import { APP, SCHEMA } from "./version.mjs";
 import { spawn } from "node:child_process";
-import { ready, reloadReady, state, swReady, abgeschottet } from "./helpers.mjs";
+import { ready, reloadReady, state, swReady, abgeschottet, nav } from "./helpers.mjs";
 import { v2State } from "./fixtures.mjs";
 
 test.use({ serviceWorkers: "allow" });
@@ -98,7 +98,7 @@ test("2.13.1 → 2.14 → Rückbau → 2.14: Arten, Ersetzen mit Verlauf, Lösch
   s = await state(page);
   expect(s.memory).toEqual(mem);
   expect(s.metrics).toEqual(metrics);
-  await page.click('nav button[data-id="memory"]');
+  await nav(page, "memory");
   await expect(page.locator("#app")).toContainText("Testpräferenz: keine bezahlte Werbung");
   await expect(page.locator("#app")).toContainText("Testentscheidung: Treffen mittwochs");
   await page.click('nav button[data-id="home"]');

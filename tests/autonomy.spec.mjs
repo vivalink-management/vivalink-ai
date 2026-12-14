@@ -42,7 +42,8 @@ test("Freigaben nur durch den Gründer: Zyklus gibt nie automatisch frei – auc
   }));
   expect(r.auto).toMatchObject({ ok: false, why: expect.stringContaining("nur durch dich") });
   expect([r.chat, r.gruender]).toEqual([false, true]); // bewusst durch dich: weiterhin möglich
-  expect(r.grantable).toEqual([]);
+  // ab 2.44 nur die vier internen Kategorie-Freigaben (Auftrag des Gründers 14.12.2026) – nie Freigeben oder Veröffentlichen
+  expect(r.grantable).toEqual(["kat.fristen", "kat.wissen", "kat.widerspruch", "kat.entwuerfe"]);
   expect(r.frozen).toBe(true);
   expect(r.add).toMatchObject({ ok: false });
   expect(r.pending).toBe(0); // kein Vorschlag „Automatische Freigabe erlauben?“ mehr

@@ -413,6 +413,20 @@ Testaufträge werden getrennt gezählt (`test_…`). Der Geschäftserfolg steht 
   endet er als „nicht mehr erforderlich“.
 - **Zusammenfassung:** eine ältere (`erstellt` kleiner als gespeichert) wird abgelehnt – neuere Daten bleiben.
 
+## 8d. Ab Agent 1.9.0: Integrationstest je KI-Version, überholte Tests
+
+- **Kennung je KI-Version** (`testKennung`): Der Integrationstest heißt `<Agent-Version>+ki<KI-Version>` (z. B.
+  `1.9.0+ki1.1.1`). Die KI-Version liest der Agent höchstens alle 6 Stunden aus `KI_URL/v1/ki/status` (Meta
+  `ki:versionStand`, auch beim täglichen Gesundheitscheck); bei Fehlern bleibt die letzte bekannte Version. Wird ein
+  neuer KI-Worker bereitgestellt, entsteht dadurch automatisch genau ein neuer Integrationstest (keine Duplikate:
+  Meta `integrationstest:<Kennung>`).
+- **Überholte Tests** (`testsUeberholen`): Ältere, noch offene Integrationstests und ihre Teilschritte enden beim Anlegen
+  eines neueren mit `nicht_mehr_noetig` (bzw. `abgebrochen`, wenn nur dieser Übergang erlaubt ist) und der Prüfung
+  `{ ok: false, art: "ueberholt" }` – nie als Erfolg. Bereits ausgeführte oder geprüfte Tests bleiben unverändert;
+  der Verlauf bleibt erhalten. Zählung `test_veraltet` (Autonomiekennzahlen „davon überholt“), getrennt von
+  Geschäftsarbeit. Die App zeigt solche Aufträge mit dem Kennzeichen „überholt“.
+- Keine neuen Rechte, Routen oder Bindungen; Not-Aus, Rückgängig und Widerruf unverändert.
+
 ## 9. Bereitstellung (nur nach Freigabe)
 
 ### Agent 1.4.0 (vorbereitet, nicht bereitgestellt)

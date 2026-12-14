@@ -805,10 +805,10 @@ async function localAnswer(chat, text) {
       const [mo, so] = weekBounds(/diese woche/i.test(text) ? 0 : 1);
       const ym = mo.slice(0, 7);
       const slots = planSlots(ym).concat(so.slice(0, 7) !== ym ? planSlots(so.slice(0, 7)) : []).filter((s) => s.date >= mo && s.date <= so && s.date >= today()).slice(0, n);
-      if (!slots.length) blocks.push({ k: "hinweis", t: "Für diesen Zeitraum gibt es keine freien Termine im Instagram-Rhythmus (Studio › Einstellungen)." });
+      if (!slots.length) blocks.push({ k: "hinweis", t: "Für diesen Zeitraum gibt es keine freien Termine im Instagram-Rhythmus (Insta › Einstellungen)." });
       else actions.push({ type: "drafts", args: { n: slots.length, slots, label: fmt(mo) + "–" + fmt(so) } });
       if (slots.length && slots.length < n) blocks.push({ k: "hinweis", t: `Nur ${slots.length} freie Termine im Rhythmus – ich lege nicht mehr an als geplant.` });
-      if (slots.length) blocks.push({ k: "hinweis", t: "Texte schreibe ich im lokalen Modus nicht. Im Studio kannst du sie ergänzen oder unter „Aufträge“ von ChatGPT/Claude schreiben lassen; jeder Entwurf durchläuft die Faktenprüfung." });
+      if (slots.length) blocks.push({ k: "hinweis", t: "Texte schreibe ich im lokalen Modus nicht. In Insta kannst du sie ergänzen oder unter „Aufträge“ von ChatGPT/Claude schreiben lassen; jeder Entwurf durchläuft die Faktenprüfung." });
     } else if (k === "merken") {
       const t = stripCmd(text, /^(bitte )?(merk(e)? dir|speicher(e)? (dir|im gedächtnis)|notier(e)? dir)\s*[:,]?\s*(dass\s*)?/i);
       if (t.length < 3) blocks.push({ k: "hinweis", t: "Was soll ich mir merken?" });

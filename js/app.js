@@ -551,7 +551,7 @@ document.addEventListener("click", async (e) => {
     if (!x || x.ok === false) return toast((x && x.error) || "Befund nicht mehr aktuell");
     await save();
     render();
-    toast("Maßnahme freigegeben · Prüfung am " + fmt(x.measure.checkAt) + (x.measure.postId ? " · Instagram-Entwurf im Studio" : ""));
+    toast("Maßnahme freigegeben · Prüfung am " + fmt(x.measure.checkAt) + (x.measure.postId ? " · Instagram-Entwurf in Insta" : ""));
   } else if (a === "msrOut") {
     if (finishMeasure(id, b.dataset.v)) {
       await save();
@@ -570,7 +570,13 @@ document.addEventListener("click", async (e) => {
     render();
     scrollTo(0, 0);
     if (!dsVergleich()) toast("Titel der Startseite nicht gefunden – Vergleich nicht möglich.");
-  } else if (a === "dsEnde") render();
+  } else if (a === "dsTiefer") {
+    // Probe G (nur Anzeige, nicht gespeichert): Inhalt tiefer, um die Lage unter der Statusleiste als Ursache zu prüfen
+    document.documentElement.classList.toggle("ds-tiefer");
+    render();
+    scrollTo(0, 0);
+    dsVergleich();
+  } else if (a === "dsEnde") document.documentElement.classList.remove("ds-tiefer"), render();
   else if (a === "cpDiag") {
     const t = $("#diagTxt");
     try {

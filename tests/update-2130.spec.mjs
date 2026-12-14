@@ -5,7 +5,7 @@
 import { test, expect } from "@playwright/test";
 import { APP, SCHEMA } from "./version.mjs";
 import { spawn } from "node:child_process";
-import { ready, reloadReady, state, swReady, abgeschottet } from "./helpers.mjs";
+import { ready, reloadReady, state, swReady, abgeschottet, nav } from "./helpers.mjs";
 import { v2State } from "./fixtures.mjs";
 
 test.use({ serviceWorkers: "allow" });
@@ -94,7 +94,7 @@ test("2.12.1 → 2.13 → Rückbau → 2.13: Profil und Playbook-Freigabe, Chats
   await switchTo(page, port, V2121, "2.12.1");
   s = await state(page);
   expect(s.memory).toEqual(mem);
-  await page.click('nav button[data-id="memory"]');
+  await nav(page, "memory");
   await expect(page.locator("#app")).toContainText("Unternehmensprofil für die KI"); // in 2.12.1 als normaler Eintrag sichtbar
   await page.click('nav button[data-id="ai"]');
   // wieder 2.13: Profil weiterhin freigegeben und genutzt, Playbook freigegeben

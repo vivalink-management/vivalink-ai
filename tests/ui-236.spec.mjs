@@ -7,7 +7,7 @@ import { v2State } from "./fixtures.mjs";
 
 const day = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString("sv-SE");
 
-test("Startseite: keine Bereichskacheln, Reihenfolge Entscheidungen/Heute → Kennzahlen → Systeme → Meetup → Empfehlungen; überfällige Aufgabe nur einmal ausführlich", async ({ page }) => {
+test("Startseite: keine Bereichskacheln, Reihenfolge Entscheidungen/Heute → Kennzahlen → Meetup → Empfehlungen (ab 2.44 ohne „Systeme“); überfällige Aufgabe nur einmal ausführlich", async ({ page }) => {
   const g = await guard(page);
   const s = v2State();
   s.tasks.push({ id: "od1", title: "Überfällige Testaufgabe", prio: "hoch", area: "Ziele", due: day(-3), done: false, updatedAt: Date.now() });
@@ -20,8 +20,8 @@ test("Startseite: keine Bereichskacheln, Reihenfolge Entscheidungen/Heute → Ke
   expect(pos("Auf einen Blick")).toBeGreaterThanOrEqual(0);
   expect(pos("Heute zu tun")).toBeGreaterThan(pos("Auf einen Blick"));
   expect(pos("Kennzahlen")).toBeGreaterThan(pos("Heute zu tun"));
-  expect(pos("Systeme")).toBeGreaterThan(pos("Kennzahlen"));
-  expect(pos("Empfehlungen")).toBeGreaterThan(pos("Systeme"));
+  expect(pos("Systeme")).toBe(-1); // ab 2.44: Agent, Synchronisierung, Finanzen nur unter „Mehr“
+  expect(pos("Empfehlungen")).toBeGreaterThan(pos("Kennzahlen"));
   // die überfällige Aufgabe steht unter „Heute zu tun“ (Tippen öffnet sie) und nicht noch einmal als Empfehlung
   const row = page.locator('#today [data-a="editTask"][data-id="od1"]');
   await expect(row).toHaveCount(1);

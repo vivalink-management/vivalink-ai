@@ -1,5 +1,5 @@
 /* Phase 3, Schritt 5 (ab 2.16): Schwere technische Störungen früh erkennen und an Claude weitergeben – kostenlos, über das
-   vorhandene Aufgaben-Postfach (Worker unverändert). Eine geplante Claude-Aufgabe prüft zweimal täglich, ob eine Meldung
+   vorhandene Aufgaben-Postfach (Worker unverändert). Eine geplante Claude-Aufgabe prüft (ab 2.44 viermal täglich), ob eine Meldung
    vorliegt, analysiert sie, behebt sie auf einem eigenen Zweig mit Tests und meldet zurück („stoerung“). Nie Merge, nie
    Veröffentlichung, keine Änderungen an produktiven Systemen.
    Schutz vor Wiederholung, Schleifen und Verbrauch:

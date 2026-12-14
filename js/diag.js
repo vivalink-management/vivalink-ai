@@ -305,6 +305,10 @@ function dsVergleich(doc = document) {
   box.innerHTML =
     '<div class="mut" style="font-size:12px">Vergleich unter dem echten Titel (gleiche Ebene). Welche Zeile wirkt so unscharf wie der Titel oben, welche schärfer? Auch einmal kurz scrollen und erneut ansehen.</div>' +
     DS_VARIANTEN.map(([n, st]) => `<div style="margin:6px 0"><div class="mut" style="font-size:12px">${n}</div><div class="dsv" style="font-size:17px;font-weight:800;line-height:22px;${st}">Vivalink Management AI</div></div>`).join("") +
+    // ab 2.44: „Vivalink Management AI“, „Aufgaben“ und „Neu“ wirken unscharf – gemeinsam ist nur die Lage direkt unter der
+    // Statusleiste. Probe G verschiebt den ganzen Inhalt vorübergehend 48 Punkte tiefer (nicht gespeichert): Wirkt der Titel
+    // dann scharf, liegt die Ursache am oberen Bildschirmrand (iOS), nicht an Schrift oder Ebenen.
+    `<div class="mut" style="font-size:12px;margin-top:6px">G – Abstand zum oberen Rand: Titel liegt ${Math.round(h.getBoundingClientRect().top)} Punkte unter der Oberkante.</div><button class="s" data-a="dsTiefer">${doc.documentElement.classList.contains("ds-tiefer") ? "Probe G beenden" : "Probe G: Inhalt 48 Punkte tiefer"}</button> ` +
     '<button data-a="dsEnde">Vergleich beenden</button>';
   h.closest(".hdr").after(box);
   return true;

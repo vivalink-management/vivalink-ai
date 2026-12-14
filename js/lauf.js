@@ -195,11 +195,39 @@ async function laufOnce(opt, T) {
     else if (vb && vb.apply) R.vorbereitet.push({ fid: f.id, t: f.title, d: vb.t, label: vb.label });
     else if ((vb && vb.fehlt) || f.wait) R.wartet.push({ t: f.title, d: "es fehlt: " + ((vb && vb.fehlt) || f.wait) });
     else if (KX_LUECKE.test(f.title)) R.wartet.push({ t: f.title, d: "Angaben von dir nötig: " + f.action + (P && P.vorhanden ? " (Aufgabe vorhanden: „" + P.vorhanden.title + "“)" : "") });
-    else if (f.g === "studio" && /freigabe/i.test(f.title)) R.nichtErlaubt.push({ t: f.title, d: "Freigeben und veröffentlichen nur durch dich – vorher die Prüfhinweise im Studio beachten." });
+    else if (f.g === "studio" && /freigabe/i.test(f.title)) R.nichtErlaubt.push({ t: f.title, d: "Freigeben und veröffentlichen nur durch dich – vorher die Prüfhinweise in Insta beachten." });
     else if (f.g === "studio" && !/marke|profil/i.test(f.title)) R.nichtErlaubt.push({ t: f.title, d: "Veröffentlichen nur durch dich. Entwürfe lege ich selbst an, sobald ein bestätigter Anlass vorliegt (z. B. Meetup mit Datum und Ort)." });
     else if (aussen) R.nichtErlaubt.push({ t: f.title, d: "Außenwirkung – nur durch dich. " + (P && P.vorhanden ? "Aufgabe vorhanden: „" + P.vorhanden.title + "“." : "Lösungsweg steht unter „Empfehlungen“.") });
     else if (f.g === "task") R.nichtErlaubt.push({ t: f.title, d: "Die Aufgaben selbst erledigst du; Fristen und Reihenfolge habe ich geprüft." });
     else R.nichtErlaubt.push({ t: f.title, d: "Entscheidung bei dir: " + (P && P.optionen && P.optionen.length ? P.optionen.join(" / ") : f.action) });
+  }
+  // ab 2.44: Kategorie-Freigaben – vorbereitete Lösungen genau der Kategorien übernehmen, die der Gründer eingeschaltet hat
+  // (je Hinweis nur die passende Kategorie; ein Rückgängig-Punkt; Ergebnis am Datenstand geprüft; nie bei Not-Aus)
+  if (tun && typeof katFuer === "function") {
+    const K = R.vorbereitet.filter((x) => katFuer(x.fid) && activeGrant(katFuer(x.fid), T));
+    if (K.length && (await makeUndoPoint("Vor Übernahme mit Kategorie-Freigabe (Management-Lauf)"))) {
+      for (const x of K) {
+        const kat = katFuer(x.fid);
+        FIND_MEMO = null;
+        const f = findings().find((y) => y.id === x.fid);
+        const vb = f && lsgVorbereitet(f, T);
+        const fn = vb && ("applyKat" in vb ? vb.applyKat : vb.apply);
+        if (!fn) continue;
+        const r = await act(kat, "auto", () => {
+          const n = fn(T);
+          return { ok: n > 0, n, detail: GRANTABLE[kat].n + ": " + str(x.t, 60) + " (" + n + " geändert)" };
+        });
+        if (!r || !r.ok) {
+          if (r && r.refused) x.d += " – Kategorie-Freigabe greift nicht: " + r.error;
+          continue;
+        }
+        FIND_MEMO = null;
+        const weg = !findingsCalc().some((y) => y.id === x.fid);
+        if (typeof lernNotiz === "function") lernNotiz(x.fid, weg ? 2 : 1);
+        R.vorbereitet = R.vorbereitet.filter((y) => y !== x);
+        R.erledigt.push({ t: x.t + " – selbst übernommen", d: "Kategorie-Freigabe „" + GRANTABLE[kat].n + "“: " + x.d, kat, pruef: () => (weg ? "geprüft: Hinweis danach erledigt" : "teilweise: Hinweis besteht weiter"), rueck: "über „Mehr › Daten › Rückgängig“" });
+      }
+    }
   }
   // Agent-Eingang: Belege und Webseite (nur Anzahl – Inhalte bleiben im Eingang)
   if (typeof belegOffen === "function" && belegOffen(T).length) {
@@ -270,6 +298,9 @@ function laufBloecke(R) {
   grp("wirksam", R.wirksam, (x) => x.t + " – " + x.d);
   if (!R.wirksam.length) B.push({ k: "hinweis", t: "Wirkung nachgewiesen: noch keine – Ausführen und Prüfen belegt keine Wirkung; dafür braucht es deine Auswertung einer Maßnahme." });
   if (R.vorbereitet.length) B.push({ k: "hinweis", t: "Mit „Alle übernehmen“ unten übernimmst du die vorbereiteten Lösungen mit einem Tipp (Rückgängig-Punkt wird vorher angelegt)." });
+  // ab 2.44: welche Kategorie-Freigabe diese Arbeit künftig selbst erledigen würde (nur Hinweis – eingeschaltet wird nur durch dich)
+  const kOff = typeof katFuer === "function" ? [...new Set(R.vorbereitet.map((x) => katFuer(x.fid)).filter((k) => k && !activeGrant(k)))] : [];
+  if (kOff.length) B.push({ k: "hinweis", t: "Selbst übernehmen könnte ich davon künftig mit einer Kategorie-Freigabe: " + kOff.map((k) => "„" + GRANTABLE[k].n + "“").join(", ") + " (Mehr › Autonomie; aus, bis du sie einschaltest).", d: 1 });
   return B;
 }
 /* Chat-Aktionen zum Lauf: erledigte Arbeiten (mit gezieltem Rückgängig) und EIN Sammel-Tipp für alle Vorbereitungen */

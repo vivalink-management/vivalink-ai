@@ -1,5 +1,42 @@
 # Änderungsprotokoll
 
+## 2.44.0 (14.12.2026) – Agent 1.9.0: Kategorie-Freigaben, Integrationstest je KI-Version, Navigation mit fünf Bereichen, Original-Logo
+
+- **Kategorie-Freigaben (Mehr › Autonomie):** vier interne Kategorien, alle **aus**, bis du sie einzeln einschaltest:
+  Fristen und Prioritäten ordnen, Gedächtnis und Markenprofil aus bestätigten Einträgen ergänzen, veraltete
+  Gedächtnis-Dubletten ersetzen, unveröffentlichte Instagram-Entwürfe aufräumen. Jede zeigt, was sie darf, welche Arbeit
+  sie dir abnimmt, Risiko, Rückgängig und Ausschlüsse. Sie ist befristet (höchstens 3 Monate) und begrenzt (20 je Woche),
+  jederzeit widerrufbar und schließt keine andere ein.
+  - Ist eine Kategorie eingeschaltet, übernimmt der Management-Lauf genau diese vorbereiteten Lösungen selbst. Dabei gilt:
+    Rückgängig-Punkt vorher, Aktionsprotokoll mit Kennung der Freigabe, Ergebnisprüfung, nichts bei Not-Aus.
+  - Zielvorschläge der App übernimmt die Kategorie nie selbst.
+  - Nie freigebbar: Veröffentlichen, E-Mails, Nachrichten, Zahlungen, Verträge, Strategie.
+  - Der Lauf-Bericht nennt, welche Kategorie eine vorbereitete Arbeit künftig selbst erledigen könnte.
+- **Agent 1.9.0:** Der Integrationstest läuft je KI-Version (`1.9.0+ki1.1.1`). Ein neuer KI-Worker löst automatisch
+  genau einen neuen Test aus.
+  - Ältere offene Tests (z. B. 1.8.0, 1.8.1) enden als „überholt“: nie als Erfolg, Verlauf bleibt erhalten, keine
+    Duplikate.
+  - Die Kennzahlen zeigen „davon überholt“, getrennt von Geschäftsarbeit.
+- **Navigation:** genau Start – Aufgaben – Insta – KI-Chat – Mehr, gleichmäßig verteilt.
+  - Das Gedächtnis liegt unter „Mehr“ (ganz oben, „‹ Mehr“ führt zurück). Alle Funktionen und internen Verweise bleiben.
+  - „Studio“ heißt sichtbar „Insta“; Daten und Funktionen sind unverändert.
+- **Startseite:** kein Abschnitt „Systeme“ mehr. Hintergrund-Agent, Synchronisierung und Finanzen gibt es nur unter
+  „Mehr“. Auf der Startseite erscheint nur eine Warnung mit Verweis, wenn der Agent angehalten oder nicht erreichbar ist
+  oder das Gerät abgemeldet wurde.
+- **App-Symbol:** neu erzeugt aus dem Original-Logo (`brand/vivalink-logo-original.png`, `scripts/icons-erzeugen.py`):
+  Bildmarke unverändert, exakt mittig auf reinem Weiß, gleiche Proportionen.
+  - Die Testversion behält ihr grünes V mit TEST-Kennzeichen (durch einen Test Byte für Byte geprüft).
+  - iOS übernimmt ein geändertes Symbol bei einer bereits installierten Home-Bildschirm-App nicht von selbst (siehe
+    `docs/ENTWICKLUNGSSTAND.md`).
+- **Unschärfe:** keine vermutete Korrektur. Neu ist die Probe G im Vergleich auf der Startseite (Inhalt vorübergehend
+  48 Punkte tiefer), um die Lage unter der Statusleiste als Ursache auf dem Gerät zu bestätigen oder auszuschließen
+  (`docs/DARSTELLUNG.md`).
+- **Claude-Zusammenarbeit:** Die geplante Claude-Aufgabe prüft Störungen und Agent-Aufträge jetzt viermal statt zweimal
+  täglich (7:37, 11:37, 19:37, 22:37 Uhr). Sie läuft im bestehenden Pro-Abo, ohne API und ohne direkten Aufruf. Leere
+  Läufe enden nach unter einer Minute.
+- Keine neuen Rechte außer den vier ausgeschalteten Kategorien, keine Kosten, kein neues Datenformat (SCHEMA 8).
+  Web Push bleibt aus; E2E und Zusammenfassungsumfang sind unverändert.
+
 ## Agent 1.8.1 (14.12.2026, ohne neue App-Version)
 
 - Der neue KI-Prüfaufruf (`/v1/agent/claude/ki-probe`) wurde nach der Bereitstellung von 1.8.0 von der Torprüfung des

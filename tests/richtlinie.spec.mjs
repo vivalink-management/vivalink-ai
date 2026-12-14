@@ -223,7 +223,9 @@ test.describe("App", () => {
     s.grants = [{ id: "gAlt1", action: "post.publish", until: "2099-01-01", max: 5, per: "woche", note: "", createdAt: 1, revokedAt: null, updatedAt: 1 }];
     await seed(page, { state: s });
     const r = await page.evaluate(() => ({ add: addGrant("post.publish", addDays(today(), 10), 1).ok, may: mayRun("post.publish", "auto").ok, opts: Object.keys(GRANTABLE) }));
-    expect(r).toEqual({ add: false, may: false, opts: [] }); // seit 2.24: gar keine automatischen Berechtigungen mehr
+    // seit 2.24: keine automatische Berechtigung für Freigeben oder Veröffentlichen. Ab 2.44 (Auftrag des Gründers 14.12.2026)
+    // gibt es nur die vier internen Kategorie-Freigaben – keine davon betrifft Veröffentlichen, Senden oder Zahlungen.
+    expect(r).toEqual({ add: false, may: false, opts: ["kat.fristen", "kat.wissen", "kat.widerspruch", "kat.entwuerfe"] });
     await page.click('nav button[data-id="more"]');
     await page.click('button[data-a="auto"]');
     await expect(page.locator("#sheet")).toContainText("Nicht mehr zulässig: Instagram-Beitrag, Reel oder Story selbst veröffentlichen");

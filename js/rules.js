@@ -385,24 +385,24 @@ function findingsCalc() {
       in7 = addDays(t, 7);
     // ab 2.39: fehlende Region nicht doppelt melden, wenn sie aus bestätigtem Wissen übernommen werden kann (Hinweis kx-region)
     const miss = brandMissing().filter((x) => !(x === "Region" && typeof kxRegion === "function" && kxRegion()));
-    if (miss.length) add("ig-brand", "studio", 1, "fakt", "Markenprofil für Instagram unvollständig", "Ergänze im Studio: " + miss.join(", ") + ".", ["Ohne diese Angaben verweisen Beiträge nur auf die Website."], "studio");
+    if (miss.length) add("ig-brand", "studio", 1, "fakt", "Markenprofil für Instagram unvollständig", "Ergänze in Insta: " + miss.join(", ") + ".", ["Ohne diese Angaben verweisen Beiträge nur auf die Website."], "studio");
     if (Number(t.slice(8)) >= 20 && !SP.some((p) => (p.date || "").startsWith(nm)))
-      add("ig-plan", "studio", 1, "fakt", "Instagram-Plan für " + new Date(nm + "-15T12:00").toLocaleDateString("de-DE", { month: "long" }) + " fehlt", "Erstelle im Studio den Monatsplan.", ["Für den nächsten Monat ist noch kein Beitrag geplant."], "studio");
+      add("ig-plan", "studio", 1, "fakt", "Instagram-Plan für " + new Date(nm + "-15T12:00").toLocaleDateString("de-DE", { month: "long" }) + " fehlt", "Erstelle in Insta den Monatsplan.", ["Für den nächsten Monat ist noch kein Beitrag geplant."], "studio");
     const wait = SP.filter((p) => p.status === "entwurf" && p.date && p.date >= t && p.date <= in7);
     // ab 2.37: wartende Entwürfe sind erst dringend, wenn der erste Termin in ≤ 2 Tagen liegt (vorher normale offene Freigabe)
     if (wait.length) {
       const nd = wait.reduce((a, p) => (p.date < a ? p.date : a), wait[0].date),
         fr = Math.round((new Date(nd + "T12:00") - new Date(t + "T12:00")) / 864e5);
-      add("ig-wait", "studio", fr <= 2 ? 2 : 1, "fakt", (wait.length === 1 ? "1 Instagram-Beitrag wartet" : wait.length + " Instagram-Beiträge warten") + " auf Freigabe", fr <= 2 ? "Prüfe und gib sie im Studio frei – der erste ist " + (fr === 0 ? "heute" : fr === 1 ? "morgen" : "übermorgen") + " geplant." : "Freigabe bis " + fmt(addDays(nd, -1)) + " genügt (erster Termin " + fmt(nd) + ").", wait.slice(0, 5).map((p) => `${fmt(p.date)}: ${p.title}`), "studio");
+      add("ig-wait", "studio", fr <= 2 ? 2 : 1, "fakt", (wait.length === 1 ? "1 Instagram-Beitrag wartet" : wait.length + " Instagram-Beiträge warten") + " auf Freigabe", fr <= 2 ? "Prüfe und gib sie in Insta frei – der erste ist " + (fr === 0 ? "heute" : fr === 1 ? "morgen" : "übermorgen") + " geplant." : "Freigabe bis " + fmt(addDays(nd, -1)) + " genügt (erster Termin " + fmt(nd) + ").", wait.slice(0, 5).map((p) => `${fmt(p.date)}: ${p.title}`), "studio");
       F[F.length - 1].frist = fr;
     }
     else if (!SP.some((p) => p.date && p.date >= t && p.date <= in7 && p.status !== "abgelehnt"))
-      add("ig-none", "studio", 1, "fakt", "Keine Instagram-Beiträge für die nächsten 7 Tage", "Erstelle Beiträge im Studio.", ["Für die nächsten 7 Tage ist nichts geplant."], "studio");
+      add("ig-none", "studio", 1, "fakt", "Keine Instagram-Beiträge für die nächsten 7 Tage", "Erstelle Beiträge in Insta.", ["Für die nächsten 7 Tage ist nichts geplant."], "studio");
     // ab 2.38: Entwürfe mit vergangenem Termin sammeln sich nicht an – zeitgebundene archivieren, zeitlose neu einplanen
     const alt = SP.filter((p) => p.status === "entwurf" && p.date && p.date < t && !p.demo);
     if (alt.length) add("ig-alt", "studio", 1, "fakt", pl(alt.length, "Instagram-Entwurf", "Instagram-Entwürfe") + " mit vergangenem Termin", "Vorbereitet: zeitgebundene (Meetup, Rückblick) archivieren, zeitlose auf die nächsten freien Termine legen.", alt.slice(0, 4).map((p) => `${fmt(p.date)}: ${p.title}`), "studio");
     const due = SP.filter((p) => p.status === "freigegeben" && p.date && p.date <= t);
-    if (due.length) add("ig-due", "studio", 2, "fakt", (due.length === 1 ? "1 freigegebener Beitrag ist" : due.length + " freigegebene Beiträge sind") + " zur Veröffentlichung fällig", "Im Studio öffnen → „Teilen (Instagram)“ → danach „Als veröffentlicht markieren“.", due.slice(0, 5).map((p) => `${fmt(p.date)} ${p.time}: ${p.title}`), "studio");
+    if (due.length) add("ig-due", "studio", 2, "fakt", (due.length === 1 ? "1 freigegebener Beitrag ist" : due.length + " freigegebene Beiträge sind") + " zur Veröffentlichung fällig", "In Insta öffnen → „Teilen (Instagram)“ → danach „Als veröffentlicht markieren“.", due.slice(0, 5).map((p) => `${fmt(p.date)} ${p.time}: ${p.title}`), "studio");
     const unr = SP.filter((p) => p.status === "veroeffentlicht" && !p.metrics && p.publishedAt && now - p.publishedAt > 3 * 864e5);
     if (unr.length) add("ig-rate", "studio", 1, "fakt", (unr.length === 1 ? "1 veröffentlichter Beitrag" : unr.length + " veröffentlichte Beiträge") + " ohne Ergebnisse", "Trage Reichweite und Interaktionen ein – daraus lernt die Planung.", unr.slice(0, 5).map((p) => p.title), "studio");
   }

@@ -8,7 +8,53 @@
    Handlung, die automatisch erlaubt werden kann; „Beiträge automatisch freigeben“ ist entfernt. Ältere Berechtigungen
    bleiben sichtbar und widerrufbar, wirken aber nie (grantAllows). Eine neue erteilbare Handlung braucht eine Entscheidung
    des Gründers, eine neue Version und Tests. */
-const GRANTABLE = Object.freeze({});
+/* ab 2.44 (Auftrag des Gründers 14.12.2026): Kategorie-Freigaben. Jede Kategorie deckt genau benannte, vorbereitete
+   interne Lösungen ab (fids = Hinweis-Kennungen aus lsgVorbereitet) – nie Veröffentlichen, Senden, Zahlen, Verträge oder
+   Strategie. Alle sind aus, bis der Gründer sie einzeln einschaltet; befristet (höchstens 3 Monate), begrenzt, widerrufbar.
+   Eine Kategorie schließt keine weitere ein: der Management-Lauf prüft je Hinweis genau die passende Kategorie. */
+const GRANTABLE = Object.freeze({
+  "kat.fristen": Object.freeze({
+    n: "Fristen und Prioritäten ordnen",
+    fids: Object.freeze(["t-od", "t-hn", "t-focus", "t-wk"]),
+    tut: "Neue Fristen für überfällige Aufgaben und für wichtige Aufgaben ohne Frist (höchstens 2 je Werktag, Abhängigkeiten beachtet); bei mehr als 3 hohen Aufgaben werden die übrigen auf „mittel“ gesetzt.",
+    spart: "Das Umplanen überfälliger Aufgaben und das Bestätigen jeder Fristen-Lösung im Management-Lauf.",
+    risiko: "Eine neue Frist passt nicht zu deinem Kalender. Möglicherweise erledigte, doppelte oder blockierte Aufgaben werden nicht verschoben, sondern dir zur Prüfung genannt.",
+    rueck: "Rückgängig-Punkt vor jeder Übernahme; Fristen und Prioritäten bleiben jederzeit änderbar.",
+    nie: "Keine Aufgabe wird gelöscht, als erledigt markiert oder neu angelegt; nichts mit Außenwirkung.",
+  }),
+  "kat.wissen": Object.freeze({
+    n: "Gedächtnis und Markenprofil aus bestätigten Einträgen ergänzen",
+    fids: Object.freeze(["g-leer", "kx-region"]),
+    tut: "Leere Gedächtniseinträge bekommen den Inhalt eines passenden bestätigten Eintrags (Status danach „Einschätzung“); eine fehlende Region im Markenprofil wird aus bestätigten Angaben eingetragen.",
+    spart: "Das Abschreiben bereits bestätigter Angaben in leere Einträge.",
+    risiko: "Der übernommene Eintrag passt nur teilweise. Er bleibt deshalb „Einschätzung“, bis du ihn bestätigst.",
+    rueck: "Rückgängig-Punkt vor jeder Übernahme; der Eintrag ist jederzeit änderbar.",
+    nie: "Keine Bestätigung in deinem Namen. Zielvorschläge der App ohne bestätigte Grundlage übernimmt sie nie selbst.",
+  }),
+  "kat.widerspruch": Object.freeze({
+    n: "Veraltete Gedächtnis-Dubletten ersetzen",
+    fids: Object.freeze(["g-wid"]),
+    tut: "Bei zwei Einträgen mit gleicher Überschrift und widersprüchlichem Inhalt gilt der neuere; der ältere wird als ersetzt markiert.",
+    spart: "Das Aufräumen doppelter, überholter Gedächtniseinträge.",
+    risiko: "Der neuere Eintrag ist nicht der richtige. Widersprüche bei unterschiedlichen Überschriften löst weiterhin nur du.",
+    rueck: "Der ältere Eintrag bleibt im Verlauf erhalten; Rückgängig-Punkt vor jeder Übernahme.",
+    nie: "Nichts wird gelöscht; keine Entscheidung, welche von zwei verschiedenen Angaben gilt.",
+  }),
+  "kat.entwuerfe": Object.freeze({
+    n: "Unveröffentlichte Instagram-Entwürfe aufräumen",
+    fids: Object.freeze(["ig-alt", "kx-rb"]),
+    tut: "Abgelaufene zeitgebundene, doppelte und unbelegte Entwürfe archivieren (Inhalt bleibt erhalten), überarbeitungsbedürftige markieren, zeitlose auf freie Termine legen.",
+    spart: "Das Aufräumen veralteter Entwürfe im Insta-Bereich.",
+    risiko: "Ein archivierter Entwurf wäre noch nützlich gewesen – er bleibt erhalten und lässt sich wiederherstellen.",
+    rueck: "Rückgängig-Punkt vor jeder Übernahme; archivierte Entwürfe bleiben gespeichert.",
+    nie: "Kein Freigeben, kein Veröffentlichen, kein Senden – Freigaben bleiben ausschließlich bei dir.",
+  }),
+});
+/* Was ohne Freigabe schon automatisch läuft (nur zur Anzeige – keine Berechtigung) und was nie freigebbar ist */
+const KAT_SCHON_AUTO = ["Eindeutige Datenfehler beheben (mit Rückgängig-Punkt)", "Interne Analysen, Lagebild und Lösungsvorbereitung", "Rechercheaufträge an Claude über das Aufgaben-Postfach (ohne Doppelaufträge)", "Hinweise mit vorhandenen Aufgaben verknüpfen"];
+const KAT_NIE = "Veröffentlichen, E-Mails, Direktnachrichten, Zahlungen, Erstattungen, Verträge, strategische Entscheidungen, Änderungen an Kunden-App, Kundendatenbank, Webseite oder Rork – dafür gibt es keine Kategorie.";
+/* Kategorie, die genau diesen Hinweis abdeckt (oder null) */
+const katFuer = (fid) => Object.keys(GRANTABLE).find((k) => GRANTABLE[k].fids.includes(fid)) || null;
 /* Berechtigungen aus älteren Versionen (z. B. „automatisch veröffentlichen“) bleiben sichtbar und widerrufbar, wirken aber nie (mayRun) */
 const grantName = (a) => (GRANTABLE[a] ? GRANTABLE[a].n : "Nicht mehr zulässig: " + (POLICY[a] ? POLICY[a].n : a));
 const liveGrants = (T = S) => (T.grants || []).filter((g) => !g.revokedAt && (!g.until || g.until >= today()));
@@ -382,10 +428,27 @@ async function taskAuto() {
 }
 
 /* ---------- Oberfläche („Mehr › Autonomie“) ---------- */
+/* ab 2.44: Kategorie-Freigaben – je Kategorie: was sie tut, welche Arbeit sie dir abnimmt, Risiken, Rückgängig, Ausschlüsse */
+function katHtml(T = S) {
+  const z = (k, v) => `<div class="mut"><b>${k}:</b> ${esc(v)}</div>`;
+  const karten = Object.keys(GRANTABLE)
+    .map((k) => {
+      const K = GRANTABLE[k],
+        g = activeGrant(k, T);
+      const genutzt = g ? ACTIONS.filter((a) => a.ok && a.by === "auto" && a.grant === g.id).length : 0;
+      const kopf = g ? `<span class="chip ok">aktiv bis ${fmt(g.until)}</span>` : '<span class="chip">aus</span>';
+      const knopf = g
+        ? `<button class="s" data-a="auRevoke" data-id="${esc(g.id)}">Widerrufen</button>`
+        : `<div class="row" style="margin-top:6px"><select id="kat-d-${esc(k.replace(".", "-"))}" aria-label="Dauer"><option value="7">7 Tage</option><option value="30" selected>30 Tage</option><option value="92">3 Monate</option></select><button class="s" data-a="auKat" data-id="${esc(k)}">Einschalten</button></div>`;
+      return `<details class="kat" data-kat="${esc(k)}"><summary><b>${esc(K.n)}</b> ${kopf}</summary>${z("Darf", K.tut)}${z("Nimmt dir ab", K.spart)}${z("Risiko", K.risiko)}${z("Rückgängig", K.rueck)}${z("Ausgeschlossen", K.nie)}${g ? `<div class="mut">höchstens ${g.max} pro ${g.per === "tag" ? "Tag" : "Woche"} · bisher ${genutzt}× selbst übernommen</div>` : ""}${knopf}</details>`;
+    })
+    .join("");
+  return `<div class="card" id="auKat"><p class="mut">Jede Kategorie ist einzeln ein- und ausschaltbar, befristet und schließt keine andere ein. Neue Kategorien sind immer aus, bis du sie einschaltest. Vor jeder Übernahme legt die App einen Rückgängig-Punkt an und prüft danach das Ergebnis.</p>${karten}<details class="kat"><summary><b>Läuft schon ohne Freigabe</b></summary><ul class="austl">${KAT_SCHON_AUTO.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></details><div class="mut" style="margin-top:6px"><b>Nie freigebbar:</b> ${esc(KAT_NIE)}</div></div>`;
+}
 async function autonomySheet(extra = "") {
   const last = await kvGet("cycle-last"),
     tc = await taskCfg();
-  const G = liveGrants();
+  const G = liveGrants().filter((g) => !/^kat\./.test(g.action)); // Kategorie-Freigaben stehen in ihrem eigenen Abschnitt
   const lvl = (k) => (POLICY[k] ? POLICY[k].lvl : 3);
   sheet(`<h1>Autonomie</h1><p class="mut">Die App arbeitet in einem festen Ablauf. Was sie selbst darf, regeln Stufen und deine Berechtigungen. Geschäftliche und strategische Entscheidungen bleiben immer bei dir.</p>${extra}
 <h2>Ablauf</h2><div class="card" id="cycle">${
@@ -401,7 +464,8 @@ async function autonomySheet(extra = "") {
     G.length
       ? G.map((g) => `<div class="row sp" style="flex-wrap:nowrap"><div><b>${esc(grantName(g.action))}</b>${GRANTABLE[g.action] ? "" : `<div class="mut">${POLICY[g.action] && POLICY[g.action].never ? "Dauerhaft untersagt (Richtlinie)" : "Abgeschaltet – nur du gibst frei"} – wirkt nicht mehr; bitte widerrufen.</div>`}<div class="mut">bis ${fmt(g.until)} · höchstens ${g.max} pro ${g.per === "tag" ? "Tag" : "Woche"} · bisher ${grantUsed(g)} genutzt</div></div><button class="s" data-a="auRevoke" data-id="${esc(g.id)}">Widerrufen</button></div>`).join("")
       : '<div class="mut">Keine aktiven Berechtigungen. Alles mit Stufe 2 wartet auf deine Freigabe.</div>'
-  }<p class="mut" id="auNoGrant" style="margin-top:8px">Automatische Berechtigungen sind abgeschaltet: Freigaben und Veröffentlichungen erfolgen ausschließlich durch dich. Die App bereitet Ideen, Texte, Bilder und Pläne vor.</p></div>
+  }<p class="mut" id="auNoGrant" style="margin-top:8px">Freigaben und Veröffentlichungen erfolgen ausschließlich durch dich. Die App bereitet Ideen, Texte, Bilder und Pläne vor. Selbst übernehmen darf sie nur, was eine von dir eingeschaltete Kategorie unten genau abdeckt.</p></div>
+<h2>Kategorie-Freigaben</h2>${katHtml()}
 <h2>Stufen</h2><div class="card" id="auStufen">${[0, 1, 2, 3]
     .map((L) => {
       // ab 2.38 kompakt: nach Stufe gruppiert und aufklappbar statt einer langen Liste mit umbrechenden Chips
@@ -409,10 +473,10 @@ async function autonomySheet(extra = "") {
       return K.length ? `<details class="austufe"><summary><b>${esc(LVL[L][0].toUpperCase() + LVL[L].slice(1))}</b> <span class="mut">(${K.length})</span></summary><ul class="austl">${K.map((k) => `<li>${esc(POLICY[k].n)}${activeGrant(k) ? ' <span class="chip">Berechtigung aktiv</span>' : ""}</li>`).join("")}</ul></details>` : "";
     })
     .join("")}</div>
-<h2>Störungsmeldungen an Claude</h2><p class="mut">Schwere, anhaltende technische Störungen meldet die App selbst über das Aufgaben-Postfach. Eine Claude-Aufgabe prüft zweimal täglich, analysiert und bereitet eine Korrektur auf einem eigenen Zweig vor (nie veröffentlichen ohne deine Freigabe). Höchstens 3 Meldungen pro Woche.</p>${typeof incidentHtml === "function" ? (await incState(), incidentHtml()) : ""}
+<h2>Störungsmeldungen an Claude</h2><p class="mut">Schwere, anhaltende technische Störungen meldet die App selbst über das Aufgaben-Postfach. Eine geplante Claude-Aufgabe (im bestehenden Pro-Abo, kein direkter Aufruf) prüft ab 2.44 viermal täglich (7:37, 11:37, 19:37, 22:37 Uhr), analysiert und bereitet eine Korrektur auf einem eigenen Zweig vor (nie veröffentlichen ohne deine Freigabe). Höchstens 3 Meldungen pro Woche.</p>${typeof incidentHtml === "function" ? (await incState(), incidentHtml()) : ""}
 <h2>Geplante KI-Aufgaben</h2>${tc && syncUrl() ? automationsHtml(await automationStatus()) : ""}<div class="card">${
     !syncUrl()
-      ? '<div class="mut">Vorbereitet. Braucht den Synchronisierungs-Server (Entscheidung offen). Bis dahin: Monatsplan im Studio per „Auftrag kopieren“.</div>'
+      ? '<div class="mut">Vorbereitet. Braucht den Synchronisierungs-Server (Entscheidung offen). Bis dahin: Monatsplan in Insta per „Auftrag kopieren“.</div>'
       : tc
         ? `<div class="mut">Eingerichtet seit ${new Date(tc.since).toLocaleDateString("de-DE")} · Auftrag zuletzt bereitgestellt: ${tc.lastOut ? new Date(tc.lastOut).toLocaleString("de-DE") : "nie"} · Ergebnisse zuletzt übernommen: ${tc.lastIn ? new Date(tc.lastIn).toLocaleString("de-DE") : "nie"}</div><div class="row" style="margin-top:6px"><button class="s" data-a="auTaskOut">Auftrag bereitstellen</button><button class="s" data-a="auTaskIn">Ergebnisse abholen</button></div>`
         : '<div class="mut">Wöchentlich: Instagram-Entwürfe, Wochenanalyse und Aufgabenvorschläge durch eine geplante Claude-Aufgabe (im Pro-Abo). Ein eigener Schlüssel öffnet nur das Auftrags-Postfach, nie deine Daten. Ergebnisse kommen nur als Entwürfe und Vorschläge.</div><button class="s" data-a="auTaskSetup" style="margin-top:6px">Einrichten</button>'
@@ -431,6 +495,16 @@ async function autonomyAction(a, id) {
     if (!r.ok) return toast(r.error);
     await save();
     toast("Berechtigung erteilt – jederzeit widerrufbar");
+    return autonomySheet();
+  }
+  if (a === "auKat") {
+    if (!GRANTABLE[id]) return toast("Unbekannte Kategorie");
+    const sel = document.getElementById("kat-d-" + id.replace(".", "-"));
+    const tage = Math.min(92, Math.max(1, Number(sel && sel.value) || 30));
+    const r = await act("grant.manage", "gruender", () => addGrant(id, addDays(today(), tage), 20, "woche"));
+    if (!r.ok) return toast(r.error);
+    await save();
+    toast("Kategorie eingeschaltet – jederzeit widerrufbar");
     return autonomySheet();
   }
   if (a === "auRevoke") {

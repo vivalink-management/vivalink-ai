@@ -32,7 +32,23 @@ Gründe, warum Vorgänge bei dir landen, nach Art:
 | externe Handlung | E-Mail-Antwort, Instagram-Beitrag | **nur du** | bleibt so |
 | unumkehrbar / finanziell | Zahlungen, Verträge, Erstattungen | **nur du** | bleibt so |
 
-**Vorbereitete Kategorie-Freigaben – NICHT aktiviert.** Einschalten nur mit deiner ausdrücklichen Zustimmung:
+**Ab 2.44.0: Kategorie-Freigaben in der App (Mehr › Autonomie › Kategorie-Freigaben) – alle AUS, bis du sie einzeln
+einschaltest.** Jede Kategorie deckt genau benannte vorbereitete interne Lösungen ab, ist befristet (7 Tage, 30 Tage oder
+3 Monate), begrenzt (höchstens 20 je Woche), jederzeit widerrufbar und schließt keine andere ein. Der Management-Lauf
+übernimmt nur Lösungen einer eingeschalteten Kategorie – mit Rückgängig-Punkt, Aktionsprotokoll (mit Kennung der
+Freigabe) und Ergebnisprüfung; bei Not-Aus nichts.
+
+| Kategorie | Hinweise | Darf | Ausgeschlossen |
+|---|---|---|---|
+| Fristen und Prioritäten ordnen (`kat.fristen`) | `t-od`, `t-hn`, `t-focus`, `t-wk` | neue Fristen, Prioritäten bei mehr als 3 hohen | löschen, erledigen, neu anlegen, Außenwirkung |
+| Gedächtnis und Markenprofil aus bestätigten Einträgen ergänzen (`kat.wissen`) | `g-leer`, `kx-region` | leere Einträge aus bestätigten Einträgen füllen (Status „Einschätzung“), Region im Markenprofil | Bestätigung in deinem Namen, Zielvorschläge der App |
+| Veraltete Gedächtnis-Dubletten ersetzen (`kat.widerspruch`) | `g-wid` | bei gleicher Überschrift gilt der neuere Eintrag | Löschen; Widersprüche bei verschiedenen Überschriften |
+| Unveröffentlichte Instagram-Entwürfe aufräumen (`kat.entwuerfe`) | `ig-alt`, `kx-rb` | archivieren (Inhalt bleibt), markieren, zeitlose auf freie Termine | Freigeben, Veröffentlichen, Senden |
+
+Nie freigebbar: Veröffentlichen, E-Mails, Direktnachrichten, Zahlungen, Erstattungen, Verträge, Strategie, Kunden-App,
+Kundendatenbank, Webseite, Rork. Ältere Versionen der App erkennen diese Freigaben nicht und führen sie nie aus.
+
+**Weitere vorbereitete Kategorien (Agent-Seite) – NICHT umgesetzt.** Nur nach deiner ausdrücklichen Zustimmung:
 
 1. **Kenntnisnahme-Hinweise nach 7 Tagen archivieren.** Betrifft nur eigene Hinweise des Agenten ohne Aktion, nicht Entscheidungen oder E-Mails.
    - Nutzen: weniger offene Vorgänge.

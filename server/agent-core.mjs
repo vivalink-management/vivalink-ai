@@ -24,7 +24,7 @@ import { stripeJob, webStatJob, datenAntwort, fingerabdruck, stripeAktiv, FEHLER
 import { kreislauf, kiAgentClient, kiNachweis, uebersicht, gruenderAbbrechen, appHolen, appErgebnis, claudeKoppeln, claudeEntkoppeln, claudeSitzung, claudeSitzungOk, claudeAuftraege, claudeAnnehmen, claudeErgebnis, claudeAbbrechen, entscheidungLernen, OFFENSTATUS } from "./agent-auftrag.mjs";
 import { pushStatus, pushAbo, pushAbmelden, pushPruefen, pushBereit } from "./agent-push.mjs";
 import { zfStatus, zfFreigeben, zfSpeichern, zfWiderrufen, ZF_AKTIV } from "./zusammenfassung.mjs";
-export const AGENT_VERSION = "1.8.1";
+export const AGENT_VERSION = "1.9.0";
 
 /* Bereiche: Standardstufe und Obergrenze */
 export const AREAS = {
@@ -641,6 +641,9 @@ async function healthCheck(c, settings, deps) {
   if (env.KI_URL) {
     const r = await probe(c, String(env.KI_URL).replace(/\/$/, "") + "/v1/ki/status", { headers: { origin: env.ALLOWED_ORIGIN || "" } });
     res.push({ code: "ki_down", ok: r.ok && /"ok":true/.test(r.text || ""), detail: r.ok ? r.ms + " ms" : "HTTP " + (r.status || r.error) });
+    // ab 1.9.0: Version des KI-Workers merken – eine neue Bereitstellung löst einen neuen Integrationstest aus
+    const kv = r.ok && (String(r.text || "").match(/"version":"(\d+\.\d+\.\d+)"/) || [])[1];
+    if (kv) await c.store.putMeta("ki:versionStand", { v: kv, at: c.now }, c.now + 30 * 864e5);
   }
   for (const r of res) {
     const code = HEALTH_CODES[r.code];

@@ -4,7 +4,7 @@
 // Abruf in einem neuen Chat. Leerer Inhalt wird nie als gespeichert gemeldet; vorhandene fehlerhafte Einträge werden
 // erkannt, aber nie automatisch ergänzt. Nur künstliche Daten; KI-Gegenstelle mit Attrappe.
 import { test, expect } from "@playwright/test";
-import { state } from "./helpers.mjs";
+import { state, nav } from "./helpers.mjs";
 import { setupVoice, msgCount } from "./voice-fakes.mjs";
 
 const ZIEL = "Bis Ende März 40 zahlende Teilnehmer pro Meetup in Berlin gewinnen";
@@ -164,7 +164,7 @@ test("Vorhandene fehlerhafte Einträge: erkannt (Befund, Hinweis in der Ansicht,
   expect(f).toBeTruthy();
   expect(JSON.stringify(f)).toContain("Aktuelles operatives Unternehmensziel");
   // Ansicht Gedächtnis: Hinweis „Inhalt fehlt“
-  await page.click('nav button[data-id="memory"]').catch(() => page.evaluate(() => go("memory")));
+  await nav(page, "memory").catch(() => page.evaluate(() => go("memory")));
   await expect(page.locator(".mem-leer").first()).toContainText("Inhalt fehlt");
   // KI-Kontext: Kennzeichnung statt erfundenem Inhalt
   await page.click('nav button[data-id="ai"]');

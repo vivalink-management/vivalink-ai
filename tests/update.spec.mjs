@@ -3,7 +3,7 @@
 import { test, expect } from "@playwright/test";
 import { APP, SCHEMA, CACHE, METRICS } from "./version.mjs";
 import { spawn } from "node:child_process";
-import { ready, reloadReady, state, kv, stubClipboard, waitClip, swReady, mehrGruppe } from "./helpers.mjs";
+import { ready, reloadReady, state, kv, stubClipboard, waitClip, swReady, mehrGruppe, nav } from "./helpers.mjs";
 import { v2State } from "./fixtures.mjs";
 
 test.use({ serviceWorkers: "allow" });
@@ -51,7 +51,7 @@ test("Aktualisierung einer installierten Version 1 auf 2.1: alle Daten bleiben, 
   await page.fill("#t-t", "Aufgabe aus Version 1");
   await page.selectOption("#t-p", "hoch");
   await page.click('button[data-a="saveTask"]');
-  await page.click('nav button[data-id="memory"]');
+  await nav(page, "memory");
   await page.click('button[data-a="newMem"]');
   await page.fill("#f-title", "Wissen aus Version 1");
   await page.fill("#f-text", "Künstlicher Testinhalt");
@@ -221,7 +221,7 @@ test("Aktualisierung 2.1 → aktuelle Version: Daten bleiben, Studio wird ergän
   await reloadReady(page);
   expect(await version(page)).toBe(APP);
   await page.click('nav button[data-id="studio"]');
-  await expect(page.locator("h1")).toHaveText("Instagram-Studio");
+  await expect(page.locator("h1")).toHaveText("Insta");
   expect(errors).toEqual([]);
 });
 

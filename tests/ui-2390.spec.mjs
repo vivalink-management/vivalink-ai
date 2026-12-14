@@ -3,7 +3,7 @@
 // Rückblick ohne Beleg, Finanz-Hinweise, Lernerkenntnisse, abgeschnittene KI-Antworten, Darstellungsprüfung.
 // Nur künstliche Daten.
 import { test, expect } from "@playwright/test";
-import { guard, open } from "./helpers.mjs";
+import { guard, open, nav } from "./helpers.mjs";
 
 const day = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString("sv-SE");
 const T1 = "Was sind aktuell die fünf wichtigsten Maßnahmen für Vivalink, warum sind sie wichtig und welche davon kannst du vollständig selbstständig erledigen?";
@@ -258,7 +258,7 @@ test("Gedächtnis: Überschrift ohne Inhalt lässt sich nicht als bestätigt spe
   const g = await guard(page);
   await open(page);
   const vorher = await page.evaluate(() => S.memory.length);
-  await page.click('nav button[data-id="memory"]');
+  await nav(page, "memory");
   await page.click('[data-a="newMem"]');
   await page.fill("#f-title", "Operatives Ziel");
   await page.selectOption("#f-st", "confirmed");
