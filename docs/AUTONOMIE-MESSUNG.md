@@ -1,0 +1,58 @@
+# Autonomiemessung, Freigaben und Testeffizienz (ab 2.42.0 / Agent 1.7.0)
+
+## 1. Objektive Autonomiekennzahlen
+Der Agent zählt jeden Tag (`auftrag:metrik:<Tag>`, 60 Tage aufbewahrt). Die Übersicht zeigt 7 und 30 Tage (App: Hintergrund-Agent › Aufträge › Selbstständigkeit).
+
+| Kennzahl | Bedeutung |
+|---|---|
+| selbst erkannt | Aufträge, die der Agent ohne Anstoß angelegt hat |
+| selbst erledigt (ohne Routine) | erfolgreich abgeschlossene Aufträge des Agenten, ohne Lagebild, Erfolgsprüfung und Eingangsordnung |
+| Routine | Lagebild, Erfolgsprüfung, Eingang ordnen; gewichtet nur ¼ |
+| an Claude verteilt / erfolgreich | Unteraufträge an Claude; erfolgreich erst nach strenger Prüfung |
+| App erfolgreich | App-Unteraufträge mit Rückmeldung |
+| bei geschlossener App | Agent-Schritte, während die App seit über 60 Min. nicht abgerufen hat |
+| Doppelungen vermieden | zusammengeführte Vorgänge und Bezüge auf vorhandene Vorgänge |
+| deine Eingriffe | Entscheidungen und Abbrüche durch dich |
+| fehlgeschlagen / abgebrochen | Aufträge ohne Erfolg |
+| Stufen | Analyse (lesen) · Vorbereitung · Ausführung (erfolgreich) · belegte Wirkung (Wirkungsprüfung bestanden) |
+
+- **Testaufträge** (Integrationstest) werden unter `test_…` getrennt gezählt und nie mit echter Arbeit vermischt.
+- **Geschäftserfolg** steht getrennt und kommt nur aus bestätigten Zahlen der freigegebenen Zusammenfassung, etwa echte Registrierungen. Ohne Zusammenfassung lautet er „unbekannt“.
+- **Technische Autonomie ist kein Geschäftserfolg.**
+
+## 2. Warum so oft deine Freigabe nötig ist (Analyse §12)
+
+Gründe, warum Vorgänge bei dir landen, nach Art:
+
+| Art | Beispiel | Wer entscheidet | Bewertung |
+|---|---|---|---|
+| geringes Risiko, intern | Hinweis des Agenten „zur Kenntnis“ | Agent darf eigene Hinweise schließen, sobald die Ursache behoben ist (seit 1.6.1); doppelte Hinweise werden zusammengeführt (seit 1.7.0) | bereits genutzt |
+| umkehrbar, intern | Claude-Ergebnis als Einschätzung in das Gedächtnis übernehmen | heute du (Tipp „zur Kenntnis“) | Kandidat für eine Kategorie-Freigabe (s. u.) |
+| geschäftliche Entscheidung | Markteinführung, Meetup-Ort, Ziel festlegen | **nur du** | bleibt so |
+| externe Handlung | E-Mail-Antwort, Instagram-Beitrag | **nur du** | bleibt so |
+| unumkehrbar / finanziell | Zahlungen, Verträge, Erstattungen | **nur du** | bleibt so |
+
+**Vorbereitete Kategorie-Freigaben – NICHT aktiviert.** Einschalten nur mit deiner ausdrücklichen Zustimmung:
+
+1. **Kenntnisnahme-Hinweise nach 7 Tagen archivieren.** Betrifft nur eigene Hinweise des Agenten ohne Aktion, nicht Entscheidungen oder E-Mails.
+   - Nutzen: weniger offene Vorgänge.
+   - Risiko: Ein übersehener Hinweis verschwindet aus der Liste, bleibt aber im Protokoll.
+   - Umkehrbar.
+2. **Claude-Ergebnisse automatisch als Einschätzung ins Gedächtnis übernehmen.** Status „Einschätzung“, nie „bestätigt“.
+   - Nutzen: Recherchen fließen ohne Tipp in Empfehlungen ein.
+   - Risiko: Ungeprüfte externe Inhalte wirken auf Vorschläge (gekennzeichnet).
+   - Umkehrbar.
+3. **Gleiche Entscheidungsvorlagen zusammenführen.** Heute werden nur eigene Hinweise zusammengeführt.
+   - Nutzen: keine doppelten Entscheidungen.
+   - Risiko: gering, weil dieselbe Ursache vorliegt.
+   - Umkehrbar.
+
+Nicht vorgeschlagen werden Kategorie-Freigaben für externe Handlungen, Veröffentlichungen, Zahlungen oder Verträge.
+
+## 3. Testeffizienz (§16)
+- 18 reine Server-Testdateien (Agent, Zusammenfassung, Token-Prüfung, Überwachung) öffnen keinen Browser. Sie liefen bisher in jedem Browser-Projekt: lokal 3×, in GitHub Actions 5×.
+  - Ab 2.42.0 laufen sie einmal im Projekt `node` (`playwright.config.mjs`, Liste `NUR_NODE`).
+  - Kein Test entfällt, keiner wird abgeschwächt.
+  - Live- und Bereitstellungstests bleiben, wie ihre Abläufe sie aufrufen, in `chromium-desktop`.
+- Gezielt während der Entwicklung: `npm run test:node` (≈ 15 s) bzw. einzelne Dateien.
+- Vor jeder Veröffentlichung läuft weiterhin die vollständige Suite: lokal `npm run test:local`, in CI zusätzlich WebKit und der echte Worker.

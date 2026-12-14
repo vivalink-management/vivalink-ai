@@ -43,7 +43,14 @@ async function zfAutoErneuern(T = S, now = Date.now()) {
   }
 }
 /* Zusammenfassung bauen und senden – nur mit gültiger Freigabe (Status vom Agenten) */
-async function zfSenden(T = S, now = Date.now(), { erzwingen = false } = {}) {
+/* ab 2.42.0: nie zwei Übertragungen gleichzeitig (doppeltes Tippen, automatische Erneuerung während der Freigabe) –
+   eine laufende Übertragung wird mitbenutzt. Ursache der zwei Prüfsummen in derselben Minute am 14.12.2026. */
+function zfSenden(T = S, now = Date.now(), opt = {}) {
+  if (AUF.zfLaeuft) return AUF.zfLaeuft;
+  AUF.zfLaeuft = zfSendenEinmal(T, now, opt).finally(() => (AUF.zfLaeuft = null));
+  return AUF.zfLaeuft;
+}
+async function zfSendenEinmal(T, now, { erzwingen = false } = {}) {
   const z = AUF.zf;
   if (!z || !z.aktiv || !z.an) return { ok: false, grund: "nicht freigegeben" };
   const last = (await kvGet("zf-gesendet").catch(() => null)) || null;
@@ -52,7 +59,7 @@ async function zfSenden(T = S, now = Date.now(), { erzwingen = false } = {}) {
   const r = await act("agent.zf_senden", "auto", () => agentCall("zusammenfassung", { aktion: "speichern", zusammenfassung: v }));
   if (r && r.refused) return { ok: false, grund: r.error };
   await kvPut("zf-gesendet", { at: now, epoche: z.epoche || 0, hash: r && r.hash }).catch(() => {});
-  return { ok: true, hash: r && r.hash };
+  return { ok: true, hash: r && r.hash, unveraendert: !!(r && r.unveraendert) };
 }
 const AUF_APP_MS = 30 * 60e3; // App-Aufträge höchstens alle 30 Minuten abholen
 
@@ -62,6 +69,7 @@ async function auftraegeLaden() {
   try {
     const [d, z] = await Promise.all([agentCall("auftraege", { aktion: "liste" }), agentCall("zusammenfassung", { aktion: "status" }).catch(() => null)]);
     AUF = { ...AUF, daten: d, zf: z, at: Date.now(), fehler: null };
+    if (AUF.pushAn == null) AUF.pushAn = !!(await kvGet("push-an").catch(() => false));
     // freigegeben: regelmäßig erneuern (höchstens alle 12 Stunden), Fehler sichtbar statt still
     if (z && z.aktiv && z.an && !(z.gespeichert && !z.gespeichert.veraltet && Date.now() - z.gespeichert.erstellt < ZF_ERNEUERN_MS)) {
       try {
@@ -127,6 +135,7 @@ function auftragAppSchritt(a, T = S) {
     return { ok: true, art, anzahl: n };
   }
   if (art === "claude_ergebnis") return { ok: true, art, anzahl: 0 }; // Ergebnisse kommen über das Postfach (taskFetch)
+  if (art === "integrationstest") return { ok: true, art, anzahl: 0 }; // ab 2.42: gekennzeichneter Testauftrag – App bestätigt nur den Empfang, ändert keine Daten
   return { ok: false, art };
 }
 
@@ -170,6 +179,54 @@ function zusammenarbeitHtml(z) {
 <div class="kv"><span>Claude-Sitzung</span><b>${esc(t(cl.letzteSitzung && cl.letzteSitzung.at ? cl.letzteSitzung.at : cl.letzteSitzung))}${cl.abgeholtHeute ? " · heute " + esc(String(cl.abgeholtHeute)) + " Auftrag/Aufträge" : ""}</b></div>
 <div class="kv"><span>App-Abruf</span><b>${esc(t(app.letzterAbruf && app.letzterAbruf.at ? app.letzterAbruf.at : app.letzterAbruf))}</b></div></div>`;
 }
+/* ab 2.42.0: objektive Autonomiekennzahlen (Stufen getrennt, Routine gering gewichtet, Tests getrennt; Geschäftserfolg extra) */
+function autonomieHtml(au) {
+  if (!au || !au.tage7) return "";
+  const a = au.tage7,
+    s = a.stufen || {};
+  const g = au.geschaeft || {};
+  const test = a.test && Object.keys(a.test).length ? Object.values(a.test).reduce((x, y) => x + y, 0) : 0;
+  const z = (k, v) => `<div class="kv"><span>${k}</span><b>${esc(String(v ?? 0))}</b></div>`;
+  return `<details class="card agd" id="agAutonomie"><summary><b>Selbstständigkeit (7 Tage)</b> <span class="mut">· ${esc(String((s.ausfuehrung || 0) + (s.belegteWirkung || 0)))} erledigt</span></summary>
+${z("selbst erkannt", a.selbstErkannt)}${z("selbst erledigt (ohne Routine)", a.selbstErledigt)}${z("Routine (Lagebild, Prüfungen)", a.routineErledigt)}${z("an Claude verteilt / erfolgreich", (a.claudeDelegiert || 0) + " / " + (a.claudeErfolgreich || 0))}${z("bei geschlossener App erledigt", a.beiGeraetAus)}${z("Doppelungen vermieden", a.dublettenVermieden)}${z("fehlgeschlagen/abgebrochen", a.fehlgeschlagen)}${z("deine Eingriffe", a.manuell)}
+<div class="mut" style="font-size:13px">Stufen: Analyse ${esc(String(s.analyse || 0))} · Vorbereitung ${esc(String(s.vorbereitung || 0))} · Ausführung ${esc(String(s.ausfuehrung || 0))} · belegte Wirkung ${esc(String(s.belegteWirkung || 0))}${test ? " · Testaufträge getrennt: " + esc(String(test)) : ""}</div>
+<div class="mut" style="font-size:13px">Geschäftlich (getrennt): ${esc(g.text || "unbekannt")}</div></details>`;
+}
+function eingangAnalyseHtml(e) {
+  if (!e) return "";
+  return `<details class="card agd" id="agEingangAnalyse"><summary><b>Eingang geordnet</b> <span class="mut">· ${esc(e.kurz || "")}</span></summary>
+<ul class="mut" style="font-size:13px;margin:0 0 0 18px;padding:0">${Object.entries(e.warum || {}).map(([k, t]) => `<li><b>${esc(String((e.klassen || {})[k] || 0))} × ${esc(k)}</b>: ${esc(t)}${(e.aeltesteTage || {})[k] ? " (ältester " + esc(String(e.aeltesteTage[k])) + " Tage)" : ""}</li>`).join("")}</ul></details>`;
+}
+/* ab 2.42.0: Benachrichtigungen – Knopf nur, wenn beim Agenten freigegeben (PUSH_AKTIV) und das Gerät Push kann */
+const pushMoeglich = () => typeof window !== "undefined" && "serviceWorker" in navigator && "PushManager" in window && typeof Notification !== "undefined";
+function pushHtml() {
+  const st = typeof AGENT !== "undefined" && AGENT.status;
+  if (!st || !st.push || !st.push.bereit) return "";
+  if (!pushMoeglich()) return `<p class="mut" style="font-size:13px" id="agPush">Benachrichtigungen: auf diesem Gerät nicht möglich (iPhone/iPad: App über den Home-Bildschirm öffnen).</p>`;
+  const an = typeof Notification !== "undefined" && Notification.permission === "granted" && AUF.pushAn;
+  return `<div id="agPush" class="row"><button data-a="${an ? "agPushAus" : "agPushAn"}">${an ? "Benachrichtigungen ausschalten" : "Benachrichtigungen erlauben"}</button></div><p class="mut" style="font-size:13px">Nur bei wichtigen Ereignissen, höchstens 3 am Tag, ohne Inhalte („Neue wichtige Meldung“).</p>`;
+}
+async function pushEinschalten() {
+  const st = await agentCall("push/status");
+  if (!st.bereit || !st.publicKey) throw new Error("Benachrichtigungen sind beim Agenten nicht freigegeben");
+  if ((await Notification.requestPermission()) !== "granted") throw new Error("Benachrichtigungen wurden auf diesem Gerät nicht erlaubt");
+  const reg = await navigator.serviceWorker.ready;
+  const key = Uint8Array.from(atob(st.publicKey.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((st.publicKey.length + 3) % 4)), (c) => c.charCodeAt(0));
+  const abo = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }));
+  await agentCall("push/abo", { abo: { endpoint: abo.endpoint } }); // nur die Adresse, keine Schlüssel (es werden nie Inhalte gesendet)
+  AUF.pushAn = true;
+  await kvPut("push-an", true).catch(() => {});
+  return true;
+}
+async function pushAusschalten() {
+  const reg = await navigator.serviceWorker.ready;
+  const abo = await reg.pushManager.getSubscription();
+  await agentCall("push/abmelden", abo ? { endpoint: abo.endpoint } : {});
+  if (abo) await abo.unsubscribe().catch(() => false);
+  AUF.pushAn = false;
+  await kvPut("push-an", false).catch(() => {});
+  return true;
+}
 function auftraegeHtml() {
   const d = AUF.daten;
   if (!d) return `<p class="mut" id="agAufLeer">${esc(AUF.fehler || "Wird geladen …")}</p>`;
@@ -183,6 +240,7 @@ ${d.zuletzt.length ? `<h3>Zuletzt (14 Tage)</h3>${d.zuletzt.slice(0, 10).map((a)
 ${ln ? `<div class="kv"><span>Lernstand</span><b>${esc(ln.kurz || "–")}</b></div>` : ""}
 <div class="kv"><span>Claude-Postfach</span><b>${d.claudeGekoppelt ? "gekoppelt" : "nicht gekoppelt"}</b></div>
 ${zusammenarbeitHtml(d.zusammenarbeit)}
+${autonomieHtml(d.autonomie)}${eingangAnalyseHtml(d.eingang)}${pushHtml()}
 <button data-a="agAufClaude">${d.claudeGekoppelt ? "Claude-Postfach erneut koppeln" : "Claude-Postfach koppeln"}</button>
 <p class="mut" style="font-size:13px">Claude arbeitet Aufträge nur ab, wenn eine geplante Claude-Aufgabe läuft (kein automatischer Aufruf). Übertragen wird nur eine Prüfsumme des Postfachs, nie das Token.</p></div>`;
 }
@@ -200,9 +258,9 @@ function zusammenfassungHtml() {
   const status = !z ? "unbekannt (Agent nicht erreichbar)" : !z.aktiv ? "beim Agenten ausgeschaltet" : z.an ? "freigegeben seit " + zeit(z.seit) : "nicht freigegeben";
   const kopf = !z ? `<p class="mut">Status konnte nicht geladen werden – es wird nichts übertragen.</p>` : !z.aktiv ? `<p><b>Übertragung beim Agenten ausgeschaltet.</b> Es wird nichts gesendet.</p>` : z.an ? `<p><b>Freigegeben.</b> Die App überträgt die Zusammenfassung (nur Kategorien und Zahlen) und erneuert sie höchstens alle 12 Stunden.</p>` : `<p><b>Nicht freigegeben.</b> Es wird nichts gesendet, bis du ausdrücklich freigibst.</p>`;
   const frage = AUF.zfFrage
-    ? `<div class="card rec warn" id="agZfFrage"><b>Zusammenfassung an den Hintergrund-Agenten freigeben?</b><p>Übertragen werden nur die Kategorien und Zahlen aus der Vorschau oben – nie Aufgabentitel, Gedächtnis, Chats, Namen, Kundendaten, Beträge oder Zugangsdaten. Der Agent nutzt sie, um Probleme früher zu erkennen. Widerruf jederzeit, er löscht sofort.</p><div class="row"><button class="p" data-a="agZfJa">Ja, freigeben</button><button data-a="agZfNein">Abbrechen</button></div></div>`
+    ? `<div class="card rec warn" id="agZfFrage"><b>Zusammenfassung an den Hintergrund-Agenten freigeben?</b><p>Übertragen werden nur die Kategorien und Zahlen aus der Vorschau oben – nie Aufgabentitel, Gedächtnis, Chats, Namen, Kundendaten, Beträge oder Zugangsdaten. Der Agent nutzt sie, um Probleme früher zu erkennen. Widerruf jederzeit, er löscht sofort.</p><div class="row"><button class="p" data-a="agZfJa"${AUF.zfBusy ? " disabled" : ""}>Ja, freigeben</button><button data-a="agZfNein">Abbrechen</button></div></div>`
     : "";
-  const knopf = !z || !z.aktiv ? `<button data-a="agZfFrei" disabled aria-disabled="true">Freigeben (nicht verfügbar)</button>` : z.an ? `<button data-a="agZfJetzt">Jetzt übertragen</button>` : `<button class="p" data-a="agZfFrei">Freigeben …</button>`;
+  const knopf = AUF.zfBusy ? `<button disabled aria-disabled="true">Wird übertragen …</button>` : !z || !z.aktiv ? `<button data-a="agZfFrei" disabled aria-disabled="true">Freigeben (nicht verfügbar)</button>` : z.an ? `<button data-a="agZfJetzt">Jetzt übertragen</button>` : `<button class="p" data-a="agZfFrei">Freigeben …</button>`;
   return `<div id="agZf">${kopf}
 <div class="kv"><span>Status</span><b>${esc(status)}${z ? " · Epoche " + (z.epoche || 0) : ""}</b></div>
 ${z && z.an ? `<div class="kv"><span>Zuletzt übertragen</span><b>${g ? esc(zeit(g.erstellt)) + (g.veraltet ? " (veraltet)" : "") : "noch nicht"}</b></div>${g ? `<div class="kv"><span>Prüfsumme</span><b>${esc(g.hash || "–")}</b></div>` : ""}` : ""}
@@ -222,6 +280,12 @@ async function auftragAction(a, id, b) {
     } else if (a === "agAufClaude") {
       await act("agent.claude_koppeln", "gruender", () => auftragClaudeKoppeln());
       msg = "Claude-Postfach gekoppelt";
+    } else if (a === "agPushAn") {
+      await act("agent.push_an", "gruender", () => pushEinschalten());
+      msg = "Benachrichtigungen auf diesem Gerät eingeschaltet";
+    } else if (a === "agPushAus") {
+      await act("agent.push_aus", "gruender", () => pushAusschalten());
+      msg = "Benachrichtigungen ausgeschaltet";
     } else if (a === "agZfFrei") {
       // erster Schritt: nur Bestätigungsabfrage anzeigen (nichts senden)
       AUF.zfFrage = true;
@@ -234,7 +298,10 @@ async function auftragAction(a, id, b) {
       agentLocal("Freigabe abgebrochen – nichts übertragen");
       return true;
     } else if (a === "agZfJa" || a === "agZfJetzt") {
+      if (AUF.zfBusy) return true; // ab 2.42.0: zweites Tippen während der Übertragung wird ignoriert
+      AUF.zfBusy = true;
       AUF.zfFrage = false;
+      agentLocal();
       try {
         if (a === "agZfJa") {
           const r = await act("agent.zf_freigeben", "gruender", () => agentCall("zusammenfassung", { aktion: "freigeben" }));
@@ -244,10 +311,12 @@ async function auftragAction(a, id, b) {
         const s2 = await zfSenden(S, Date.now(), { erzwingen: true });
         if (!s2.ok) throw new Error(s2.grund || "nicht übertragen");
         AUF.zfFehler = null;
-        msg = a === "agZfJa" ? "Freigegeben und übertragen (Prüfsumme " + (s2.hash || "–") + ")" : "Übertragen (Prüfsumme " + (s2.hash || "–") + ")";
+        msg = (a === "agZfJa" ? "Freigegeben und übertragen" : s2.unveraendert ? "Unverändert – bereits übertragen" : "Übertragen") + " (Prüfsumme " + (s2.hash || "–") + ")";
       } catch (e) {
         AUF.zfFehler = zfFehlerText(e);
         msg = a === "agZfJa" && AUF.zf && AUF.zf.an ? "Freigegeben, aber Übertragung fehlgeschlagen – siehe Hinweis" : "Nicht möglich – siehe Hinweis";
+      } finally {
+        AUF.zfBusy = false;
       }
     } else if (a === "agZfWiderruf") {
       AUF.zfFrage = false;

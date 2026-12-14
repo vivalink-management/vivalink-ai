@@ -17,6 +17,8 @@ const POLICY = {
   "agent.claude_koppeln": { lvl: 2, n: "Claude-Postfach mit dem Hintergrund-Agenten koppeln (nur Prüfsumme, nie das Token)" },
   "agent.zf_widerrufen": { lvl: 2, n: "Freigabe der Zusammenfassung widerrufen und gespeicherte Zusammenfassung löschen" },
   "agent.zf_freigeben": { lvl: 2, n: "Zusammenfassung (nur Kategorien und Zahlen) an den Hintergrund-Agenten freigeben – nur nach ausdrücklicher Bestätigung" },
+  "agent.push_an": { lvl: 2, n: "Benachrichtigungen des Hintergrund-Agenten auf diesem Gerät einschalten (ohne Inhalte; nur wenn beim Agenten freigegeben)" },
+  "agent.push_aus": { lvl: 0, n: "Benachrichtigungen des Hintergrund-Agenten ausschalten" },
   "agent.zf_senden": { lvl: 0, n: "Freigegebene Zusammenfassung übertragen (nur mit gültiger Freigabe des Gründers, höchstens alle 12 Stunden)" },
   "agent.auftrag_app": { lvl: 0, n: "App-Aufträge des Hintergrund-Agenten ausführen (nur auf dem Gerät; Rückmeldung nur Status und Anzahl)" },
   "agent.webseite": { lvl: 2, n: "Adresse der eigenen Webseite für die Prüfung durch den Hintergrund-Agenten eintragen oder ändern" },

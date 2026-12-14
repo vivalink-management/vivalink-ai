@@ -589,6 +589,32 @@ for (const small of [false, 375, 320]) {
       await page.locator("#agWebseite").scrollIntoViewIfNeeded();
       await check("Hintergrund-Agent/Webseite");
       await page.unroute("**/agent/v1/agent/status");
+      // ab 2.42.0: Selbstständigkeit (Kennzahlen), Eingang geordnet (lange Gründe) und Knopf für Benachrichtigungen
+      await page.route("**/agent/v1/agent/status", async (route) => {
+        const r = await route.fetch();
+        await route.fulfill({ response: r, json: { ...(await r.json()), push: { bereit: true } } });
+      });
+      await page.route("**/agent/v1/agent/auftraege", async (route) => {
+        const r = await route.fetch();
+        const j = await r.json();
+        if (!j.autonomie) return route.fulfill({ response: r, json: j });
+        await route.fulfill({ response: r, json: { ...j, eingang: { kurz: "17 offen (6 entscheidung, 4 extern, 3 claude, 3 eigen, 1 sonstiges), 2 doppelte zusammengeführt, 5 länger als 14 Tage offen", klassen: { entscheidung: 6, extern: 4, claude: 3, eigen: 3, sonstiges: 1 }, aeltesteTage: { entscheidung: 21, extern: 9 }, warum: { entscheidung: "wartet auf deine Entscheidung oder Freigabe", extern: "externe Nachricht – Antwort oder Bearbeitung nur durch dich", claude: "Ergebnis von Claude – zur Kenntnis oder Übernahme", eigen: "Hinweis des Agenten – erledigt sich, sobald die Ursache behoben ist", sonstiges: "Meldung der Überwachung oder manuell angelegt" } } } });
+      });
+      await page.click('#sheet button[data-a="close"]');
+      await page.click('button[data-a="agent"]');
+      await agentAktuell(page);
+      await page.evaluate(() => auftraegeLaden().then(() => agentLocal()));
+      await page.evaluate(() => document.querySelectorAll("#sheet details").forEach((d) => (d.open = true)));
+      await expect(page.locator("#agAutonomie")).toBeVisible();
+      await expect(page.locator("#agEingangAnalyse")).toBeVisible();
+      await expect(page.locator("#agPush")).toBeVisible();
+      await page.locator("#agAutonomie").scrollIntoViewIfNeeded();
+      await check("Hintergrund-Agent/Selbstständigkeit");
+      await page.locator("#agEingangAnalyse").scrollIntoViewIfNeeded();
+      await check("Hintergrund-Agent/Eingang geordnet und Benachrichtigungen");
+      await page.unroute("**/agent/v1/agent/status");
+      await page.unroute("**/agent/v1/agent/auftraege");
+      await page.evaluate(() => document.querySelectorAll("#sheet details").forEach((d) => (d.open = false)));
       await mehrGruppe(page, "agStufen");
       await page.selectOption("#agLv-technik", "3"); // Außenbereiche seit der Richtlinie höchstens Stufe 2
       await page.click('button[data-a="agLevels"]');

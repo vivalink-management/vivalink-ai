@@ -2,6 +2,10 @@ import { defineConfig, devices } from "@playwright/test";
 
 // Lokal: Chromium (auch mit iPhone-/iPad-Bildschirm). In GitHub Actions zusätzlich WebKit (Safari-Technik).
 const webkit = !!process.env.CI || !!process.env.PW_WEBKIT;
+// ab 2.42.0 (Testeffizienz): reine Server-/Node-Tests (kein Browser, keine Seite) laufen einmal im Projekt „node“ statt in
+// jedem Browser-Projekt (vorher bis zu 5× dieselbe Prüfung). Kein Test entfällt; WebKit ist für diese Dateien bedeutungslos,
+// weil sie keinen Browser öffnen. Live- und Bereitstellungstests bleiben, wie von ihren Abläufen aufgerufen, in chromium-desktop.
+const NUR_NODE = ["agent-1700", "agent-appstore", "agent-auftrag", "agent-core", "agent-daten-150", "agent-email", "agent-ueberwachung", "agent-update-130", "agent-update-133", "agent-update-140", "agent-update", "agent-web", "anbindungen-233", "dns-stand", "systemstand", "testports", "token-pruefung", "ueberwachung-probe"].map((n) => new RegExp("[\\/]" + n + "\\.spec\\.mjs$"));
 const iphone = devices["iPhone 15"],
   ipad = devices["iPad (gen 7)"];
 
@@ -21,13 +25,14 @@ export default defineConfig({
   use: { baseURL: "http://127.0.0.1:4173", trace: "off", serviceWorkers: "block" },
   webServer: { command: "node tests/server.mjs", url: "http://127.0.0.1:4173/index.html", reuseExistingServer: !process.env.CI },
   projects: [
-    { name: "chromium-desktop", use: { browserName: "chromium" } },
-    { name: "chromium-iphone", use: { ...iphone, browserName: "chromium", defaultBrowserType: undefined } },
-    { name: "chromium-ipad", use: { ...ipad, browserName: "chromium", defaultBrowserType: undefined } },
+    { name: "node", testMatch: NUR_NODE, use: { browserName: "chromium" } },
+    { name: "chromium-desktop", testIgnore: NUR_NODE, use: { browserName: "chromium" } },
+    { name: "chromium-iphone", testIgnore: NUR_NODE, use: { ...iphone, browserName: "chromium", defaultBrowserType: undefined } },
+    { name: "chromium-ipad", testIgnore: NUR_NODE, use: { ...ipad, browserName: "chromium", defaultBrowserType: undefined } },
     ...(webkit
       ? [
-          { name: "webkit-iphone", use: { ...iphone } },
-          { name: "webkit-ipad", use: { ...ipad } },
+          { name: "webkit-iphone", testIgnore: NUR_NODE, use: { ...iphone } },
+          { name: "webkit-ipad", testIgnore: NUR_NODE, use: { ...ipad } },
         ]
       : []),
   ],

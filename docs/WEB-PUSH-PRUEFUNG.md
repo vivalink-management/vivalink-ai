@@ -1,6 +1,20 @@
 # Web-Push-Benachrichtigungen – Prüfung (Auftrag 2.41 §15)
 
-**Status: nur geprüft, nichts eingebaut, nichts aktiviert.**
+**Status ab 2.42.0 / Agent 1.7.0: vollständig vorbereitet und getestet, AUSGESCHALTET.** (Bis 2.41: nur geprüft.)
+
+Umsetzung:
+- `server/agent-push.mjs`: VAPID nach RFC 8292 mit WebCrypto, Versand ohne Nutzlast, Grenzen, Ruhezeit, Not-Aus, Aufräumen abgelaufener Abonnements.
+- `sw.js`: `push` und `notificationclick` mit festem Text „Neue wichtige Meldung – bitte die App öffnen.“
+- App: Knopf „Benachrichtigungen erlauben“ unter Hintergrund-Agent › Aufträge, nur sichtbar, wenn der Agent `push.bereit` meldet.
+- Tests: `tests/agent-1700.spec.mjs` (Signaturprüfung, Grenzen, Not-Aus, 404/410) und `tests/ui-2420.spec.mjs`.
+
+**Einschalten (nur mit deiner ausdrücklichen Zustimmung, kostenlos):**
+1. VAPID-Schlüsselpaar erzeugen.
+2. `VAPID_PRIVATE` als Worker-Secret und `VAPID_PUBLIC` als Variable setzen.
+3. `PUSH_AKTIV=1` setzen.
+4. Auf iPhone/iPad die App vom Home-Bildschirm öffnen und „Benachrichtigungen erlauben“ tippen.
+
+Ob die Mitteilung auf dem Gerät erscheint, ist nur mit einem Gerätetest prüfbar.
 Eine Aktivierung wäre eine neue externe Datenübermittlung und braucht deine ausdrückliche Zustimmung.
 
 ## Was Web Push leisten würde
