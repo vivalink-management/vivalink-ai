@@ -290,6 +290,79 @@ Ohne Herkunftsangabe, mit Mengenbegrenzung und 423 bei Not-Aus:
 - `tests/ui-2410.spec.mjs` (App)
 - `tests/ki-bereitstellung.spec.mjs` (KI-Bereitstellung)
 
+## 8b. Ab Agent 1.7.0: Strategie, Ursachen, Lösungsvergleich, Eingang ordnen, Lernen, Integrationstest, Push (aus)
+
+**Neue Befunde aus der freigegebenen Zusammenfassung** (`zfBefunde`, gleiche Felder wie bisher – der Umfang ist nicht erweitert):
+- `markteinfuehrung_planen` (strategisch): Phase „store“, keine bestätigte Registrierung.
+- `marketing_stillstand` (operativ): App veröffentlicht, 0 geplante und 0 veröffentlichte Beiträge.
+- `massnahmen_unwirksam` (strategisch): ≥ 2 unwirksame Maßnahmen, mehr als wirksame.
+- `fristen_ballung` (operativ): ≥ 3 wichtige Fristen in 7 Tagen.
+
+**Ursache vor Symptom:**
+- Neue Problemart `wachstumshemmnis` verknüpft zwei Quellen: ≥ 20 Webseiten-Besuche in 7 Tagen (Besucherstatistik) und 0 echte Registrierungen (Zusammenfassung).
+- Ist die Ursache erkannt, wird das Symptom („keine Nutzer“, „kein Marketing“) nicht als eigener Auftrag bearbeitet (`ZF_SYMPTOM`).
+- Jede Problemart hat eine **Ebene**: technisch, operativ, strategisch oder fehlende Information.
+
+**Abhängigkeiten:**
+- Planschritte können auf frühere Schritte warten (`nach: [i]`), höchstens `wartenMaxMs` (72 h).
+- Danach wird mit dem Vorhandenen weitergearbeitet und das ehrlich gekennzeichnet.
+- Unabhängige Schritte laufen weiter.
+
+**Entscheidungsvorlage** (`entscheidung.vorbereiten`):
+- Einordnung, Ursache, 2–3 **Optionen** mit Aufwand, Kosten (immer 0 €), Risiko und erwarteter Wirkung (`OPTIONEN`, nur allgemeine Vorgehensweisen, nichts erfunden).
+- Begründete **Empfehlung**: Wurden Vorschläge dieser Art meist abgelehnt, wird die Option mit geringstem Aufwand empfohlen.
+- Erfolgskontrolle, bereits selbst Erledigtes, Auszüge der Claude-Ergebnisse (extern, ungeprüft).
+- Höchstens 1500 Zeichen, nie mitten im Text abgeschnitten.
+
+**Neue Claude-Auftragsarten:**
+- `marketingkonzept`, `wettbewerb`, `conversion_analyse`, `massnahmen_review`
+- `agent_verbesserung`: nur Vorschlag – kein Merge, keine Bereitstellung
+- `integrationstest`
+
+Feste Vorlagen, nur Kategorien und Zahlen, keine Kontaktaufnahme.
+
+**Eingang ordnen** (`eingang_ordnen`, täglich, Werkzeug `eingang.ordnen`):
+- Klassen: Entscheidung, extern, Claude, eigen, sonstiges.
+- Je Klasse der Grund, warum der Vorgang offen ist, und das Alter.
+- Gleiche **eigene** Hinweise (gleicher Bereich, gleicher Titel ohne Zahlen) werden zusammengeführt: der neueste bleibt, höchstens 10 je Lauf.
+- Externe Nachrichten, Vorgänge mit Aktion und Entscheidungen werden nie geschlossen.
+- Verlauf der offenen Vorgänge 30 Tage (`eingang:verlauf`).
+
+**Lernen:**
+- Je Claude-Auftragsart: Erfolg, Quellen, Vorschläge, Dauer, vom Gründer als hilfreich oder abgelehnt eingestuft.
+- Je Problemart: Entscheidungen des Gründers (angenommen, abgelehnt, später).
+- Nachweisstufen: bestätigt ab 3 Fällen, 1–2 Fälle Vermutung, sonst keine Datengrundlage.
+- Selbstanpassung: Meist abgelehnte Arten werden zurückgestellt (Priorität −50). Rechte ändern sich dadurch nie.
+- Eigene Schwächen: Eine Art, die ≥ 2× fehlgeschlagen ist, führt zum Auftrag `selbstverbesserung`. Claude bereitet einen Verbesserungsvorschlag vor; umgesetzt wird nur mit Freigabe.
+
+**Autonomiekennzahlen** (Übersicht `autonomie.tage7` und `tage30`):
+- selbst erkannt
+- selbst erledigt ohne Routine
+- Routine (gewichtet ¼)
+- an Claude verteilt bzw. erfolgreich
+- App erfolgreich
+- bei geschlossener App
+- vermiedene Doppelungen
+- Eingriffe des Gründers
+- fehlgeschlagen
+- Stufen Analyse / Vorbereitung / Ausführung / belegte Wirkung
+
+Testaufträge werden getrennt gezählt (`test_…`). Der Geschäftserfolg steht getrennt und nur aus bestätigten Zahlen.
+
+**Integrationstest:**
+- Einmal je Agent-Version ein gekennzeichneter Testauftrag („TEST – Integrationstest“): KI-Worker (fester Prüftext), Claude (Antwort muss „INTEGRATIONSTEST“ enthalten), App (bestätigt nur den Empfang).
+- Kein Eingang-Vorgang, Kennzahlen getrennt.
+- Abschaltbar mit `INTEGRATIONSTEST_AUS=1`.
+
+**Zusammenfassung:** Gleicher Inhalt innerhalb von 10 Minuten wird nicht erneut gespeichert; die vorhandene Prüfsumme gilt weiter. Das behebt die zwei Prüfsummen in derselben Minute; die App sperrt zusätzlich doppeltes Tippen.
+
+**Web Push** (`server/agent-push.mjs`):
+- Vorbereitet und **aus**: aktiv nur mit `PUSH_AKTIV=1` und VAPID-Schlüsseln (Secret). Beides ist nicht gesetzt.
+- Ohne Inhalt (leere Nutzlast, allgemeiner Text im Service Worker).
+- Nur Apple-, Google- und Mozilla-Push-Dienste.
+- Höchstens 3 pro Tag, 2 h Abstand, Ruhezeit 22–7 Uhr außer bei schwerer Störung, nie bei Not-Aus; abgelaufene Abonnements werden gelöscht.
+- Anlässe: neue Entscheidungsvorlage, geprüftes Claude-Ergebnis, schwere Störung, wichtige Frist in ≤ 2 Tagen.
+
 ### KI-Worker: geschützter Bereitstellungsablauf (ab 2.41)
 - Workflow `.github/workflows/ki-bereitstellung.yml`:
   - nur manueller Start, nur `main`

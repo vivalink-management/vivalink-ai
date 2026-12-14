@@ -77,6 +77,15 @@ Frühere Formularanmeldungen und Testkonten sind keine Registrierungen. Sie steh
 - **Aufbewahrung:** höchstens 14 Tage, danach gelöscht.
 - **Protokoll:** nur die Prüfsumme, nie der Inhalt.
 
+## Ab Agent 1.7.0
+- **Mehr Erkenntnis aus denselben Feldern** – der Umfang ist nicht erweitert:
+  - Markteinführung planen, Marketing-Stillstand, unwirksame Maßnahmen, Fristenballung
+  - zusammen mit der Besucherstatistik des Agenten: Wachstumshemmnis „Besucher ohne Registrierungen“
+- **Keine Doppelübertragung:**
+  - Gleicher Inhalt innerhalb von 10 Minuten wird nicht neu gespeichert; die Prüfsumme bleibt gleich und das Protokoll sagt „unverändert“.
+  - Die App lässt nie zwei Übertragungen gleichzeitig laufen.
+  - Ursache der zwei Prüfsummen am 14.12.: Die Prüfsumme enthält den Erstellungszeitpunkt. Doppeltes Tippen bzw. die gleichzeitige automatische Erneuerung erzeugte deshalb zwei Übertragungen.
+
 ## Praktischer Nutzen (wenn du sie freigibst)
 Der Agent kann bei ausgeschalteten Geräten zusätzliche Aufträge anlegen (`zf_befund`):
 - „3 überfällige Aufgaben in der Kategorie Meetup“ → Hinweis

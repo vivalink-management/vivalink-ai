@@ -1,11 +1,12 @@
 {
   "name": "vivalink-management-ai",
-  "version": "2.41.1",
+  "version": "2.42.0",
   "private": true,
   "description": "Interne Management-App für Vivalink (statische Web-App, kein Build-Schritt)",
   "scripts": {
     "test": "npm run check:sensitive && npm run check:syntax && playwright test",
-    "test:local": "npm run check:sensitive && npm run check:syntax && npm run check:deploy && playwright test --project=chromium-desktop --project=chromium-iphone --project=chromium-ipad",
+    "test:local": "npm run check:sensitive && npm run check:syntax && npm run check:deploy && playwright test --project=node --project=chromium-desktop --project=chromium-iphone --project=chromium-ipad",
+    "test:node": "playwright test --project=node",
     "check:sensitive": "node scripts/check-sensitive.mjs",
     "check:syntax": "node scripts/check-syntax.mjs",
     "check:deploy": "node scripts/check-deploy.mjs",

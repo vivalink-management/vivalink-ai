@@ -19,6 +19,7 @@ export const ZF_AKTIV = true;
 export const ZF_MAX_ALTER = 3 * 864e5; // älter als 3 Tage → veraltet (keine Aussage mehr)
 export const ZF_AUFBEWAHRUNG = 14 * 864e5; // danach gelöscht
 export const ZF_MAX_BYTES = 6000;
+export const ZF_GLEICH_MS = 10 * 60e3; // gleicher Inhalt innerhalb dieser Zeit → keine zweite Übertragung
 
 export const ZF_KAT = Object.freeze({
   // Phasen-Kennungen der App (js/kontext.js KX_PHASEN)
@@ -157,6 +158,11 @@ export async function zfSpeichern(kv, roh, now = Date.now(), aktiv = ZF_AKTIV) {
   if (r.daten.epoche !== f.epoche) return { ok: false, fehler: "veraltete Freigabe (Epoche " + r.daten.epoche + " statt " + f.epoche + ")" };
   if (f.widerrufen && r.daten.erstellt <= f.widerrufen) return { ok: false, fehler: "vor dem letzten Widerruf erstellt" };
   if (f.seit && r.daten.erstellt < f.seit - 60e3) return { ok: false, fehler: "vor der Freigabe erstellt" };
+  // ab Agent 1.7.0: Doppelübertragung (z. B. doppeltes Tippen) – gleicher Inhalt innerhalb von 10 Minuten wird nicht
+  // erneut gespeichert; die vorhandene Prüfsumme gilt weiter (vorher: zwei Prüfsummen in derselben Minute)
+  const alt = await kv.getMeta(K_DATEN, now);
+  const ohneZeit = (d) => JSON.stringify({ ...d, erstellt: 0, hash: "" });
+  if (alt && alt.v && alt.v.epoche === r.daten.epoche && r.daten.erstellt >= alt.v.erstellt && r.daten.erstellt - alt.v.erstellt < ZF_GLEICH_MS && ohneZeit(alt.v) === ohneZeit(r.daten)) return { ok: true, hash: alt.v.hash, unveraendert: true };
   await kv.putMeta(K_DATEN, r.daten, now + ZF_AUFBEWAHRUNG);
   return { ok: true, hash: r.daten.hash };
 }
@@ -183,5 +189,15 @@ export function zfBefunde(z, heute) {
   for (const a of z.aufgaben || []) if (a.ueberfaellig >= 3) B.push({ art: "ueberfaellig_kategorie", kategorie: a.kategorie, n: a.ueberfaellig, t: a.ueberfaellig + " überfällige Aufgaben in der Kategorie „" + a.kategorie + "“." });
   if (z.meetup && z.meetup.ortBekannt === false && tage(z.meetup.datum) >= 0 && tage(z.meetup.datum) <= 14) B.push({ art: "meetup_ohne_ort", tage: tage(z.meetup.datum), t: "Meetup in " + tage(z.meetup.datum) + " Tag(en) – Ort noch nicht festgelegt." });
   if (["start", "kunden"].includes(z.phase) && z.kennzahlen && z.kennzahlen.registrierungenEcht === 0) B.push({ art: "keine_nutzer_nach_start", t: "Kunden-App veröffentlicht, aber noch keine bestätigte echte Registrierung." });
+  // ab Agent 1.7.0: strategische und operative Befunde – nur aus den freigegebenen Feldern, nichts Neues übertragen
+  const regs = z.kennzahlen ? z.kennzahlen.registrierungenEcht : null;
+  const mk = z.marketing || {};
+  if (z.phase === "store" && !regs) B.push({ art: "markteinfuehrung_planen", ebene: "strategisch", t: "Kunden-App ist im App Store, die Markteinführung hat laut Phase aber noch nicht begonnen – Markteinführung planen." });
+  // Symptom (kein Marketing) nur, wenn nicht schon die Ursache (fehlender Markteinführungsplan) erkannt ist
+  if (["start", "kunden", "meetups"].includes(z.phase) && mk.entwuerfeGeplant14 === 0 && mk.veroeffentlicht30 === 0) B.push({ art: "marketing_stillstand", ebene: "operativ", t: "Keine geplanten und keine veröffentlichten Marketingbeiträge (14 bzw. 30 Tage), obwohl die App veröffentlicht ist." });
+  const m = z.massnahmen || {};
+  if ((m.unwirksam || 0) >= 2 && (m.unwirksam || 0) > (m.wirksam || 0)) B.push({ art: "massnahmen_unwirksam", ebene: "strategisch", n: m.unwirksam, t: m.unwirksam + " Maßnahmen ohne Wirkung (" + (m.wirksam || 0) + " wirksam) – Vorgehen überprüfen." });
+  const bald = (z.fristen || []).filter((f) => f.prioritaet === "hoch" && tage(f.datum) >= 0 && tage(f.datum) <= 7);
+  if (bald.length >= 3) B.push({ art: "fristen_ballung", ebene: "operativ", n: bald.length, kategorie: [...new Set(bald.map((f) => f.kategorie))].sort().join("_").slice(0, 60), t: bald.length + " wichtige Fristen in den nächsten 7 Tagen (" + [...new Set(bald.map((f) => f.kategorie))].join(", ") + ")." });
   return B;
 }

@@ -1,5 +1,32 @@
 # Änderungsprotokoll
 
+## 2.42.0 (14.12.2026) – Agent 1.7.0: strategische Befunde, Ursache vor Symptom, Lösungsvergleich, Eingang ordnen, Lernen, Autonomiekennzahlen, Integrationstest
+
+- **Strategie:** neue Befunde aus der freigegebenen Zusammenfassung (Markteinführung planen, Marketing-Stillstand,
+  unwirksame Maßnahmen, Fristenballung) und das Wachstumshemmnis „Besucher, aber keine Registrierungen“ aus zwei Quellen.
+  Jede Problemart ist eingeordnet: technisch, operativ, strategisch oder fehlende Information. Symptome werden nicht doppelt
+  bearbeitet, wenn die Ursache erkannt ist.
+- **Problemlösung:** Schritte mit Abhängigkeiten (höchstens 72 h Wartezeit). Entscheidungsvorlagen enthalten 2–3
+  Optionen mit Aufwand, Kosten (0 €), Risiko und Wirkung, eine begründete Empfehlung, eine Erfolgskontrolle und die
+  Claude-Ergebnisse (gekennzeichnet als extern).
+- **Claude:** neue Auftragsarten Marketingkonzept, Wettbewerb, Anmeldeweg-Analyse, Maßnahmen-Überprüfung,
+  Agent-Verbesserung (nur Vorschlag) und Integrationstest. Gelernt wird, welche Arten Claude gut bearbeitet.
+- **Eingang ordnen:** täglich; gleiche eigene Hinweise werden zusammengeführt, Gründe und Alter je Klasse ermittelt.
+  Externe Nachrichten und Entscheidungen werden nie geschlossen.
+- **Lernen:** Entscheidungen des Gründers je Art; Nachweisstufen (bestätigt / Vermutung / keine Datengrundlage);
+  meist abgelehnte Arten werden zurückgestellt; eigene Schwächen führen zu Verbesserungsaufträgen. Rechte ändern sich nie.
+- **Autonomiekennzahlen:** getrennt nach Analyse, Vorbereitung, Ausführung und belegter Wirkung; Routine nur
+  gering gewichtet; Testaufträge getrennt; Geschäftserfolg getrennt und nur aus bestätigten Zahlen. In der App unter
+  Aufträge › Selbstständigkeit.
+- **Integrationstest** einmal je Agent-Version über App, Agent, KI-Worker und Claude (gekennzeichnet, ohne Eingang-Vorgang).
+- **Behoben:** zwei Prüfsummen der Zusammenfassung in derselben Minute. Die App sperrt doppeltes Tippen und gleichzeitige
+  Übertragungen; der Agent speichert gleichen Inhalt innerhalb von 10 Minuten nicht erneut.
+- **Web Push vorbereitet und ausgeschaltet** (ohne Inhalte, höchstens 3 am Tag, Ruhezeit, Not-Aus). Eingeschaltet wird
+  nur mit ausdrücklicher Freigabe.
+- **Testeffizienz:** 18 reine Server-Testdateien laufen einmal (Projekt „node“) statt in jedem Browser-Projekt.
+  Kein Test entfällt.
+- Keine neuen Rechte, keine Kosten, Zusammenfassungsumfang und Ende-zu-Ende-Verschlüsselung unverändert.
+
 ## 2.41.1 (14.12.2026) – Zusammenfassung freigeben, Zusammenspiel App/Agent/KI/Claude korrigiert
 
 - **Zusammenfassung v2:** „Freigeben“ war deaktiviert und ohne Sendeweg (Ursache des Gründer-Befunds). Jetzt:

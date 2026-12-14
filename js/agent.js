@@ -394,7 +394,7 @@ function agentLocal(msg = "") {
 async function agentAction(a, id, b) {
   if (a === "agent") return (AG_LOG = { list: [], n: 30, max: 200 }), agentSheet();
   if (a === "agCancel") return (AGENT.confirm = null), agentLocal();
-  if (/^ag(Auf|Zf)/.test(a) && typeof auftragAction === "function") return auftragAction(a, id, b);
+  if (/^ag(Auf|Zf|Push)/.test(a) && typeof auftragAction === "function") return auftragAction(a, id, b);
   if (a === "agKs") {
     // Antwortgerüst in das Entwurfsfenster übernehmen; Nachrichtentext fügt der Gründer selbst aus Gmail ein (der Agent hat ihn nicht)
     const it = AGENT.items.find((x) => x.id === id);

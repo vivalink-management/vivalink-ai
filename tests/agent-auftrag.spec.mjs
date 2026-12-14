@@ -37,7 +37,9 @@ function fakeNet(zustand = {}) {
   f.calls = calls;
   return f;
 }
-const ENV = { APP_URL: "https://app.test/", SYNC_URL: "https://sync.test", KI_URL: "https://ki.test", ALLOWED_ORIGIN: "https://vivalink-management.github.io" };
+// INTEGRATIONSTEST_AUS: der automatische Integrationstest je Version (ab 1.7.0) wird in agent-1700.spec.mjs eigens geprüft;
+// hier bleibt er aus, damit diese Tests nur die eigentlichen Aufträge zählen
+const ENV = { APP_URL: "https://app.test/", SYNC_URL: "https://sync.test", KI_URL: "https://ki.test", ALLOWED_ORIGIN: "https://vivalink-management.github.io", INTEGRATIONSTEST_AUS: "1" };
 
 async function setup(zustand = {}, env0 = ENV) {
   const env = { AGENT_OWNER: await sha256hex("agent:" + VID), ...env0 };
@@ -438,7 +440,7 @@ test("§18 Verschlüsselte Daten geschützt: Agent liest nur Tresor-Zugang und d
   // Claude-Aufträge bestehen aus festen Vorlagen und Kategorien
   for (const k of (await S.alle()).filter((a) => a.ausfuehrer === "claude")) {
     expect(k.claude.auftrag).not.toMatch(/@|€|\bIBAN\b/);
-    expect(Object.keys(k.kontext).every((x) => ["code", "stunden", "wiederholungen", "phase", "region", "tage", "richtung", "prozent", "besucher7", "vorher7", "anzahl", "ref", "kategorie", "version"].includes(x))).toBe(true);
+    expect(Object.keys(k.kontext).every((x) => ["code", "stunden", "wiederholungen", "phase", "region", "tage", "richtung", "prozent", "besucher7", "vorher7", "anzahl", "ref", "kategorie", "befund", "test", "version"].includes(x))).toBe(true);
   }
   // Stripe-Einnahmen gehen nie an Claude
   expect(PROBLEME.erste_einnahmen.plan({}).some((x) => x.werkzeug.startsWith("claude."))).toBe(false);
@@ -531,7 +533,7 @@ test("Lagebild, Besuchervergleich, Erfolgsprüfung und Kennzahlen der Autonomie 
   expect(u.j.lagebild.tag).toBe("2026-12-07");
   expect(Object.keys(u.j.werkzeuge).length).toBe(Object.keys(WERKZEUGE).length);
   const status = await S.call("status", {}, { now: MO + H });
-  expect(status.j.version).toBe("1.6.1");
+  expect(status.j.version).toBe("1.7.0");
   expect(status.j.auftraege.lagebild).toMatch(/Störung|Vorgänge/);
 });
 

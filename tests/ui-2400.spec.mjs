@@ -313,7 +313,9 @@ test("Agent-Zusammenfassung v2 (aus): App baut nur Kategorien; Server lehnt jede
   });
   const js = JSON.stringify(z);
   // keine freien Texte: weder Aufgabentitel noch Gedächtnis, Beträge, E-Mail-Adressen
-  expect(js).not.toMatch(/Streng vertraulich|example\.invalid|120|Rechnung|Spiele|Datenkonflikt|Formular/);
+  // Zeitstempel „erstellt“ ausgenommen (eine Millisekundenzahl kann zufällig „120“ enthalten – war unzuverlässig); Beträge als eigene Zahl
+  const ohneZeit = JSON.stringify({ ...z, erstellt: 0 });
+  expect(ohneZeit).not.toMatch(/Streng vertraulich|example\.invalid|(?<![\d.-])120(?![\d-])|Rechnung|Spiele|Datenkonflikt|Formular/);
   expect(Object.keys(z).sort()).toEqual(["aktualitaet", "aufgaben", "epoche", "erstellt", "fristen", "kennzahlen", "marketing", "massnahmen", "meetup", "phase", "region", "schwerpunkte", "v", "zaehler", "ziele"].sort());
   expect(z.v).toBe(2);
   expect(z.phase).toBe("vor_start");

@@ -1,7 +1,7 @@
 /* Service Worker: lädt zuerst aus dem Netz (immer aktuelle Version), offline aus dem Speicher.
    Alle Netzabrufe umgehen den Browser-Zwischenspeicher (GitHub Pages erlaubt bis zu 10 Minuten),
    damit nach einem Update nie alte und neue Dateien gemischt oder veraltet offline gespeichert werden. */
-const VERSION = "2.41.1";
+const VERSION = "2.42.0";
 const CH = "vivalink-"; // Test-Build: "vivalink-test-"
 const C = CH + VERSION;
 // Nur eigene, veraltete Offline-Speicher löschen. Die echte App und die Testversion berühren sich nie.
@@ -134,5 +134,19 @@ self.addEventListener("fetch", (e) => {
           .then((r) => r || (req.mode === "navigate" ? caches.match("index.html") : undefined))
           .then((r) => r || new Response("Offline", { status: 503, statusText: "Offline" })),
       ),
+  );
+});
+/* ab 2.42.0: Benachrichtigungen des Hintergrund-Agenten (vorbereitet; nur aktiv, wenn der Gründer sie freigibt und das Gerät
+   zustimmt). Nachrichten haben bewusst keinen Inhalt – angezeigt wird nur ein allgemeiner Text, Details erst in der App. */
+self.addEventListener("push", (e) => {
+  e.waitUntil(self.registration.showNotification("Vivalink Management", { body: "Neue wichtige Meldung – bitte die App öffnen.", tag: "vl-agent", icon: "icon-192.png" }));
+});
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  e.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((L) => {
+      const w = L.find((x) => "focus" in x);
+      return w ? w.focus() : self.clients.openWindow("./");
+    }),
   );
 });

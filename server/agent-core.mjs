@@ -21,9 +21,10 @@
 import { pruefeWebAdresse, webPruefung } from "./agent-web.mjs";
 import { emailBereit, emailAbruf, emailStatus, googleStart, googleRueckruf, googleTrennen, EMAIL_INTERVALL_MS } from "./agent-email.mjs";
 import { stripeJob, webStatJob, datenAntwort, fingerabdruck, stripeAktiv, FEHLER_ARTEN } from "./agent-daten.mjs";
-import { kreislauf, kiAgentClient, kiNachweis, uebersicht, gruenderAbbrechen, appHolen, appErgebnis, claudeKoppeln, claudeEntkoppeln, claudeSitzung, claudeSitzungOk, claudeAuftraege, claudeAnnehmen, claudeErgebnis, claudeAbbrechen, OFFENSTATUS } from "./agent-auftrag.mjs";
+import { kreislauf, kiAgentClient, kiNachweis, uebersicht, gruenderAbbrechen, appHolen, appErgebnis, claudeKoppeln, claudeEntkoppeln, claudeSitzung, claudeSitzungOk, claudeAuftraege, claudeAnnehmen, claudeErgebnis, claudeAbbrechen, entscheidungLernen, OFFENSTATUS } from "./agent-auftrag.mjs";
+import { pushStatus, pushAbo, pushAbmelden, pushPruefen, pushBereit } from "./agent-push.mjs";
 import { zfStatus, zfFreigeben, zfSpeichern, zfWiderrufen, ZF_AKTIV } from "./zusammenfassung.mjs";
-export const AGENT_VERSION = "1.6.1";
+export const AGENT_VERSION = "1.7.0";
 
 /* Bereiche: Standardstufe und Obergrenze */
 export const AREAS = {
@@ -681,6 +682,8 @@ async function selfCheck(c, q, s) {
 
 /* ab 1.6.0: Werkzeugkasten für den Management-Kreislauf (vorhandene Prüfungen, Vorgänge, Sperrliste – keine neuen Rechte) */
 const KIT = Object.freeze({
+  version: AGENT_VERSION,
+  pushPruefen, // ab 1.7.0: Benachrichtigungen (ohne Freigabe PUSH_AKTIV wirkungslos)
   istVerboten,
   stufenCap,
   createItem,
@@ -912,7 +915,7 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
       await addQuota(c, { req: 1 });
     }
   }
-  if (method !== "POST" || !/^\/v1\/agent\/(status|eingang|entscheiden|einstellungen|protokoll|ausfuehren|daten|google\/start|google\/trennen|auftraege|zusammenfassung|claude\/koppeln|claude\/entkoppeln)$/.test(path)) return json(404, { error: "not found" });
+  if (method !== "POST" || !/^\/v1\/agent\/(status|eingang|entscheiden|einstellungen|protokoll|ausfuehren|daten|google\/start|google\/trennen|auftraege|zusammenfassung|claude\/koppeln|claude\/entkoppeln|push\/status|push\/abo|push\/abmelden)$/.test(path)) return json(404, { error: "not found" });
   if (await blocked(store, client, now)) return json(429, { error: "too many attempts" });
   if (typeof body !== "string" || body.length > 20000) return json(413, { error: "too large" });
   let b;
@@ -935,6 +938,15 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
   const what = path.slice(10);
   const { s, ver } = await settingsOf(c);
   try {
+    if (what === "push/status") return json(200, await pushStatus(c));
+    if (what === "push/abo") {
+      const r = await pushAbo(c, b.abo, wer);
+      return json(r.status, r.body);
+    }
+    if (what === "push/abmelden") {
+      const r = await pushAbmelden(c, typeof b.endpoint === "string" ? b.endpoint : null, wer);
+      return json(r.status, r.body);
+    }
     if (what === "status") {
       const run = await c.store.getMeta("run");
       const jobs = {};
@@ -946,6 +958,7 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
       return json(200, {
         version: AGENT_VERSION,
         abgeschaltet: c.env.AGENT_AUS === "1",
+        push: { bereit: pushBereit(c.env) },
         einstellungen: s,
         einstellungenVer: ver,
         bereiche: Object.fromEntries(Object.entries(AREAS).map(([k, x]) => [k, { ...x, max: Math.min(x.max, stufenCap(c.env)) }])),
@@ -1005,7 +1018,7 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
       }
       if (b.aktion === "speichern") {
         const r = await zfSpeichern(c.store, b.zusammenfassung, now, aktiv);
-        if (r.ok) await c.protokoll({ art: "zusammenfassung", wer, was: "gespeichert", grund: "Prüfsumme " + r.hash });
+        if (r.ok) await c.protokoll({ art: "zusammenfassung", wer, was: r.unveraendert ? "unverändert (keine zweite Übertragung)" : "gespeichert", grund: "Prüfsumme " + r.hash });
         return json(r.ok ? 200 : r.aus ? 423 : 422, r);
       }
       return json(400, { error: "aktion" });
@@ -1051,6 +1064,7 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
       if (!["freigeben", "ablehnen", "spaeter"].includes(b.entscheidung)) return json(400, { error: "entscheidung" });
       if (it.status !== "offen") return json(409, { error: "bereits entschieden", status: it.status });
       if (b.hash !== it.hash || (await itemHash(it)) !== it.hash) return json(409, { error: "Vorgang geändert – bitte neu ansehen" });
+      if (c.auftraege) await entscheidungLernen(c, it, b.entscheidung).catch(() => null); // ab 1.7.0: lernen, nie blockieren
       if (b.entscheidung === "spaeter") {
         await c.store.setStatus(it.id, "offen", "offen", { expires: now + LIMITS.itemTtlDays * 864e5, prio: Math.max(1, it.prio - 50) }, now);
         await c.protokoll({ art: "entscheidung", wer, was: "später", bereich: it.area, ref: it.id });
