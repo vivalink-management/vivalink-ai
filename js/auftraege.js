@@ -171,7 +171,10 @@ function zusammenarbeitHtml(z) {
   if (!z) return "";
   const t = (x) => (x ? agTime(x) : "noch nie");
   const ki = z.ki || {};
-  const kiTxt = ki.letzterOk ? "zuletzt erfolgreich " + t(ki.letzterOk.at) + (ki.letzterOk.version ? " (Version " + ki.letzterOk.version + ")" : "") : ki.letzter ? "zuletzt versucht " + t(ki.letzter.at) + " – nicht erreichbar" : "noch nicht genutzt";
+  // ab 2.43: der jüngste Versuch zählt – ein späterer Fehler wird nicht von einem älteren Erfolg verdeckt
+  const kiFehl = ki.letzter && ki.letzter.ok === false && (!ki.letzterOk || ki.letzter.at > ki.letzterOk.at);
+  const kiOk = ki.letzterOk ? "zuletzt erfolgreich " + t(ki.letzterOk.at) + (ki.letzterOk.version ? " (Version " + ki.letzterOk.version + ")" : "") : "";
+  const kiTxt = kiFehl ? "zuletzt versucht " + t(ki.letzter.at) + " – " + (ki.letzter.text || "nicht erreichbar") + (ki.letzter.status ? " (HTTP " + ki.letzter.status + ")" : "") + (kiOk ? "; " + kiOk : "") : kiOk || (ki.letzter ? "zuletzt versucht " + t(ki.letzter.at) : "noch nicht genutzt");
   const cl = z.claude || {};
   const app = z.app || {};
   return `<div id="agZusammenarbeit"><div class="mut" style="font-size:13px">Zusammenarbeit</div>

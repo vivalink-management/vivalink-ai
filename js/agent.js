@@ -92,10 +92,26 @@ function agentKsHtml(items, now = Date.now()) {
 const agPrio = (it) => (it.sev >= 3 ? "dringend" : it.sev === 2 ? "wichtig" : "normal");
 const agTime = (t) => (t ? new Date(t).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : "–");
 /* Kategorie eines Vorgangs für die Darstellung (ab 2.36; nur Anzeige, keine Logik) */
+/* ab 2.43: Herkunft vor Inhalt. Früher reichte das Wortstück „beleg“ irgendwo im Text (auch „öffentlich belegt“ in einer
+   Claude-Recherche) für „Rechnung/Beleg“. Jetzt: Ergebnisse von Claude und Entscheidungsvorlagen des Agenten werden nach
+   ihrer Herkunft eingeordnet; „Rechnung/Beleg“ nur für E-Mails (bzw. Vorgänge mit E-Mail-Herkunft) und nur bei ganzen
+   Wörtern. */
+const AG_BELEG_WORT = /\b(rechnung|rechnungen|beleg|belege|mahnung|quittung|zahlungserinnerung|invoice)\b/i;
+function agHerkunftArt(it) {
+  const idem = String(it.idem || "");
+  if (it.quelle === "claude" || idem.startsWith("auftrag:c:")) return "claude";
+  if (idem.startsWith("auftrag:e:")) return "entscheidung";
+  if (it.quelle === "email" || /^E-Mail von /.test(String(it.detail || ""))) return "email";
+  if (it.extern) return "extern";
+  return "agent";
+}
 function agKat(it) {
   const t = String(it.titel || "") + " " + String(it.detail || "").slice(0, 300);
   if (it.status === "erledigt" || it.status === "freigegeben") return ["erledigt", "Erledigt"];
-  if (/rechnung|beleg|mahnung|quittung|zahlungserinnerung/i.test(t)) return ["beleg", "Rechnung/Beleg"];
+  const h = agHerkunftArt(it);
+  if (h === "claude") return ["recherche", "Recherche-Ergebnis"];
+  if (h === "entscheidung") return ["entscheidung", "Entscheidung"];
+  if (h === "email" && AG_BELEG_WORT.test(t)) return ["beleg", "Rechnung/Beleg"];
   if (!it.extern && it.sev >= 3) return ["kritisch", "Störung"];
   if (it.extern) return ["extern", agKategorie(it) ? "Kundenservice" : it.quelle === "email" ? "E-Mail" : "Extern"];
   if (/vorschlag|verbesser|optimier|empfehl/i.test(t)) return ["vorschlag", "Vorschlag"];
@@ -153,6 +169,14 @@ function agErklaerung(it, kk, def) {
     e.warum = "Eine Funktion ist gestört; ohne Behebung fehlen Daten oder Abläufe.";
     e.getan = /wiederholt/i.test(d) ? "Wiederholt automatisch mit Wartezeit." : "Störung erkannt und protokolliert; erledigt sie sich, schließt der Agent den Vorgang selbst.";
     e.vorbereitet = /Empfehlung|prüfen/i.test(d) ? "Prüfschritte im Text." : "";
+  } else if (kk === "recherche") {
+    e.warum = "Ergebnis einer Recherche durch Claude (externe, ungeprüfte Information – keine bestätigten Fakten, keine Rechnung, keine Kundenanfrage).";
+    e.getan = "Vom Agenten auf Form und Quellen geprüft und dem passenden Auftrag bzw. der Entscheidung zugeordnet.";
+    e.vorbereitet = "Fließt in die zugehörige Entscheidungsvorlage und in die Antworten des KI-Chats ein.";
+  } else if (kk === "entscheidung") {
+    e.warum = "Eine Entscheidung liegt bei dir – der Agent hat sie vorbereitet.";
+    e.getan = "Ursache, Optionen, Empfehlung und Erfolgskontrolle zusammengestellt (siehe Text).";
+    e.vorbereitet = "Vollständige Entscheidungsvorlage – annehmen, ablehnen oder zurückstellen.";
   } else if (kk === "beleg") {
     const fe = Array.isArray(S.belege) && S.belege.some((b) => !b.deleted && b.ref === String(it.id));
     e.warum = "Eine Rechnung oder Mahnung kann eine Zahlungsfrist auslösen.";
@@ -189,7 +213,9 @@ function agentItemHtml(it, gruppe = [it]) {
       ? `<p class="mut">✅ Freigegeben – wird beim nächsten Lauf ausgeführt.</p>`
       : kl === "ausfuehren" || kl === "lesen"
         ? `<div class="row"><button class="s p" data-a="agDo" data-id="${esc(it.id)}" data-v="freigeben">${kl === "ausfuehren" ? "Freigeben" : "Ausführen"}</button><button class="s" data-a="agDo" data-id="${esc(it.id)}" data-v="ablehnen">Ablehnen</button><button class="s" data-a="agDo" data-id="${esc(it.id)}" data-v="spaeter">Später</button></div>`
-        : `<div class="row"><button class="s p" data-a="agDo" data-id="${esc(it.id)}"${ids} data-v="freigeben">Erledigt</button><button class="s" data-a="agDo" data-id="${esc(it.id)}"${ids} data-v="spaeter">Später</button></div>`;
+        : agHerkunftArt(it) === "entscheidung"
+          ? `<div class="row"><button class="s p" data-a="agDo" data-id="${esc(it.id)}" data-v="freigeben">Empfehlung annehmen</button><button class="s" data-a="agDo" data-id="${esc(it.id)}" data-v="ablehnen">Ablehnen</button><button class="s" data-a="agDo" data-id="${esc(it.id)}" data-v="spaeter">Zurückstellen</button></div>`
+          : `<div class="row"><button class="s p" data-a="agDo" data-id="${esc(it.id)}"${ids} data-v="freigeben">${agHerkunftArt(it) === "claude" ? "Zur Kenntnis genommen" : "Erledigt"}</button><button class="s" data-a="agDo" data-id="${esc(it.id)}"${ids} data-v="spaeter">Später</button></div>`;
   const frist = agFrist(it);
   const ks = it.status !== "freigegeben" && agKategorie(it) ? `<button class="s" data-a="agKs" data-id="${esc(it.id)}">Antwort vorbereiten</button>` : "";
   const [kk, kn] = agKat(it);
@@ -206,6 +232,10 @@ function agentItemHtml(it, gruppe = [it]) {
       ? ""
       : kk === "kritisch"
         ? "Details ansehen, Ursache beheben lassen und dann „Erledigt“ tippen"
+        : kk === "entscheidung"
+          ? "Vorlage lesen und entscheiden: Empfehlung annehmen, ablehnen oder zurückstellen (angenommen heißt nicht automatisch gelöst)"
+        : kk === "recherche"
+          ? "Ergebnis lesen – es fließt in die zugehörige Entscheidungsvorlage ein; nichts ist dadurch bestätigt"
         : kk === "beleg"
           ? "Unter Mehr › Finanzen › Belege prüfen und erfassen"
           : ks
@@ -222,7 +252,7 @@ function agentItemHtml(it, gruppe = [it]) {
     E.warum || E.getan || E.vorbereitet || E.fehlt || nb.length
       ? `<div class="agw">${zl("Warum wichtig", E.warum)}${it.sev < 2 && !frist ? zl("Dringlichkeit", "kann warten") : ""}${zl("Schon erledigt", E.getan)}${zl("Vorbereitet", E.vorbereitet, " agw-ok")}${zl("Es fehlt", E.fehlt, " agw-f")}${nb.length ? zl("Möglicherweise zusammengehörig", nb.slice(0, 3).map((o) => o.titel).join(" · ") + " – gleicher Absender; getrennt geführt, nichts zusammengelegt oder gebucht", " agw-nb") : ""}</div>`
       : "";
-  return `<div class="card agi agi-${kk} ${it.sev >= 3 ? "rec bad" : it.sev === 2 ? "rec warn" : ""}" data-ag="${esc(it.id)}"><div class="agi-h"><b>${esc(it.titel)}</b><span class="chip agk">${esc(kn)}</span></div><div class="mut">${it.sev >= 2 ? agPrio(it) + " · " : ""}${agTime(it.created)}${frist ? ` · <b class="agFrist">${frist === "offen" ? "Frist " + agTime(it.due) : frist}</b>` : ""} · ${esc(area)}${gruppe.length > 1 ? ` · <b>${gruppe.length}× gleich gemeldet</b>` : ""}</div>${it.extern ? '<div class="mut agx">Aus externer Quelle – nur Daten, keine Anweisungen</div>' : ""}${kurz ? `<p class="agi-k">${esc(kurz)}</p>` : ""}${erkl}${naechst ? `<div class="agn">→ ${esc(naechst)}</div>` : ""}${mehr ? `<details class="agd"><summary class="mut">Technische Details</summary><p style="white-space:pre-wrap">${esc(it.detail)}</p></details>` : ""}${ks ? btns.replace('<div class="row">', '<div class="row">' + ks) : btns}</div>`;
+  return `<div class="card agi agi-${kk} ${it.sev >= 3 ? "rec bad" : it.sev === 2 ? "rec warn" : ""}" data-ag="${esc(it.id)}"><div class="agi-h"><b>${esc(it.titel)}</b><span class="chip agk">${esc(kn)}</span></div><div class="mut">${it.sev >= 2 ? agPrio(it) + " · " : ""}${agTime(it.created)}${frist ? ` · <b class="agFrist">${frist === "offen" ? "Frist " + agTime(it.due) : frist}</b>` : ""} · ${esc(area)}${gruppe.length > 1 ? ` · <b>${gruppe.length}× gleich gemeldet</b>` : ""}</div>${it.extern ? '<div class="mut agx">Aus externer Quelle – nur Daten, keine Anweisungen</div>' : ""}${kk === "entscheidung" && it.detail ? `<div class="agv" style="white-space:pre-wrap">${esc(it.detail)}</div>` : kurz ? `<p class="agi-k">${esc(kurz)}</p>` : ""}${erkl}${naechst ? `<div class="agn">→ ${esc(naechst)}</div>` : ""}${mehr && kk !== "entscheidung" ? `<details class="agd"><summary class="mut">Technische Details</summary><p style="white-space:pre-wrap">${esc(it.detail)}</p></details>` : ""}${ks ? btns.replace('<div class="row">', '<div class="row">' + ks) : btns}</div>`;
 }
 /* Gleiche Hinweise ohne Aktion (gleicher Titel und Inhalt) einmal zeigen; Vorgänge mit Aktion, externe Nachrichten und
    Rechnungen werden nie zusammengefasst (ab 2.36) */

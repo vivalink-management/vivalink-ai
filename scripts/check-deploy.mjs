@@ -77,6 +77,9 @@ function pruefe(text, datei) {
   // ab KI 1.1.0: Rückfrage an den Agenten (Einmal-Kennung) – nur die eigene Agent-Adresse auf workers.dev
   if (t.name === "vivalink-ki" && vars.AGENT_URL != null && !/^https:\/\/vivalink-agent\.[a-z0-9-]+\.workers\.dev$/.test(String(vars.AGENT_URL))) fehler.push("AGENT_URL muss die workers.dev-Adresse von vivalink-agent sein");
   if (t.name === "vivalink-agent" && !(Number(vars.AGENT_MAX_STUFE) >= 0 && Number(vars.AGENT_MAX_STUFE) <= 2)) fehler.push("AGENT_MAX_STUFE muss 0–2 sein (höher nur mit ausdrücklicher Freigabe des Gründers und Änderung dieser Prüfung)");
+  // ab 2.43: nur ausdrücklich vorgesehene Kompatibilitätsschalter (öffentlicher Abrufweg zwischen den eigenen Workern)
+  const flags = (String(text).match(/^\s*compatibility_flags\s*=\s*\[([^\]]*)\]/m) || [])[1];
+  if (flags != null) for (const f of flags.split(",").map((x) => x.trim().replace(/^"|"$/g, "")).filter(Boolean)) if (!["global_fetch_strictly_public"].includes(f)) fehler.push("Kompatibilitätsschalter " + f + " ist nicht vorgesehen");
   const unbekannt = t._tabellen.filter((x) => !["vars", "d1_databases", "ai", "triggers", "observability"].includes(x));
   if (unbekannt.length) fehler.push("unbekannte Abschnitte: " + unbekannt.join(", "));
   return { ok: fehler.length === 0, name: t.name, fehler: fehler.map((f) => basename(datei) + ": " + f) };

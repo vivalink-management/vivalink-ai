@@ -7,6 +7,9 @@
 name = "vivalink-agent"
 main = "agent-worker.js"
 compatibility_date = "2025-11-01"
+# ab 2.43: Abrufe zwischen Agent und KI-Worker (gleiche workers.dev-Zone) über das öffentliche Netz – ohne diesen Schalter
+# blockiert Cloudflare sie (Fehler 1042). Keine neuen Rechte, keine Kosten.
+compatibility_flags = ["global_fetch_strictly_public"]
 workers_dev = true
 preview_urls = false
 

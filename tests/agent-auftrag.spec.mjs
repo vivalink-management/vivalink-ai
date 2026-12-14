@@ -2,7 +2,7 @@
 // Datenbanken wie Cloudflare D1 (SQLite), Netz als Attrappe. Geprüft wird immer der tatsächliche Zustand
 // (Status in der Datenbank, Nachweise, Eingang, Protokoll) – nicht nur Rückgabewerte.
 import { test, expect } from "@playwright/test";
-import { handleAgent, runCron, sha256hex, istVerboten, stufenCap, defaultSettings, normSettings } from "../server/agent-core.mjs";
+import { handleAgent, runCron, sha256hex, AGENT_VERSION, istVerboten, stufenCap, defaultSettings, normSettings } from "../server/agent-core.mjs";
 import { agentStore, readOnlyVault } from "../server/agent-store.mjs";
 import { auftragStore, readOnlyPostfach } from "../server/agent-auftrag-store.mjs";
 import { WERKZEUGE, werkzeugPruefen, wechsel, auftragAnlegen, claudeErgebnisPruefen, GRENZEN, UEBERGANG, AUFTRAG_STATUS, ENDSTATUS, PROBLEME, besucherVergleich } from "../server/agent-auftrag.mjs";
@@ -533,7 +533,7 @@ test("Lagebild, Besuchervergleich, Erfolgsprüfung und Kennzahlen der Autonomie 
   expect(u.j.lagebild.tag).toBe("2026-12-07");
   expect(Object.keys(u.j.werkzeuge).length).toBe(Object.keys(WERKZEUGE).length);
   const status = await S.call("status", {}, { now: MO + H });
-  expect(status.j.version).toBe("1.7.0");
+  expect(status.j.version).toBe(AGENT_VERSION);
   expect(status.j.auftraege.lagebild).toMatch(/Störung|Vorgänge/);
 });
 
