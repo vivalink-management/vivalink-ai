@@ -338,6 +338,8 @@ function kxText(T = S, n = 8) {
   for (const r of ph.regeln || []) L.push("[Hinweis] " + r);
   const ms = kxMeetupStatus(T);
   L.push("[Fakt] Meetup-Status: " + ms.n + (ms.date ? " (Termin " + fmt(ms.date) + (ms.place ? ", " + ms.place : "") + ")" : "") + ". Das Datum eines Instagram-Beitrags ist nicht der Meetup-Termin; ein Entwurf über ein Treffen belegt nicht, dass es stattgefunden hat.");
+  const mk = typeof meetupKonflikt === "function" ? meetupKonflikt(T) : null;
+  if (mk) L.push("[Hinweis] " + mk.title + " (" + mk.detail + ") Den Termin NICHT als feststehend darstellen; welche Angabe gilt, entscheidet der Gründer.");
   L.push("", "MASSNAHMEN (bereichsübergreifend, Rangfolge der App; „vorhanden“ = bestehende Aufgabe, „neu“ = aus dem Zusammenhang abgeleitet):");
   kxMassnahmen(T, n).forEach((m, i) => L.push("[" + (m.basis === "Fakt" ? "Fakt" : m.basis === "Annahme" ? "Annahme" : "Empfehlung") + "] " + (i + 1) + ". " + m.titel + " (" + m.art + "; Quelle: " + m.quelle + ") – Warum: " + m.warum + " – Wer: " + KX_WER[m.wer] + ". Was ich tue: " + m.ki));
   if (typeof kxSchwerpunkte === "function") {

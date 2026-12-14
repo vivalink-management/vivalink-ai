@@ -428,7 +428,8 @@ function zfBauen(T = S, now = Date.now(), epoche = 0) {
     aktualitaet: { kennzahlen: stK, aufgaben: t },
   };
   if (region) z.region = region;
-  if (T.meetup && T.meetup.date && /^\d{4}-\d{2}-\d{2}$/.test(T.meetup.date)) z.meetup = { datum: T.meetup.date, ortBekannt: !!String(T.meetup.place || "").trim() };
+  // ab 2.43: bei widersprüchlichem Meetup-Datum keinen Termin übertragen – der Agent soll auf kein unklares Datum hin planen
+  if (T.meetup && T.meetup.date && /^\d{4}-\d{2}-\d{2}$/.test(T.meetup.date) && !(typeof meetupKonflikt === "function" && meetupKonflikt(T))) z.meetup = { datum: T.meetup.date, ortBekannt: !!String(T.meetup.place || "").trim() };
   return z;
 }
 /* Lesbare Vorschau (genau das, was übertragen würde – nur Kategorien und Zahlen) */

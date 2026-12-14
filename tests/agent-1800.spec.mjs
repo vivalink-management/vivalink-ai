@@ -245,6 +245,12 @@ test("1.8.0 Gemeinsames Wissen: Claude-Recherche zum Meetup-Ort wird gespeichert
   for (const r of [/Ausgangslage: /, /Ursache: /, /Vorhandene Informationen: Startregion Musterstadt/, /Fehlende Informationen: Zusage eines Ortes/, /Durchgeführte Recherche:/, /Ergebnis von Claude \(meetup_ort; extern, ungeprüft/, /Quellen: 1 \(https:\/\/example\.invalid\/buergerhaus\)/, /Optionen:/, /Vorteil: /, /Nachteil\/Risiko: /, /Kosten unbekannt \(Bedingungen des Ortes\)/, /0 € Kosten/, /Risiken: /, /Empfehlung: /, /Nächster Schritt: /, /Erfolgskontrolle/]) expect(e.detail).toMatch(r);
   expect(e.detail.length).toBeLessThanOrEqual(VORLAGE_MAX);
   expect(e.detail).not.toMatch(/Rechnung|Beleg|Zahlung/);
+  // §13: das Claude-Ergebnis hängt an seiner Vorlage (kein zweiter offener Vorgang); Inhalt bleibt erhalten
+  const [cj] = await meetupClaude(S);
+  const ci = (await S.deps.store.listItems({ statuses: ["erledigt"] })).find((i) => i.idem === "auftrag:c:" + cj.schluessel);
+  expect(ci).toMatchObject({ status: "erledigt", grund: expect.stringMatching(/an Entscheidungsvorlage .* angehängt/) });
+  expect(ci.detail).toMatch(/öffentliche Räume/);
+  expect((await S.deps.store.listItems({ statuses: ["offen"] })).some((i) => i.idem === "auftrag:c:" + cj.schluessel)).toBe(false);
   // Folgewoche (neuer Befund, 4 Tage): keine zweite Recherche – das frische Ergebnis wird wiederverwendet
   await zfSetzen(S, zfMeetup("2026-12-15"), T0 + 8 * 24 * H);
   const claudeVorher = (await meetupClaude(S)).length;
@@ -340,4 +346,20 @@ test("1.8.0 Lernen: ohne gemessene Wirkung nie „unwirksam“ – nicht umgeset
   expect(L.massnahmen).toMatchObject({ geprueft: 1, unwirksam: 1 });
   const b = (await S.deps.store.getMeta("massnahmen:bewertet", MO + 15 * 864e5)).v.find((x) => x.id === m.id);
   expect(b.grund).toMatch(/nach Umsetzung und Wartezeit weiter/);
+});
+
+test("1.8.0 Datenkonflikt: eine ältere Zusammenfassung (veraltetes Meetup-Datum) überschreibt nie eine neuere", async () => {
+  const S = await setup();
+  await ZF.zfFreigeben(S.deps.store, "test", T0 - 9000, true);
+  const neu = await ZF.zfSpeichern(S.deps.store, { ...zfMeetup("2026-12-18"), erstellt: T0 - 1000 }, T0, true);
+  expect(neu.ok).toBe(true);
+  // zweites Gerät mit älterem Stand (Meetup 09.12.) kommt verspätet an
+  const alt = await ZF.zfSpeichern(S.deps.store, { ...zfMeetup("2026-12-09"), erstellt: T0 - 5000 }, T0 + 1000, true);
+  expect(alt).toMatchObject({ ok: false, aelter: true });
+  expect(alt.fehler).toMatch(/neueren Daten bleiben/);
+  expect((await ZF.zfLesen(S.deps.store, T0 + 2000)).meetup.datum).toBe("2026-12-18");
+  // eine wirklich neuere Angabe wird übernommen
+  const neuer = await ZF.zfSpeichern(S.deps.store, { ...zfMeetup("2026-12-20"), erstellt: T0 + 3000 }, T0 + 4000, true);
+  expect(neuer.ok).toBe(true);
+  expect((await ZF.zfLesen(S.deps.store, T0 + 5000)).meetup.datum).toBe("2026-12-20");
 });

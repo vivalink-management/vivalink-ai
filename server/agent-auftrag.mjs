@@ -30,7 +30,7 @@ export const UEBERGANG = Object.freeze({
   wartet_freigabe: ["freigegeben", "abgebrochen", "nicht_mehr_noetig"],
   freigegeben: ["wartet_ausfuehrung", "abgebrochen"],
   wartet_ausfuehrung: ["in_bearbeitung", "abgebrochen", "nicht_mehr_noetig", "wartet_freigabe", "fehlgeschlagen"],
-  in_bearbeitung: ["ausgefuehrt", "wartet_ausfuehrung", "wartet_info", "fehlgeschlagen", "abgebrochen"],
+  in_bearbeitung: ["ausgefuehrt", "wartet_ausfuehrung", "wartet_info", "fehlgeschlagen", "abgebrochen", "nicht_mehr_noetig"],
   wartet_info: ["geplant", "wartet_ausfuehrung", "abgebrochen", "nicht_mehr_noetig"],
   ausgefuehrt: ["ueberprueft", "wartet_ausfuehrung", "fehlgeschlagen"],
   ueberprueft: ["erfolgreich", "wartet_ausfuehrung", "fehlgeschlagen"],
@@ -474,7 +474,8 @@ function lieferungGeprueft(a, text) {
   if (ohne.length) return { ok: false, text: ohne.length + " Schritt(e) ohne Nachweis" };
   const fehler = S.filter((x) => ["fehler", "verweigert"].includes(x.status));
   if (fehler.length) return { ok: false, text: fehler.length + " Schritt(e) fehlgeschlagen oder verweigert: " + fehler.map((x) => x.werkzeug + " (" + str(x.ergebnis, 60) + ")").join("; ") };
-  return { ok: true, art: "lieferung", text: text + " (" + erledigt.length + " Schritt(e) mit Nachweis)" };
+  const ueb = S.filter((x) => x.status === "uebersprungen").length;
+  return { ok: true, art: "lieferung", text: text + " (" + erledigt.length + " Schritt(e) mit Nachweis" + (ueb ? ", " + ueb + " übersprungen – nicht mitgezählt" : "") + ")" };
 }
 
 /* ---------- Auftrag anlegen (Dublettenschutz, Abkühlzeit, Grenzen) ---------- */
@@ -592,7 +593,8 @@ async function werkzeugSperre(c, name) {
 async function werkzeugAusfuehren(c, a, schritt, s, deps, kit, st) {
   const name = schritt.werkzeug;
   if (name.startsWith("pruefung.")) {
-    if (!(await werkzeugSperre(c, name))) return { ok: true, text: "erneute Prüfung in dieser Stunde bereits erfolgt", nachweis: "Prüfung bereits gelaufen (Sperre " + name + ")" };
+    // ab 1.8.0: übersprungen ist kein Erfolg – kein Nachweis, eigener Schrittstatus, nie als erledigte Arbeit gezählt
+    if (!(await werkzeugSperre(c, name))) return { ok: false, uebersprungen: true, text: "übersprungen: Prüfung lief in dieser Stunde bereits" };
     const r = name === "pruefung.gesundheit" ? await kit.healthCheck(c, s, deps) : name === "pruefung.erreichbarkeit" ? await kit.webCheck(c, s) : name === "pruefung.appstore" ? (kit.appStoreKennung(c.env) ? await kit.appStoreCheck(c) : { ok: false, text: "App Store nicht eingerichtet" }) : await kit.webPruefungLauf(c, s);
     st.items = await c.store.listItems({ statuses: ["offen", "freigegeben"], limit: 100 }); // Lage nach der Prüfung aktualisieren
     return { ok: !!(r && r.ok), text: str(r && r.text, 200), nachweis: r && r.ok ? "Prüfung ausgeführt: " + str(r.text, 120) : null };
@@ -640,6 +642,12 @@ async function werkzeugAusfuehren(c, a, schritt, s, deps, kit, st) {
       }
     }
     const r = await kit.createItem(c, { area: a.typ === "stoerung" || a.typ === "wiederkehrend" ? "technik" : "management", titel, detail, sev: (schritt.args && schritt.args.sev) || (entscheidung ? 2 : 1), idem: "auftrag:" + (entscheidung ? "e:" : "h:") + a.schluessel, action: { type: "hinweis" }, quelle: "auftrag" });
+    // ab 1.8.0: Ergebnisse von Claude zu diesem Auftrag gehören zur Vorlage – der eigene Eingang-Vorgang wird angehängt
+    // (erledigt mit Verweis), nur wenn die Vorlage das Ergebnis wirklich enthält; Inhalt bleibt im Vorgang und im Wissen
+    if (r.ok && entscheidung && kit.vorgangErledigen && /Ergebnis von Claude/.test(detail)) {
+      const kinder = (await c.auftraege.liste({ status: ["erfolgreich"], ausfuehrer: "claude", seit: c.now - 60 * 864e5, limit: 200 })).filter((k) => k.eltern === a.id);
+      for (const k of kinder) if (await kit.vorgangErledigen(c, "auftrag:c:" + k.schluessel, "an Entscheidungsvorlage „" + str(titel, 80) + "“ angehängt (Vorgang " + r.item.id.slice(0, 8) + ")")) zaehle(c, "angehaengt", 1, a);
+    }
     // App Store: die Erstmeldung der Überwachung geht in der Entscheidungsvorlage auf (ein Vorgang statt zwei)
     if (r.ok && entscheidung && a.typ === "appstore_start" && kit.vorgangErledigen) await kit.vorgangErledigen(c, "appstore:erstmals", "in die Entscheidungsvorlage übernommen");
     if (r.ok) return { ok: true, text: "im Eingang angelegt", nachweis: "Eingang-Vorgang " + r.item.id };
@@ -1049,7 +1057,7 @@ async function schritteAusfuehren(c, a, s, deps, kit, st) {
     naechste = null,
     ergebnis = { ...(a.ergebnis || {}) };
   for (const x of plan) {
-    if (["erledigt", "verweigert", "fehler", "entfallen"].includes(x.status)) continue;
+    if (["erledigt", "verweigert", "fehler", "entfallen", "uebersprungen"].includes(x.status)) continue;
     if (x.status === "delegiert") {
       const k = await c.auftraege.get(x.kind);
       if (!k || !ENDSTATUS.includes(k.status)) {
@@ -1101,6 +1109,13 @@ async function schritteAusfuehren(c, a, s, deps, kit, st) {
     if (w.ausfuehrer === "agent") {
       try {
         const r = await werkzeugAusfuehren(c, { ...a, ergebnis, plan }, x, s, deps, kit, st);
+        if (r.uebersprungen) {
+          x.status = "uebersprungen";
+          x.ergebnis = str(r.text, 300);
+          x.nachweis = null;
+          zaehle(c, "uebersprungen", 1, a);
+          continue;
+        }
         zaehle(c, w.klasse === "lesen" ? "analyse" : "vorbereitung", 1, a);
         if (!st.appLetzterAbruf || c.now - st.appLetzterAbruf > 60 * 60e3) zaehle(c, "geraeteAus", 1, a); // ohne laufende App erledigt
         x.status = r.ok ? "erledigt" : "fehler";
@@ -1172,6 +1187,11 @@ async function schritteAusfuehren(c, a, s, deps, kit, st) {
   const offen = plan.some((x) => x.status === "offen" || x.status === "delegiert");
   if (offen) return (await wechsel(c, a, "wartet_ausfuehrung", { plan, ergebnis, faellig: naechste || c.now + 30 * 60e3 }, { grund: "nächster Schritt " + (naechste ? new Date(naechste).toISOString().slice(0, 16) : "später") })) ? n : n;
   const nachweis = plan.filter((x) => x.status === "erledigt" && x.nachweis).map((x) => x.werkzeug + ": " + x.nachweis);
+  // ab 1.8.0: nur übersprungene Schritte (z. B. Webprüfung lief in dieser Stunde schon) → „nicht mehr erforderlich“, kein Erfolg
+  if (!nachweis.length && plan.length && plan.every((x) => x.status === "uebersprungen" || x.status === "entfallen")) {
+    await wechsel(c, a, "nicht_mehr_noetig", { plan, ergebnis, pruefung: { ok: false, art: "uebersprungen", text: "übersprungen – nicht als Erfolg gezählt: " + plan.map((x) => x.werkzeug + " (" + str(x.ergebnis, 60) + ")").join("; ") } }, { grund: "übersprungen" });
+    return n;
+  }
   if (!nachweis.length) {
     const v = (a.versuche || 0) + 1;
     await wechsel(c, a, "fehlgeschlagen", { plan, ergebnis, versuche: v, pruefung: { ok: false, text: "kein Schritt mit Nachweis: " + plan.map((x) => x.werkzeug + " " + x.status + (x.ergebnis ? " (" + str(x.ergebnis, 60) + ")" : "")).join("; ") } }, { grund: "ohne Nachweis" });
@@ -1463,6 +1483,8 @@ async function autonomieKennzahlen(c, tage) {
     stufen: { beobachtung: g("routineErledigt"), analyse: g("analyse"), vorbereitung: g("vorbereitung"), ausfuehrung: g("selbstErledigt") + g("claudeErfolgreich") + g("appErfolgreich"), belegteWirkung: g("wirkungBelegt") },
     manuell: g("manuell"),
     dublettenVermieden: g("dubletten"),
+    uebersprungen: g("uebersprungen"), // ab 1.8.0: übersprungene Prüfungen – nie als Erfolg gezählt
+    wiederverwendet: g("wiederverwendet"),
     fehlgeschlagen: g("fehlgeschlagen") + g("abgebrochen"),
     kiGenutzt: g("kiGenutzt"),
     // Gewichtung: Routine zählt nur ein Viertel

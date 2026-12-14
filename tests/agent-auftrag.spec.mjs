@@ -69,6 +69,26 @@ async function claudeSitzung(S, now) {
   return r.j.sitzung;
 }
 
+test("1.8.0 Übersprungene Prüfung (lief in dieser Stunde schon) ist kein Erfolg: eigener Status, kein Nachweis, eigene Zählung", async () => {
+  const S = await setup({ syncDown: true });
+  await runCron(S.deps, { now: T0 });
+  const t1 = T0 + H + 60e3;
+  // eine andere Prüfung hat die Stundensperre schon belegt
+  await S.deps.store.putMeta("wz:pruefung.gesundheit:" + Math.floor(t1 / H), 1, t1 + H);
+  S.deps.fetch = fakeNet({});
+  await runCron(S.deps, { now: t1 });
+  const [a] = await S.nachTyp("stoerung");
+  expect(a.plan[1].status).toBe("uebersprungen");
+  expect(a.plan[1].nachweis).toBeNull();
+  expect(a.plan[1].ergebnis).toMatch(/übersprungen/);
+  expect(a.status).not.toBe("erfolgreich");
+  expect((a.nachweis || []).join(" ")).not.toMatch(/pruefung\.gesundheit/);
+  const m = (await S.deps.store.getMeta("auftrag:metrik:" + new Date(t1).toISOString().slice(0, 10), t1)).v;
+  expect(m.uebersprungen).toBe(1);
+  expect(m.selbstErledigt || 0).toBe(0); // die Störung zählt nicht als selbst erledigt
+  expect(a.status).toBe("wartet_ausfuehrung"); // Störung besteht weiter → Claude-Schritt später, kein Abschluss
+});
+
 test("§18 Problem erkennen → Lösungsplan → Werkzeuge → interne Arbeit ausgeführt → Ergebnis geprüft (Störung, Geräte aus)", async () => {
   const S = await setup({ syncDown: true });
   const r1 = await runCron(S.deps, { now: T0 });

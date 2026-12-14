@@ -247,9 +247,18 @@ function autonomieHtml(au) {
   const test = a.test && Object.keys(a.test).length ? Object.values(a.test).reduce((x, y) => x + y, 0) : 0;
   const z = (k, v) => `<div class="kv"><span>${k}</span><b>${esc(String(v ?? 0))}</b></div>`;
   return `<details class="card agd" id="agAutonomie"><summary><b>Selbstständigkeit (7 Tage)</b> <span class="mut">· ${esc(String((s.ausfuehrung || 0) + (s.belegteWirkung || 0)))} erledigt</span></summary>
-${z("selbst erkannt", a.selbstErkannt)}${z("selbst erledigt (ohne Routine)", a.selbstErledigt)}${z("Routine (Lagebild, Prüfungen)", a.routineErledigt)}${z("an Claude verteilt / erfolgreich", (a.claudeDelegiert || 0) + " / " + (a.claudeErfolgreich || 0))}${z("bei geschlossener App erledigt", a.beiGeraetAus)}${z("Doppelungen vermieden", a.dublettenVermieden)}${z("fehlgeschlagen/abgebrochen", a.fehlgeschlagen)}${z("deine Eingriffe", a.manuell)}
+${z("selbst erkannt", a.selbstErkannt)}${z("selbst erledigt (ohne Routine)", a.selbstErledigt)}${z("Routine (Lagebild, Prüfungen)", a.routineErledigt)}${z("an Claude verteilt / erfolgreich", (a.claudeDelegiert || 0) + " / " + (a.claudeErfolgreich || 0))}${z("bei geschlossener App erledigt", a.beiGeraetAus)}${z("Doppelungen vermieden", a.dublettenVermieden)}${z("Recherchen wiederverwendet", a.wiederverwendet)}${z("übersprungen (nicht als Erfolg gezählt)", a.uebersprungen)}${z("fehlgeschlagen/abgebrochen", a.fehlgeschlagen)}${z("deine Eingriffe", a.manuell)}
 <div class="mut" style="font-size:13px">Stufen: Analyse ${esc(String(s.analyse || 0))} · Vorbereitung ${esc(String(s.vorbereitung || 0))} · Ausführung ${esc(String(s.ausfuehrung || 0))} · belegte Wirkung ${esc(String(s.belegteWirkung || 0))}${test ? " · Testaufträge getrennt: " + esc(String(test)) : ""}</div>
 <div class="mut" style="font-size:13px">Geschäftlich (getrennt): ${esc(g.text || "unbekannt")}</div></details>`;
+}
+/* ab 2.43: „erfolgreich“ aufgeteilt – Routine (Lagebild, Prüfungen), eigene Erledigung, Claude, App; Tests getrennt.
+   Ursache der Verwirrung „16 erfolgreich“ vs. „0 ausgeführte Aktionen“: fast alle Erfolge waren Routine ohne Geschäftswirkung. */
+function aufErfolgAufteilung(m) {
+  const g = (k) => m[k] || 0;
+  const teile = [["Routine", g("routineErledigt")], ["selbst erledigt", g("selbstErledigt")], ["Claude", g("claudeErfolgreich")], ["App", g("appErfolgreich")]].filter((x) => x[1]);
+  const test = g("test_erfolgreich");
+  const t = (teile.length ? "davon " + teile.map((x) => x[0] + " " + x[1]).join(" · ") : "") + (test ? (teile.length ? "; " : "") + "Testaufträge getrennt: " + test : "") + (g("uebersprungen") ? "; übersprungen (kein Erfolg): " + g("uebersprungen") : "") + "; belegte Geschäftswirkung: " + g("wirkungBelegt");
+  return `<div class="mut" id="agErfolgTeile" style="font-size:13px">${esc(t.replace(/^; /, ""))}</div>`;
 }
 function eingangAnalyseHtml(e) {
   if (!e) return "";
@@ -295,7 +304,7 @@ function auftraegeHtml() {
   return `<div id="agAuf">${lb ? `<div class="card"><b>Lagebild</b><p style="margin:4px 0">${esc(lb.kurz || "")}</p><div class="mut" style="font-size:13px">Stand ${agTime(lb.at)}</div></div>` : ""}
 <h3>Offen (${d.offen.length})</h3>${d.offen.length ? d.offen.map((a) => auftragHtml(a, true)).join("") : `<p class="mut">Keine offenen Aufträge – der Agent legt sie bei Veränderungen selbst an.</p>`}
 ${d.zuletzt.length ? `<h3>Zuletzt (14 Tage)</h3>${d.zuletzt.slice(0, 10).map((a) => auftragHtml(a, false)).join("")}` : ""}
-<div class="mut" style="font-size:13px">Letzte 7 Tage</div><div class="kv"><span>angelegt</span><b>${m.erkannt || 0}</b></div><div class="kv"><span>erfolgreich</span><b>${m.erfolgreich || 0}</b></div><div class="kv"><span>fehlgeschlagen</span><b>${m.fehlgeschlagen || 0}</b></div>
+<div class="mut" style="font-size:13px">Letzte 7 Tage</div><div class="kv"><span>angelegt</span><b>${m.erkannt || 0}</b></div><div class="kv"><span>erfolgreich abgeschlossen</span><b>${m.erfolgreich || 0}</b></div>${aufErfolgAufteilung(m)}<div class="kv"><span>fehlgeschlagen</span><b>${m.fehlgeschlagen || 0}</b></div>
 ${ln ? `<div class="kv"><span>Lernstand</span><b>${esc(ln.kurz || "–")}</b></div>` : ""}
 <div class="kv"><span>Claude-Postfach</span><b>${d.claudeGekoppelt ? "gekoppelt" : "nicht gekoppelt"}</b></div>
 ${zusammenarbeitHtml(d.zusammenarbeit)}
