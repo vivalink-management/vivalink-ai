@@ -168,13 +168,21 @@ test("KI-Vorschläge aus mehreren Wochenanalysen: Doppeltes einmal, vorhandene A
     ];
     const D = proposalsDeduped();
     const L = decisionsList().filter((x) => x.a === "propOpen").map((x) => x.title);
-    return { D: D.map((p) => [p.id, p.items.map((i) => [i.title, !!i.dup])]), L, stored: PROPOSALS[1].items.length };
+    const M = proposalsMerged();
+    return { D: D.map((p) => [p.id, p.items.map((i) => [i.title, !!i.dup])]), L, M: M.items.map((i) => [i.title, i.mal, !!i.neu, !!i.veraltet, !!i.dup]), ids: M.ids, stored: PROPOSALS[1].items.length };
   });
   expect(r.D).toEqual([
     ["w2", [["Einladungsrunde für das nächste Meetup starten", false], ["Sponsoren für das Frühjahr ansprechen", true]]],
     ["w1", [["Instagram-Reel zur Location planen", false]]],
   ]);
-  expect(r.L).toEqual(["KI-Vorschläge prüfen: 2 Aufgaben", "KI-Vorschläge prüfen: 1 Aufgabe"]);
+  // ab 2.43: alle Wochenanalysen in EINER Karte zusammengeführt (neu / wiederholt / nicht mehr vorgeschlagen)
+  expect(r.L).toEqual(["KI-Vorschläge prüfen: 3 Aufgaben"]);
+  expect(r.M).toEqual([
+    ["Einladungsrunde für das nächste Meetup starten", 2, false, false, false],
+    ["Sponsoren für das Frühjahr ansprechen", 1, true, false, true],
+    ["Instagram-Reel zur Location planen", 1, false, true, false],
+  ]);
+  expect(r.ids).toEqual(["w2", "w1"]);
   expect(r.stored).toBe(2); // Gespeichertes bleibt unverändert
 });
 

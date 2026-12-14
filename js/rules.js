@@ -600,6 +600,29 @@ function proposalsDeduped() {
     }))
     .filter((pr) => pr.items.length);
 }
+/* ab 2.43: alle Wochenanalysen zu EINER nachvollziehbaren Liste zusammenführen – neu, wiederholt (seit wann, wie oft),
+   nicht mehr vorgeschlagen (veraltet, standardmäßig nicht angehakt). Wiederholtes Vertagen ist keine Lösung: ab dem
+   dritten Mal wird ausdrücklich eine Entscheidung verlangt. */
+function proposalsMerged() {
+  if (typeof PROPOSALS === "undefined" || !Array.isArray(PROPOSALS) || !PROPOSALS.length) return null;
+  const P = [...PROPOSALS].sort((a, b) => b.at - a.at);
+  const open = liveTasks().filter((x) => !x.done);
+  const L = [];
+  for (const pr of P)
+    for (const it of pr.items || []) {
+      const g = L.find((x) => sameIntent(x.title, it.title));
+      if (g) {
+        g.mal++;
+        g.seit = Math.min(g.seit, pr.at);
+      } else L.push({ ...it, after: null, mal: 1, seit: pr.at, neuste: pr.at, ausNeuester: pr.id === P[0].id });
+    }
+  if (!L.length) return null;
+  const items = L.map((it, i) => {
+    const d = open.find((y) => sameIntent(y.title, it.title));
+    return { ...it, n: i + 1, neu: it.mal === 1 && it.ausNeuester, veraltet: !it.ausNeuester, ...(d ? { dup: d.title } : {}) };
+  });
+  return { id: "__alle", ids: P.map((x) => x.id), at: P[0].at, quellen: P.map((x) => x.at), items, neu: items.filter((x) => x.neu).length, wiederholt: items.filter((x) => x.mal > 1).length, veraltet: items.filter((x) => x.veraltet).length };
+}
 function pickTop(F) {
   const n = {},
     o = [];

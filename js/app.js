@@ -502,13 +502,17 @@ document.addEventListener("click", async (e) => {
       )
       .join("")}<div class="row"><button class="p" data-a="ansApply">Übernehmen</button><button data-a="close">Abbrechen</button></div>`);
   } else if (a === "propOpen") {
-    const pr = proposalsDeduped().find((x) => x.id === id); // ab 2.36.1 ohne Doppeltes aus anderen Wochenanalysen
+    // ab 2.43: alle Wochenanalysen zusammengeführt (neu / wiederholt / nicht mehr vorgeschlagen)
+    const pr = id === "__alle" && typeof proposalsMerged === "function" ? proposalsMerged() : proposalsDeduped().find((x) => x.id === id);
     if (!pr) return toast("Vorschlag nicht mehr vorhanden");
     window._acts = pr.items;
     window._prop = pr.id;
-    sheet(`<h1>KI-Vorschläge</h1><p class="mut">Aus der geplanten Wochenanalyse (Einschätzung). Angehakte werden als Aufgaben angelegt; geschäftliche Entscheidungen erscheinen gesondert.</p>${pr.items.map((it) => `<label class="card" style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" data-act="${it.n}" ${it.dup ? "" : "checked"} style="width:auto;margin-top:4px"><span><b>${it.n}. ${esc(it.title)}</b><span class="mut" style="display:block">${esc(it.prio)} · ${esc(it.decision ? "Entscheidung nötig" : it.area)}${it.due ? " · Frist " + fmt(it.due) : ""}${it.after ? " · nach Nr. " + it.after : ""}</span>${it.why ? `<span class="mut" style="display:block">${esc(it.why)}</span>` : ""}${it.dup ? `<span class="mut" style="display:block;color:var(--warn)">Ähnliche Aufgabe vorhanden: „${esc(it.dup)}“</span>` : ""}</span></label>`).join("")}<div class="row"><button class="p" data-a="ansApply">Übernehmen</button><button data-a="propDrop">Verwerfen</button><button data-a="close">Später</button></div>`);
+    window._propIds = pr.ids || [pr.id];
+    const dt = (t) => new Date(t).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" });
+    const status = (it) => (it.neu ? "neu" : it.veraltet ? "nicht mehr vorgeschlagen (zuletzt " + dt(it.neuste) + ")" : it.mal > 1 ? (it.mal >= 3 ? "zum " + it.mal + ". Mal vorgeschlagen (seit " + dt(it.seit) + ") – bitte entscheiden statt vertagen" : "wiederholt seit " + dt(it.seit)) : "");
+    sheet(`<h1>KI-Vorschläge</h1><p class="mut">Aus ${pr.quellen && pr.quellen.length > 1 ? pr.quellen.length + " geplanten Wochenanalysen zusammengeführt" : "der geplanten Wochenanalyse"} (Einschätzung). Angehakte werden als Aufgaben angelegt; geschäftliche Entscheidungen erscheinen gesondert. „Verwerfen“ entfernt alle aufgeführten Vorschläge.</p>${pr.items.map((it) => `<label class="card" style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" data-act="${it.n}" ${it.dup || it.veraltet ? "" : "checked"} style="width:auto;margin-top:4px"><span><b>${it.n}. ${esc(it.title)}</b><span class="mut" style="display:block">${esc(it.prio)} · ${esc(it.decision ? "Entscheidung nötig" : it.area)}${it.due ? " · Frist " + fmt(it.due) : ""}${it.after ? " · nach Nr. " + it.after : ""}${status(it) ? " · " + esc(status(it)) : ""}</span>${it.why ? `<span class="mut" style="display:block">${esc(it.why)}</span>` : ""}${it.dup ? `<span class="mut" style="display:block;color:var(--warn)">Ähnliche Aufgabe vorhanden: „${esc(it.dup)}“</span>` : ""}</span></label>`).join("")}<div class="row"><button class="p" data-a="ansApply">Übernehmen</button><button data-a="propDrop">Verwerfen</button><button data-a="close">Später</button></div>`);
   } else if (a === "propDrop") {
-    PROPOSALS = PROPOSALS.filter((x) => x.id !== window._prop);
+    PROPOSALS = PROPOSALS.filter((x) => !(window._propIds || [window._prop]).includes(x.id));
     await kvPut("proposals", PROPOSALS);
     close();
     render();
@@ -521,7 +525,7 @@ document.addEventListener("click", async (e) => {
       return { ok: true, made, detail: pl(made.length, "Aufgabe", "Aufgaben") + " aus KI-Antwort" };
     });
     if (window._prop) {
-      PROPOSALS = PROPOSALS.filter((x) => x.id !== window._prop);
+      PROPOSALS = PROPOSALS.filter((x) => !(window._propIds || [window._prop]).includes(x.id));
       await kvPut("proposals", PROPOSALS);
       window._prop = null;
     }

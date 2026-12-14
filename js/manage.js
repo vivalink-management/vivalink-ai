@@ -138,7 +138,9 @@ function decisionsList(T = S) {
     for (const p of livePosts(T).filter((x) => x.status === "entwurf" && x.date && x.date >= today() && x.warnings && x.warnings.length).slice(0, 3))
       add("Beitrag mit Prüfhinweis: " + p.title, p.warnings[0], "stOpenNext", p.id);
   for (const m of T.memory.filter((x) => x.active && x.cat === "Entscheidung" && x.status === "unknown").slice(0, 3)) add("Offene Entscheidung: " + m.title, "Im Gedächtnis als „unbekannt“ markiert.", "tab", "memory");
-  for (const pr of proposalsDeduped()) add("KI-Vorschläge prüfen: " + pl(pr.items.length, "Aufgabe", "Aufgaben"), "Aus der Wochenanalyse vom " + new Date(pr.at).toLocaleDateString("de-DE") + " – Doppeltes aus früheren Analysen ist ausgeblendet, du wählst aus.", "propOpen", pr.id);
+  // ab 2.43: EINE Karte für alle Wochenanalysen (vorher je Analyse eine Karte mit sich wiederholenden Punkten)
+  const pm = typeof proposalsMerged === "function" ? proposalsMerged() : null;
+  if (pm) add("KI-Vorschläge prüfen: " + pl(pm.items.length, "Aufgabe", "Aufgaben"), (pm.quellen.length > 1 ? pm.quellen.length + " Wochenanalysen (" + pm.quellen.map((t) => new Date(t).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" })).join(", ") + ") zusammengeführt: " : "Aus der Wochenanalyse vom " + new Date(pm.at).toLocaleDateString("de-DE") + ": ") + [pm.neu && pm.neu + " neu", pm.wiederholt && pm.wiederholt + " wiederholt", pm.veraltet && pm.veraltet + " nicht mehr vorgeschlagen"].filter(Boolean).join(", ") + " – du wählst aus.", "propOpen", pm.id);
   for (const x of liveTasks(T).filter((y) => y.decision && !y.done).slice(0, 3)) add(x.title, x.why || "Geschäftliche Entscheidung – nur durch dich.", "tab", "tasks");
   if (typeof decLive === "function")
     for (const d of decLive(T).filter((y) => y.status === "offen").slice(0, 3)) {
