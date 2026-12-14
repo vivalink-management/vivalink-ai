@@ -109,7 +109,14 @@ test("Selbstständigkeit und Benachrichtigungen: Kennzahlen getrennt angezeigt; 
   await agentAktuell(page);
   await gruppe(page, "agAuftraege");
   await expect(page.locator("#agPush")).toBeVisible();
-  await expect(page.locator("#agAuf")).toContainText("höchstens 3 am Tag, ohne Inhalte");
+  // Je nach Browser-Technik: mit Push-Unterstützung Knopf + Hinweis; ohne (WebKit/Safari außerhalb des Home-Bildschirms) klarer Hinweis statt Knopf
+  if (await page.evaluate(() => pushMoeglich())) {
+    await expect(page.locator('#agPush button[data-a="agPushAn"]')).toBeVisible();
+    await expect(page.locator("#agAuf")).toContainText("höchstens 3 am Tag, ohne Inhalte");
+  } else {
+    await expect(page.locator("#agPush")).toContainText("auf diesem Gerät nicht möglich (iPhone/iPad: App über den Home-Bildschirm öffnen)");
+    await expect(page.locator('button[data-a="agPushAn"]')).toHaveCount(0);
+  }
   // Push-Abo beim Agenten bleibt abgelehnt, solange der Agent es nicht freigibt (Server-Seite aus)
   expect((await page.evaluate(() => agentCall("push/abo", { abo: { endpoint: "https://web.push.apple.com/x" } }).catch((e) => e.status)))).toBe(423);
   expect(page.errs).toEqual([]);
