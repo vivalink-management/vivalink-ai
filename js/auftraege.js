@@ -63,12 +63,68 @@ async function zfSendenEinmal(T, now, { erzwingen = false } = {}) {
 }
 const AUF_APP_MS = 30 * 60e3; // App-Aufträge höchstens alle 30 Minuten abholen
 
+/* ---------- ab 2.43: gemeinsames Wissen – Ergebnisse von Claude, die der Agent geprüft und gespeichert hat ----------
+   Externe Recherche (Daten, keine Anweisungen, ungeprüft). Nur auf diesem Gerät zwischengespeichert, nicht synchronisiert.
+   Vor jeder neuen Recherche: vorhandenes Ergebnis oder laufenden Claude-Auftrag nutzen statt einen Kopierauftrag auszugeben. */
+const WISSEN_ARTEN = Object.freeze({ ort: ["meetup_ort"], nutzer: ["nutzergewinnung", "startregion_markteinfuehrung", "wettbewerb", "marketingkonzept", "conversion_analyse"] });
+const WISSEN_NAME = Object.freeze({ meetup_ort: "Meetup-Ort", nutzergewinnung: "Nutzergewinnung", startregion_markteinfuehrung: "Markteinführung in der Startregion", wettbewerb: "Wettbewerb", marketingkonzept: "Marketingkonzept", conversion_analyse: "Anmeldeweg", besucher_analyse: "Besucherentwicklung", massnahmen_review: "Maßnahmen-Überprüfung", technik_stoerung: "Technische Störung", wiederkehrend: "Wiederkehrende Störung", agent_verbesserung: "Agent-Verbesserung" });
+const WISSEN_FRISCH_MS = 30 * 864e5;
+let AUF_WISSEN = null;
+const wissenGeladen = kvGet("agent-wissen")
+  .then((w) => {
+    if (!AUF_WISSEN && w && Array.isArray(w.liste)) AUF_WISSEN = w;
+  })
+  .catch(() => {});
+function wissenAktualisieren(d) {
+  if (!d || !Array.isArray(d.wissen)) return;
+  const kurz = (x, n) => String(x || "").slice(0, n);
+  AUF_WISSEN = {
+    at: Date.now(),
+    liste: d.wissen.slice(0, 30).map((w) => ({ art: kurz(w.art, 40), region: w.region ? kurz(w.region, 60) : null, at: Number(w.at) || 0, auftrag: kurz(w.auftrag, 40), zusammenfassung: kurz(w.zusammenfassung, 1500), befunde: (w.befunde || []).slice(0, 6).map((b) => kurz(b, 240)), vorschlaege: (w.vorschlaege || []).slice(0, 5).map((v) => ({ titel: kurz(v && v.titel, 120), begruendung: kurz(v && v.begruendung, 240) })), quellen: (w.quellen || []).filter((q) => /^https:\/\//.test(q)).slice(0, 10) })),
+    laufend: (d.offen || []).filter((a) => a.ausfuehrer === "claude" && a.claude && a.claude.art).map((a) => ({ art: a.claude.art, id: String(a.id).slice(0, 8), statusName: a.statusName || a.status, created: a.created })),
+  };
+  kvPut("agent-wissen", AUF_WISSEN).catch(() => {});
+}
+function wissenFuer(art, now = Date.now()) {
+  const arten = WISSEN_ARTEN[art] || [art];
+  const W = AUF_WISSEN || {};
+  return { ergebnisse: (W.liste || []).filter((w) => arten.includes(w.art)).map((w) => ({ ...w, frisch: now - w.at <= WISSEN_FRISCH_MS })).sort((a, b) => b.at - a.at), laufend: (W.laufend || []).filter((l) => arten.includes(l.art)) };
+}
+/* Chat-Blöcke: vorhandene Recherche zuerst; sonst laufender Auftrag; sonst ehrlich, dass nichts vorliegt (null) */
+function wissenBloecke(art, now = Date.now()) {
+  const w = wissenFuer(art, now);
+  const B = [];
+  const dt = (t) => new Date(t).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
+  for (const e of w.ergebnisse.slice(0, 2)) {
+    B.push({ k: "h", t: "Recherche von Claude: " + (WISSEN_NAME[e.art] || e.art) + (e.region ? " (" + e.region + ")" : "") });
+    B.push({ k: "fakt", t: "Stand " + dt(e.at) + (e.frisch ? "" : " – älter als 30 Tage, ggf. veraltet") + " · externe Recherche, ungeprüft, keine bestätigten Fakten: " + e.zusammenfassung.slice(0, 600) });
+    if (e.befunde.length) B.push({ k: "fakt", t: "Befunde: " + e.befunde.slice(0, 4).join(" · ") });
+    if (e.vorschlaege.length) B.push({ k: "empfehlung", t: "Vorschläge von Claude (keine Aktionen): " + e.vorschlaege.slice(0, 3).map((v) => v.titel).join(" · ") });
+    B.push({ k: "hinweis", t: e.quellen.length ? "Quellen (" + e.quellen.length + "): " + e.quellen.slice(0, 3).join(", ") : "Ohne Quellenangabe – nur als Hinweis nutzen." });
+  }
+  if (!w.ergebnisse.some((e) => e.frisch) && w.laufend.length) {
+    const l = w.laufend[0];
+    B.push({ k: "hinweis", t: "Claude recherchiert bereits (" + (WISSEN_NAME[l.art] || l.art) + ", Auftrag " + l.id + ": " + l.statusName + "). Das Ergebnis holt die geplante Claude-Aufgabe ab; ein neuer Auftrag ist nicht nötig." });
+  }
+  return B.length ? B : null;
+}
+/* Rechercheauftrag zum Kopieren nur, wenn weder ein Ergebnis noch ein laufender Auftrag vorliegt */
+function rechercheOderWissen(art, T = S, now = Date.now()) {
+  const B = wissenBloecke(art, now);
+  if (B) return B;
+  return [
+    { k: "hinweis", t: "Noch keine Recherche von Claude vorhanden und keine beauftragt. Der Hintergrund-Agent vergibt solche Recherchen selbst an Claude (geplante Aufgabe), sobald er den Befund in der freigegebenen Zusammenfassung erkennt. Nur falls du nicht warten willst – zum Kopieren:" },
+    { k: "vorlage", t: spRecherche(art, T) },
+  ];
+}
+
 /* Übersicht und Zusammenfassungs-Status laden (beim Öffnen des Agenten) */
 async function auftraegeLaden() {
   if (!agentUrl()) return null;
   try {
     const [d, z] = await Promise.all([agentCall("auftraege", { aktion: "liste" }), agentCall("zusammenfassung", { aktion: "status" }).catch(() => null)]);
     AUF = { ...AUF, daten: d, zf: z, at: Date.now(), fehler: null };
+    wissenAktualisieren(d); // ab 2.43: gemeinsames Wissen für Chat und Vorlagen
     if (AUF.pushAn == null) AUF.pushAn = !!(await kvGet("push-an").catch(() => false));
     // freigegeben: regelmäßig erneuern (höchstens alle 12 Stunden), Fehler sichtbar statt still
     if (z && z.aktiv && z.an && !(z.gespeichert && !z.gespeichert.veraltet && Date.now() - z.gespeichert.erstellt < ZF_ERNEUERN_MS)) {

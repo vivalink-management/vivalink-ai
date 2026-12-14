@@ -1398,7 +1398,7 @@ async function assistantAnswer(chat, text, history, opt = {}) {
   // Für jeden Motor gleich – das Sprachmodell entscheidet weder über Handlungen noch über die eigenen Fähigkeiten.
   if (!isMemo && laufFrage(text)) {
     const R = await managementLauf({ by: "chat" });
-    return { blocks: laufBloecke(R), actions: [], fertig: laufAktionen(R), topic: "lauf", engine: "lauf", mode: "analyse" };
+    return { blocks: [absichtBlock(chatAbsicht(text)), ...laufBloecke(R)], actions: [], fertig: laufAktionen(R), topic: "lauf", engine: "lauf", mode: "analyse", absicht: chatAbsicht(text) };
   }
   if (!isMemo && faehigFrage(text)) return { blocks: faehigBloecke(text), actions: [], topic: "faehig", engine: "katalog", mode: "analyse" };
   // ab 2.40: Plan für die ersten echten Nutzer – Gerüst aus Phase, Region, Budget und Planung (App), KI nur als geprüfte Ergänzung
@@ -1440,7 +1440,8 @@ async function massnahmenAntwort(chat, text, history, opt = {}) {
     }
   }
   blocks.push({ k: "hinweis", t: "Liste, Reihenfolge und Zuständigkeit berechnet die App aus deinen Daten und deiner Richtlinie – nicht das Sprachmodell. „Erledige alles, was du selbst kannst“ startet den Management-Lauf." });
-  return { blocks, actions: [], topic: "kxTop", engine, used: engine === "ki" ? ["lagebild"] : [], mode: "analyse" };
+  blocks.unshift(absichtBlock("analyse")); // ab 2.43: eine Analyse ändert nichts – sichtbar gemacht
+  return { blocks, actions: [], topic: "kxTop", engine, absicht: "analyse", used: engine === "ki" ? ["lagebild"] : [], mode: "analyse" };
 }
 /* ab 2.40: KI-Ergänzung nur, wenn sie keine neuen Zahlen, Beträge, Orte oder Fähigkeiten erfindet */
 function kiErgaenzungOk(t, basis) {
