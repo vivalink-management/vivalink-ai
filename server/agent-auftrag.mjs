@@ -629,6 +629,16 @@ async function werkzeugAusfuehren(c, a, schritt, s, deps, kit, st) {
     const entscheidung = name === "entscheidung.vorbereiten";
     const titel = (entscheidung ? "Entscheidung: " : "") + a.titel;
     const detail = entscheidung ? await entscheidungsvorlage(c, a, l, schritt) : l.text + "\n\nAuftrag " + a.id.slice(0, 8) + " · " + PROBLEME[a.typ].titel;
+    // ab 1.8.0: eine noch unentschiedene Vorlage desselben Problems mit veraltetem Stand (z. B. „12 Tage“ statt „4 Tage“)
+    // wird nachvollziehbar ersetzt – nie eine schon entschiedene; Neueres überschreibt nur Älteres desselben Ursprungs
+    if (entscheidung && kit.vorgangErledigen) {
+      const alt = st.items.find((i) => i.idem === "auftrag:e:" + a.schluessel && i.status === "offen");
+      const kern = (t) => String(t || "").replace(/Auftrag [0-9a-f]{8}/g, "").replace(/vom \d{4}-\d{2}-\d{2}/g, "");
+      if (alt && kern(alt.detail) !== kern(detail) && (await kit.vorgangErledigen(c, alt.idem, "durch aktuelle Entscheidungsvorlage ersetzt (Auftrag " + a.id.slice(0, 8) + ")"))) {
+        st.items = st.items.filter((i) => i.id !== alt.id);
+        zaehle(c, "veraltetErsetzt", 1, a);
+      }
+    }
     const r = await kit.createItem(c, { area: a.typ === "stoerung" || a.typ === "wiederkehrend" ? "technik" : "management", titel, detail, sev: (schritt.args && schritt.args.sev) || (entscheidung ? 2 : 1), idem: "auftrag:" + (entscheidung ? "e:" : "h:") + a.schluessel, action: { type: "hinweis" }, quelle: "auftrag" });
     // App Store: die Erstmeldung der Überwachung geht in der Entscheidungsvorlage auf (ein Vorgang statt zwei)
     if (r.ok && entscheidung && a.typ === "appstore_start" && kit.vorgangErledigen) await kit.vorgangErledigen(c, "appstore:erstmals", "in die Entscheidungsvorlage übernommen");
