@@ -642,12 +642,6 @@ async function werkzeugAusfuehren(c, a, schritt, s, deps, kit, st) {
       }
     }
     const r = await kit.createItem(c, { area: a.typ === "stoerung" || a.typ === "wiederkehrend" ? "technik" : "management", titel, detail, sev: (schritt.args && schritt.args.sev) || (entscheidung ? 2 : 1), idem: "auftrag:" + (entscheidung ? "e:" : "h:") + a.schluessel, action: { type: "hinweis" }, quelle: "auftrag" });
-    // ab 1.8.0: Ergebnisse von Claude zu diesem Auftrag gehören zur Vorlage – der eigene Eingang-Vorgang wird angehängt
-    // (erledigt mit Verweis), nur wenn die Vorlage das Ergebnis wirklich enthält; Inhalt bleibt im Vorgang und im Wissen
-    if (r.ok && entscheidung && kit.vorgangErledigen && /Ergebnis von Claude/.test(detail)) {
-      const kinder = (await c.auftraege.liste({ status: ["erfolgreich"], ausfuehrer: "claude", seit: c.now - 60 * 864e5, limit: 200 })).filter((k) => k.eltern === a.id);
-      for (const k of kinder) if (await kit.vorgangErledigen(c, "auftrag:c:" + k.schluessel, "an Entscheidungsvorlage „" + str(titel, 80) + "“ angehängt (Vorgang " + r.item.id.slice(0, 8) + ")")) zaehle(c, "angehaengt", 1, a);
-    }
     // App Store: die Erstmeldung der Überwachung geht in der Entscheidungsvorlage auf (ein Vorgang statt zwei)
     if (r.ok && entscheidung && a.typ === "appstore_start" && kit.vorgangErledigen) await kit.vorgangErledigen(c, "appstore:erstmals", "in die Entscheidungsvorlage übernommen");
     if (r.ok) return { ok: true, text: "im Eingang angelegt", nachweis: "Eingang-Vorgang " + r.item.id };
@@ -779,8 +773,9 @@ async function entscheidungsvorlage(c, a, l, schritt) {
    nie Vorgänge mit Aktion, nie Entscheidungsvorlagen; ein Vorgang wird nur geschlossen, wenn er wirklich doppelt ist) */
 const EINGANG_GRUND = Object.freeze({ entscheidung: "wartet auf deine Entscheidung oder Freigabe", extern: "externe Nachricht – Antwort oder Bearbeitung nur durch dich", claude: "Ergebnis von Claude – zur Kenntnis oder Übernahme", eigen: "Hinweis des Agenten – erledigt sich, sobald die Ursache behoben ist", sonstiges: "Meldung der Überwachung oder manuell angelegt" });
 export function eingangKlasse(i) {
-  if (i.extern || i.quelle === "email") return "extern";
+  // ab 1.8.0: Herkunft zuerst – ein Claude-Ergebnis ist extern gekennzeichnet, aber keine externe Nachricht
   if (/^auftrag:c:/.test(i.idem || "") || i.quelle === "claude") return "claude";
+  if (i.extern || i.quelle === "email") return "extern";
   if (/^auftrag:e:/.test(i.idem || "") || (i.action && i.action.type !== "hinweis")) return "entscheidung";
   if (/^auftrag:h:/.test(i.idem || "") || i.quelle === "auftrag") return "eigen";
   return "sonstiges";
@@ -815,8 +810,22 @@ async function eingangAnalysieren(c, st, kit) {
     alter[k] = Math.max(alter[k] || 0, t);
   }
   const lange = rest.filter((i) => c.now - i.created > 14 * 864e5).length;
-  const E = { at: c.now, tag: tag(c.now), offen: rest.length, zusammengefuehrt: zusammen, klassen, aeltesteTage: alter, laengerAls14Tage: lange, warum: Object.fromEntries(Object.keys(klassen).map((k) => [k, EINGANG_GRUND[k]])) };
-  E.kurz = rest.length + " offen (" + Object.entries(klassen).map(([k, n]) => n + " " + k).join(", ") + ")" + (zusammen ? ", " + zusammen + " doppelte zusammengeführt" : "") + (lange ? ", " + lange + " länger als 14 Tage offen" : "");
+  // ab 1.8.0: Claude-Ergebnisse ihrer Entscheidungsvorlage zuordnen (nicht schließen – der Gründer bewertet sie beim
+  // Entscheiden als hilfreich oder nicht; daraus lernt der Agent, welche Aufträge Claude gut bearbeitet)
+  const zuVorlage = [];
+  const cl = rest.filter((i) => eingangKlasse(i) === "claude" && /^auftrag:c:/.test(i.idem || ""));
+  if (cl.length) {
+    const A = await c.auftraege.liste({ seit: c.now - 60 * 864e5, limit: 200 });
+    const nachId = new Map(A.map((a) => [a.id, a]));
+    for (const i of cl) {
+      const k = A.find((a) => a.ausfuehrer === "claude" && "auftrag:c:" + a.schluessel === i.idem);
+      const el = k && k.eltern && nachId.get(k.eltern);
+      const v = el && rest.find((x) => x.idem === "auftrag:e:" + el.schluessel);
+      if (v) zuVorlage.push({ item: i.id, vorlage: v.id });
+    }
+  }
+  const E = { at: c.now, tag: tag(c.now), offen: rest.length, zusammengefuehrt: zusammen, zuVorlage, klassen, aeltesteTage: alter, laengerAls14Tage: lange, warum: Object.fromEntries(Object.keys(klassen).map((k) => [k, EINGANG_GRUND[k]])) };
+  E.kurz = rest.length + " offen (" + Object.entries(klassen).map(([k, n]) => n + " " + k).join(", ") + ")" + (zusammen ? ", " + zusammen + " doppelte zusammengeführt" : "") + (zuVorlage.length ? ", " + zuVorlage.length + " Recherche-Ergebnis(se) gehören zu einer Entscheidungsvorlage" : "") + (lange ? ", " + lange + " länger als 14 Tage offen" : "");
   await c.store.putMeta("eingang:analyse", E, c.now + 60 * 864e5);
   const V = ((await c.store.getMeta("eingang:verlauf", c.now)) || { v: [] }).v.filter((x) => x.tag !== E.tag);
   await c.store.putMeta("eingang:verlauf", [...V, { tag: E.tag, offen: E.offen, klassen, zusammengefuehrt: zusammen }].slice(-30), c.now + 60 * 864e5);

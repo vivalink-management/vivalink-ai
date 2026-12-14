@@ -222,7 +222,9 @@ test("1.7.0 Eingang ordnen: doppelte eigene Hinweise zusammengeführt (neuester 
   expect((await S.deps.store.getMeta("eingang:verlauf")).v.length).toBe(1);
   const log = await S.deps.store.readLog(0, 500);
   expect(log.some((e) => /zusammengeführt mit/.test(e.grund || ""))).toBe(true);
-  expect(eingangKlasse({ idem: "auftrag:c:x", quelle: "claude", extern: true })).toBe("extern");
+  // ab 1.8.0 (Auftrag 2.43 §7/§13: Herkunft vor Inhalt): ein Claude-Ergebnis ist eine Recherche, keine externe Nachricht
+  expect(eingangKlasse({ idem: "auftrag:c:x", quelle: "claude", extern: true })).toBe("claude");
+  expect(eingangKlasse({ idem: "email:1", quelle: "email", extern: true })).toBe("extern");
   // Kennzahl: vermiedene Doppelungen
   const u = await S.call("auftraege", { aktion: "liste" }, { now: T0 + 20 * 60e3 });
   expect(u.j.autonomie.tage7.dublettenVermieden).toBeGreaterThanOrEqual(2);

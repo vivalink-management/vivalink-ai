@@ -261,12 +261,13 @@ async function handleAgentModus({ body, client, now }, { ai, store, models, agen
     const r = await fetchFn(agentUrl + "/v1/agent/ki-nachweis", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ nonce: b.nonce, h }) });
     const t = await r.text();
     // ab 1.1.1: Rückweg zum Agenten gescheitert (z. B. Cloudflare 1042, Zeitüberschreitung) ≠ Anmeldung abgelehnt
-    weg = /^application\/json/.test(r.headers.get("content-type") || "") && !/error code:/i.test(t);
+    // Der Agent antwortet immer mit JSON; eine Cloudflare-Fehlerseite („error code: 1042“) oder ein anderer Text ist der gescheiterte Rückweg.
     try {
       ok = r.ok && JSON.parse(t).ok === true;
     } catch {
-      ok = false;
+      weg = false;
     }
+    if (/error code:/i.test(t)) weg = false;
   } catch {
     weg = false;
   }

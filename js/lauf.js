@@ -13,7 +13,7 @@
 
 const LAUF_RE = [
   // „Erledige alles, was du (selbstständig) kannst“, „Kümmere dich um …“, „Arbeite die offenen Punkte ab“
-  /\b(erledige|erledigst|übernimm|übernimmst|kümmere dich|kümmer dich|arbeite|arbeitest|bearbeite|mach|mache|führe|setze|setz|löse|räum|räume)\b[^?]{0,80}\b(alles|alle|was du|was ihr|selbst|selbstständig|selbständig|eigenständig|möglich|offene[n]?|probleme|punkte|baustellen|ab\b|um\b|durch\b)/i,
+  /\b(erledige|erledigst|übernimm|übernimmst|kümmere dich|kümmer dich|arbeite|arbeitest|bearbeite|mach|mache|führe|setze|setz|löse|räum|räume)\b[^?]{0,80}\b(alles|alle|was du|was ihr|selbst|selbstständig|selbständig|eigenständig|möglich|offene[n]?|problem(e)?|punkte|baustellen|ab\b|um\b|durch\b)/i,
   // „Analysiere … und erledige / bereite … vor / löse …“
   /\b(analysiere|prüfe|untersuche|schau dir)\b[^?]{0,160}\b(erledige|erledigen|löse|lösen|bereite[^.?]{0,60}vor|vorbereiten|setze[^.?]{0,40}um|umsetzen|kümmere)/i,
   // „Kannst du alles erledigen, was …“ (höfliche Bitte = Auftrag)

@@ -23,7 +23,9 @@ function ratioFindings(add) {
     add("q-active", "metric", 1, "annahme", `Nur ${pct(ac)} der Registrierten in den letzten 30 Tagen aktiv`, "Reaktivierung planen: Instagram-Beitrag zum nächsten Meetup und eine Einladungsrunde an länger inaktive Mitglieder.", [`Aktiv ${num(val("active_users").value)} von ${num(val("reg_total").value)}.`, "Richtwert (Annahme): mindestens 30 %."], "studio");
   // ab 2.43: eine Quote ohne Datenbasis ist unbekannt, nicht schlecht – 0 % bei 0 verschickten Einladungen ist kein Befund
   const ir = val("invite_rate");
-  if (ir && ir.value < 20 && quoteHatBasis("invite_rate"))
+  const irB = ir ? quoteHatBasis("invite_rate") : null;
+  // ein Wert über 0 % belegt verschickte Einladungen; 0 % zählt nur mit nachweislich verschickten Einladungen
+  if (ir && ir.value < 20 && irB !== false && (ir.value > 0 || irB === true))
     add("q-invite", "metric", 1, "annahme", `Annahmequote der Einladungen niedrig (${num(ir.value)} %)`, "Einladungstext, Zeitpunkt und Zielgruppe prüfen; eine Variante testen und in zwei Wochen vergleichen.", ["Richtwert (Annahme): mindestens 20 %."], "ai");
 }
 /* ab 2.43: Hat eine Quote eine Datenbasis? null = unbekannt (keine Grundgröße erfasst), false = Grundgröße 0, true = vorhanden.
@@ -462,7 +464,9 @@ function findingsCalc() {
   if (typeof datenFindings === "function") datenFindings(add); // ab 2.34: Stripe/Besucherzahlen veraltet, Auffälligkeiten
   if (typeof incidentFinding === "function") incidentFinding(add); // Störung an Claude gemeldet (ab 2.16)
   if (typeof kxFindings === "function") kxFindings(add); // ab 2.38: bereichsübergreifende Lücken (Markenprofil ↔ Unternehmenswissen, Phase)
-  const mk = meetupKonflikt(S, t);
+  let mk = meetupKonflikt(S, t);
+  // nur Meetup-Karte gegen Verwaltung: dafür gibt es den genaueren Hinweis mt-verw (gleiche Regel: nichts wird überschrieben)
+  if (mk && mk.G.every((g) => g.Q.every((q) => q.quelle === "Meetup-Karte" || /^Verwaltung/.test(q.quelle)))) mk = null;
   const md = typeof kpiMeetupFinding === "function" && !(mk && mk.G.some((g) => g.Q.some((q) => /^Verwaltung/.test(q.quelle)))) ? kpiMeetupFinding() : null;
   if (md) add("mt-verw", "meetup", 2, "fakt", md.title, md.detail, ["Quelle: Kennzahlen aus der Verwaltung"], null);
   // ab 2.43: Meetup-Datum aus allen Quellen abgleichen – nie automatisch überschreiben, die Entscheidung bleibt beim Gründer

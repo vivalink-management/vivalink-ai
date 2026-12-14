@@ -245,12 +245,17 @@ test("1.8.0 Gemeinsames Wissen: Claude-Recherche zum Meetup-Ort wird gespeichert
   for (const r of [/Ausgangslage: /, /Ursache: /, /Vorhandene Informationen: Startregion Musterstadt/, /Fehlende Informationen: Zusage eines Ortes/, /Durchgeführte Recherche:/, /Ergebnis von Claude \(meetup_ort; extern, ungeprüft/, /Quellen: 1 \(https:\/\/example\.invalid\/buergerhaus\)/, /Optionen:/, /Vorteil: /, /Nachteil\/Risiko: /, /Kosten unbekannt \(Bedingungen des Ortes\)/, /0 € Kosten/, /Risiken: /, /Empfehlung: /, /Nächster Schritt: /, /Erfolgskontrolle/]) expect(e.detail).toMatch(r);
   expect(e.detail.length).toBeLessThanOrEqual(VORLAGE_MAX);
   expect(e.detail).not.toMatch(/Rechnung|Beleg|Zahlung/);
-  // §13: das Claude-Ergebnis hängt an seiner Vorlage (kein zweiter offener Vorgang); Inhalt bleibt erhalten
+  // §13: das Claude-Ergebnis bleibt offen (Bewertung durch den Gründer = Lernen), wird beim Ordnen aber seiner Vorlage
+  // zugeordnet – nichts wird zur Statistik geschlossen
   const [cj] = await meetupClaude(S);
-  const ci = (await S.deps.store.listItems({ statuses: ["erledigt"] })).find((i) => i.idem === "auftrag:c:" + cj.schluessel);
-  expect(ci).toMatchObject({ status: "erledigt", grund: expect.stringMatching(/an Entscheidungsvorlage .* angehängt/) });
+  const ci = (await S.deps.store.listItems({ statuses: ["offen"] })).find((i) => i.idem === "auftrag:c:" + cj.schluessel);
   expect(ci.detail).toMatch(/öffentliche Räume/);
-  expect((await S.deps.store.listItems({ statuses: ["offen"] })).some((i) => i.idem === "auftrag:c:" + cj.schluessel)).toBe(false);
+  await S.cron(T0 + 30 * H); // nächster Tag: Eingang ordnen
+  const ea = (await S.deps.store.getMeta("eingang:analyse")).v;
+  expect(ea.zuVorlage).toContainEqual({ item: ci.id, vorlage: e.id });
+  expect(ea.kurz).toMatch(/gehören zu einer Entscheidungsvorlage/);
+  expect((await S.deps.store.getItem(ci.id)).status).toBe("offen");
+  expect(ea.klassen.claude).toBeGreaterThanOrEqual(1); // Herkunft zuerst: nicht „externe Nachricht“
   // Folgewoche (neuer Befund, 4 Tage): keine zweite Recherche – das frische Ergebnis wird wiederverwendet
   await zfSetzen(S, zfMeetup("2026-12-15"), T0 + 8 * 24 * H);
   const claudeVorher = (await meetupClaude(S)).length;

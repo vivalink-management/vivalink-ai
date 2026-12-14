@@ -97,8 +97,9 @@ function wissenBloecke(art, now = Date.now()) {
   const dt = (t) => new Date(t).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
   for (const e of w.ergebnisse.slice(0, 2)) {
     B.push({ k: "h", t: "Recherche von Claude: " + (WISSEN_NAME[e.art] || e.art) + (e.region ? " (" + e.region + ")" : "") });
-    B.push({ k: "fakt", t: "Stand " + dt(e.at) + (e.frisch ? "" : " – älter als 30 Tage, ggf. veraltet") + " · externe Recherche, ungeprüft, keine bestätigten Fakten: " + e.zusammenfassung.slice(0, 600) });
-    if (e.befunde.length) B.push({ k: "fakt", t: "Befunde: " + e.befunde.slice(0, 4).join(" · ") });
+    // externe, ungeprüfte Recherche – nie als „Fakt“ markieren
+    B.push({ k: "hinweis", t: "Stand " + dt(e.at) + (e.frisch ? "" : " – älter als 30 Tage, ggf. veraltet") + " · externe Recherche, ungeprüft, keine bestätigten Fakten: " + e.zusammenfassung.slice(0, 600) });
+    if (e.befunde.length) B.push({ k: "hinweis", t: "Befunde (extern, ungeprüft): " + e.befunde.slice(0, 4).join(" · ") });
     if (e.vorschlaege.length) B.push({ k: "empfehlung", t: "Vorschläge von Claude (keine Aktionen): " + e.vorschlaege.slice(0, 3).map((v) => v.titel).join(" · ") });
     B.push({ k: "hinweis", t: e.quellen.length ? "Quellen (" + e.quellen.length + "): " + e.quellen.slice(0, 3).join(", ") : "Ohne Quellenangabe – nur als Hinweis nutzen." });
   }
@@ -247,7 +248,7 @@ function autonomieHtml(au) {
   const test = a.test && Object.keys(a.test).length ? Object.values(a.test).reduce((x, y) => x + y, 0) : 0;
   const z = (k, v) => `<div class="kv"><span>${k}</span><b>${esc(String(v ?? 0))}</b></div>`;
   return `<details class="card agd" id="agAutonomie"><summary><b>Selbstständigkeit (7 Tage)</b> <span class="mut">· ${esc(String((s.ausfuehrung || 0) + (s.belegteWirkung || 0)))} erledigt</span></summary>
-${z("selbst erkannt", a.selbstErkannt)}${z("selbst erledigt (ohne Routine)", a.selbstErledigt)}${z("Routine (Lagebild, Prüfungen)", a.routineErledigt)}${z("an Claude verteilt / erfolgreich", (a.claudeDelegiert || 0) + " / " + (a.claudeErfolgreich || 0))}${z("bei geschlossener App erledigt", a.beiGeraetAus)}${z("Doppelungen vermieden", a.dublettenVermieden)}${z("Recherchen wiederverwendet", a.wiederverwendet)}${z("übersprungen (nicht als Erfolg gezählt)", a.uebersprungen)}${z("fehlgeschlagen/abgebrochen", a.fehlgeschlagen)}${z("deine Eingriffe", a.manuell)}
+${z("selbst erkannt", a.selbstErkannt)}${z("selbst erledigt (ohne Routine)", a.selbstErledigt)}${z("Routine (Lagebild, Prüfungen)", a.routineErledigt)}${z("an Claude verteilt / erfolgreich", (a.claudeDelegiert || 0) + " / " + (a.claudeErfolgreich || 0))}${z("bei geschlossener App erledigt", a.beiGeraetAus)}${z("Doppelungen vermieden", a.dublettenVermieden)}${z("Recherche wiederverwendet", a.wiederverwendet)}${z("übersprungen (kein Erfolg)", a.uebersprungen)}${z("fehlgeschlagen/abgebrochen", a.fehlgeschlagen)}${z("deine Eingriffe", a.manuell)}
 <div class="mut" style="font-size:13px">Stufen: Analyse ${esc(String(s.analyse || 0))} · Vorbereitung ${esc(String(s.vorbereitung || 0))} · Ausführung ${esc(String(s.ausfuehrung || 0))} · belegte Wirkung ${esc(String(s.belegteWirkung || 0))}${test ? " · Testaufträge getrennt: " + esc(String(test)) : ""}</div>
 <div class="mut" style="font-size:13px">Geschäftlich (getrennt): ${esc(g.text || "unbekannt")}</div></details>`;
 }
