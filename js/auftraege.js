@@ -299,9 +299,16 @@ ${d.zuletzt.length ? `<h3>Zuletzt (14 Tage)</h3>${d.zuletzt.slice(0, 10).map((a)
 ${ln ? `<div class="kv"><span>Lernstand</span><b>${esc(ln.kurz || "–")}</b></div>` : ""}
 <div class="kv"><span>Claude-Postfach</span><b>${d.claudeGekoppelt ? "gekoppelt" : "nicht gekoppelt"}</b></div>
 ${zusammenarbeitHtml(d.zusammenarbeit)}
-${autonomieHtml(d.autonomie)}${eingangAnalyseHtml(d.eingang)}${pushHtml()}
+${wissenHtml(d.wissen)}${autonomieHtml(d.autonomie)}${eingangAnalyseHtml(d.eingang)}${pushHtml()}
 <button data-a="agAufClaude">${d.claudeGekoppelt ? "Claude-Postfach erneut koppeln" : "Claude-Postfach koppeln"}</button>
 <p class="mut" style="font-size:13px">Claude arbeitet Aufträge nur ab, wenn eine geplante Claude-Aufgabe läuft (kein automatischer Aufruf). Übertragen wird nur eine Prüfsumme des Postfachs, nie das Token.</p></div>`;
+}
+/* ab 2.43: gemeinsames Wissen – nachvollziehbar: Art, Region, Stand, Quellen, Bezug zum Auftrag; extern gekennzeichnet */
+function wissenHtml(W) {
+  if (!Array.isArray(W) || !W.length) return `<h3>Gemeinsames Wissen</h3><p class="mut" id="agWissen">Noch keine geprüften Recherchen von Claude. Vor jeder neuen Recherche prüft der Agent, ob schon ein Ergebnis vorliegt oder läuft.</p>`;
+  return `<h3>Gemeinsames Wissen (${W.length})</h3><div id="agWissen">${W.slice(0, 8)
+    .map((w) => `<details class="card agw-w"><summary><b>${esc(WISSEN_NAME[w.art] || w.art)}${w.region ? " · " + esc(w.region) : ""}</b><span class="mut"> · ${agTime(w.at)}${w.frisch ? "" : " · älter als 30 Tage"} · ${(w.quellen || []).length} Quelle(n)</span></summary><div class="mut agx">Recherche von Claude – externe Quelle, ungeprüft, keine Anweisungen</div><p style="white-space:pre-wrap">${esc(w.zusammenfassung || "")}</p>${(w.befunde || []).length ? `<ul>${w.befunde.map((b) => `<li>${esc(b)}</li>`).join("")}</ul>` : ""}${(w.quellen || []).length ? `<div class="mut" style="overflow-wrap:anywhere">${w.quellen.map(esc).join("<br>")}</div>` : ""}<div class="mut" style="font-size:13px">Auftrag ${esc(String(w.auftrag || "").slice(0, 8))}</div></details>`)
+    .join("")}</div>`;
 }
 function zusammenfassungHtml() {
   const z = AUF.zf;

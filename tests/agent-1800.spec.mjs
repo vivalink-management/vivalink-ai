@@ -308,3 +308,36 @@ test("1.8.0 Entscheidungsvorlage annehmen: Status „angenommen“ im Protokoll,
   expect(log.some((l) => l.art === "entscheidung" && l.was === "zur Kenntnis genommen" && l.ref === e.id)).toBe(false);
   expect((await S.deps.store.getItem(e.id)).entscheidung).toBe("angenommen");
 });
+
+test("1.8.0 Lernen: ohne gemessene Wirkung nie „unwirksam“ – nicht umgesetzt, noch nicht bewertbar, zu wenig Daten getrennt; falsche Altbewertungen korrigiert", async () => {
+  const S = await setup({});
+  const MO = Date.UTC(2026, 11, 7, 6, 0, 0); // Montag – wöchentliche Erfolgsprüfung
+  await zfSetzen(S, zfMeetup("2026-12-20"), MO - H); // Befund „Meetup ohne Ort“ besteht weiter
+  const m = { id: "m".repeat(32), typ: "zf_befund", schluessel: "zf:meetup_ohne_ort", zustand: "w", at: T0, ausloeser: { art: "zusammenfassung", befund: "meetup_ohne_ort" }, entscheidung: true };
+  await S.deps.store.putMeta("massnahmen:offen", [m], MO + 400 * 864e5);
+  // Altbewertung aus 1.7.0: „unwirksam“, obwohl nie entschieden
+  await S.deps.store.putMeta("massnahmen:bewertet", [{ id: "a".repeat(32), typ: "zf_befund", schluessel: "zf:marketing_stillstand", wirkung: "unwirksam", at: T0 }], MO + 400 * 864e5);
+  const lernstand = async () => (await S.deps.store.getMeta("lernen:stand", MO + 30 * 864e5)).v;
+  await S.cron(MO);
+  await S.cron(MO + 15 * 60e3);
+  let L = await lernstand();
+  expect(L.massnahmen).toMatchObject({ geprueft: 1, wirksam: 0, unwirksam: 0, nichtUmgesetzt: 1 });
+  expect(L.kurz).toMatch(/0 nachweislich unwirksam, 0 umgesetzt\/noch nicht bewertbar, 1 nicht umgesetzt/);
+  const alt = (await S.deps.store.getMeta("massnahmen:bewertet", MO)).v.find((b) => b.id === "a".repeat(32));
+  expect(alt).toMatchObject({ wirkung: "nicht_umgesetzt", korrigiert: true });
+  // Gründer nimmt an → in den ersten 14 Tagen „noch nicht bewertbar“
+  await S.deps.store.putMeta("massnahme:entscheidung:zf:meetup_ohne_ort", { entscheidung: "angenommen", at: MO + H }, MO + 400 * 864e5);
+  await zfSetzen(S, zfMeetup("2026-12-20"), MO + 7 * 864e5 - H);
+  await S.cron(MO + 7 * 864e5);
+  await S.cron(MO + 7 * 864e5 + 15 * 60e3);
+  L = await lernstand();
+  expect(L.massnahmen).toMatchObject({ geprueft: 1, offen: 1, unwirksam: 0 });
+  // nach 14 Tagen besteht der Befund weiter → erst jetzt nachweislich unwirksam, mit Begründung
+  await zfSetzen(S, zfMeetup("2026-12-26"), MO + 14 * 864e5 + 2 * H - H);
+  await S.cron(MO + 14 * 864e5 + 2 * H);
+  await S.cron(MO + 14 * 864e5 + 2 * H + 15 * 60e3);
+  L = await lernstand();
+  expect(L.massnahmen).toMatchObject({ geprueft: 1, unwirksam: 1 });
+  const b = (await S.deps.store.getMeta("massnahmen:bewertet", MO + 15 * 864e5)).v.find((x) => x.id === m.id);
+  expect(b.grund).toMatch(/nach Umsetzung und Wartezeit weiter/);
+});

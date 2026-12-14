@@ -195,7 +195,7 @@ async function lernen(c, a) {
   if (a.status === "erfolgreich" && a.pruefung && a.pruefung.art === "lieferung" && PROBLEME[a.typ] && PROBLEME[a.typ].wirkung) {
     const mk = "massnahmen:offen";
     const M = ((await c.store.getMeta(mk, c.now)) || { v: [] }).v;
-    if (!M.some((x) => x.id === a.id)) await c.store.putMeta(mk, [...M, { id: a.id, typ: a.typ, schluessel: a.schluessel, zustand: a.zustand, at: c.now, ausloeser: a.ausloeser }].slice(-40), c.now + 120 * 864e5);
+    if (!M.some((x) => x.id === a.id)) await c.store.putMeta(mk, [...M, { id: a.id, typ: a.typ, schluessel: a.schluessel, zustand: a.zustand, at: c.now, ausloeser: a.ausloeser, entscheidung: (a.plan || []).some((x) => x.werkzeug === "entscheidung.vorbereiten") }].slice(-40), c.now + 120 * 864e5);
   }
 }
 
@@ -882,17 +882,25 @@ async function erfahrungAuswerten(c, st) {
   }
   const mk = "massnahmen:offen";
   const M = ((await c.store.getMeta(mk, c.now)) || { v: [] }).v;
-  const res = { wirksam: 0, unwirksam: 0, offen: 0, geprueft: 0 };
+  // ab 1.8.0: ehrliche Bewertungsstufen – keine Maßnahme gilt ohne gemessene Wirkung als unwirksam:
+  // nicht umgesetzt (Entscheidung offen/abgelehnt) · umgesetzt, noch nicht bewertbar · zu wenig Daten · wirksam · unwirksam
+  const res = { wirksam: 0, unwirksam: 0, offen: 0, nichtUmgesetzt: 0, zuWenigDaten: 0, geprueft: 0 };
   const bleibt = [];
-  const bewertet = (((await c.store.getMeta("massnahmen:bewertet", c.now)) || {}).v || []).slice(-40);
+  let bewertet = (((await c.store.getMeta("massnahmen:bewertet", c.now)) || {}).v || []).slice(-40);
+  // Korrektur früherer Bewertungen (bis 1.7.0): „unwirksam“ ohne angenommene Entscheidung war nie umgesetzt
+  for (const b of bewertet)
+    if (b.wirkung === "unwirksam" && !b.korrigiert && b.typ === "zf_befund") {
+      const E = b.schluessel ? ((await c.store.getMeta("massnahme:entscheidung:" + b.schluessel, c.now)) || {}).v : null;
+      if (!E || E.entscheidung !== "angenommen") Object.assign(b, { wirkung: "nicht_umgesetzt", korrigiert: true, grund: "bis 1.7.0 fälschlich „unwirksam“: Vorschlag wurde nie angenommen bzw. umgesetzt" });
+    }
   for (const m of M) {
-    const P = PROBLEME[m.typ];
-    const w = P && P.wirkung ? P.wirkung(st, m) : "offen";
+    const b = await wirkungBewerten(c, st, m);
     res.geprueft++;
-    res[w]++;
-    if (w === "offen" && c.now - m.at < 60 * 864e5) bleibt.push(m);
-    else bewertet.push({ id: m.id, typ: m.typ, wirkung: w, at: c.now });
+    res[{ wirksam: "wirksam", unwirksam: "unwirksam", offen: "offen", nicht_umgesetzt: "nichtUmgesetzt", zu_wenig_daten: "zuWenigDaten" }[b.wirkung]]++;
+    if (["offen", "nicht_umgesetzt", "zu_wenig_daten"].includes(b.wirkung) && c.now - m.at < 60 * 864e5) bleibt.push(m);
+    else bewertet.push({ id: m.id, typ: m.typ, schluessel: m.schluessel, wirkung: b.wirkung, grund: b.grund, at: c.now });
   }
+  bewertet = bewertet.slice(-40);
   await c.store.putMeta(mk, bleibt, c.now + 120 * 864e5);
   await c.store.putMeta("massnahmen:bewertet", bewertet.slice(-40), c.now + 400 * 864e5);
   const falsch = Object.entries(arten).filter(([, x]) => x.n >= 3 && x.nichtNoetig / x.n >= 0.5).map(([t]) => t + ": meist von selbst erledigt – Erkennung zu empfindlich");
@@ -918,7 +926,23 @@ async function erfahrungAuswerten(c, st) {
     if ((D.abgelehnt || 0) >= 3 && D.abgelehnt > 2 * (D.angenommen || 0)) anpassung[t] = { zurueck: true, grund: D.abgelehnt + "× abgelehnt, " + (D.angenommen || 0) + "× angenommen" };
   }
   await c.store.putMeta("lernen:anpassung", anpassung, c.now + 400 * 864e5);
-  return { at: c.now, arten, massnahmen: res, bewertet: bewertet.slice(-10), falscheAnnahmen: falsch, wiederholteProbleme: wiederholt, schwaechen, claude, entscheidungen, anpassung, kurz: res.geprueft + " Maßnahme(n) geprüft: " + res.wirksam + " wirksam, " + res.unwirksam + " unwirksam, " + res.offen + " offen" };
+  return { at: c.now, arten, massnahmen: res, bewertet: bewertet.slice(-10), falscheAnnahmen: falsch, wiederholteProbleme: wiederholt, schwaechen, claude, entscheidungen, anpassung, kurz: res.geprueft + " Maßnahme(n) geprüft: " + res.wirksam + " nachweislich wirksam, " + res.unwirksam + " nachweislich unwirksam, " + res.offen + " umgesetzt/noch nicht bewertbar, " + res.nichtUmgesetzt + " nicht umgesetzt, " + res.zuWenigDaten + " zu wenig Daten" };
+}
+/* Wirkung einer Maßnahme mit Begründung. Vorschläge, die eine Entscheidung brauchen, wirken erst nach Annahme;
+   bewertet wird frühestens 14 Tage danach und nur mit aktueller Zusammenfassung. */
+export const WIRKUNG_FRIST_MS = 14 * 864e5;
+async function wirkungBewerten(c, st, m) {
+  const P = PROBLEME[m.typ];
+  const braucht = m.entscheidung != null ? m.entscheidung : m.typ === "zf_befund";
+  if (braucht) {
+    const E = m.schluessel ? ((await c.store.getMeta("massnahme:entscheidung:" + m.schluessel, c.now)) || {}).v : null;
+    if (!E || E.at < m.at - 864e5) return { wirkung: "nicht_umgesetzt", grund: "Entscheidungsvorlage noch nicht angenommen – Wirkung nicht bewertbar" };
+    if (E.entscheidung !== "angenommen") return { wirkung: "nicht_umgesetzt", grund: "Vorschlag " + (E.entscheidung === "abgelehnt" ? "abgelehnt" : "zurückgestellt") + " – nicht umgesetzt" };
+    if (c.now - E.at < WIRKUNG_FRIST_MS) return { wirkung: "offen", grund: "angenommen am " + new Date(E.at).toISOString().slice(0, 10) + " – Bewertung frühestens nach 14 Tagen" };
+  }
+  if (m.typ === "zf_befund" && (!st.zf || st.zf.veraltet)) return { wirkung: "zu_wenig_daten", grund: "keine aktuelle freigegebene Zusammenfassung" };
+  const w = P && P.wirkung ? P.wirkung(st, m) : "offen";
+  return { wirkung: w, grund: w === "wirksam" ? "Befund besteht nicht mehr" : w === "unwirksam" ? "Befund besteht nach Umsetzung und Wartezeit weiter" : "Wirkung noch nicht messbar" };
 }
 
 /* ---------- Der Management-Kreislauf (jeder Zeitplan-Lauf, nach den Aufgaben) ---------- */
@@ -1393,6 +1417,8 @@ export async function entscheidungLernen(c, it, entscheidung) {
     const L = (await c.auftraege.liste({ status: [...OFFENSTATUS, ...ENDSTATUS], seit: c.now - 90 * 864e5, limit: 200 })).filter((x) => x.schluessel === m[2]).sort((x, y) => y.updated - x.updated);
     const a = L[0];
     const feld = { freigeben: "angenommen", ablehnen: "abgelehnt", spaeter: "spaeter" }[entscheidung];
+    // ab 1.8.0: Entscheidung je Maßnahme merken – Grundlage der ehrlichen Wirkungsbewertung
+    if (feld && m[1] === "e") await c.store.putMeta("massnahme:entscheidung:" + m[2], { entscheidung: feld, at: c.now }, c.now + 400 * 864e5);
     if (a && feld) {
       const k = "lernen:entscheidung:" + a.typ;
       const D = ((await c.store.getMeta(k, c.now)) || { v: {} }).v;
