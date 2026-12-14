@@ -100,10 +100,11 @@ test("Selbstständigkeit und Benachrichtigungen: Kennzahlen getrennt angezeigt; 
   await expect(page.locator("#agAutonomie")).toContainText("keine freigegebene Zusammenfassung");
   await expect(page.locator("#agPush")).toHaveCount(0); // beim Agenten nicht freigegeben → kein Knopf
   // künstlich freigegeben (nur diese Seite): Knopf erscheint mit Erklärung
-  await page.route("**/agent/v1/agent/status", async (route) => {
-    const r = await route.fetch();
-    await route.fulfill({ response: r, json: { ...(await r.json()), push: { bereit: true } } });
-  });
+  // Antwort einmal über die App holen und dann fest ausliefern: route.fetch() baute eine zweite Verbindung vom
+  // Testprozess zum Testserver auf, die unter WebKit gelegentlich mit ECONNRESET abbrach (CI, PR #68)
+  const st = await page.evaluate(() => agentCall("status", {}));
+  expect(st && st.ok !== false).toBe(true);
+  await page.route("**/agent/v1/agent/status", (route) => route.fulfill({ status: 200, contentType: "application/json", json: { ...st, push: { bereit: true } } }));
   await page.click('#sheet button[data-a="close"]');
   await page.click('button[data-a="agent"]');
   await agentAktuell(page);
