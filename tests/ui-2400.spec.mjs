@@ -335,11 +335,12 @@ test("Agent-Zusammenfassung v2 (aus): App baut nur Kategorien; Server lehnt jede
   expect(ZF.pruefeZusammenfassung({ ...z, region: { name: "Musterstadt", bestaetigt: false } }).ok).toBe(false);
   expect(ZF.pruefeZusammenfassung({ ...z, zaehler: { ...z.zaehler, aufgabenOffen: 1.5 } }).ok).toBe(false);
   expect(ZF.pruefeZusammenfassung({ ...z, hash: "00000000" }).fehler).toMatch(/Prüfsumme/);
-  // Server: standardmäßig aus – Freigabe und Speichern abgelehnt, nichts gespeichert
-  expect(ZF.ZF_AKTIV).toBe(false);
+  // Server ab 1.6.1 verfügbar (Entscheidung des Gründers 14.12.2026); abgeschaltet (aktiv=false) weiterhin alles abgelehnt
+  expect(ZF.ZF_AKTIV).toBe(true);
   const K = zfKv();
-  expect((await ZF.zfFreigeben(K, "gruender")).ok).toBe(false);
-  expect((await ZF.zfSpeichern(K, z)).ok).toBe(false);
+  expect((await ZF.zfFreigeben(K, "gruender", Date.now(), false)).ok).toBe(false);
+  expect((await ZF.zfSpeichern(K, z, Date.now(), false)).ok).toBe(false);
+  expect((await ZF.zfSpeichern(K, z)).fehler).toMatch(/keine Freigabe/); // verfügbar, aber ohne Freigabe nichts
   expect(K.m.has("zf:daten")).toBe(false);
   // mit künstlicher Aktivierung: ohne Freigabe nichts; mit Freigabe gespeichert und lesbar
   const t0 = Date.now();

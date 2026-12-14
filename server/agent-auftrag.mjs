@@ -54,6 +54,7 @@ export const GRENZEN = Object.freeze({
   abkuehlMs: 12 * 3600e3, // derselbe Schlüssel mit unverändertem Zustand wird so lange nicht neu angelegt
   verlauf: 20,
   claudeWartenMs: 72 * 3600e3, // ohne Annahme durch Claude → Auftrag bleibt offen, wird aber gemeldet
+  fertigMs: 60 * 864e5, // ab 1.6.1: so lange gilt ein erledigter Befund mit gleichem Zustand als erledigt
 });
 
 const str = (s, n) => String(s == null ? "" : s).slice(0, n);
@@ -83,6 +84,9 @@ export async function wechsel(c, a, nach, patch = {}, { grund = "", wer = "agent
     await c.protokoll({ art: "auftrag", was: STATUS_NAME[nach], ref: a.id, typ: a.typ, ausfuehrer: a.ausfuehrer, grund: str(grund, 160), wer: str(wer, 24) });
     zaehle(c, nach === "ausgefuehrt" ? "ausgefuehrt" : nach === "ueberprueft" ? "ueberprueft" : nach === "erfolgreich" ? "erfolgreich" : nach === "fehlgeschlagen" ? "fehlgeschlagen" : nach === "nicht_mehr_noetig" ? "nicht_mehr_noetig" : null);
     if (ENDSTATUS.includes(nach)) await lernen(c, r);
+    // ab 1.6.1: erledigter Befund mit unverändertem Zustand wird nicht erneut angelegt (früher nach 12 h Abkühlzeit
+    // wieder – „einmalige“ Befunde wie „App im App Store“ entstanden so alle 12 Stunden neu: Scheinaktivität)
+    if (!a.eltern && (nach === "erfolgreich" || nach === "nicht_mehr_noetig")) await c.store.putMeta("fertig:" + (await sha(a.schluessel)).slice(0, 32), a.zustand, c.now + GRENZEN.fertigMs);
   }
   return r;
 }
@@ -237,7 +241,7 @@ export const PROBLEME = Object.freeze({
   },
   webseite_sicherheit: {
     titel: "Sicherheit der Webseite verbessern",
-    erkennen: (st) => (st.webpruefung && Array.isArray(st.webpruefung.sicherheit) && st.webpruefung.sicherheit.length ? [{ schluessel: "websicherheit", zustand: [...st.webpruefung.sicherheit].sort().join(","), ziel: "stabilitaet", titel: "Sicherheits-Kopfzeilen der Webseite: " + st.webpruefung.sicherheit.length + " Befund(e)", dringlichkeit: "niedrig", ausloeser: { art: "webpruefung", anzahl: st.webpruefung.sicherheit.length }, kontext: { anzahl: st.webpruefung.sicherheit.length } }] : []),
+    erkennen: (st) => (st.webpruefung && Array.isArray(st.webpruefung.sicherheit) && st.webpruefung.sicherheit.length ? [{ schluessel: "websicherheit", zustand: [...st.webpruefung.sicherheit].sort().join(","), ziel: "stabilitaet", titel: "Sicherheits-Kopfzeilen der Webseite: " + st.webpruefung.sicherheit.length + " Befund(e)", dringlichkeit: "niedrig", ausloeser: { art: "webpruefung", anzahl: st.webpruefung.sicherheit.length, bezug: "web_pruefung:sicherheit:webseite" }, kontext: { anzahl: st.webpruefung.sicherheit.length } }] : []),
     besteht: (st) => !!(st.webpruefung && st.webpruefung.sicherheit && st.webpruefung.sicherheit.length),
     plan: () => [{ werkzeug: "loesung.entwickeln", args: {} }, { werkzeug: "hinweis.anlegen", args: { sev: 1 } }],
     pruefen: (st, a) => lieferungGeprueft(a, "Lösung (Kopfzeilen je Anbieter) im Eingang"),
@@ -348,6 +352,17 @@ export async function auftragAnlegen(c, typ, k, { ausfuehrer = "agent", eltern =
   const ak = "abkuehl:" + (await sha(schluessel)).slice(0, 32);
   const ab = await c.store.getMeta(ak, c.now);
   if (ab && ab.v === str(k.zustand, 200)) return { ok: false, why: "unverändert seit dem letzten Auftrag", dup: true };
+  if (!eltern) {
+    const fk = "fertig:" + (await sha(schluessel)).slice(0, 32);
+    let f = ((await c.store.getMeta(fk, c.now)) || {}).v;
+    if (f == null && !(await c.store.getMeta(fk + ":geprueft", c.now))) {
+      // Bestand vor 1.6.1: einmal in den abgeschlossenen Aufträgen nachsehen, danach nur noch über das Gedächtnis
+      const alt = (await c.auftraege.liste({ status: ["erfolgreich", "nicht_mehr_noetig"], seit: c.now - GRENZEN.fertigMs, limit: 200 })).filter((x) => x.schluessel === schluessel && !x.eltern).sort((x, y) => y.updated - x.updated)[0];
+      if (alt) await c.store.putMeta(fk, (f = alt.zustand), alt.updated + GRENZEN.fertigMs);
+      await c.store.putMeta(fk + ":geprueft", 1, c.now + GRENZEN.fertigMs);
+    }
+    if (f != null && f === str(k.zustand, 200)) return { ok: false, why: "bereits erledigt (Zustand unverändert)", dup: true };
+  }
   const a = {
     id: rid(),
     schluessel,
@@ -441,18 +456,25 @@ async function werkzeugAusfuehren(c, a, schritt, s, deps, kit, st) {
     const l = await loesungEntwickeln(c, a, st, kit);
     return { ok: true, text: str(l.text, 300), nachweis: "Lösungsweg erstellt (" + l.quelle + ")", loesung: l };
   }
+  if (name === "hinweis.anlegen" && a.ausloeser && a.ausloeser.bezug) {
+    // ab 1.6.1: Liegt zur selben Ursache schon ein Vorgang im Eingang (z. B. aus der Webseiten-Prüfung), keinen zweiten
+    const b = offenItem(st, a.ausloeser.bezug);
+    if (b) return { ok: true, text: "bereits im Eingang (gleiche Ursache)", nachweis: "Eingang-Vorgang " + b.id + " (gleiche Ursache)" };
+  }
   if (name === "hinweis.anlegen" || name === "entscheidung.vorbereiten") {
     const l = (a.ergebnis && a.ergebnis.loesung) || (await loesungEntwickeln(c, a, st, kit));
     const entscheidung = name === "entscheidung.vorbereiten";
     const titel = (entscheidung ? "Entscheidung: " : "") + a.titel;
     const detail = (entscheidung ? "Entscheidungsvorlage (du entscheidest; der Agent handelt nicht nach außen).\n" : "") + l.text + "\n\nAuftrag " + a.id.slice(0, 8) + " · " + PROBLEME[a.typ].titel;
     const r = await kit.createItem(c, { area: a.typ === "stoerung" || a.typ === "wiederkehrend" ? "technik" : "management", titel, detail, sev: (schritt.args && schritt.args.sev) || (entscheidung ? 2 : 1), idem: "auftrag:" + (entscheidung ? "e:" : "h:") + a.schluessel, action: { type: "hinweis" }, quelle: "auftrag" });
+    // App Store: die Erstmeldung der Überwachung geht in der Entscheidungsvorlage auf (ein Vorgang statt zwei)
+    if (r.ok && entscheidung && a.typ === "appstore_start" && kit.vorgangErledigen) await kit.vorgangErledigen(c, "appstore:erstmals", "in die Entscheidungsvorlage übernommen");
     if (r.ok) return { ok: true, text: "im Eingang angelegt", nachweis: "Eingang-Vorgang " + r.item.id };
     if (r.dup) return { ok: true, text: "bereits im Eingang", nachweis: "Eingang-Vorgang bereits offen" };
     return { ok: false, text: r.why || "nicht angelegt" };
   }
   if (name === "lagebild.erstellen") {
-    const L = await lagebild(c, st);
+    const L = await lagebild(c, st, kit);
     await c.store.putMeta("lagebild:" + st.heute, L, c.now + 30 * 864e5);
     await c.store.putMeta("lagebild:letzter", L);
     return { ok: true, text: L.kurz, nachweis: "Lagebild " + st.heute + " gespeichert" };
@@ -492,7 +514,7 @@ async function loesungEntwickeln(c, a, st, kit) {
 }
 
 /* Tägliches Lagebild (nur Kategorien und Zahlen, keine Inhalte externer Nachrichten) */
-async function lagebild(c, st) {
+async function lagebild(c, st, kit = {}) {
   const nachBereich = {};
   for (const i of st.items) nachBereich[i.area] = (nachBereich[i.area] || 0) + 1;
   const stoer = st.items.filter((i) => i.idem.startsWith("gesundheit:") || i.idem.startsWith("web:"));
@@ -517,6 +539,11 @@ async function lagebild(c, st) {
   }
   L.veraenderungen = aend;
   L.kurz = (L.vorgaenge.schwer ? L.vorgaenge.schwer + " Störung(en)" : "keine schweren Störungen") + ", " + L.vorgaenge.offen + " offene Vorgänge, " + offene + " offene Aufträge" + (v ? ", Besuche 7 Tage " + v.besucher7 + " (" + (v.prozent > 0 ? "+" : "") + v.prozent + " %)" : "") + (aend.length ? "; Veränderungen: " + aend.join("; ") : "");
+  // ab 1.6.1: tägliche Einordnung durch den KI-Worker (Agent-Modus, nur Zahlen und Kategorien; ohne KI bleibt es bei Regeln)
+  if (kit.kiAgent) {
+    const k = await kit.kiAgent(c, "bewertung", [{ role: "user", content: "Tägliches Lagebild eines Hintergrund-Agenten. Ordne in höchstens 3 kurzen Sätzen ein, was heute am wichtigsten ist. Nur aus diesen Zahlen schließen, nichts erfinden: " + JSON.stringify({ vorgaenge: L.vorgaenge, technik: L.technik, appstore: L.appstore, besucher: v, auftraegeOffen: offene, veraenderungen: aend }) }]);
+    L.ki = k && k.text ? { text: str(k.text, 600), at: c.now } : null;
+  }
   return L;
 }
 
@@ -574,6 +601,9 @@ export async function kreislauf(c, s, deps, kit) {
     if (!P || P.besteht(st, a) || (a.plan || []).some((x) => x.status === "erledigt")) continue;
     if (await wechsel(c, a, "nicht_mehr_noetig", { pruefung: { ok: false, text: "Problem bestand vor der Bearbeitung nicht mehr" } }, { grund: "Problem besteht nicht mehr" })) out.abgeschlossen++;
   }
+  // 3b) ab 1.6.1: Eingang aufräumen – Hinweise und Vorlagen, die ein Auftrag angelegt hat, erledigen sich, sobald die
+  //     Ursache nicht mehr besteht (nur eigene Hinweise des Agenten; Vorgänge mit Aktion oder aus E-Mails nie)
+  out.aufgeraeumt = await eingangAufraeumen(c, st, kit);
   // 4) Planen und Richtlinienprüfung je Schritt
   for (const a of await c.auftraege.liste({ status: ["erkannt"], ausfuehrer: "agent", limit: 20 })) {
     const P = PROBLEME[a.typ];
@@ -614,6 +644,24 @@ export async function kreislauf(c, s, deps, kit) {
   return out;
 }
 
+async function eingangAufraeumen(c, st, kit) {
+  if (!kit.vorgangErledigen) return 0;
+  let n = 0,
+    L = null;
+  for (const it of st.items) {
+    const m = /^auftrag:([he]):(.+)$/.exec(it.idem || "");
+    if (!m || it.status !== "offen" || (it.action && it.action.type !== "hinweis")) continue;
+    L = L || (await c.auftraege.liste({ status: [...OFFENSTATUS, "erfolgreich", "nicht_mehr_noetig"], seit: c.now - GRENZEN.fertigMs, limit: 200 }));
+    const a = L.filter((x) => x.schluessel === m[2] && !x.eltern).sort((x, y) => y.updated - x.updated)[0];
+    const P = a && PROBLEME[a.typ];
+    if (!P || P.besteht(st, a)) continue;
+    if (await kit.vorgangErledigen(c, it.idem, "Ursache besteht nicht mehr (vom Agenten geprüft)")) n++;
+    if (n >= 10) break;
+  }
+  if (n) st.items = await c.store.listItems({ statuses: ["offen", "freigegeben"], limit: 100 });
+  return n;
+}
+
 async function schritteAusfuehren(c, a, s, deps, kit, st) {
   const plan = (a.plan || []).map((x) => ({ ...x }));
   const P = PROBLEME[a.typ];
@@ -626,7 +674,7 @@ async function schritteAusfuehren(c, a, s, deps, kit, st) {
       const k = await c.auftraege.get(x.kind);
       if (!k || !ENDSTATUS.includes(k.status)) {
         naechste = Math.min(naechste || Infinity, c.now + 30 * 60e3);
-        break; // Reihenfolge einhalten: warten
+        continue; // ab 1.6.1: unabhängige Schritte laufen weiter (früher wartete z. B. die Claude-Recherche auf die App)
       }
       x.status = k.status === "erfolgreich" ? "erledigt" : "fehler";
       x.ergebnis = STATUS_NAME[k.status] + (k.pruefung ? ": " + str(k.pruefung.text, 120) : "");
@@ -678,7 +726,7 @@ async function schritteAusfuehren(c, a, s, deps, kit, st) {
         x.ergebnis = "an " + w.ausfuehrer + " verteilt";
         naechste = Math.min(naechste || Infinity, c.now + 30 * 60e3);
         zaehle(c, "delegiert");
-        break;
+        continue;
       }
       // Grenze erreicht: später erneut – höchstens 4× zurückgestellt, dann gilt der Schritt als nicht ausführbar
       x.zurueckgestellt = (x.zurueckgestellt || 0) + 1;
@@ -687,8 +735,8 @@ async function schritteAusfuehren(c, a, s, deps, kit, st) {
         x.status = "fehler";
         continue;
       }
-      naechste = c.now + 6 * 3600e3;
-      break;
+      naechste = Math.min(naechste || Infinity, c.now + 6 * 3600e3);
+      continue;
     }
   }
   const offen = plan.some((x) => x.status === "offen" || x.status === "delegiert");
@@ -799,6 +847,7 @@ export async function claudeSitzung(c, postfach, nonce) {
   const key = rid() + rid();
   await c.store.putMeta("claude:sitzung:" + (await sha(key)).slice(0, 40), { at: c.now }, c.now + SITZUNG_MS);
   await c.protokoll({ art: "claude", was: "Sitzung eröffnet" });
+  await c.store.putMeta("claude:letzteSitzung", c.now, c.now + 60 * 864e5);
   return { status: 200, body: { sitzung: key, gueltigBis: c.now + SITZUNG_MS } };
 }
 export async function claudeSitzungOk(c, key) {
@@ -846,6 +895,7 @@ export async function claudeAbbrechen(c, id, ver, grund) {
 
 /* ---------- App (Gründer-Geräte): Aufträge mit verschlüsselten Daten, Übersicht, Abbrechen ---------- */
 export async function appHolen(c, wer) {
+  await c.store.putMeta("app:letzterAbruf", c.now, c.now + 60 * 864e5);
   const L = (await c.auftraege.liste({ status: ["wartet_ausfuehrung"], ausfuehrer: "app", limit: 10 })).slice(0, GRENZEN.appJeAbruf);
   const R = [];
   for (const a of L) {
@@ -898,6 +948,12 @@ export async function uebersicht(c) {
     lagebild: ((await c.store.getMeta("lagebild:letzter", c.now)) || {}).v || null,
     lernen: ((await c.store.getMeta("lernen:stand", c.now)) || {}).v || null,
     claudeGekoppelt: !!(claudeP && claudeP.k),
+    // ab 1.6.1: Nachweise der Zusammenarbeit (nur Zeitpunkte und Zahlen)
+    zusammenarbeit: {
+      ki: { letzter: ((await c.store.getMeta("ki:letzter", c.now)) || {}).v || null, letzterOk: ((await c.store.getMeta("ki:letzterOk", c.now)) || {}).v || null, heute: ((await c.store.getMeta("ki:agent:" + tag(c.now), c.now)) || {}).v || 0, maxJeTag: GRENZEN.kiJeTag },
+      claude: { letzteSitzung: ((await c.store.getMeta("claude:letzteSitzung", c.now)) || {}).v || null, abgeholtHeute: ((await c.store.getMeta("claude:abruf:" + tag(c.now), c.now)) || {}).v || 0 },
+      app: { letzterAbruf: ((await c.store.getMeta("app:letzterAbruf", c.now)) || {}).v || null },
+    },
     grenzen: GRENZEN,
     werkzeuge: Object.fromEntries(Object.entries(WERKZEUGE).map(([k, w]) => [k, { titel: w.titel, ausfuehrer: w.ausfuehrer, klasse: w.klasse, bereich: w.bereich }])),
   };
@@ -934,10 +990,17 @@ export function kiAgentClient(fetchFn) {
     await c.store.putMeta(tk, n + 1, c.now + 2 * 864e5);
     try {
       const r = await fetchFn(base + "/v1/ki/agent", { method: "POST", headers: { origin: env.ALLOWED_ORIGIN, "content-type": "application/json" }, body: JSON.stringify({ nonce, zweck, messages }) });
-      if (!r.ok) return null;
+      if (!r.ok) {
+        await c.store.putMeta("ki:letzter", { at: c.now, ok: false, zweck, status: r.status, version: m.version || null }, c.now + 30 * 864e5);
+        return null;
+      }
       const j = await r.json();
-      return j && typeof j.text === "string" ? { text: str(j.text, 2000), modell: str(j.model || "", 60) } : null;
+      const ok = !!(j && typeof j.text === "string");
+      await c.store.putMeta("ki:letzter", { at: c.now, ok, zweck, version: m.version || null }, c.now + 30 * 864e5);
+      if (ok) await c.store.putMeta("ki:letzterOk", { at: c.now, zweck, version: m.version || null }, c.now + 30 * 864e5);
+      return ok ? { text: str(j.text, 2000), modell: str(j.model || "", 60) } : null;
     } catch {
+      await c.store.putMeta("ki:letzter", { at: c.now, ok: false, zweck, status: 0, version: m.version || null }, c.now + 30 * 864e5);
       return null;
     }
   };

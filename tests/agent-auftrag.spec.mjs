@@ -444,17 +444,21 @@ test("§18 Verschlüsselte Daten geschützt: Agent liest nur Tresor-Zugang und d
   expect(PROBLEME.erste_einnahmen.plan({}).some((x) => x.werkzeug.startsWith("claude."))).toBe(false);
 });
 
-test("§18 Zusammenfassung v2: nicht freigegeben → nichts übertragen (423); Widerruf bleibt widerrufen; nur Kategorien", async () => {
+test("§18 Zusammenfassung v2: ohne persönliche Freigabe nichts übertragen; Widerruf bleibt widerrufen; nur Kategorien", async () => {
   const S = await setup();
   const st = await S.call("zusammenfassung", { aktion: "status" });
-  expect(st.j).toMatchObject({ aktiv: false, an: false, version: 2 });
+  // ab 1.6.1 serverseitig verfügbar (Entscheidung des Gründers 14.12.2026) – aber ohne Freigabe nicht freigegeben
+  expect(st.j).toMatchObject({ aktiv: true, an: false, version: 2 });
   expect(Object.keys(st.j.felder).length).toBe(15);
-  expect((await S.call("zusammenfassung", { aktion: "freigeben" })).status).toBe(423);
+  // Abschaltbar: mit ZF_AKTIV = false lehnt das Modul Freigabe und Speichern ab (423)
+  expect((await ZF.zfFreigeben(S.deps.store, "test", T0, false)).aus).toBe(true);
   const z = { v: 2, erstellt: T0, epoche: 0, phase: "vor_start", ziele: ["app_start"], schwerpunkte: [{ thema: "start", rang: 1, selbst: false }], aufgaben: [{ kategorie: "app", offen: 3, ueberfaellig: 1, naechsteFrist: "2026-12-05" }], fristen: [{ kategorie: "app", datum: "2026-12-05", prioritaet: "hoch" }], zaehler: { aufgabenOffen: 3, aufgabenUeberfaellig: 1, entwuerfeOffen: 0, entscheidungenOffen: 0 }, kennzahlen: { registrierungenEcht: null, aktiveNutzer: null, meetupAnmeldungen: null, stand: null, trend: "unbekannt" }, marketing: { ziel: "unbekannt", entwuerfeGeplant14: 0, veroeffentlicht30: 0 }, massnahmen: { wirksam: 0, unwirksam: 0, offen: 0, ohneBewertung: 0 }, aktualitaet: { kennzahlen: null, aufgaben: "2026-12-03" } };
   const sp = await S.call("zusammenfassung", { aktion: "speichern", zusammenfassung: z });
-  expect(sp.status).toBe(423);
+  expect(sp.status).toBe(422); // ohne Freigabe des Gründers abgelehnt
+  expect(sp.j.fehler).toMatch(/keine Freigabe/);
   expect(await S.deps.store.getMeta("zf:daten", T0)).toBeNull();
-  // Widerruf funktioniert auch ausgeschaltet
+  expect((await ZF.zfSpeichern(S.deps.store, z, T0, false)).aus).toBe(true);
+  // Widerruf funktioniert immer
   expect((await S.call("zusammenfassung", { aktion: "widerrufen" })).j.epoche).toBe(1);
   // Modul mit künstlicher Aktivierung (nur im Test): Freigabe, Speichern, Widerruf, veraltete Epoche, Wiederherstellung
   const kv = S.deps.store;
@@ -527,7 +531,7 @@ test("Lagebild, Besuchervergleich, Erfolgsprüfung und Kennzahlen der Autonomie 
   expect(u.j.lagebild.tag).toBe("2026-12-07");
   expect(Object.keys(u.j.werkzeuge).length).toBe(Object.keys(WERKZEUGE).length);
   const status = await S.call("status", {}, { now: MO + H });
-  expect(status.j.version).toBe("1.6.0");
+  expect(status.j.version).toBe("1.6.1");
   expect(status.j.auftraege.lagebild).toMatch(/Störung|Vorgänge/);
 });
 
@@ -588,4 +592,116 @@ test("Claude-Kanal mit dem echten Skript der geplanten Aufgabe (ki-aufgabe.mjs):
   }
   // Das Postfach-Token ging nie an den Agenten
   expect(gesehen.filter((g) => g.url.startsWith(AG)).every((g) => !g.token)).toBe(true);
+});
+
+/* ---------- ab Agent 1.6.1 (App 2.41.1): Zusammenspiel der Komponenten (Befunde des Auftrags vom 14.12.2026) ---------- */
+const lauf = async (S, von, bis, schritt = 30 * 60e3) => {
+  for (let t = von; t <= bis; t += schritt) await runCron(S.deps, { now: t });
+};
+const obersteAuftraege = async (S, typ) => (await S.alle()).filter((a) => a.typ === typ && !a.eltern);
+
+test("1.6.1 Einmalige Befunde werden nach Abschluss nicht alle 12 Stunden neu angelegt (keine Scheinaktivität); echte Änderung → neuer Auftrag", async () => {
+  const S = await setup();
+  await S.deps.store.putMeta("appstore:ios", { at: T0, gefunden: true, jeGefunden: true, version: "1.0.0" });
+  await S.deps.store.putMeta("webpruefung:webseite", { at: T0, sicherheit: ["csp", "hsts", "xfo"] });
+  await lauf(S, T0, T0 + 3 * 24 * H);
+  const web = await obersteAuftraege(S, "webseite_sicherheit");
+  expect(web.length).toBe(1); // vor 1.6.1: sechsmal in drei Tagen
+  expect(["erfolgreich", "nicht_mehr_noetig"]).toContain(web[0].status);
+  expect((await obersteAuftraege(S, "appstore_start")).length).toBe(1); // vor 1.6.1: viermal
+  // echte Veränderung (ein Befund behoben) → neuer Zustand → neuer Auftrag erlaubt
+  await S.deps.store.putMeta("webpruefung:webseite", { at: T0 + 3 * 24 * H, sicherheit: ["csp", "hsts"] });
+  await lauf(S, T0 + 3 * 24 * H + 60e3, T0 + 3 * 24 * H + 2 * H);
+  const web2 = await obersteAuftraege(S, "webseite_sicherheit");
+  expect(web2.length).toBe(2);
+  expect(web2.some((a) => a.zustand === "csp,hsts")).toBe(true);
+});
+
+test("1.6.1 Bestehende erledigte Aufträge aus 1.6.0 werden beim Update erkannt (kein erneutes Anlegen nach dem Update)", async () => {
+  const S = await setup();
+  await S.deps.store.putMeta("webpruefung:webseite", { at: T0, sicherheit: ["csp"] });
+  await lauf(S, T0, T0 + 3 * H);
+  const [erst] = await obersteAuftraege(S, "webseite_sicherheit");
+  expect(["erfolgreich", "nicht_mehr_noetig"]).toContain(erst.status);
+  // Zustand wie nach 1.6.0: abgeschlossener Auftrag, aber ohne die neue Markierung (und Abkühlzeit abgelaufen)
+  const fk = "fertig:" + (await sha256hex("websicherheit")).slice(0, 32);
+  expect((await S.deps.store.getMeta(fk, T0 + 3 * H)).v).toBe("csp");
+  await S.deps.store.putMeta(fk, null, 1);
+  await S.deps.store.putMeta(fk + ":geprueft", null, 1);
+  expect(await S.deps.store.getMeta(fk, T0 + 4 * H)).toBeNull();
+  await lauf(S, T0 + 13 * H, T0 + 3 * 24 * H, H);
+  expect((await obersteAuftraege(S, "webseite_sicherheit")).length).toBe(1); // aus dem Bestand erkannt, nicht neu angelegt
+  expect((await S.deps.store.getMeta(fk, T0 + 3 * 24 * H)).v).toBe("csp"); // Markierung nachgetragen
+});
+
+test("1.6.1 Delegierte Schritte blockieren nicht: Claude-Recherche wird sofort vergeben, obwohl die App ihren Teil noch nicht abgeholt hat", async () => {
+  const S = await setup();
+  await S.deps.store.putMeta("appstore:ios", { at: T0, gefunden: true, jeGefunden: true, version: "1.0.0" });
+  await runCron(S.deps, { now: T0 });
+  const [st] = await obersteAuftraege(S, "appstore_start");
+  expect(st.plan.map((x) => x.status)).toEqual(["erledigt", "delegiert", "delegiert"]);
+  const [app] = await S.nachTyp("appstore_start", "app");
+  const [cl] = await S.nachTyp("appstore_start", "claude");
+  expect(app.status).not.toMatch(/erfolgreich/); // App hat noch nichts abgeholt
+  expect(cl.status).toBe("wartet_ausfuehrung"); // trotzdem für die nächste Claude-Sitzung bereit
+  expect(cl.claude.auftrag).toMatch(/startregion_markteinfuehrung|Markteinführung/);
+});
+
+test("1.6.1 Keine doppelten Eingangseinträge: Webseiten-Befund nutzt den vorhandenen Vorgang, App-Store-Meldung geht in der Entscheidungsvorlage auf", async () => {
+  const S = await setup();
+  await S.deps.store.addItem({ id: "w1", idem: "web_pruefung:sicherheit:webseite", area: "technik", status: "offen", prio: 1, created: T0, updated: T0, titel: "Sicherheit der Webseite verbessern: Webseite (3)", detail: "künstlich", sev: 1, action: { type: "hinweis" } });
+  await S.deps.store.addItem({ id: "a1", idem: "appstore:erstmals", area: "management", status: "offen", prio: 2, created: T0, updated: T0, titel: "Kunden-App erstmals im App Store", detail: "künstlich", sev: 2, action: { type: "hinweis" } });
+  await S.deps.store.putMeta("webpruefung:webseite", { at: T0, sicherheit: ["csp", "hsts", "xfo"] });
+  await S.deps.store.putMeta("appstore:ios", { at: T0, gefunden: true, jeGefunden: true, version: "1.0.0" });
+  await lauf(S, T0, T0 + 2 * H);
+  const offen = await S.deps.store.listItems({ statuses: ["offen"] });
+  expect(offen.filter((i) => i.idem === "auftrag:h:websicherheit").length).toBe(0); // kein zweiter Eintrag
+  expect(offen.some((i) => i.idem === "web_pruefung:sicherheit:webseite")).toBe(true); // vorhandener bleibt
+  expect(offen.some((i) => i.idem === "appstore:erstmals")).toBe(false); // in der Entscheidungsvorlage aufgegangen
+  expect(offen.filter((i) => i.idem === "auftrag:e:appstore_start").length).toBe(1);
+  const [web] = await obersteAuftraege(S, "webseite_sicherheit");
+  expect(web.nachweis.join(" ")).toMatch(/vorhanden|bestehend|Vorgang/i);
+});
+
+test("1.6.1 Eingang aufräumen: Hinweise des Agenten, deren Ursache nicht mehr besteht, werden selbstständig erledigt – Entscheidungen und fremde Vorgänge bleiben", async () => {
+  const S = await setup();
+  await S.deps.store.addItem({ id: "m1", idem: "mail:kunde:1", area: "kundenservice", status: "offen", prio: 2, created: T0, updated: T0, titel: "Anfrage (künstlich)", detail: "", sev: 2, action: { type: "hinweis" } });
+  await S.deps.store.putMeta("webpruefung:webseite", { at: T0, sicherheit: ["csp"] });
+  await S.deps.store.putMeta("appstore:ios", { at: T0, gefunden: true, jeGefunden: true, version: "1.0.0" });
+  await lauf(S, T0, T0 + 2 * H);
+  let offen = await S.deps.store.listItems({ statuses: ["offen"] });
+  expect(offen.some((i) => i.idem === "auftrag:h:websicherheit")).toBe(true);
+  // Befund behoben (Webseite sendet die Kopfzeile jetzt)
+  await S.deps.store.putMeta("webpruefung:webseite", { at: T0 + 3 * H, sicherheit: [] });
+  const r = await runCron(S.deps, { now: T0 + 3 * H });
+  expect(r.kreislauf.aufgeraeumt).toBeGreaterThanOrEqual(1);
+  offen = await S.deps.store.listItems({ statuses: ["offen"] });
+  expect(offen.some((i) => i.idem === "auftrag:h:websicherheit")).toBe(false);
+  expect(offen.some((i) => i.idem === "auftrag:e:appstore_start")).toBe(true); // Entscheidung des Gründers bleibt
+  expect(offen.some((i) => i.idem === "mail:kunde:1")).toBe(true); // fremder Vorgang bleibt
+  const log = await S.deps.store.readLog(0, 500);
+  expect(log.some((e) => /Ursache besteht nicht mehr/.test(e.grund || e.was || ""))).toBe(true);
+});
+
+test("1.6.1 KI-Gegenstelle arbeitet nachweisbar mit: tägliche Einordnung im Lagebild, letzter Aufruf und Zusammenarbeit in der Übersicht", async () => {
+  const S = await setup({ kiAgent: true, kiText: "Heute zählt vor allem die Markteinführung." });
+  await S.deps.store.putMeta("appstore:ios", { at: T0, gefunden: true, jeGefunden: true, version: "1.0.0" });
+  await lauf(S, T0, T0 + 26 * H, H);
+  const kiAufrufe = S.net.calls.filter((c) => c.url === "https://ki.test/v1/ki/agent");
+  expect(kiAufrufe.length).toBeGreaterThanOrEqual(1);
+  expect(kiAufrufe.length).toBeLessThanOrEqual(GRENZEN.kiJeTag * 2);
+  for (const c of kiAufrufe) expect(c.body).not.toMatch(/@|Musterstadt|token/i); // nur Zahlen und Kategorien
+  const u = await S.call("auftraege", { aktion: "liste" }, { now: T0 + 26 * H });
+  expect(u.status).toBe(200);
+  expect(u.j.lagebild.ki).toMatchObject({ text: expect.stringMatching(/Markteinführung/) });
+  expect(u.j.zusammenarbeit.ki.letzterOk).toMatchObject({ zweck: "bewertung" });
+  expect(u.j.zusammenarbeit.ki.maxJeTag).toBe(GRENZEN.kiJeTag);
+  expect(u.j.zusammenarbeit).toHaveProperty("claude");
+  expect(u.j.zusammenarbeit).toHaveProperty("app");
+  // ohne KI-Agent-Modus: Lagebild ohne KI-Text, ehrlich als nicht genutzt
+  const S2 = await setup();
+  await lauf(S2, T0, T0 + 2 * H, H);
+  const u2 = await S2.call("auftraege", { aktion: "liste" }, { now: T0 + 2 * H });
+  expect(u2.j.lagebild ? u2.j.lagebild.ki || null : null).toBeNull();
+  expect(u2.j.zusammenarbeit.ki.letzterOk).toBeNull();
 });

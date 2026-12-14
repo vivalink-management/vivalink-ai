@@ -1,11 +1,20 @@
-# Freigegebene Zusammenfassung für den Hintergrund-Agenten – Version 2 (ab App 2.41 / Agent 1.6.0, vorbereitet, AUS)
+# Freigegebene Zusammenfassung für den Hintergrund-Agenten – Version 2 (ab App 2.41.1 / Agent 1.6.1 verfügbar)
 
-**Status:** Die Infrastruktur ist entwickelt und automatisch getestet. Die **Übertragung ist ausgeschaltet**:
-- `ZF_AKTIV = false` in `server/zusammenfassung.mjs`.
-- Der Agent beantwortet Freigabe und Speichern mit 423.
-- Die App sendet nichts; ihr Knopf „Freigeben“ ist deaktiviert.
+**Status (14.12.2026):** Beim Agenten verfügbar (`ZF_AKTIV = true` in `server/zusammenfassung.mjs`), aber
+**nicht freigegeben**. Übertragen wird erst, wenn du in der App ausdrücklich freigibst:
+1. Hintergrund-Agent › Zusammenfassung öffnen; die Vorschau zeigt genau, was übertragen würde.
+2. „Freigeben …“ tippen; es erscheint eine Bestätigung mit dem Datenumfang.
+3. „Ja, freigeben“: Die App gibt frei und überträgt sofort. Danach erneuert sie die Zusammenfassung höchstens alle
+   12 Stunden (beim Öffnen der App bzw. beim Agenten-Abruf).
+4. „Widerrufen und löschen“ funktioniert jederzeit: Der Agent löscht sofort, die Epoche steigt, die App sendet nichts mehr.
 
-Eine Aktivierung braucht deine ausdrückliche Freigabe, eine Codeänderung und eine Bereitstellung.
+Ohne Freigabe lehnt der Agent jede Zusammenfassung ab (422 „keine Freigabe“). Die Abschaltung bleibt möglich:
+`ZF_AKTIV = false` → Freigabe und Speichern antworten mit 423.
+
+**Ursache des Fehlers vom 14.12.2026** („Freigeben (ausgeschaltet)“ reagierte nicht): Der Knopf war in 2.41.0
+absichtlich deaktiviert (`disabled`), der Agent lehnte mit 423 ab und die App hatte keinen Sendeweg. Das entsprach der
+damaligen Vorgabe „Übertragung aus“, war in der Oberfläche aber nicht verständlich. Seit 2.41.1 gibt es den Ablauf oben
+mit verständlichen Fehlermeldungen (ausgeschaltet, nicht erreichbar, Freigabe abgelaufen, abgelehnt).
 
 ## Grundsatz v2: keine freien Texte
 Version 1 (2.40) enthielt noch Aufgabentitel, die durch Suchmuster gefiltert wurden. Version 2 enthält **nur feste
@@ -52,7 +61,8 @@ Frühere Formularanmeldungen und Testkonten sind keine Registrierungen. Sie steh
 ## Schutzmechanismen
 - **Vorschau:** Die App zeigt unter Hintergrund-Agent › Zusammenfassung genau das, was übertragen würde, und die
   vollständige Feldliste.
-- **Zustimmung:** ausdrücklich, nur durch dich.
+- **Zustimmung:** ausdrücklich, nur durch dich: Bestätigungskarte in der App; Handlung `agent.zf_freigeben` (Stufe 2,
+  nur durch den Gründer). Die automatische Erneuerung (`agent.zf_senden`) läuft nur mit gültiger Freigabe beim Agenten.
 - **Serverprüfung:** strenges Schema, Größenbegrenzung 6000 Byte, Prüfsumme.
 - **Anmeldung:** nur über den Gerätezugang des eigenen Tresors.
 - **Aktualität:** Nach 3 Tagen gilt die Zusammenfassung als veraltet; der Agent trifft dann keine Aussage mehr.
@@ -68,7 +78,7 @@ Frühere Formularanmeldungen und Testkonten sind keine Registrierungen. Sie steh
 - **Protokoll:** nur die Prüfsumme, nie der Inhalt.
 
 ## Praktischer Nutzen (wenn du sie freigibst)
-Der Agent könnte bei ausgeschalteten Geräten zusätzliche Aufträge anlegen (`zf_befund`):
+Der Agent kann bei ausgeschalteten Geräten zusätzliche Aufträge anlegen (`zf_befund`):
 - „3 überfällige Aufgaben in der Kategorie Meetup“ → Hinweis
 - „Meetup in 5 Tagen ohne Ort“ → Rechercheauftrag an Claude („öffentliche Orte für Spieleabende in der Startregion“)
   und eine Entscheidungsvorlage
@@ -86,7 +96,9 @@ Ohne Zusammenfassung sieht der Agent nur:
 - Gesichert ist nur, dass das Schema keine freien Texte zulässt. Kategorien selbst sind Geschäftsinformationen.
 
 ## Tests
-`tests/ui-2400.spec.mjs` (Zusammenfassung v2) und `tests/agent-auftrag.spec.mjs` prüfen mit künstlichen Daten:
+`tests/ui-2400.spec.mjs` (Zusammenfassung v2), `tests/agent-auftrag.spec.mjs` und `tests/ui-2410.spec.mjs` (Freigabe
+mit Bestätigung, Übertragung, Statusanzeige, 12-Stunden-Erneuerung, Widerruf mit Löschung beim Agenten, Fehlermeldungen)
+prüfen mit künstlichen Daten:
 - Ablehnung fremder Felder und freier Texte
 - Abschaltung
 - Widerruf, Epoche, Veraltung

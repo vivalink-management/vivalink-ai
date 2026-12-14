@@ -1,7 +1,8 @@
 /* Datensparsame Unternehmenszusammenfassung für den Hintergrund-Agenten – Version 2 (ab Agent 1.6.0 / App 2.41).
-   STATUS: Infrastruktur vorhanden, Übertragung AUS (ZF_AKTIV = false). Aktivierung nur mit ausdrücklicher Freigabe des
-   Gründers (Codeänderung + Bereitstellung); bis dahin lehnt der Agent jedes Speichern und jede Zustimmung ab (423) und
-   die App sendet nichts.
+   STATUS ab Agent 1.6.1 / App 2.41.1: serverseitig VERFÜGBAR (ZF_AKTIV = true, Entscheidung des Gründers 14.12.2026:
+   „Freigeben“ soll funktionieren). Übertragen wird trotzdem erst nach der persönlichen Freigabe des Gründers in der App
+   (Vorschau + ausdrückliche Bestätigung); ohne gültige Freigabe lehnt der Agent jedes Speichern ab, und die App sendet
+   nichts. Widerruf löscht sofort. Abschalten: ZF_AKTIV = false (dann wieder 423 für Freigabe und Speichern).
 
    Grundsatz v2 (Auftrag 2.41 §9): KEINE freien Texte. Jedes Feld ist ein fester Kategorienwert, eine kleine Zahl, ein
    Datum oder ein Wahrheitswert. Unbekannte Felder oder Werte → die GANZE Zusammenfassung wird abgelehnt (nicht nur das
@@ -14,7 +15,7 @@
    sofort und funktioniert immer, Aufbewahrung höchstens 14 Tage, veraltet nach 3 Tagen, im Protokoll nur die Prüfsumme. */
 
 export const ZF_VERSION = 2;
-export const ZF_AKTIV = false;
+export const ZF_AKTIV = true;
 export const ZF_MAX_ALTER = 3 * 864e5; // älter als 3 Tage → veraltet (keine Aussage mehr)
 export const ZF_AUFBEWAHRUNG = 14 * 864e5; // danach gelöscht
 export const ZF_MAX_BYTES = 6000;

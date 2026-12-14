@@ -533,6 +533,19 @@ for (const small of [false, 375, 320]) {
       await expect(page.locator("#agAuf")).toBeVisible(); // ab 2.41: Aufträge und Zusammenfassung (Vorschau)
       await expect(page.locator("#agZf")).toBeVisible();
       await check("Hintergrund-Agent/alle Bereiche aufgeklappt");
+      // ab 2.41.1: Bestätigung der Zusammenfassungs-Freigabe und Fehlerhinweis (nur Anzeige, nichts gesendet)
+      await page.click('#agZf button[data-a="agZfFrei"]');
+      await expect(page.locator("#agZfFrage")).toBeVisible();
+      await page.evaluate(() => document.querySelectorAll("#sheet details").forEach((d) => (d.open = true)));
+      await page.locator("#agZfFrage").scrollIntoViewIfNeeded();
+      await check("Hintergrund-Agent/Zusammenfassung freigeben – Bestätigung");
+      await page.click('#agZfFrage button[data-a="agZfNein"]');
+      await page.evaluate(() => ((AUF.zfFehler = zfFehlerText({ code: "netz" })), agentLocal()));
+      await page.evaluate(() => document.querySelectorAll("#sheet details").forEach((d) => (d.open = true)));
+      await expect(page.locator("#agZfFehler")).toBeVisible();
+      await page.locator("#agZfFehler").scrollIntoViewIfNeeded();
+      await check("Hintergrund-Agent/Zusammenfassung – Fehlerhinweis");
+      await page.evaluate(() => ((AUF.zfFehler = null), agentLocal()));
       await page.evaluate(() => document.querySelectorAll("#sheet details").forEach((d) => (d.open = false)));
       // Zustand „nicht verbunden“: Offenlegung und Knopf „Google verbinden“ (ab 2.29.1)
       await page.evaluate(() => fetch("/__agent-google"));
