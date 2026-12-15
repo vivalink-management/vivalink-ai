@@ -10,6 +10,11 @@ Stand: 15.12.2026 · **Produktion seit 15.12.2026: App 2.45.0 (PR #70, Merge `60
   - **Anmeldeweg:** Die Angabe „Registrierung über vivalink.me“ war die Vorgabe des Programms (alte Formularanmeldung), nie bestätigt. Ab 2.46 „noch nicht bestätigt“ mit genau einer Rückfrage an den Gründer.
   - **Geplante Claude-Aufgabe** (`trig_01RW3j5hzZvAH8XZxNGEjhiZ`): Prompt nutzt den strukturierten Reparaturauftrag und das prüfbare Rückmeldeformat; Grenzen unverändert, ergänzt um „keinen Pull Request selbst freigeben, keine geschützten Abläufe umgehen, keine Änderung von Sicherheitsrichtlinien“.
   - **Noch nicht auf echtem Gerät bestätigt:** Darstellung von Zahlen/Feldern auf dem iPhone, Fehlerkreislauf mit einem echten Fehler, Übernahme einer Überarbeitung, Lernkorrektur nach Bereitstellung von Agent 1.11.0.
+  - **Stand 15.12.2026 (Nachmittag):** PR #71 offen, lokal 1846 bestanden / 0 fehlgeschlagen / 234 übersprungen (echter Worker und gerätebedingte Projekte, laufen in CI). VL Test 2.46.0 aktualisiert (`e88c7a9`, Symbol-Hashes unverändert). **Nicht veröffentlicht:** Merge in `main` und Bereitstellung von Agent 1.11.0 warten auf die Freigabe des Gründers.
+  - **Ziele (kritisch, gleiche Skala; keine Erhöhung für Funktionen oder Tests allein):**
+    - Ziel 1 ≈ 93 % (unverändert: ehrlichere Laufergebnisse, Einordnung, Kennzahlen – noch nicht veröffentlicht).
+    - Ziel 2 ≈ 72 % (unverändert: Fehlerkreislauf und Auftragsprüfung entwickelt und getestet, aber weder veröffentlicht noch mit einem echten Fehler durchlaufen).
+    - Ziel 3 ≈ 31 % (unverändert: null echte Nutzer, Arbeit bei ausgeschalteten Geräten nur über Agent und Claude-Takt, keine neue Außenwirkung).
 - ✅ **App 2.45.0 / Agent 1.10.0 (Auftrag „Vivalink Management AI 2.45.0“, 15.12.2026): freigegebene Arbeit wird tatsächlich erledigt** (Einzelheiten `CHANGELOG.md`, `docs/AGENT.md` 8e, `docs/AUTONOMIE-MESSUNG.md` §4–§5, `docs/DARSTELLUNG.md` 2.45)
   - **Aktive Kategorie-Freigaben (vom Gründer persönlich, bis 14.01.2027):** `kat.fristen`, `kat.wissen`, `kat.entwuerfe`.
     - `kat.widerspruch` bleibt bewusst AUS.
