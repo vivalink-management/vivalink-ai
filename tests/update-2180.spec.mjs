@@ -42,6 +42,17 @@ test.describe("mit Service Worker", () => {
       srv = await serve(port, root);
       await reloadReady(page);
       await expect.poll(() => page.evaluate(() => APP_VERSION), { timeout: 15_000 }).toBe(v);
+      await syncVersuch();
+    };
+    // Der Synchronisierungsversuch der gekoppelten App läuft in jeder Version gezielt (sonst nur zufällig, wenn ein Lauf
+    // länger als 4 s dauert): Die Ersatzantwort des Tests muss die CORS-Prüfung bestehen (auch WebKit) und als
+    // vorübergehende Störung ankommen – ohne Seitenfehler, ohne echte Server, ohne Änderung der Kopplung.
+    const syncVersuch = async () => {
+      const r = await page.evaluate(async () => {
+        const x = await syncOnce();
+        return x && x.error ? String(x.error) : JSON.stringify(x);
+      });
+      expect(r).toMatch(/503|nicht erreichbar/);
     };
     await page.goto(`http://127.0.0.1:${port}/`);
     await ready(page);
@@ -63,6 +74,7 @@ test.describe("mit Service Worker", () => {
       await kvPut("kpi-parallel", [{ at: Date.now(), ok: true, fehler: [], unerklaert: [], incomplete: false, comparison: [] }]);
       await save();
     });
+    await syncVersuch(); // 2.18.0 mit Kopplung
     const before = await state(page);
     const kvBefore = await kvAll(page);
     const keep = (s) => ({ memory: s.memory, tasks: s.tasks, chats: s.chats, chatMsgs: s.chatMsgs, metrics: s.metrics, meetup: s.meetup });

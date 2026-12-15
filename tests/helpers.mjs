@@ -168,7 +168,10 @@ export async function freePort() {
 export const SYNC_ECHT = "https://vivalink-sync.hidden-art-0326.workers.dev";
 export async function abgeschottet(ctx, port) {
   await ctx.route((u) => !u.href.startsWith(`http://127.0.0.1:${port}/`), (r) => r.abort());
-  const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "GET,PUT,POST,DELETE,OPTIONS" };
+  // „authorization“ ausdrücklich nennen: „*“ deckt diese Kopfzeile laut Fetch-Standard nicht ab. WebKit setzt das durch und
+  // lehnte deshalb die eigene Ersatzantwort ab, sobald die alte App ihren Synchronisierungsversuch tatsächlich startete
+  // (nur in Läufen über 4 s; CI 15.12.2026, update-2180, webkit-iphone).
+  const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type", "access-control-allow-methods": "GET,PUT,POST,DELETE,OPTIONS", "access-control-max-age": "0" };
   await ctx.route(SYNC_ECHT + "/**", (r) =>
     r.request().method() === "OPTIONS" ? r.fulfill({ status: 204, headers: cors }) : r.fulfill({ status: 503, headers: { ...cors, "content-type": "application/json" }, body: '{"error":"vorübergehend nicht erreichbar"}' }),
   );
