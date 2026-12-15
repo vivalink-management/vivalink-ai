@@ -129,6 +129,101 @@ test("Echter Worker: Störungsmeldung (ab 2.16) – App meldet, Claude-Aufgabe h
   expect(p.errors).toEqual([]);
 });
 
+test("TESTLAUF Fehlerkreislauf (ab 2.46, gekennzeichnet, nur künstliche Daten): erkennen → Auftrag → unvollständige Rückmeldung → Folgeauftrag → Korrektur → Funktionsprüfung → wiederkehrend", async ({ browser }) => {
+  // Die Rolle der geplanten Claude-Aufgabe übernimmt hier das echte Brückenskript (scripts/ki-aufgabe.mjs) mit
+  // vorgegebenen Rückmeldungen. Kein Beweis für Alltagstauglichkeit; keine Produktivsysteme, keine Geschäftsdaten.
+  const p = await device(browser, "iPhone");
+  const vorher = await state(p);
+  const MSG = "TESTLAUF Fehlerkreislauf – künstlicher Fehler, keine echten Daten";
+  const s1 = await p.evaluate(async (MSG) => {
+    const t = (await taskSetup()).token;
+    const T = Date.now();
+    window.__T = T;
+    window.__fehler = (at) => {
+      logEvent("error", "lauf.fehler", MSG);
+      logEvent("error", "lauf.fehler", MSG);
+      LOG.filter((e) => e.code === "lauf.fehler").forEach((e) => (e.at = at));
+    };
+    __fehler(T);
+    const r = await incidentUpdate(T);
+    const pub = await taskPublish();
+    return { t, sent: r.sent.map((x) => x.key), ok: !!(pub && pub.ok), intern: INC.items["err:lauf.fehler"].intern || "" };
+  }, MSG);
+  expect(s1.sent).toEqual(["err:lauf.fehler"]);
+  expect(s1.ok).toBe(true);
+  expect(s1.intern).toMatch(/fehlende Arbeit fort/); // Schritt 7: interne Reparatur zuerst
+  const tk = s1.t;
+  // 1) Auftrag über das echte Postfach abholen: vollständige Felder, nur technische Angaben
+  const a1 = await alarm(W, tk);
+  expect(a1).toMatchObject({ art: "err", titel: "Fehler „lauf.fehler“" });
+  for (const k of ["fehlerkennung", "version", "komponente", "zeitpunkt", "diagnose", "erwartet", "tatsaechlich", "zusammenhang", "bisherigeVersuche", "prioritaet", "anforderungen", "grenzen", "regressionstests", "abschluss"]) expect(a1.auftrag).toHaveProperty(k);
+  expect(a1.auftrag).toMatchObject({ fehlerkennung: "err:lauf.fehler", komponente: "Management-Lauf (js/lauf.js)", prioritaet: "hoch", wiederkehrend: false, bisherigeVersuche: [] });
+  expect(a1.auftrag.grenzen).toMatch(/nie mergen oder veröffentlichen/);
+  // 2) Unvollständige Rückmeldung (ohne Zweig und Testergebnis) gilt nicht als Reparatur
+  await melden(W, "stoerung", true, a1.id + ": angesehen", tk);
+  const s2 = await p.evaluate(async () => {
+    const f = await taskFetch();
+    const it = INC.items["err:lauf.fehler"];
+    return { acked: f.acked, stufe: it.ack.stufe, fehlt: it.ack.fehlt, k: incidentStufe(it).k };
+  });
+  expect(s2).toMatchObject({ acked: 1, stufe: "unvollstaendig", k: "unvollstaendig" });
+  expect(s2.fehlt.join(" ")).toMatch(/Zweig claude\/stoerung-/);
+  // 3) Fehler besteht 7 Std. später weiter → gezielter Folgeauftrag mit neuer Kennung und bisherigem Versuch
+  const s3 = await p.evaluate(async () => {
+    const T = __T + 7 * 3600e3;
+    __fehler(T);
+    const r = await incidentUpdate(T);
+    const pub = await taskPublish();
+    return { sent: r.sent.length, ok: !!(pub && pub.ok) };
+  });
+  expect(s3).toEqual({ sent: 1, ok: true });
+  const a2 = await alarm(W, tk);
+  expect(a2.id).not.toBe(a1.id);
+  expect(a2.auftrag.bisherigeVersuche).toHaveLength(1);
+  expect(a2.auftrag.bisherigeVersuche[0]).toMatchObject({ auftrag: a1.id, ergebnis: "unvollstaendig" });
+  // 4) Vollständige, prüfbare Rückmeldung → „Korrektur vorbereitet“, aber noch NICHT behoben
+  await melden(W, "stoerung", true, a2.id + ": Ursache Testlauf; Zweig claude/stoerung-" + a2.id + "; Tests: 12 bestanden, 0 fehlgeschlagen; Regressionstest: tests/worker.spec.mjs", tk);
+  const s4 = await p.evaluate(async () => {
+    await taskFetch();
+    const it = INC.items["err:lauf.fehler"];
+    return { stufe: it.ack.stufe, k: incidentStufe(it).k, behoben: !!it.resolvedAt };
+  });
+  expect(s4).toEqual({ stufe: "korrektur", k: "pruefen", behoben: false });
+  // 5) Fehler tritt nicht mehr auf und der Lauf endet fehlerfrei → erst die Funktionsprüfung bestätigt „behoben“
+  const s5 = await p.evaluate(async () => {
+    LOG = LOG.filter((e) => e.code !== "lauf.fehler");
+    const T = __T + 8 * 3600e3;
+    await kvPut("lauf-last", { at: T, fehler: 0, art: "erfolg" });
+    await incidentUpdate(T);
+    const it = INC.items["err:lauf.fehler"];
+    return { behoben: !!it.resolvedAt, k: incidentStufe(it).k, bestaetigt: it.bestaetigt || "" };
+  });
+  expect(s5).toMatchObject({ behoben: true, k: "behoben" });
+  expect(s5.bestaetigt).toMatch(/ohne technischen Fehler/);
+  // 6) Derselbe Fehler kehrt zurück → wiederkehrend; Folgeauftrag verlangt eine andere Ursache statt derselben Korrektur
+  const s6 = await p.evaluate(async () => {
+    const T = __T + 3 * 864e5;
+    __fehler(T);
+    const r = await incidentUpdate(T);
+    const pub = await taskPublish();
+    const it = INC.items["err:lauf.fehler"];
+    return { sent: r.sent.length, ok: !!(pub && pub.ok), wk: it.wiederkehrend, k: incidentStufe(it).k, zahlen: incidentZahlen() };
+  });
+  expect(s6).toMatchObject({ sent: 1, ok: true, wk: 1, k: "claude" });
+  expect(s6.zahlen).toMatchObject({ wiederkehrend: 1, offen: 1 });
+  const a3 = await alarm(W, tk);
+  expect(a3.auftrag.wiederkehrend).toBe(true);
+  expect(a3.auftrag.anforderungen[0]).toMatch(/nicht dieselbe Korrektur wiederholen/);
+  expect(a3.auftrag.bisherigeVersuche.map((v) => v.ergebnis)).toEqual(expect.arrayContaining(["unvollstaendig", "behoben, aber erneut aufgetreten"]));
+  // Datenschutz: nur technische Angaben, keine Token; Geschäftsdaten unverändert
+  expect(JSON.stringify([a1, a2, a3])).not.toContain(tk);
+  await melden(W, "stoerung", false, a3.id + ": TESTLAUF beendet", tk);
+  await p.evaluate(() => taskFetch());
+  const nachher = await state(p);
+  for (const k of ["tasks", "mem", "posts", "decisions", "goals"]) expect(JSON.stringify(nachher[k])).toBe(JSON.stringify(vorher[k]));
+  expect(p.errors).toEqual([]);
+});
+
 test("Echter Worker (ab 2.18.2): Speichergrenze – bis 1.950.000 Zeichen angenommen, darüber 413 mit CORS-Kopf statt Absturz", async () => {
   const hex = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((x) => x.toString(16).padStart(2, "0")).join("");
   const put = (id, token, blob) => fetch(W + "/v1/vault/" + id, { method: "PUT", headers: { authorization: "Bearer " + token, "content-type": "application/json", origin: "http://127.0.0.1:4173" }, body: JSON.stringify({ blob, expected: 0 }) });

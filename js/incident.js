@@ -111,7 +111,12 @@ async function incidentUpdate(now = Date.now()) {
     it.sentAt = now;
     it.ack = null;
     it.ackAt = 0;
-    it.id = incId(it.key, now);
+    // ab 2.46.1: Folgeauftrag am selben Tag bekam sonst dieselbe Kennung wie der erste (Kennung nur aus Tag + Fehlercode) –
+    // Claude hätte ihn am vorhandenen Zweig für „bereits in Bearbeitung“ gehalten. Jeder Auftrag erhält eine eigene Kennung.
+    const frueher = new Set((it.versuche || []).map((v) => v.id));
+    let nid = incId(it.key, now);
+    for (let n = 2; frueher.has(nid); n++) nid = incId(it.key, now) + "f" + n;
+    it.id = nid;
     st.sent.push(now);
   }
   await incSave();
