@@ -729,12 +729,13 @@ function meetupQuellen(T = S, t = today()) {
 function meetupEinordnung(T = S, t = today()) {
   const Q = meetupQuellen(T, t);
   const karte = Q.find((q) => q.haupt);
-  const E = { aktuell: karte || null, frueher: [], geschichte: [], konkurrierend: [] };
+  // vergangene Daten sind Geschichte; künftige abweichende Angaben konkurrieren, auch wenn sie älter sind als die Karte
+  // (ein noch aktiver Gedächtniseintrag mit anderem künftigen Datum würde sonst im Chat als „nächstes Meetup“ gelten)
+  const E = { aktuell: karte || null, geschichte: [], konkurrierend: [] };
   for (const q of Q) {
     if (q === karte) continue;
     if (q.datum < t) E.geschichte.push(q);
     else if (karte && q.datum === karte.datum) continue;
-    else if (karte && karte.at && q.at && q.at < karte.at) E.frueher.push(q);
     else E.konkurrierend.push(q);
   }
   return E;
@@ -756,7 +757,7 @@ function meetupKonflikt(T = S, t = today()) {
     detail:
       G.map((g) => fmt(g.d) + ": " + g.Q.map((q) => q.quelle + z(q.at)).join(", ")).join(" · ") +
       ". Zuletzt geändert: " + neu.quelle + " mit " + fmt(neu.datum) + " – wahrscheinlich gültig, aber nicht automatisch übernommen. Bitte die richtige Angabe in der Meetup-Karte bestätigen und die anderen ändern.",
-    why: ["Quellen: " + [...new Set(Q.map((q) => q.quelle.replace(/ „.*$/, "")))].join(", "), "Neuere Angaben werden nie durch ältere ersetzt; welche gilt, entscheidest du", ...(E.frueher.length ? ["Nicht berücksichtigt (frühere, inzwischen geänderte Planung): " + E.frueher.map((q) => q.quelle + " " + fmt(q.datum)).join(", ")] : []), ...(E.geschichte.length ? ["Nicht berücksichtigt (vergangen, Geschichte): " + E.geschichte.map((q) => fmt(q.datum)).join(", ")] : [])],
+    why: ["Quellen: " + [...new Set(Q.map((q) => q.quelle.replace(/ „.*$/, "")))].join(", "), "Neuere Angaben werden nie durch ältere ersetzt; welche gilt, entscheidest du", ...(E.geschichte.length ? ["Nicht berücksichtigt (vergangen, Geschichte): " + E.geschichte.map((q) => fmt(q.datum)).join(", ")] : [])],
     neu,
     G,
   };

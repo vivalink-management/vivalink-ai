@@ -129,7 +129,7 @@ test("§6 Entwürfe: zeitgebundene und unbelegte Rückblicke archiviert (wiederh
   expect(g.errors).toEqual([]);
 });
 
-test("§11 Historische Berichte und frühere Planungen erzeugen keinen Meetup-Widerspruch; echte konkurrierende Angaben schon", async ({ page }) => {
+test("§11 Historische Berichte und vergangene Daten erzeugen keinen Meetup-Widerspruch; echte konkurrierende künftige Angaben schon", async ({ page }) => {
   const g = await guard(page);
   await open(page);
   const r = await page.evaluate(async (d) => {
@@ -137,7 +137,7 @@ test("§11 Historische Berichte und frühere Planungen erzeugen keinen Meetup-Wi
     S.meetup = { date: d.p3iso, place: "", goal: "", updatedAt: Date.now() - 864e5 };
     S.memory.push(
       { id: "h1", cat: "Analyse", title: "Wochenanalyse vom " + d.m15, text: "Stand vom " + d.m15 + ": Meetup am " + d.m15 + " stattgefunden? Nächstes Treffen geplant.", status: "confirmed", active: true, date: today(), createdAt: alt, updatedAt: alt },
-      { id: "h2", cat: "Meetup", title: "Meetup-Planung", text: "Meetup am " + d.p1 + " geplant (Testangabe).", status: "confirmed", active: true, date: today(), createdAt: alt, updatedAt: alt },
+      { id: "h2", cat: "Meetup", title: "Meetup-Planung", text: "Meetup am " + d.m20 + " geplant (Testangabe).", status: "confirmed", active: true, date: today(), createdAt: alt, updatedAt: alt },
       { id: "h3", cat: "Meetup", title: "Meetup-Vorbereitung", text: "Meetup am " + d.m10 + " vorbereitet (Testangabe).", status: "confirmed", active: true, date: today(), createdAt: Date.now(), updatedAt: Date.now() },
     );
     await save();
@@ -145,11 +145,10 @@ test("§11 Historische Berichte und frühere Planungen erzeugen keinen Meetup-Wi
     const E = meetupEinordnung();
     S.tasks.push({ id: "k1", title: "Meetup am " + d.p9 + " in Musterstadt bewerben", prio: "mittel", area: "Meetup", due: "", done: false, createdAt: Date.now(), updatedAt: Date.now() });
     const nachher = meetupKonflikt();
-    return { vorher, frueher: E.frueher.map((q) => q.datum), geschichte: E.geschichte.map((q) => q.datum), nachher: nachher && nachher.G.map((x) => x.d), h1: S.memory.find((m) => m.id === "h1").text };
-  }, { p3iso: day(3), m15: dm(-15), p1: dm(1), m10: dm(-10), p9: dm(9) });
+    return { vorher, geschichte: E.geschichte.map((q) => q.datum), nachher: nachher && nachher.G.map((x) => x.d), h1: S.memory.find((m) => m.id === "h1").text };
+  }, { p3iso: day(3), m15: dm(-15), m20: dm(-20), m10: dm(-10), p9: dm(9) });
   expect(r.vorher).toBe(null);
-  expect(r.frueher).toEqual([day(1)]); // ältere Planung, vor der letzten Änderung der Meetup-Karte
-  expect(r.geschichte).toEqual([day(-10)]); // vergangen = Geschichte
+  expect(r.geschichte.sort()).toEqual([day(-20), day(-10)].sort()); // vergangen = Geschichte (wie 30.11./11.12. im beobachteten Fall)
   expect(r.nachher.sort()).toEqual([day(3), day(9)].sort());
   expect(r.h1).toMatch(/^Stand vom/); // historischer Bericht unverändert
   expect(g.errors).toEqual([]);

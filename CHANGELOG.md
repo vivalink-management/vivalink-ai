@@ -40,8 +40,9 @@
   „receipt #…“). Zustände: bestätigt, möglich, unklar.
   - Zu einer bereits übernommenen Rechnung wird keine zweite Ausgabe angelegt.
   - Gleicher Absender oder zeitliche Nähe allein reichen nicht aus.
-- **Meetup-Daten:** Historische Berichte (Wochenanalysen, „Stand vom …“) und frühere Planungen erzeugen keinen
-  Widerspruch mehr. Ein Widerspruch entsteht nur durch eine konkurrierende Angabe zu einem künftigen Termin. Die
+- **Meetup-Daten:** Historische Berichte (Wochenanalysen, „Stand vom …“) und vergangene Daten erzeugen keinen
+  Widerspruch mehr. Ein Widerspruch entsteht nur durch eine abweichende Angabe zu einem künftigen Termin, auch wenn
+  sie älter ist als die Meetup-Karte (sie gilt sonst im Chat weiter als „nächstes Meetup“). Die
   Geschichte bleibt unverändert.
 - **Sync-Konflikte:** Ein Konflikt, dessen beide Versionen durch eine neuere Änderung überholt sind, wird automatisch
   als „überholt“ abgeschlossen. Dabei überschreibt nie eine ältere Version den neueren Wert, und die Konfliktgeschichte
