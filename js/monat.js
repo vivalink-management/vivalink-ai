@@ -51,7 +51,32 @@ function belegFehlt(e) {
 }
 /* Vorgänge des Hintergrund-Agenten (nur Kopfzeilen) → Entwürfe. Erkennung ausschließlich über die vom Agenten vergebene
    Kategorie im Titel; der Betreff wird nur als Bezeichnung übernommen (bereits vom Agenten bereinigt, hier erneut). */
-const BELEG_PREFIX = { rechnung: "Rechnung oder Beleg: ", mahnung: "Zahlungserinnerung oder Mahnung: " };
+const BELEG_PREFIX = { rechnung: "Rechnung oder Beleg: ", mahnung: "Zahlungserinnerung oder Mahnung: ", zahlung: "Zahlungsbestätigung: " };
+// ab 2.45: Zahlungsbestätigungen (Agent ab 1.10) bleiben im bisherigen Datenformat ein Beleg der Kategorie „rechnung“;
+// ihre Art (Zahlung) ergibt sich aus dem Betreff – so lesen auch ältere App-Versionen die Daten unverändert
+const BELEG_KAT_AUS = { rechnung: "rechnung", mahnung: "mahnung", zahlung: "rechnung" };
+/* ab 2.45: Art einer Nachricht aus Absender-Herkunft, Betreffstruktur und ganzen Wörtern – nie aus einem Wortstück allein.
+   Ursache des Praxisfehlers: „[vivalink-management/vivalink-ai] PR run failed: Tests – Version 2.40.0 …“ wurde zur
+   „Rechnung oder Beleg“, weil der Agent jedes Wortstück „beleg“ im Betreff (hier aus dem PR-Titel „… Belege …“) als
+   Rechnung wertete und die App jede so eingeordnete E-Mail zum Finanz-Entwurf machte. Jetzt gilt: technische Absender
+   und Meldungen (GitHub, CI, Tests, Veröffentlichungen, Sicherheit) sind nie Belege; Zahlungsbestätigungen sind keine
+   neuen Rechnungen; ohne eindeutiges Merkmal entsteht kein Finanz-Entwurf. */
+const BELEG_TECH_DOMAIN = /(^|\.)(github\.com|githubusercontent\.com|gitlab\.com|bitbucket\.org|circleci\.com|travis-ci\.com|vercel\.com|netlify\.com|sentry\.io|npmjs\.com|dependabot\.com|statuspage\.io)$/i;
+const BELEG_TECH_BETREFF = /^\s*\[[\w.-]+\/[\w.-]+\]|\b(run (failed|succeeded|cancell?ed)|workflow|pipeline|build (failed|passed|succeeded)|deploy(ment|ed)?\b|checks? (failed|passed)|tests? (failed|passed)|test(s|lauf)? fehlgeschlagen|pull request|merged|release|dependabot|vulnerab\w*|security (alert|advisory)|sicherheitswarnung|secret scanning|commit)\b/i;
+const BELEG_RECHNUNG_STARK = /\b(rechnung|rechnungen|rechnungsnummer|invoice|gutschrift|beleg)\b/i;
+function belegArt(titel, von, k) {
+  const t = String(titel || "");
+  // technische Herkunft: Betreffstruktur (z. B. „[owner/repo] …“, Testlauf) immer; nur die Absender-Domain (z. B. GitHub) aber nicht,
+  // wenn der Betreff eindeutig eine Rechnung oder Zahlung nennt (echte Abrechnungen technischer Anbieter bleiben Belege)
+  const finanz = BELEG_RECHNUNG_STARK.test(t) || BELEG_ZAHLUNG_RE.test(t) || /\b(payment|zahlung)\b/i.test(t);
+  if (BELEG_TECH_BETREFF.test(t) || (BELEG_TECH_DOMAIN.test(String(von || "")) && !finanz)) return /\b(vulnerab\w*|security|sicherheit\w*|secret|dependabot)\b/i.test(t) ? "sicherheit" : /\b(fail\w*|fehlgeschlagen|error|cancell?ed)\b/i.test(t) ? "technik_fehler" : "technik";
+  if (k === "mahnung") return "mahnung";
+  if (BELEG_ZAHLUNG_RE.test(t)) return "zahlung";
+  if (BELEG_RECHNUNG_STARK.test(t)) return "rechnung";
+  return "unklar";
+}
+const BELEG_ART_DE = { technik: "technische Statusmeldung", technik_fehler: "technische Meldung (Test oder Lauf fehlgeschlagen)", sicherheit: "Sicherheitsmeldung", mahnung: "Mahnung", zahlung: "Zahlungsbestätigung", rechnung: "Rechnung", unklar: "nicht eindeutig zuzuordnen" };
+const belegKeinBeleg = (a) => a === "technik" || a === "technik_fehler" || a === "sicherheit" || a === "unklar";
 function belegAusVorgang(it, now = Date.now()) {
   if (!it || !it.id || it.quelle !== "email" || !it.extern) return null;
   const k = Object.keys(BELEG_PREFIX).find((x) => String(it.titel || "").startsWith(BELEG_PREFIX[x]));
@@ -60,7 +85,8 @@ function belegAusVorgang(it, now = Date.now()) {
     .slice(BELEG_PREFIX[k].length)
     .replace(/^„|“$/g, "");
   const von = (String(it.detail || "").match(/^E-Mail von ([a-z0-9.-]+\.[a-z]{2,})/i) || [])[1] || "";
-  return cleanBeleg({ id: "be-" + uid(), quelle: "email", ref: String(it.id), titel: betreff || BELEG_KAT[k], von, kategorie: k, datum: new Date(it.created || now).toLocaleDateString("sv-SE"), erstellt: now, zustand: "entwurf" });
+  if (belegKeinBeleg(belegArt(k === "zahlung" ? "Zahlungsbestätigung " + betreff : betreff, von, k))) return null; // technische Meldung oder unklar → kein Finanz-Entwurf
+  return cleanBeleg({ id: "be-" + uid(), quelle: "email", ref: String(it.id), titel: (k === "zahlung" && !BELEG_ZAHLUNG_RE.test(betreff) ? "Zahlungsbestätigung: " : "") + (betreff || BELEG_KAT[BELEG_KAT_AUS[k]]), von, kategorie: BELEG_KAT_AUS[k], datum: new Date(it.created || now).toLocaleDateString("sv-SE"), erstellt: now, zustand: "entwurf" });
 }
 function belegeNeu(T = S, items = [], now = Date.now()) {
   const bekannt = new Set((Array.isArray(T.belege) ? T.belege : []).map((x) => x.ref).filter(Boolean));
@@ -73,8 +99,27 @@ function belegeNeu(T = S, items = [], now = Date.now()) {
   return neu;
 }
 /* automatisch nach jedem Abruf des Agent-Eingangs (Stufe 0: nur Entwurf, nichts Finanzielles ändert sich) */
+/* ab 2.45: früher fälschlich angelegte, nie bearbeitete Entwürfe aus technischen Meldungen nachvollziehbar verwerfen.
+   Nur unberührte Entwürfe (keine Angaben ergänzt, nie übernommen) – gebuchte Finanzeinträge werden nie angefasst.
+   Der Grund wird aus denselben Regeln angezeigt (belegFalschGrund) und im Protokoll festgehalten. */
+const belegUnberuehrt = (e) => e && e.quelle === "email" && e.zustand === "entwurf" && !e.finId && !e.art && e.betrag == null && !e.nummer && !e.status && !e.frist;
+function belegFalschGrund(e) {
+  if (!e || e.quelle !== "email") return "";
+  const a = belegArt(e.titel, e.von, e.kategorie);
+  return a === "technik" || a === "technik_fehler" || a === "sicherheit" ? "kein Beleg: " + BELEG_ART_DE[a] + " (Absender bzw. Betreff technisch)" : "";
+}
+async function belegeKorrigieren(T = S) {
+  const F = belegLive(T).filter((e) => belegUnberuehrt(e) && belegFalschGrund(e));
+  if (!F.length) return 0;
+  const r = await act("fin.entwurf", "auto", () => {
+    for (const e of F) (e.zustand = "verworfen"), touch(e);
+    return { ok: true, detail: pl(F.length, "falsch angelegter Finanz-Entwurf", "falsch angelegte Finanz-Entwürfe") + " verworfen (technische Meldungen, nie bearbeitet, nichts gebucht): " + F.map((e) => "„" + str(e.titel, 50) + "“").join(", ") };
+  });
+  return r && r.ok !== false ? F.length : 0;
+}
 async function belegeAuto() {
   if (typeof AGENT === "undefined" || !Array.isArray(AGENT.items) || !AGENT.items.length) return 0;
+  if ((await belegeKorrigieren().catch(() => 0)) > 0) await save();
   const neu = belegeNeu(S, AGENT.items);
   if (!neu.length) return 0;
   const r = await act("fin.entwurf", "auto", () => {
@@ -89,7 +134,7 @@ async function belegeAuto() {
 /* Hinweise zu Entwürfen (ab 2.38, nur berechnet, nie gespeichert und nie an eine KI): mögliche Rechnungsnummer laut
    Betreff (UNBESTÄTIGT, wird nie automatisch eingetragen), mögliche Doppelungen, zusammengehörige Rechnung und Mahnung,
    wiederkehrender Absender. Alles sind Hinweise zur Prüfung – keine Fakten. */
-const BELEG_NR_RE = /\b(?:rechnung(?:snummer|s-?nr\.?)?|invoice|beleg|re\.?|nr\.?|no\.?|#)\s*[:#]?\s*(?:nr\.?\s*)?([A-Z]{0,4}[-/]?\d[\dA-Z\-\/]{2,24})/i;
+const BELEG_NR_RE = /\b(?:rechnung(?:snummer|s-?nr\.?)?|invoice|receipt|quittung|beleg|re\.?|nr\.?|no\.?|#)\s*[:#]?\s*(?:nr\.?\s*)?([A-Z]{0,4}[-/]?\d[\dA-Z\-\/]{2,24})/i;
 function belegNummerHinweis(e) {
   if (!e || e.nummer || e.quelle !== "email") return null;
   const m = String(e.titel || "").match(BELEG_NR_RE);
@@ -147,9 +192,51 @@ function belegLage(T = S) {
 }
 /* Entwurf übernehmen: nur mit Art, Betrag und Datum. „bezahlt“ → gebuchter Posten am Datum; „offen“/unbekannt →
    geplanter Posten zur Frist (oder zum Datum), damit er in Liquidität und Prognose erscheint, aber nicht als gebucht. */
+/* ab 2.45: Zuordnung Rechnung ↔ Zahlungsbestätigung. Gleicher Absender oder zeitliche Nähe allein sind nie eine endgültige
+   Zuordnung – „zusammengehörig“ nur bei übereinstimmender Rechnungs- bzw. Zahlungsnummer; sonst „möglich“ oder „unklar“. */
+const BELEG_ZUORD = {
+  neu: "Neue Rechnung",
+  moeglich: "Mögliche Zahlungsbestätigung zu einer Rechnung",
+  bestaetigt: "Zahlungsbestätigung – Rechnung eindeutig (gleiche Nummer)",
+  erfasst: "Möglicherweise bereits erfasste Ausgabe",
+  zusammen: "Eindeutig zusammengehörige Dokumente",
+  unklar: "Unklare Zuordnung – gemeinsam prüfen",
+  mahnung: "Mahnung",
+};
+function belegZuordnung(e, T = S) {
+  const art = belegArt(e.titel, e.von, e.kategorie);
+  if (art === "mahnung") return { k: "mahnung", art };
+  const nr = e.nummer || belegNummerHinweis(e);
+  const tage = (a, b) => (a && b ? Math.abs(Date.parse(a) - Date.parse(b)) / 864e5 : 999);
+  const andere = belegLive(T).filter((x) => x.id !== e.id && x.zustand !== "verworfen" && x.von && x.von === e.von);
+  const nrVon = (x) => x.nummer || belegNummerHinweis(x);
+  if (art === "zahlung") {
+    const R = andere.filter((x) => belegArt(x.titel, x.von, x.kategorie) === "rechnung");
+    const gleich = nr && R.find((x) => nrVon(x) === nr);
+    if (gleich) return { k: "bestaetigt", art, bezug: gleich };
+    const nah = R.filter((x) => tage(x.datum, e.datum) <= 10);
+    return nah.length === 1 ? { k: "moeglich", art, bezug: nah[0] } : { k: "unklar", art, kandidaten: nah };
+  }
+  if (art === "rechnung") {
+    const Z = andere.filter((x) => belegArt(x.titel, x.von, x.kategorie) === "zahlung");
+    const gleich = nr && Z.find((x) => nrVon(x) === nr);
+    if (gleich) return { k: "zusammen", art, bezug: gleich };
+    const stamm = (e.von || "").split(".").slice(-2, -1)[0] || "§";
+    const fin = typeof finLive === "function" ? finLive(T).find((f) => f.art === "ausgabe" && !f.plan && tage(f.datum, e.datum) <= 10 && String(f.text || "").toLowerCase().includes(stamm)) : null;
+    if (fin) return { k: "erfasst", art, fin };
+    return { k: "neu", art };
+  }
+  return { k: "unklar", art };
+}
 function belegZuFin(e, angaben) {
   const a = { ...e, ...angaben };
   if (!a.art || !(Number(a.betrag) > 0) || !DATE_RE.test(a.datum || "")) return { ok: false, error: "Für die Übernahme fehlen Art, Betrag oder Datum" };
+  // ab 2.45: Zahlungsbestätigung zu einer bereits übernommenen Rechnung → keine zweite Ausgabe (Doppelbuchung verhindern)
+  if (a.art === "ausgabe" && e && e.id && typeof S !== "undefined") {
+    const z = belegZuordnung(e, S);
+    if ((z.k === "bestaetigt" || z.k === "moeglich") && z.bezug && z.bezug.zustand === "uebernommen")
+      return { ok: false, error: "Diese Zahlungsbestätigung gehört " + (z.k === "bestaetigt" ? "" : "vermutlich ") + "zur bereits übernommenen Rechnung „" + z.bezug.titel + "“. Keine zweite Ausgabe: dort den Status „bezahlt“ setzen und diesen Entwurf verwerfen." };
+  }
   const bezahlt = a.status === "bezahlt";
   const fin = cleanFin({
     id: "fi-" + uid(),
@@ -303,7 +390,7 @@ function belegSheet() {
     .sort((a, b) => (a.zustand === "entwurf" ? 0 : 1) - (b.zustand === "entwurf" ? 0 : 1) || String(b.datum).localeCompare(String(a.datum)));
   const item = (e) => {
     const f = belegFehlt(e);
-    return `<div class="card belegitem${e.zustand === "entwurf" ? "" : " mut"}"><div><b>${esc(e.titel)}</b><div class="mut">${esc(BELEG_KAT[e.kategorie])} · ${e.datum ? fmt(e.datum) : "Datum " + UNBEKANNT}${e.von ? " · " + esc(e.von) : ""} · ${e.zustand === "entwurf" ? "Entwurf" : e.zustand === "uebernommen" ? "übernommen" : "verworfen"}</div>${e.zustand === "entwurf" ? `<div class="mut belegfehlt">Unbekannt: ${esc(f.join(", ") || "–")}</div>${belegHinweise(e)
+    return `<div class="card belegitem${e.zustand === "entwurf" ? "" : " mut"}"><div><b>${esc(e.titel)}</b><div class="mut">${esc(BELEG_KAT[e.kategorie])} · ${e.datum ? fmt(e.datum) : "Datum " + UNBEKANNT}${e.von ? " · " + esc(e.von) : ""} · ${e.zustand === "entwurf" ? "Entwurf" : e.zustand === "uebernommen" ? "übernommen" : "verworfen" + (belegFalschGrund(e) ? " – automatisch, " + esc(belegFalschGrund(e)) : "")}</div>${e.zustand === "entwurf" ? `<div class="mut belegzu">Einordnung: ${esc(BELEG_ZUORD[belegZuordnung(e).k])}</div><div class="mut belegfehlt">Unbekannt: ${esc(f.join(", ") || "–")}</div>${belegHinweise(e)
           .map((h) => `<div class="mut beleghinweis" data-k="${h.k}">ⓘ ${esc(h.text)}</div>`)
           .join("")}` : ""}</div>${e.zustand === "entwurf" ? `<button data-a="belEdit" data-id="${esc(e.id)}">Prüfen</button>` : ""}</div>`;
   };

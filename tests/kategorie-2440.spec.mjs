@@ -89,12 +89,17 @@ test("Kategorie einschalten (nur durch dich): Lauf übernimmt genau diese Katego
   const gr = (await state(page)).grants.filter((x) => !x.revokedAt);
   expect(gr.map((x) => x.action)).toEqual(["kat.fristen"]);
   expect(gr[0].until).toBe(day(7));
+  // ab 2.45: Einschalten löst sofort die gezielte Prüfung aus (vorher erst beim nächsten Lauf, bis zu 6 Stunden später)
+  await expect(page.locator("#toast")).toContainText("1 vorbereitete Arbeit(en) sofort selbst übernommen");
   const r = await page.evaluate(async () => {
-    const R = await managementLauf({ by: "auto", force: true });
+    const R = LAUF_ZULETZT;
     const pt = await kvGet("pre-import");
-    return { erl: R.erledigt.filter((x) => x.kat).map((x) => x.kat + ":" + x.ergebnis), vb: R.vorbereitet.map((x) => x.fid), punkt: pt && pt.label, a4vorher: pt && pt.data.tasks.find((t) => t.id === "a4").due, andere: ["plan.apply", "kat.wissen", "kat.entwuerfe", "post.approve", "post.publish"].map((n) => mayRun(n, "auto").ok) };
+    const last = await kvGet("lauf-last");
+    const nochmal = await managementLauf({ by: "auto", force: true }); // nichts doppelt
+    return { by: R.by, lastBy: last.by, doppelt: nochmal.erledigt.filter((x) => x.kat).length, erl: R.erledigt.filter((x) => x.kat).map((x) => x.kat + ":" + x.ergebnis), vb: R.vorbereitet.map((x) => x.fid), punkt: pt && pt.label, a4vorher: pt && pt.data.tasks.find((t) => t.id === "a4").due, andere: ["plan.apply", "kat.wissen", "kat.entwuerfe", "post.approve", "post.publish"].map((n) => mayRun(n, "auto").ok) };
   });
   expect(r.erl).toEqual(["kat.fristen:geprüft: Hinweis danach erledigt"]);
+  expect([r.by, r.lastBy, r.doppelt]).toEqual(["freigabe", "freigabe", 0]);
   expect(r.punkt).toMatch(/Kategorie-Freigabe/); // Rückgängig-Punkt vor der Übernahme, mit dem alten Stand
   expect(r.a4vorher).toBe(vorher.a4);
   expect(r.vb).toContain("kx-region"); // andere Kategorie bleibt nur vorbereitet

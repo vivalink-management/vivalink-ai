@@ -876,6 +876,80 @@ for (const small of [false, 375, 320]) {
       expect(g.errors).toEqual([]);
     });
 
+    test("Ab 2.45: KI-Vorschläge gebündelt, Entscheidung mit Claude-Recherche, Lagebild-Momentaufnahme mit Entlastung, Konflikt mit neuestem Stand, Eingang gegliedert", async ({ page }, info) => {
+      const g = await guard(page);
+      await seed(page, { state: rich() });
+      await fill(page);
+      const found = {};
+      const chk = async (name, sel) => {
+        await page.waitForTimeout(150);
+        const i = await issues(page, sel);
+        if (i.length) found[name] = i;
+      };
+      await page.evaluate(async () => {
+        const now = Date.now();
+        const it = (n, title, extra) => ({ n, title, prio: "mittel", area: "Ziele", due: "", why: "Begründung mit etwas längerem Text zur Prüfung der Darstellung auf dem iPhone", after: null, decision: false, dup: null, ...extra });
+        S.tasks.push({ id: "vt", title: "Sponsoren für das Frühjahr ansprechen", prio: "mittel", area: "Ziele", due: "", done: false, createdAt: now, updatedAt: now });
+        PROPOSALS = [
+          { id: "w3", at: now, items: [it(1, "Ort für das nächste Meetup in der Startregion festlegen", { prio: "hoch" }), it(2, "Einladungsrunde für das nächste Meetup mit sehr langem Titel starten"), it(3, "Sponsoren für das Frühjahr ansprechen"), it(4, "Instagram-Beitrag zur Ankündigung vorbereiten"), it(5, "Rückmeldungen der Teilnehmenden auswerten"), it(6, "Kooperationspartner in der Region recherchieren"), it(7, "Ablaufplan für den Abend schreiben")] },
+          { id: "w2", at: now - 7 * 864e5, items: [it(1, "Instagram-Reel zur Location planen")] },
+        ];
+        S.memory.push({ id: "l45", cat: "Strategie", title: "Startregion", text: "Vivalink startet zuerst in Musterstadt (Testangabe).", status: "confirmed", date: today(), active: true, createdAt: 1, updatedAt: 1 });
+        S.meetup = { date: addDays(today(), 9), place: "", goal: "", updatedAt: now - 864e5, revs: [now - 6 * 864e5] };
+        AUF_WISSEN = { at: now, liste: [{ art: "meetup_ort", region: "Musterstadt", at: now - 864e5, auftrag: "abcd1234", zusammenfassung: "Drei Ortsarten in der Region eignen sich für ein erstes Treffen (Testdaten, keine echten Orte).", befunde: ["Ruhige Räume mit Tischen sind gefragt (Test)", "Kostenlose Vereinsräume sind oft Wochen im Voraus belegt (Test)"], vorschlaege: [{ titel: "Spielecafé Beispiel mit langem Namen", begruendung: "Spielfläche vorhanden (Test)" }, { titel: "Vereinsraum Beispiel", begruendung: "kostenlos (Test)" }], quellen: ["https://example.invalid/eine-sehr-lange-quelle-ohne-umbruch-zur-pruefung-der-darstellung", "https://example.invalid/b"] }], laufend: [] };
+        S.dec = S.dec || [];
+        S.dec.push(cleanDec(spDecAusVorlage(spVorlageOrt(S))));
+        S.conflicts.push({ id: "cf45", kind: "record", coll: "meetup", ref: "meetup", kept: { date: addDays(today(), -6), place: "", goal: "", updatedAt: now - 6 * 864e5 }, other: { date: addDays(today(), 2), place: "Testort mit längerem Namen", goal: "", updatedAt: now - 2 * 864e5 }, at: now - 2 * 864e5, resolved: false });
+        FIND_MEMO = null;
+        await save();
+        render();
+      });
+      // KI-Vorschläge: wichtigste vorn, Rest eingeklappt
+      await nav(page, "home");
+      await page.locator('#decide [data-a="propOpen"]').click();
+      await expect(page.locator("#propAktiv")).toBeVisible();
+      await page.evaluate(() => document.querySelectorAll("#sheet details").forEach((x) => (x.open = true)));
+      await chk("KI-Vorschläge gebündelt", "#sheet");
+      await page.screenshot({ path: info.outputPath("vorschlaege-2450.png"), fullPage: false });
+      await page.evaluate(() => close());
+      // Entscheidung mit vorhandener Claude-Recherche
+      await nav(page, "more");
+      await page.click('button[data-a="dec"]');
+      await page.click('button[data-a="decOpen"]');
+      await expect(page.locator("#decWissen")).toBeVisible();
+      await page.evaluate(() => document.querySelectorAll("#sheet details").forEach((x) => (x.open = true)));
+      await chk("Entscheidung/Claude-Recherche", "#sheet");
+      await page.screenshot({ path: info.outputPath("entscheidung-recherche-2450.png"), fullPage: false });
+      await page.evaluate(() => close());
+      // Datenkonflikt mit neuestem Stand
+      await nav(page, "more");
+      await expect(page.locator(".cf-neu").first()).toBeVisible();
+      await chk("Mehr/Konflikt mit neuestem Stand", "#app");
+      // Agent: Eingang gegliedert, Sicherheitshinweise zusammengeführt, Aufträge mit veraltetem Lagebild und Entlastung
+      await page.evaluate(() => {
+        window.VL_AGENT_URL = "http://127.0.0.1:9/agent";
+        const now = Date.now();
+        AUF.daten = { offen: [{ id: "x1", titel: "Ort für das erste Treffen finden (Recherche)", status: "wartet", statusName: "wartet", typ: "test", created: now, ausfuehrer: "agent" }], zuletzt: [], metrik7: {}, lagebild: { at: now - 30 * 3600e3, kurz: "17 offene Vorgänge, 2 Aufträge, Eingang 18 (Testdaten mit längerem Text zur Prüfung)" }, wissen: [], autonomie: { tage7: { selbstErledigt: 1, routineErledigt: 5, claudeDelegiert: 1, claudeErfolgreich: 1, stufen: { vorbereitung: 2, belegteWirkung: 0 }, test: { erfolgreich: 9 }, uebersprungen: 1, fehlgeschlagen: 0 } } };
+        AUF.at = now;
+        AGENT.status = { einstellungen: { notaus: false, levels: {} }, bereiche: {}, stufen: [], stufenGrenze: 3, letzterLauf: now, gesundheit: { ok: true, checks: [] }, kontingent: { req: 1, writes: 1, runs: 1, exec: 0, grenzen: { anfragen: 2000, schreiben: 500, kostenlos: 100000 } }, aktionen: {}, auftraege: { offen: 1 } };
+        const web = (id, n, t) => ({ id, status: "offen", sev: 1, titel: "Sicherheit der Webseite verbessern: Startseite (" + n + ")", detail: "Kopfzeilen fehlen (Test)", created: now - t * 864e5, area: "technik", action: { type: "hinweis" } });
+        AGENT.items = [web("w1", 4, 6), web("w2", 3, 1), { id: "r1", status: "offen", sev: 1, titel: "Rechnung oder Beleg: „Invoice #4711 mit längerem Betreff zur Prüfung“", detail: "E-Mail von shop.example.invalid", quelle: "email", extern: true, created: now, area: "email" }, { id: "m1", status: "offen", sev: 2, titel: "Anfrage: Teilnahme am nächsten Meetup", detail: "E-Mail von person.example.invalid", quelle: "email", extern: true, created: now, area: "email" }];
+        AGENT.recent = [];
+        AGENT.at = now;
+        agentPaint("", false);
+        document.querySelectorAll("#sheet details").forEach((x) => (x.open = true));
+      });
+      await expect(page.locator("#agEinSum")).toBeVisible();
+      await expect(page.locator("#agLagebildStand")).toBeVisible();
+      await expect(page.locator("#agEntlastung")).toBeVisible();
+      await chk("Agent/Eingang gegliedert, Lagebild, Entlastung", "#sheet");
+      await page.screenshot({ path: info.outputPath("eingang-2450.png"), fullPage: false });
+      await page.locator("#agLagebild").scrollIntoViewIfNeeded();
+      await page.screenshot({ path: info.outputPath("lagebild-2450.png"), fullPage: false });
+      expect(found).toEqual({});
+      expect(g.errors).toEqual([]);
+    });
+
     test("Gedächtnis-Vorschlag (ab 2.22): Vorschau mit langem Inhalt, Bearbeiten-Fenster, Hinweis bei fehlendem Inhalt", async ({ page }) => {
       const lang = "Bis Ende März 40 zahlende Teilnehmer pro Meetup in Berlin gewinnen, Veranstaltungsraumvermietungsgesellschaft und Kooperationspartnerschaftsvereinbarung eingeschlossen";
       const { errors } = await setupVoice(page, { freigaben: { aufgaben: true, kennzahlen: true, gedaechtnis: true }, chat: () => (input) => (input.tools ? { response: "Soll ich das festhalten?", tool_calls: [{ name: "merken_vorschlagen", arguments: { titel: "Aktuelles operatives Unternehmensziel mit sehr langem Titel zur Prüfung", inhalt: /ohne/.test(input.messages.at(-1).content) ? "" : lang, art: "ziel" } }] } : { response: "ok" }) });

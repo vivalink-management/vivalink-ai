@@ -209,25 +209,36 @@ test("Aufträge-Übersicht: „erfolgreich“ nach Routine, eigener Arbeit, Clau
   expect(g.errors).toEqual([]);
 });
 
-test("Oberer Rand: deckender Randstreifen gegen die Randunschärfe von iOS, nur mit oberem Sicherheitsbereich; ohne ihn unverändert", async ({ page }) => {
+test("Oberer Rand: deckender Randstreifen gegen die Randunschärfe von iOS – ab 2.45 echtes Element mit Mindesthöhe auch ohne oberen Sicherheitsbereich; Layout unverändert", async ({ page }) => {
   const g = await guard(page);
   await open(page);
   const r = await page.evaluate(() => {
     const css = [...document.styleSheets].flatMap((s) => [...s.cssRules].map((x) => x.cssText)).join("\n");
-    const vor = getComputedStyle(document.body, "::before");
+    const k = document.getElementById("kopfrand");
+    const c = k && getComputedStyle(k);
+    const t = document.querySelector("#app .hdr h1").getBoundingClientRect();
+    // oben am Rand liegt das deckende Element (für WebKit als fester Kopfbereich erkennbar), nicht der Inhalt
+    const oben = document.elementFromPoint(innerWidth / 2, 2);
     return {
       rand: /--rand:\s*min\(16px,\s*env\(safe-area-inset-top/.test(css),
-      deckel: (css.match(/body::before\s*\{[^}]*\}/) || [""])[0],
-      oben: getComputedStyle(document.documentElement).paddingTop,
-      hoehe: vor.height,
-      titel: document.querySelector("#app .hdr h1").getBoundingClientRect().top,
+      vorher: /body::before\s*\{[^}]*position:\s*fixed/.test(css),
+      pos: c && c.position,
+      hoehe: k && k.getBoundingClientRect().height,
+      bg: c && c.backgroundColor,
+      padding: getComputedStyle(document.documentElement).paddingTop,
+      titel: t.top,
+      oben: oben && oben.id,
     };
   });
   expect(r.rand).toBe(true);
-  expect(r.deckel).toMatch(/height:\s*calc\(env\(safe-area-inset-top[^)]*\)\s*\+\s*var\(--rand\)\)/);
-  // im Browser ohne Sicherheitsbereich: kein zusätzlicher Abstand (Layout wie bisher)
-  expect(r.oben).toBe("0px");
-  expect(r.hoehe).toBe("0px");
+  expect(r.vorher).toBe(false);
+  expect(r.pos).toBe("fixed");
+  expect(r.hoehe).toBe(12); // ohne Sicherheitsbereich mindestens 12 Punkte (bis 2.44: 0 – auf dem iPhone daher wirkungslos)
+  expect(r.bg).not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+  expect(r.oben).toBe("kopfrand");
+  // kompaktes Layout bleibt: kein zusätzlicher Abstand, Titel weiter oben (nicht 48 Punkte tiefer) und nicht verdeckt
+  expect(r.padding).toBe("0px");
   expect(r.titel).toBeLessThan(40);
+  expect(r.titel).toBeGreaterThanOrEqual(r.hoehe);
   expect(g.errors).toEqual([]);
 });

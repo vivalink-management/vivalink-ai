@@ -214,16 +214,25 @@ function spVorlageOrt(T = S) {
   const optionen = [...bekannt.slice(0, 2).map((b) => ({ n: b.n, risiko: "Bekannt aus " + b.q + " – Verfügbarkeit am Termin prüfen", q: b.q })), ...SP_ORT_ARTEN.slice(0, 4 - Math.min(2, bekannt.length)).map((a) => ({ n: a + (ort ? " in " + ort : ""), risiko: "Konkreten Ort per Recherche finden; Kosten und Verfügbarkeit unbekannt", q: "Ortsart (keine Recherche – kein konkreter Ort erfunden)" }))];
   const empfehlung = bekannt.length ? "„" + bekannt[0].n + "“ zuerst prüfen: bereits bekannt (" + bekannt[0].q + "), dadurch geringeres Risiko. Alternativ eine der Ortsarten über den Rechercheauftrag." : "Für ein erstes Meetup mit kleiner Gruppe eignet sich meist ein Ort ohne Miete mit ruhigem, reservierbarem Bereich; konkrete Orte bitte über den Rechercheauftrag finden – ich erfinde keine. (Empfehlung, keine Recherche)";
   // ab 2.43: frische Recherche von Claude (über den Agenten) fließt direkt in die Vorlage ein – extern, ungeprüft
-  const cw = typeof wissenFuer === "function" ? wissenFuer("ort").ergebnisse.find((e) => e.frisch) : null;
+  const WF = typeof wissenFuer === "function" ? wissenFuer("ort") : { ergebnisse: [], laufend: [] };
+  const cw = WF.ergebnisse.find((e) => e.frisch) || null;
+  // ab 2.45: vorhandene Recherche liefert die Optionen (statt allgemeiner Ortsarten) – kein neuer Rechercheauftrag
+  if (cw && (cw.vorschlaege || []).length) {
+    const vonClaude = cw.vorschlaege.filter((v) => v && v.titel && !optionen.some((o) => o.n === v.titel)).slice(0, 3).map((v) => ({ n: str(v.titel, 80), risiko: "Aus der Claude-Recherche vom " + new Date(cw.at).toLocaleDateString("de-DE") + " (extern, ungeprüft) – Verfügbarkeit und Kosten bestätigen", q: "Claude-Recherche" }));
+    const neu = [...optionen.slice(0, Math.min(2, bekannt.length)), ...vonClaude];
+    if (neu.length < 2) neu.push(...SP_ORT_ARTEN.slice(0, 2 - neu.length).map((a) => ({ n: a + (ort ? " in " + ort : ""), risiko: "Ortsart – kein konkreter Ort", q: "Ortsart" })));
+    optionen.splice(0, optionen.length, ...neu);
+  }
   return {
-    claude: cw ? { at: cw.at, text: cw.zusammenfassung.slice(0, 400), quellen: cw.quellen.length } : null,
+    claude: cw ? { at: cw.at, text: cw.zusammenfassung.slice(0, 400), quellen: cw.quellen.length, optionen: (cw.vorschlaege || []).length } : null,
+    laufend: !cw && WF.laufend.length ? WF.laufend[0] : null,
     titel: "Ort für das Meetup" + (u.date ? " am " + fmt(u.date) : "") + (ort ? " in " + ort : ""),
     frage: "Welcher Ort passt am besten für das Meetup" + (u.date ? " am " + fmt(u.date) : "") + "?",
     kriterien: SP_ORT_KRIT.map(([n, g]) => ({ n, g })),
     optionen,
     risiken: ["Ohne festen Ort wirken Einladungen und Ankündigungen nicht.", "Lauter Ort erschwert das Kennenlernen.", "Kosten pro Person (Mindestverzehr) können Teilnehmende abschrecken."],
     empfehlung: cw ? "Recherche von Claude vom " + new Date(cw.at).toLocaleDateString("de-DE") + " (extern, ungeprüft, " + cw.quellen.length + " Quelle(n)): " + cw.zusammenfassung.slice(0, 300) + " – " + empfehlung : empfehlung,
-    recherche: spRecherche("ort", T),
+    recherche: cw || WF.laufend.length ? null : spRecherche("ort", T), // vorhandenes oder laufendes Ergebnis → kein Kopierauftrag
     bekannt,
   };
 }

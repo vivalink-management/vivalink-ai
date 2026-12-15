@@ -99,7 +99,7 @@ async function zfSetzen(S, z, t) {
 const meetupErgebnis = (x) => ({ zusammenfassung: "Recherche " + x.art + " (künstlich): In Musterstadt gibt es zwei öffentliche Räume mit Tischen; Bedingungen und Kosten sind öffentlich nicht angegeben und müssten erfragt werden.", befunde: ["Kein Spielecafé in Musterstadt gefunden", "Bürgerhaus Musterstadt vermietet Räume – Bedingungen unbekannt"], vorschlaege: [{ titel: "Bürgerhaus Musterstadt anfragen", begruendung: "zentrale Lage" }], quellen: ["https://example.invalid/buergerhaus"] });
 
 test("1.8.0 Version", () => {
-  expect(AGENT_VERSION).toBe("1.9.0");
+  expect(AGENT_VERSION).toBe("1.10.0");
 });
 
 test("1.8.0 KI-Fehlerklassen: nicht erreichbar, Rückweg blockiert, Anmeldung, Agent-Modus aus, Kontingent, Modell – eindeutig getrennt", () => {
@@ -333,7 +333,7 @@ test("1.8.0 Lernen: ohne gemessene Wirkung nie „unwirksam“ – nicht umgeset
   await S.cron(MO + 15 * 60e3);
   let L = await lernstand();
   expect(L.massnahmen).toMatchObject({ geprueft: 1, wirksam: 0, unwirksam: 0, nichtUmgesetzt: 1 });
-  expect(L.kurz).toMatch(/0 nachweislich unwirksam, 0 umgesetzt\/noch nicht bewertbar, 1 nicht umgesetzt/);
+  expect(L.kurz).toMatch(/0 nachweislich unwirksam, 0 umgesetzt, noch nicht bewertbar, 1 nicht umgesetzt/);
   const alt = (await S.deps.store.getMeta("massnahmen:bewertet", MO)).v.find((b) => b.id === "a".repeat(32));
   expect(alt).toMatchObject({ wirkung: "nicht_umgesetzt", korrigiert: true });
   // Gründer nimmt an → in den ersten 14 Tagen „noch nicht bewertbar“
@@ -391,7 +391,7 @@ test("1.9.0 Integrationstest je KI-Version: neue KI-Bereitstellung → neuer Tes
   await S.cron(T0);
   let tests = await oberste(S, "integrationstest");
   expect(tests.length).toBe(1);
-  expect(tests[0].titel).toContain("1.9.0+ki1.1.0");
+  expect(tests[0].titel).toContain("1.10.0+ki1.1.0");
   const alt = tests[0];
   // weitere Läufe mit gleicher Version: kein zweiter Test
   for (let t = T0 + 15 * 60e3; t < T0 + 3 * H; t += 15 * 60e3) await S.cron(t);
@@ -404,7 +404,7 @@ test("1.9.0 Integrationstest je KI-Version: neue KI-Bereitstellung → neuer Tes
   expect(tests.length).toBe(2);
   const a1 = tests.find((x) => x.id === alt.id),
     neu = tests.find((x) => x.id !== alt.id);
-  expect(neu.titel).toContain("1.9.0+ki1.1.1");
+  expect(neu.titel).toContain("1.10.0+ki1.1.1");
   expect(a1.status).toBe("nicht_mehr_noetig");
   expect(a1.pruefung).toMatchObject({ ok: false, art: "ueberholt" });
   const kinder = (await S.alle()).filter((k) => k.eltern === alt.id);
@@ -429,4 +429,44 @@ test("1.9.0 Integrationstest je KI-Version: neue KI-Bereitstellung → neuer Tes
   const fertig = (await oberste(S, "integrationstest")).find((y) => y.id === neu.id);
   expect(fertig.status).toBe("erfolgreich");
   expect((await oberste(S, "integrationstest")).find((y) => y.id === alt.id).status).toBe("nicht_mehr_noetig"); // nie nachträglich erfolgreich
+});
+
+test("1.10.0 Lernen: Sicherheitshinweise zur Webseite (nie umgesetzt) gelten nicht als „unwirksam“ – sechs Altbewertungen nachvollziehbar korrigiert", async () => {
+  const S = await setup({});
+  const MO = Date.UTC(2026, 11, 14, 6, 0, 0); // Montag
+  await zfSetzen(S, zfMeetup("2026-12-20"), MO - H);
+  // wie beobachtet: „6 geprüft: 0 wirksam, 6 unwirksam“ – reine Hinweise, vom Gründer nie umgesetzt
+  const alt = Array.from({ length: 6 }, (_, i) => ({ id: String(i).repeat(32), typ: "webseite_sicherheit", schluessel: "web:sicherheit:" + i, wirkung: "unwirksam", at: T0 - i * 864e5 }));
+  await S.deps.store.putMeta("massnahmen:bewertet", alt, MO + 400 * 864e5);
+  await S.cron(MO);
+  await S.cron(MO + 15 * 60e3);
+  const L = (await S.deps.store.getMeta("lernen:stand", MO + 30 * 864e5)).v;
+  expect(L.massnahmen.unwirksam).toBe(0);
+  expect(L.massnahmen.korrigiert).toBe(6);
+  expect(L.kurz).toMatch(/0 nachweislich unwirksam/);
+  expect(L.kurz).toMatch(/6 frühere Bewertung\(en\) „unwirksam“ korrigiert \(Umsetzung nie belegt\)/);
+  const B = (await S.deps.store.getMeta("massnahmen:bewertet", MO)).v.filter((b) => b.typ === "webseite_sicherheit");
+  expect(B).toHaveLength(6);
+  for (const b of B) expect(b).toMatchObject({ wirkung: "nicht_umgesetzt", korrigiert: true, vorher: "unwirksam" }); // Geschichte bleibt sichtbar
+  expect(B[0].grund).toMatch(/bis 1\.9\.0 fälschlich/);
+  // nächste Wochenauswertung: keine doppelte Korrektur, Korrekturvermerk bleibt
+  await zfSetzen(S, zfMeetup("2026-12-27"), MO + 7 * 864e5 - H);
+  await S.cron(MO + 7 * 864e5);
+  await S.cron(MO + 7 * 864e5 + 15 * 60e3);
+  const L2 = (await S.deps.store.getMeta("lernen:stand", MO + 40 * 864e5)).v;
+  expect(L2.at).toBeGreaterThan(L.at);
+  expect(L2.massnahmen.korrigiert || 0).toBe(0);
+  expect(L2.massnahmen.unwirksam).toBe(0);
+  const B2 = (await S.deps.store.getMeta("massnahmen:bewertet", MO + 7 * 864e5)).v.filter((b) => b.typ === "webseite_sicherheit");
+  expect(B2.every((b) => b.korrigiert && b.vorher === "unwirksam")).toBe(true);
+});
+
+test("1.10.0 E-Mail-Einordnung: GitHub-Testlauf ist Technik, keine Rechnung; echte Belege technischer Anbieter bleiben Belege", async () => {
+  const { einordnen } = await import("../server/connectors.mjs");
+  const e = (domain, betreff) => einordnen({ domain, betreff });
+  expect(e("github.com", "[beispiel/vivalink-ai] PR run failed: Tests – Version 2.40.0 Belege")).toBe("technik_fehler");
+  expect(e("github.com", "Your GitHub receipt")).toBe("zahlung");
+  expect(e("rork.example.invalid", "Invoice #4711")).toBe("rechnung");
+  expect(e("example.invalid", "Zahlung erhalten")).toBe("zahlung");
+  expect(e("accounts.google.com", "Sicherheitswarnung")).not.toMatch(/rechnung|zahlung/);
 });

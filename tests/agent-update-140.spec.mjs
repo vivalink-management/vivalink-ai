@@ -4,6 +4,7 @@
 // 1.4.0 unverändert; dieser Test sichert, dass die Google-Verbindung das Update und die Rückkehr unberührt übersteht.
 // Nur künstliche Daten, Google- und Webseiten-Attrappe, keine echten Server.
 import { test, expect } from "@playwright/test";
+import { nurEinordnungGeaendert } from "./email-einordnung-diff.mjs";
 import { readFileSync } from "node:fs";
 import * as neu from "../server/agent-core.mjs";
 import * as alt from "./fixtures/agent-v133/agent-core.mjs";
@@ -60,12 +61,13 @@ async function umgebung() {
 }
 const job = (r, name) => r.jobs.find((j) => j.name === name);
 
-test("E-Mail-Teil in 1.4.0 byte-gleich mit dem bereitgestellten 1.3.3 (Stabilitätstest der Google-Verbindung bleibt unberührt)", () => {
-  for (const f of ["agent-email.mjs", "connectors.mjs"]) expect(readFileSync("server/" + f, "utf8"), f).toBe(readFileSync("tests/fixtures/agent-v133/" + f, "utf8"));
+test("E-Mail-Teil in 1.4.0 byte-gleich mit dem bereitgestellten 1.3.3 (Stabilitätstest der Google-Verbindung bleibt unberührt; ab 1.10.0 connectors.mjs nur in der Einordnung geändert)", () => {
+  expect(readFileSync("server/agent-email.mjs", "utf8")).toBe(readFileSync("tests/fixtures/agent-v133/agent-email.mjs", "utf8"));
+  expect(nurEinordnungGeaendert(readFileSync("tests/fixtures/agent-v133/connectors.mjs", "utf8"), readFileSync("server/connectors.mjs", "utf8"))).toEqual({ rest: true, adressen: true, aufrufe: true });
 });
 
 test("Agent 1.3.3 → 1.4.0 → 1.3.3: Google-Verbindung, Einstellungen und Eingang bleiben; Webseiten-Adresse wird unter 1.3.3 ignoriert", async () => {
-  expect(neu.AGENT_VERSION).toMatch(/^1\.(4\.0|5\.0|5\.1|5\.2|6\.0|6\.1|7\.0|8\.0|8\.1|9\.0)$/); // 1.5.0–1.9.0: E-Mail-Teil unverändert (agent-daten-150)
+  expect(neu.AGENT_VERSION).toMatch(/^1\.(4\.0|5\.0|5\.1|5\.2|6\.0|6\.1|7\.0|8\.0|8\.1|9\.0|10\.0)$/); // 1.5.0–1.10.0: E-Mail-Zugriff und Datenformat unverändert (1.10.0: nur Einordnung; agent-daten-150)
   expect(alt.AGENT_VERSION).toBe("1.3.3");
   const u = await umgebung();
   const a = u.rufe(alt),

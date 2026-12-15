@@ -35,6 +35,7 @@ function migrate(T = S) {
   if (T.v !== SCHEMA) (T.v = SCHEMA), (ch = true);
   // vor 2.17 entstandene Scheinkonflikte bei KI-Chats verlustfrei auflösen (Konflikte sind gerätelokal)
   if (Array.isArray(T.conflicts) && Array.isArray(T.chats) && autoResolveChatConflicts(T)) ch = true;
+  if (Array.isArray(T.conflicts) && cfUeberholtAufloesen(T)) ch = true;
   return ch;
 }
 
@@ -600,6 +601,7 @@ function mergeInto(T, inc) {
   }
   rep.forks = detectForks(T, rep);
   autoResolveChatConflicts(T);
+  cfUeberholtAufloesen(T);
   return rep;
 }
 
@@ -636,6 +638,10 @@ function resolveConflict(id, choice) {
       }
       if (parent) (parent.supersededBy = choice), touch(parent);
     }
+  } else if (choice === "other" && cfUeberholt(c)) {
+    // ab 2.45: der Eintrag wurde nach beiden Konfliktversionen geändert – die ältere Version überschreibt ihn nie
+    Object.assign(c, { resolved: true, resolvedAt: Date.now(), choice: "keep", auto: "überholt – neuerer Wert bleibt" });
+    return true;
   } else if (choice === "other") {
     // Die gewählte Version wird neuer als beide Ausgangsstände und kennt beide als Vorgänger.
     // So entsteht beim erneuten Einlesen desselben Backups kein neuer Konflikt.
@@ -700,6 +706,41 @@ function resolveConflict(id, choice) {
   return true;
 }
 const openConflicts = (T = S) => (T.conflicts || []).filter((c) => !c.resolved);
+/* ab 2.45: überholte Konflikte. Ursache „Nächstes Meetup: unterschiedlich geändert“ (erkannt 09.12., Versionen 09.12./12.12.,
+   aktuell 18.12.): der Konflikt verglich nur die beiden Stände zum Erkennungszeitpunkt; eine spätere Änderung desselben
+   Eintrags wurde nie berücksichtigt – „Andere Version übernehmen“ hätte den neueren Wert überschrieben.
+   Jetzt: ist der aktuelle Eintrag NACH beiden Konfliktversionen geändert worden, ist der Konflikt überholt. Er wird ohne
+   Datenänderung als „überholt“ abgeschlossen (die Konfliktgeschichte bleibt erhalten). Gedächtnis-Verzweigungen (Dubletten-
+   Kategorie, bewusst aus) werden NICHT angefasst. */
+function cfAktuell(c, T = S) {
+  if (!c || c.kind !== "record") return null;
+  if (["tasks", "memory", "posts", "grants", "fin", "dec", "belege", "chats", "chatMsgs"].includes(c.coll)) return (c.coll === "posts" ? (T.studio && T.studio.posts) || [] : T[c.coll] || []).find((y) => y && y.id === c.ref) || null;
+  if (c.coll === "metric-entry") {
+    const m = (T.metrics || []).find((y) => y.id === c.mid);
+    return (m && (m.entries || []).find((y) => y.id === c.ref)) || null;
+  }
+  if (c.coll === "meetup") return T.meetup || null;
+  if ((c.coll === "brand" || c.coll === "settings") && T.studio) return T.studio[c.coll] || null;
+  return null;
+}
+function cfUeberholt(c, T = S) {
+  const cur = cfAktuell(c, T);
+  if (!cur || !cur.updatedAt) return null;
+  const a = (c.kept && c.kept.updatedAt) || 0,
+    b = (c.other && c.other.updatedAt) || 0;
+  if (!a || !b || cur.updatedAt <= Math.max(a, b)) return null;
+  return cur;
+}
+function cfUeberholtAufloesen(T = S) {
+  let n = 0;
+  for (const c of openConflicts(T).filter((x) => x.kind === "record" && x.coll !== "chats" && x.coll !== "chatMsgs")) {
+    const cur = cfUeberholt(c, T);
+    if (!cur) continue;
+    Object.assign(c, { resolved: true, resolvedAt: Date.now(), choice: "keep", auto: "überholt durch neuere Änderung vom " + new Date(cur.updatedAt).toLocaleDateString("de-DE"), current: clone(cur) });
+    n++;
+  }
+  return n;
+}
 /* Bestehende (vor 2.17 entstandene) Konflikte bei KI-Chats: eindeutig zusammenführbare werden automatisch gelöst –
    der aktuelle Stand wird mit der anderen Version verlustfrei zusammengeführt (z. B. Auftragszustände wiederhergestellt).
    Nur echte Widersprüche bleiben zur Entscheidung offen. */

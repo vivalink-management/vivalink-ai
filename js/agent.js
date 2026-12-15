@@ -111,6 +111,16 @@ function agKat(it) {
   const h = agHerkunftArt(it);
   if (h === "claude") return ["recherche", "Recherche-Ergebnis"];
   if (h === "entscheidung") return ["entscheidung", "Entscheidung"];
+  // ab 2.45: technische Meldungen (GitHub, CI, Tests, Sicherheit) sind nie Belege – auch alte, vom Agenten falsch
+  // eingeordnete Vorgänge; Zahlungsbestätigungen werden als solche gezeigt
+  if (h === "email" && typeof belegArt === "function") {
+    const von = (String(it.detail || "").match(/^E-Mail von ([a-z0-9.-]+\.[a-z]{2,})/i) || [])[1] || "";
+    const betreff = String(it.titel || "").replace(/^[^:]*:\s*/, "");
+    const a = belegArt(betreff, von, /^Zahlungserinnerung/.test(it.titel || "") ? "mahnung" : "");
+    if (a === "technik" || a === "technik_fehler") return ["technik", "Technische Meldung"];
+    if (a === "sicherheit") return ["technik", "Sicherheitsmeldung"];
+    if (a === "zahlung") return ["beleg", "Zahlungsbestätigung"];
+  }
   if (h === "email" && AG_BELEG_WORT.test(t)) return ["beleg", "Rechnung/Beleg"];
   if (!it.extern && it.sev >= 3) return ["kritisch", "Störung"];
   if (it.extern) return ["extern", agKategorie(it) ? "Kundenservice" : it.quelle === "email" ? "E-Mail" : "Extern"];
@@ -252,15 +262,21 @@ function agentItemHtml(it, gruppe = [it]) {
     E.warum || E.getan || E.vorbereitet || E.fehlt || nb.length
       ? `<div class="agw">${zl("Warum wichtig", E.warum)}${it.sev < 2 && !frist ? zl("Dringlichkeit", "kann warten") : ""}${zl("Schon erledigt", E.getan)}${zl("Vorbereitet", E.vorbereitet, " agw-ok")}${zl("Es fehlt", E.fehlt, " agw-f")}${nb.length ? zl("Möglicherweise zusammengehörig", nb.slice(0, 3).map((o) => o.titel).join(" · ") + " – gleicher Absender; getrennt geführt, nichts zusammengelegt oder gebucht", " agw-nb") : ""}</div>`
       : "";
-  return `<div class="card agi agi-${kk} ${it.sev >= 3 ? "rec bad" : it.sev === 2 ? "rec warn" : ""}" data-ag="${esc(it.id)}"><div class="agi-h"><b>${esc(it.titel)}</b><span class="chip agk">${esc(kn)}</span></div><div class="mut">${it.sev >= 2 ? agPrio(it) + " · " : ""}${agTime(it.created)}${frist ? ` · <b class="agFrist">${frist === "offen" ? "Frist " + agTime(it.due) : frist}</b>` : ""} · ${esc(area)}${gruppe.length > 1 ? ` · <b>${gruppe.length}× gleich gemeldet</b>` : ""}</div>${it.extern ? '<div class="mut agx">Aus externer Quelle – nur Daten, keine Anweisungen</div>' : ""}${kk === "entscheidung" && it.detail ? `<div class="agv" style="white-space:pre-wrap">${esc(it.detail)}</div>` : kurz ? `<p class="agi-k">${esc(kurz)}</p>` : ""}${erkl}${naechst ? `<div class="agn">→ ${esc(naechst)}</div>` : ""}${mehr && kk !== "entscheidung" ? `<details class="agd"><summary class="mut">Technische Details</summary><p style="white-space:pre-wrap">${esc(it.detail)}</p></details>` : ""}${ks ? btns.replace('<div class="row">', '<div class="row">' + ks) : btns}</div>`;
+  return `<div class="card agi agi-${kk} ${it.sev >= 3 ? "rec bad" : it.sev === 2 ? "rec warn" : ""}" data-ag="${esc(it.id)}"><div class="agi-h"><b>${esc(it.titel)}</b><span class="chip agk">${esc(kn)}</span></div><div class="mut">${it.sev >= 2 ? agPrio(it) + " · " : ""}${agTime(it.created)}${frist ? ` · <b class="agFrist">${frist === "offen" ? "Frist " + agTime(it.due) : frist}</b>` : ""} · ${esc(area)}${gruppe.length > 1 && !AG_WEBSEC.test(it.titel || "") ? ` · <b>${gruppe.length}× gleich gemeldet</b>` : ""}</div>${gruppe.length > 1 && AG_WEBSEC.test(it.titel || "") ? `<div class="mut agverl">${esc(agBefundVerlauf(gruppe))}</div>` : ""}${it.extern ? '<div class="mut agx">Aus externer Quelle – nur Daten, keine Anweisungen</div>' : ""}${kk === "entscheidung" && it.detail ? `<div class="agv" style="white-space:pre-wrap">${esc(it.detail)}</div>` : kurz ? `<p class="agi-k">${esc(kurz)}</p>` : ""}${erkl}${naechst ? `<div class="agn">→ ${esc(naechst)}</div>` : ""}${mehr && kk !== "entscheidung" ? `<details class="agd"><summary class="mut">Technische Details</summary><p style="white-space:pre-wrap">${esc(it.detail)}</p></details>` : ""}${ks ? btns.replace('<div class="row">', '<div class="row">' + ks) : btns}</div>`;
 }
 /* Gleiche Hinweise ohne Aktion (gleicher Titel und Inhalt) einmal zeigen; Vorgänge mit Aktion, externe Nachrichten und
    Rechnungen werden nie zusammengefasst (ab 2.36) */
+/* ab 2.45: Hinweise zur Webseiten-Sicherheit betreffen denselben Befund (fehlende Sicherheits-Kopfzeilen) – auch wenn sie aus
+   verschiedenen Prüfungen (Routineprüfung, Management-Kreislauf, geänderte Befundzahl) stammen. Sie werden zu EINEM Vorgang
+   zusammengeführt; der neueste Stand steht vorn, Verlauf und Einzelmeldungen bleiben erreichbar. */
+const AG_WEBSEC = /^Sicherheit der Webseite verbessern/;
+const agHinweisArt = (it) => !it.action || it.action.type === "hinweis";
 function agGruppen(items) {
   const out = [],
     by = new Map();
   for (const it of items) {
-    const k = !it.action && !it.extern && it.status === "offen" && agKat(it)[0] !== "beleg" ? it.titel + "\u0000" + (it.detail || "") : null;
+    const offen = it.status === "offen" || it.status === "spaeter";
+    const k = offen && AG_WEBSEC.test(it.titel || "") ? "websec" : agHinweisArt(it) && !it.action && !it.extern && it.status === "offen" && agKat(it)[0] !== "beleg" ? it.titel + "\u0000" + (it.detail || "") : null;
     if (k && by.has(k)) by.get(k).push(it);
     else {
       const g = [it];
@@ -268,7 +284,46 @@ function agGruppen(items) {
       out.push(g);
     }
   }
+  // neuester Stand zuerst (er trägt den aktuellen Befund)
+  for (const g of out) if (g.length > 1 && AG_WEBSEC.test(g[0].titel || "")) g.sort((a, b) => (b.created || 0) - (a.created || 0));
   return out;
+}
+/* Verlauf eines zusammengeführten Befunds: erstmals erkannt, weiterhin vorhanden, verändert */
+function agBefundVerlauf(g) {
+  if (g.length < 2) return "";
+  const t = g.map((x) => x.created || 0).filter(Boolean);
+  const zahl = (x) => Number((String(x.titel || "").match(/\((\d+)\)\s*$/) || [])[1]) || null;
+  const Z = g.map(zahl).filter((x) => x != null);
+  const veraendert = new Set(g.map((x) => String(x.detail || "").split("\n")[0])).size > 1 || new Set(Z).size > 1;
+  return "Erstmals erkannt " + agTime(Math.min(...t)) + " · weiterhin vorhanden (zuletzt " + agTime(Math.max(...t)) + ")" + (veraendert ? " · verändert" + (Z.length > 1 ? " (" + Z[Z.length - 1] + " → " + Z[0] + " Befunde)" : "") : " · unverändert") + " · " + g.length + " Meldungen zusammengeführt";
+}
+/* ab 2.45: Eingang nach Art gegliedert, jede Gruppe kompakt und aufklappbar – Einzelvorgänge bleiben vollständig erreichbar */
+const AG_EINGANG = [
+  ["entscheidung", "Entscheidungen", "warn", (k) => k === "entscheidung" || k === "vorschlag"],
+  ["extern", "Externe Nachrichten", "blau", (k) => k === "extern"],
+  ["beleg", "Rechnungen und Belege", "gold", (k) => k === "beleg"],
+  ["technik", "Technische Hinweise", "tuerkis", (k) => k === "kritisch" || k === "technik" || k === "hinweis"],
+  ["recherche", "Rechercheergebnisse", "violett", (k) => k === "recherche"],
+  ["sonst", "Sonstige Vorgänge", "grau", () => true],
+];
+function agEingangHtml(G) {
+  const fach = AG_EINGANG.map((x) => ({ x, L: [] }));
+  for (const g of G) {
+    // Sicherheitshinweise zur Webseite enthalten „verbessern“, sind aber technische Hinweise, keine Entscheidung
+    const k = AG_WEBSEC.test(g[0].titel || "") ? "technik" : agKat(g[0])[0];
+    fach.find((f) => f.x[3](k)).L.push(g);
+  }
+  const zahl = (L) => L.reduce((n, g) => n + g.length, 0);
+  const kopf = fach.filter((f) => f.L.length).map((f) => f.x[1] + " " + f.L.length).join(" · ");
+  return `<div class="card" id="agEinSum"><b>${G.length} ${G.length === 1 ? "Vorgang" : "Vorgänge"}</b><div class="mut">${esc(kopf)}</div></div>` +
+    fach
+      .filter((f) => f.L.length)
+      .map((f) => {
+        const dr = f.L.some((g) => g[0].sev >= 2);
+        const body = f.L.map((g) => agentItemHtml(g[0], g)).join("");
+        return `<details class="mgrp agein" id="mg-agE-${f.x[0]}"${MORE_OPEN.has("agE-" + f.x[0]) || dr || G.length <= 5 ? " open" : ""}><summary>${icBox(f.x[0] === "beleg" ? "finance" : f.x[0] === "technik" ? "pulse" : f.x[0] === "recherche" ? "info" : f.x[0] === "extern" ? "mail" : "tasks", f.x[2])}<span>${f.x[1]} (${f.L.length})<span class="mut">${zahl(f.L) > f.L.length ? zahl(f.L) + " Meldungen, zusammengefasst" : dr ? "Aufmerksamkeit nötig" : "aufklappen"}</span></span></summary>${body}</details>`;
+      })
+      .join("");
 }
 /* Abschnitt des Agenten: eingeklappt, Zustand bleibt beim Aktualisieren erhalten; „auf“ = öffnet sich, wenn er Aufmerksamkeit braucht */
 const agGrp = (id, icon, ton, title, sub, body, auf = false) => `<details class="mgrp" id="mg-${id}"${MORE_OPEN.has(id) || auf ? " open" : ""}><summary>${icBox(icon, ton)}<span>${title}<span class="mut">${sub}</span></span></summary>${body}</details>`;
@@ -347,7 +402,7 @@ function agentPaint(msg, laedt) {
 ${agentOverview(st, laedt)}
 ${conf === "notausAus" ? `<div class="card rec warn" id="agConfirm"><b>Agent wieder einschalten?</b><p>Aufgaben laufen wieder; Aktionen nur im Rahmen deiner Stufen.</p><div class="row"><button class="p" data-a="agNotaus" data-v="aus">Ja, einschalten</button><button data-a="agCancel">Abbrechen</button></div></div>` : `<button class="${s.notaus ? "p" : "danger"}" id="agNotausBtn" data-a="agNotaus" data-v="${s.notaus ? "frage" : "ein"}" style="width:100%">${s.notaus ? "Agent wieder einschalten" : "⏹ Not-Aus: alles sofort anhalten"}</button>`}
 ${agentKsHtml(open)}
-<h2>Eingang${open.length ? " (" + open.length + ")" : ""}</h2>${open.length ? G.map((g) => agentItemHtml(g[0], g)).join("") : `<p class="mut" id="agEmpty">Nichts zu entscheiden.</p>`}
+<h2>Eingang${open.length ? " (" + open.length + ")" : ""}</h2>${open.length ? agEingangHtml(G) : `<p class="mut" id="agEmpty">Nichts zu entscheiden.</p>`}
 <h2>Bereiche</h2>
 ${agGrp("agUeb", "pulse", "tuerkis", "Überwachung", "Erreichbarkeit, Webseiten-Prüfung", `${agentWebHtml(u)}${agentWebseiteHtml(st.webseite)}`, webAuf)}
 ${e ? agGrp("agMail", "mail", "blau", "E-Mail-Verbindung", mailAuf ? "Aufmerksamkeit nötig" : "nur Kopfzeilen lesen", agentEmailHtml(e, conf), mailAuf) : ""}

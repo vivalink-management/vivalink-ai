@@ -642,7 +642,23 @@ function proposalsMerged() {
     const d = open.find((y) => sameIntent(y.title, it.title));
     return { ...it, n: i + 1, neu: it.mal === 1 && it.ausNeuester, veraltet: !it.ausNeuester, ...(d ? { dup: d.title } : {}) };
   });
-  return { id: "__alle", ids: P.map((x) => x.id), at: P[0].at, quellen: P.map((x) => x.at), items, neu: items.filter((x) => x.neu).length, wiederholt: items.filter((x) => x.mal > 1).length, veraltet: items.filter((x) => x.veraltet).length };
+  // ab 2.45: weniger, dafür wichtigere Vorschläge. Wiederholungen werden vorhandenen Aufgaben zugeordnet, nicht mehr
+  // vorgeschlagene archiviert (nicht gelöscht – Gespeichertes bleibt), Erledigtes nicht erneut vorgelegt; Rest nach Wert
+  // geordnet, Abhängigkeiten erkannt (z. B. Einladung erst nach Ortswahl). Höchstens 5 stehen vorn.
+  const erledigt = (T0 => (T0.tasks || []).filter((y) => y.done && !y.deleted && (y.doneAt || y.updatedAt || 0) > Date.now() - 60 * 864e5))(S);
+  for (const it of items) {
+    const e = erledigt.find((y) => sameIntent(y.title, it.title));
+    if (e) it.erledigt = e.title;
+  }
+  const wert = (it) => ({ hoch: 3, mittel: 2, niedrig: 1 })[it.prio] + (it.decision ? 1 : 0) + (it.mal > 1 ? 1 : 0) + (it.due && it.due <= addDays(today(), 14) ? 1 : 0) || 1;
+  const offen = items.filter((x) => !x.dup && !x.veraltet && !x.erledigt).sort((a, b) => wert(b) - wert(a));
+  const VOR = /\b(ort|location|termin|datum|veranstaltungsort)\b.*\b(festleg\w*|klären|kläre|wählen|wähle|finden|finde|buchen|reservier\w*|bestätig\w*)\b|\b(festleg\w*|klären|wählen|finden|buchen|reservier\w*|bestätig\w*)\b.*\b(ort|location|termin|datum)\b/i;
+  const NACH = /\b(einlad\w*|ankündig\w*|beitrag|post|reel|story|werb\w*|flyer|einladungsrunde)\b/i;
+  const vor = offen.find((x) => VOR.test(x.title));
+  for (const it of offen) if (vor && it !== vor && NACH.test(it.title) && !it.after) (it.after = vor.n), (it.abh = "erst nach „" + vor.title + "“");
+  const aktiv = offen.slice(0, 5),
+    weitere = offen.slice(5);
+  return { id: "__alle", ids: P.map((x) => x.id), at: P[0].at, quellen: P.map((x) => x.at), items, aktiv, weitere, zugeordnet: items.filter((x) => x.dup && !x.veraltet), archiviert: items.filter((x) => x.veraltet), erledigt: items.filter((x) => x.erledigt && !x.dup && !x.veraltet), neu: items.filter((x) => x.neu).length, wiederholt: items.filter((x) => x.mal > 1).length, veraltet: items.filter((x) => x.veraltet).length };
 }
 /* ---------- ab 2.43: Meetup-Datum aus mehreren Quellen ----------
    Ursache der Meldung 09.12 / 12.12 / 18.12: Meetup-Karte, Gedächtnis, Aufgaben und Instagram-Entwürfe nannten verschiedene
@@ -668,6 +684,27 @@ function mtDaten(text, t = today()) {
   return out;
 }
 const MT_WORT = /\b(meetup|meet-up|treffen|stammtisch)\b/i;
+/* ab 2.45: zeitliche und sachliche Einordnung. Ursache der Meldung „18.12 / 30.11 / 25.11 / 27.11 / 11.12“: jedes Datum in
+   einem Gedächtniseintrag mit dem Wort „Meetup“ galt als Meetup-Termin – auch das Datum einer Wochenanalyse („vom 30.11.“),
+   vergangene Termine (bis 21 Tage zurück) und frühere, inzwischen geänderte Planungen. Jetzt:
+   - Berichte, Analysen und Momentaufnahmen sind historisch – ihre Daten bleiben unverändert und konkurrieren nicht.
+   - Ein Datum zählt nur, wenn es sachlich am Meetup hängt (z. B. „Meetup am 18.12.“), nicht als Dokument-/Berichtsdatum.
+   - Vergangene Daten sind Geschichte, keine konkurrierende Planung für das nächste Meetup.
+   - Angaben, die älter sind als die letzte Änderung der Meetup-Karte, sind frühere (ersetzte) Planungen.
+   Widerspruch nur, wenn neuere bzw. gleich alte Angaben für denselben künftigen Termin auseinandergehen. */
+const MT_BERICHT = /\b(wochen(analyse|bericht|rückblick)|analyse|bericht|rückblick|protokoll|zusammenfassung|momentaufnahme|stand vom|lagebild|auswertung)\b/i;
+const MT_DOKDATUM = /\b(vom|stand|erstellt( am)?|aktualisiert( am)?|bericht|analyse|kw|woche|seit|bis)\s*$/i;
+function mtMeetupDaten(text, t = today()) {
+  const s = String(text || ""),
+    out = [];
+  for (const m of s.matchAll(MT_DATUM_RE)) {
+    const vor = s.slice(Math.max(0, m.index - 60), m.index);
+    if (MT_DOKDATUM.test(vor.trim().split(/[.;:,–-]\s*/).pop() + " ") || MT_DOKDATUM.test(vor.slice(-14))) continue; // Dokument- oder Berichtsdatum
+    if (!MT_WORT.test(vor) && !MT_WORT.test(s.slice(m.index, m.index + 40))) continue; // nicht am Meetup verankert
+    for (const d of mtDaten(m[0], t)) if (!out.includes(d)) out.push(d);
+  }
+  return out;
+}
 function meetupQuellen(T = S, t = today()) {
   const Q = [],
     min = addDays(t, -21),
@@ -678,17 +715,35 @@ function meetupQuellen(T = S, t = today()) {
   for (const m of (T.memory || []).filter((x) => x.active !== false && !x.deleted && !x.supersededBy)) {
     const txt = (m.title || "") + " " + (m.text || "");
     if (!MT_WORT.test(txt) || /\b(abgesagt|stattgefunden|war am|rückblick)\b/i.test(txt)) continue;
-    for (const d of mtDaten(txt, t).filter(imFenster)) Q.push({ quelle: "Gedächtnis „" + str(m.title, 50) + "“", datum: d, at: m.updatedAt || m.createdAt || 0, id: m.id });
+    if (MT_BERICHT.test(m.title || "")) continue; // historische Momentaufnahme – bleibt unverändert, konkurriert nicht
+    for (const d of mtMeetupDaten(txt, t).filter(imFenster)) Q.push({ quelle: "Gedächtnis „" + str(m.title, 50) + "“", datum: d, at: m.updatedAt || m.createdAt || 0, id: m.id });
   }
   for (const x of (T.tasks || []).filter((y) => !y.done && !y.deleted && MT_WORT.test(y.title || "")))
-    for (const d of mtDaten(x.title, t).filter(imFenster)) Q.push({ quelle: "Aufgabe „" + str(x.title, 50) + "“", datum: d, at: x.updatedAt || x.createdAt || 0, id: x.id });
+    for (const d of mtMeetupDaten(x.title, t).filter(imFenster)) Q.push({ quelle: "Aufgabe „" + str(x.title, 50) + "“", datum: d, at: x.updatedAt || x.createdAt || 0, id: x.id });
   const P = (T.studio && T.studio.posts) || [];
   for (const p of P.filter((y) => !y.deleted && !y.demo && y.meetupDate && /entwurf|geplant|freigegeben/.test(y.status || "") && imFenster(y.meetupDate)))
     Q.push({ quelle: "Instagram-Entwurf „" + str(p.title || "ohne Titel", 40) + "“", datum: p.meetupDate, at: p.updatedAt || 0, id: p.id });
   return Q;
 }
+/* Einordnung aller Angaben: aktuell gültig, frühere (ersetzte) Planung, Geschichte (vergangen), konkurrierend */
+function meetupEinordnung(T = S, t = today()) {
+  const Q = meetupQuellen(T, t);
+  const karte = Q.find((q) => q.haupt);
+  // vergangene Daten sind Geschichte; künftige abweichende Angaben konkurrieren, auch wenn sie älter sind als die Karte
+  // (ein noch aktiver Gedächtniseintrag mit anderem künftigen Datum würde sonst im Chat als „nächstes Meetup“ gelten)
+  const E = { aktuell: karte || null, geschichte: [], konkurrierend: [] };
+  for (const q of Q) {
+    if (q === karte) continue;
+    if (q.datum < t) E.geschichte.push(q);
+    else if (karte && q.datum === karte.datum) continue;
+    else E.konkurrierend.push(q);
+  }
+  return E;
+}
 function meetupKonflikt(T = S, t = today()) {
-  const Q = meetupQuellen(T, t),
+  // ab 2.45: nur konkurrierende künftige Angaben bilden einen Widerspruch (siehe mtMeetupDaten / meetupEinordnung)
+  const E = meetupEinordnung(T, t);
+  const Q = [E.aktuell, ...E.konkurrierend].filter((q) => q && q.datum >= t),
     daten = [...new Set(Q.map((q) => q.datum))];
   if (daten.length < 2) return null;
   // zuletzt geänderte Angabe = wahrscheinlich gültig; ältere Angaben überschreiben nie neuere
@@ -702,7 +757,7 @@ function meetupKonflikt(T = S, t = today()) {
     detail:
       G.map((g) => fmt(g.d) + ": " + g.Q.map((q) => q.quelle + z(q.at)).join(", ")).join(" · ") +
       ". Zuletzt geändert: " + neu.quelle + " mit " + fmt(neu.datum) + " – wahrscheinlich gültig, aber nicht automatisch übernommen. Bitte die richtige Angabe in der Meetup-Karte bestätigen und die anderen ändern.",
-    why: ["Quellen: " + [...new Set(Q.map((q) => q.quelle.replace(/ „.*$/, "")))].join(", "), "Neuere Angaben werden nie durch ältere ersetzt; welche gilt, entscheidest du"],
+    why: ["Quellen: " + [...new Set(Q.map((q) => q.quelle.replace(/ „.*$/, "")))].join(", "), "Neuere Angaben werden nie durch ältere ersetzt; welche gilt, entscheidest du", ...(E.geschichte.length ? ["Nicht berücksichtigt (vergangen, Geschichte): " + E.geschichte.map((q) => fmt(q.datum)).join(", ")] : [])],
     neu,
     G,
   };

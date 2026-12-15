@@ -621,8 +621,12 @@ function learn(T = S) {
 /* Anzeige-Status: unterscheidet geplant (freigegeben, Termin in der Zukunft) und fällig */
 function postState(p, t = today()) {
   if (p.status === "freigegeben") return p.date && p.date > t ? { k: "geplant", n: "Geplant" } : { k: "faellig", n: "Fällig" };
+  // ab 2.45: von der App archivierte Entwürfe (Termin vorbei, Rückblick ohne Beleg) sind keine Ablehnung durch dich
+  if (p.status === "abgelehnt" && p.archiv) return { k: "abgelehnt", n: "Archiviert" };
   return { k: p.status, n: PSTATUS[p.status] || p.status };
 }
+/* ab 2.45: Archiviert die App einen Entwurf, zählt das weder als Veröffentlichung noch als Ablehnung durch den Gründer */
+const postVomGruenderAbgelehnt = (p) => !!p && p.status === "abgelehnt" && !p.archiv;
 /* Wichtigkeit: Meetup-Beiträge und automatisch erkannte Anlässe zuerst */
 const postPrio = (p) => (p.pillar === "meetup" || p.auto ? 2 : p.type === "karussell" ? 1 : 0);
 

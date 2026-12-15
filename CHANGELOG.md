@@ -1,5 +1,81 @@
 # Änderungsprotokoll
 
+## 2.45.0 (15.12.2026) – Agent 1.10.0: Die Management AI erledigt freigegebene Arbeit tatsächlich
+
+- **Management-Lauf:** Die 6-Stunden-Sperre gilt nur noch für den automatischen Start beim Öffnen der App.
+  - „Jetzt durchlaufen“ wird nie gesperrt.
+  - Nach dem Einschalten oder Widerrufen einer Kategorie-Freigabe folgt sofort eine gezielte Prüfung, weil der
+    Freigabestand jetzt Teil des Prüfstands ist.
+  - Ursache der Meldung „Vor Kurzem gelaufen … 0 ausgeführt“: Der manuelle Lauf war gesperrt, und die „0“ stammte aus
+    dem Instagram-Schritt.
+  - Doppelte oder parallele Läufe führen nichts zweimal aus.
+  - Vor jeder Ausführung werden Freigabe, Not-Aus und Widerruf neu geprüft.
+  - Jedes Ergebnis hat eine eigene Art: vollständig, teilweise, nichts zu erledigen, Zeitsperre (übersprungen), fehlende
+    Freigabe, fehlende Informationen, technisch fehlgeschlagen, Not-Aus. Übersprungenes erscheint nie als ausgeführt.
+- **Fristen:**
+  - Rechtliche, vertragliche und externe Fristen (Finanzamt, Steuer, Vertrag, Kündigung, Behörde …) werden nie
+    automatisch verschoben, sondern zur Prüfung vorgelegt.
+  - Eine Aufgabe, die schon zweimal verschoben wurde, bekommt keine neue Frist. Stattdessen nennt die App die
+    wahrscheinliche Ursache und schlägt Teilschritte vor.
+- **Instagram-Entwürfe:** Zwei Fehler blockierten das Neu-Einplanen zeitloser Entwürfe mit vergangenem Datum dauerhaft:
+  - Die automatische Markierung „Termin … ist vorbei“ galt als Inhaltsmangel.
+  - Die Faktenprüfung gab diese Markierung als „unbestätigt“ zurück. Dadurch entstand bei jedem Lauf eine verschachtelte
+    Markierung.
+
+  Jetzt gilt:
+  - Zeitgebundene Entwürfe und unbelegte Rückblicke werden archiviert (wiederherstellbar; „Archiviert“ ist nicht
+    „abgelehnt“).
+  - Zeitlose Entwürfe kommen auf freie Termine, bleiben aber Entwurf.
+  - Ungeeignete Entwürfe werden zur Überarbeitung markiert.
+  - Alte verschachtelte Markierungen werden aufgelöst.
+- **E-Mail-Einordnung:** Die GitHub-Mail „PR run failed: Tests – Version 2.40.0 …“ wurde zum Finanzentwurf. Ursachen:
+  Das Teilwort „beleg“ zählte als Beleg, und jeder Vorgang „Rechnung oder Beleg“ wurde zum Entwurf.
+  - Technische Meldungen (GitHub, Tests, CI, Releases, Sicherheit) sind keine Belege mehr.
+  - Echte Rechnungen und Quittungen technischer Anbieter bleiben Belege.
+  - Unklares ergibt keinen Entwurf.
+  - Falsch angelegte, nie bearbeitete Entwürfe werden nachvollziehbar verworfen (Protokoll). Übernommenes oder Gebuchtes
+    bleibt unberührt.
+  - Im Agenten (1.10.0) wurde nur die Einordnung geändert, der E-Mail-Zugriff ist unverändert.
+- **Rechnung und Zahlung:** Rechnung und Zahlungsbestätigung werden über die Belegnummer zugeordnet (jetzt auch
+  „receipt #…“). Zustände: bestätigt, möglich, unklar.
+  - Zu einer bereits übernommenen Rechnung wird keine zweite Ausgabe angelegt.
+  - Gleicher Absender oder zeitliche Nähe allein reichen nicht aus.
+- **Meetup-Daten:** Historische Berichte (Wochenanalysen, „Stand vom …“) und vergangene Daten erzeugen keinen
+  Widerspruch mehr. Ein Widerspruch entsteht nur durch eine abweichende Angabe zu einem künftigen Termin, auch wenn
+  sie älter ist als die Meetup-Karte (sie gilt sonst im Chat weiter als „nächstes Meetup“). Die
+  Geschichte bleibt unverändert.
+- **Sync-Konflikte:** Ein Konflikt, dessen beide Versionen durch eine neuere Änderung überholt sind, wird automatisch
+  als „überholt“ abgeschlossen. Dabei überschreibt nie eine ältere Version den neueren Wert, und die Konfliktgeschichte
+  bleibt erhalten. Andere Konflikte zeigen den neuesten Stand.
+- **Vorhandene Claude-Recherche:** Ist ein Ergebnis da, legt die App keinen neuen Rechercheauftrag an.
+  - Die Vorschläge daraus fließen als Optionen in die Entscheidungsvorlage „Meetup-Ort“ ein.
+  - Das Ergebnis ist gegliedert: Zusammenfassung, Erkenntnisse, Optionen, Empfehlung, Quellen, Aktualität,
+    Unsicherheit.
+  - Die Entscheidung zeigt die passende Recherche.
+- **KI-Vorschläge:** Die Vorschläge aus mehreren Wochenanalysen werden auf die wichtigsten fünf verdichtet. Der Rest
+  ist eingeklappt.
+  - Vorhandene Aufgaben werden zugeordnet, nicht mehr Vorgeschlagenes wird archiviert, Erledigtes wird erkannt.
+  - Abhängigkeiten werden angezeigt (z. B. „erst nach Ort festlegen“).
+- **Lernbewertungen (Agent 1.10.0):** „Unwirksam“ gilt nur bei nachgewiesener Umsetzung und gemessener Wirkung.
+  - Bis 1.9.0 wurden Sicherheitshinweise zur Webseite (nie umgesetzt) sofort als „unwirksam“ bewertet. Diese
+    Bewertungen werden nachvollziehbar korrigiert; „vorher“ und der Grund bleiben sichtbar.
+  - Ohne Daten gilt „keine Datengrundlage“.
+- **Agent-Ansicht:**
+  - Der Eingang ist gegliedert: Entscheidungen, Externe Nachrichten, Rechnungen und Belege, Technische Hinweise,
+    Rechercheergebnisse, Sonstige.
+  - Doppelte Sicherheitshinweise werden zu einer Karte mit Verlauf zusammengeführt (erstmals erkannt, weiterhin
+    vorhanden, verändert).
+  - Das Lagebild ist als historische Momentaufnahme mit Ortszeit und UTC gekennzeichnet; daneben stehen die aktuellen
+    Zahlen.
+  - Neu ist „Dir abgenommen“, getrennt nach Art; Zeitersparnis nur als offen ausgewiesene Schätzung.
+- **Unschärfe oben:** Der Randstreifen aus 2.43 hatte auf dem iPhone die Höhe 0 (oberer Sicherheitsbereich 0 im
+  Standalone-Modus), wirkte also nie. Ersatz: ein echtes, festes, deckendes Element `#kopfrand` mit mindestens 12 px
+  Höhe. Die App wird nicht verschoben. Ob das auf dem Gerät wirkt, muss das iPhone zeigen (Probe G bleibt zum Vergleich).
+- **Home-Bildschirm-Symbol:** keine Codeänderung. iOS übernimmt bei einer installierten App kein neues Symbol (siehe
+  `docs/DARSTELLUNG.md`).
+- Keine neuen Rechte und keine Kosten; Kategorie-Freigaben sind unverändert, `kat.widerspruch` bleibt aus. Kein neues
+  Datenformat (SCHEMA 8). E2E, Zusammenfassungsumfang und Navigation sind unverändert.
+
 ## 2.44.0 (14.12.2026) – Agent 1.9.0: Kategorie-Freigaben, Integrationstest je KI-Version, Navigation mit fünf Bereichen, Original-Logo
 
 - **Kategorie-Freigaben (Mehr › Autonomie):** vier interne Kategorien, alle **aus**, bis du sie einzeln einschaltest:

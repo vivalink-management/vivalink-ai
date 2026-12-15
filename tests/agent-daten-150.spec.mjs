@@ -3,6 +3,7 @@
 // Datenschnittstelle (nur Summen), automatisches Schließen alter E-Mail-Zugangsstörungen, Update/Rückkehr 1.4.0 ↔ 1.5.0.
 // Nur Attrappen und künstliche Daten – keine echten Server, keine echten Zugangsdaten.
 import { test, expect } from "@playwright/test";
+import { nurEinordnungGeaendert } from "./email-einordnung-diff.mjs";
 import { readFileSync } from "node:fs";
 import * as neu from "../server/agent-core.mjs";
 import * as alt from "./fixtures/agent-v140/agent-core.mjs";
@@ -270,11 +271,16 @@ test("Alte E-Mail-Zugangsstörung schließt sich nach erfolgreichem Abruf automa
   expect(log.some((e) => /E-Mail-Abruf wieder erfolgreich/.test(JSON.stringify(e)))).toBe(true);
 });
 
-test("E-Mail-Teil in 1.5.0 byte-gleich mit 1.4.0 und dem bereitgestellten 1.3.3; neue Module nicht im E-Mail-Teil", () => {
+test("E-Mail-Teil in 1.5.0 byte-gleich mit 1.4.0 und dem bereitgestellten 1.3.3 (ab 1.10.0: connectors.mjs nur in der beauftragten Einordnung geändert); neue Module nicht im E-Mail-Teil", () => {
   for (const f of ["agent-email.mjs", "connectors.mjs"]) {
     const t = readFileSync("server/" + f, "utf8");
-    expect(t, f).toBe(readFileSync("tests/fixtures/agent-v140/" + f, "utf8"));
-    expect(t, f).toBe(readFileSync("tests/fixtures/agent-v133/" + f, "utf8"));
+    if (f === "agent-email.mjs") {
+      expect(t, f).toBe(readFileSync("tests/fixtures/agent-v140/" + f, "utf8"));
+      expect(t, f).toBe(readFileSync("tests/fixtures/agent-v133/" + f, "utf8"));
+    } else {
+      expect(t, f).toBe(readFileSync("tests/fixtures/agent-v1100/" + f, "utf8"));
+      for (const v of ["agent-v140", "agent-v133"]) expect(nurEinordnungGeaendert(readFileSync("tests/fixtures/" + v + "/" + f, "utf8"), t), f + " gegen " + v).toEqual({ rest: true, adressen: true, aufrufe: true });
+    }
     expect(t, f).not.toMatch(/agent-daten|stripe|web-statistik/i);
   }
   // Stripe-Modul: nur zwei lesende Endpunkte, keine schreibenden Methoden
@@ -297,7 +303,7 @@ test("Agent 1.4.0 → 1.5.0 → 1.4.0: Einstellungen, Eingang und Aufgabenstand 
   expect(u.n.stripe.length).toBeGreaterThan(0);
   expect(u.n.cf.length).toBe(1);
   const s1 = await u.rufe(neu)("status", {}, T0 + 16 * M);
-  expect(s1.j.version).toBe("1.9.0");
+  expect(s1.j.version).toBe("1.10.0");
   expect(s1.j.einstellungen).toEqual(vorher.j.einstellungen);
   expect(s1.j.aufgaben.gesundheit.last).toBe(vorher.j.aufgaben.gesundheit.last);
   // Rückkehr auf 1.4.0: läuft weiter, ignoriert neue Daten und Aufgaben; Status ohne Fehler
