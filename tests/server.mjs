@@ -114,7 +114,7 @@ const agentDeps = {
 };
 const agentWeb = {};
 const agentGoogle = { widerruf: "" };
-http
+const srv = http
   .createServer(async (req, res) => {
     const path = decodeURIComponent(new URL(req.url, "http://x").pathname);
     // Update-Tests (abgeschottet): Synchronisierungsadresse auf demselben Ursprung, antwortet wie ein ausgefallener Server
@@ -274,3 +274,8 @@ http
     }
   })
   .listen(port, "127.0.0.1", () => console.log("Testserver auf http://127.0.0.1:" + port));
+/* Ruhende Verbindungen nicht nach 5 s (Node-Standard) schließen: Playwright (route.fetch) verwendet Verbindungen wieder;
+   schloss der Server sie im selben Moment, endete die Anfrage mit „socket hang up“ (unzuverlässiger WebKit-Test in
+   agent-app.spec.mjs, 15.12.2026). Länger als die Wiederverwendungszeit des Clients halten. */
+srv.keepAliveTimeout = 65_000;
+srv.headersTimeout = 66_000;
