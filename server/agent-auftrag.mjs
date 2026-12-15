@@ -929,6 +929,16 @@ async function lagebild(c, st, kit = {}) {
   return L;
 }
 
+/* ab 1.11.0: Version der Bewertungsregel. Ein gespeicherter Lernstand mit älterer Regel wird einmalig sofort neu ausgewertet. */
+export const LERN_REGEL = 2;
+export async function lernstandAktualisieren(c, st) {
+  const alt = ((await c.store.getMeta("lernen:stand", c.now)) || {}).v;
+  if (!alt || alt.regel === LERN_REGEL) return null;
+  const E = await erfahrungAuswerten(c, st);
+  E.neuBewertet = { at: c.now, grund: "Bewertungsregel geändert (" + (alt.regel ? "Regel " + alt.regel : "bis 1.9.0") + " → Regel " + LERN_REGEL + ")", vorher: alt.massnahmen ? { unwirksam: alt.massnahmen.unwirksam || 0, wirksam: alt.massnahmen.wirksam || 0 } : null };
+  await c.store.putMeta("lernen:stand", E, c.now + 400 * 864e5);
+  return { korrigiert: E.massnahmen.korrigiert, vorherUnwirksam: E.neuBewertet.vorher ? E.neuBewertet.vorher.unwirksam : 0, jetztUnwirksam: E.massnahmen.unwirksam };
+}
 /* Erfahrungen: Erfolgsquote je Art, Wirkung früherer Maßnahmen (nur aus geprüften Daten) */
 async function erfahrungAuswerten(c, st) {
   const arten = {};
@@ -988,7 +998,7 @@ async function erfahrungAuswerten(c, st) {
     if ((D.abgelehnt || 0) >= 3 && D.abgelehnt > 2 * (D.angenommen || 0)) anpassung[t] = { zurueck: true, grund: D.abgelehnt + "× abgelehnt, " + (D.angenommen || 0) + "× angenommen" };
   }
   await c.store.putMeta("lernen:anpassung", anpassung, c.now + 400 * 864e5);
-  return { at: c.now, arten, massnahmen: res, bewertet: bewertet.slice(-10), falscheAnnahmen: falsch, wiederholteProbleme: wiederholt, schwaechen, claude, entscheidungen, anpassung, kurz: "Agent-Maßnahmen: " + res.geprueft + " geprüft – " + res.wirksam + " nachweislich wirksam, " + res.unwirksam + " nachweislich unwirksam, " + res.offen + " umgesetzt, noch nicht bewertbar, " + res.nichtUmgesetzt + " nicht umgesetzt, " + res.zuWenigDaten + " keine Datengrundlage" + (res.korrigiert ? " · " + res.korrigiert + " frühere Bewertung(en) „unwirksam“ korrigiert (Umsetzung nie belegt)" : "") };
+  return { at: c.now, regel: LERN_REGEL, arten, massnahmen: res, bewertet: bewertet.slice(-10), falscheAnnahmen: falsch, wiederholteProbleme: wiederholt, schwaechen, claude, entscheidungen, anpassung, kurz: "Agent-Maßnahmen: " + res.geprueft + " geprüft – " + res.wirksam + " nachweislich wirksam, " + res.unwirksam + " nachweislich unwirksam, " + res.offen + " umgesetzt, noch nicht bewertbar, " + res.nichtUmgesetzt + " nicht umgesetzt, " + res.zuWenigDaten + " keine Datengrundlage" + (res.korrigiert ? " · " + res.korrigiert + " frühere Bewertung(en) „unwirksam“ korrigiert (Umsetzung nie belegt)" : "") };
 }
 /* Wirkung einer Maßnahme mit Begründung. Vorschläge, die eine Entscheidung brauchen, wirken erst nach Annahme;
    bewertet wird frühestens 14 Tage danach und nur mit aktueller Zusammenfassung. */
@@ -1028,6 +1038,10 @@ export async function kreislauf(c, s, deps, kit) {
   }
   // 1b) ab 1.8.0: einmalig bereits vorhandene, geprüfte Claude-Ergebnisse ins gemeinsame Wissen übernehmen
   await wissenNachtragen(c);
+  // 1c) ab 1.11.0: Lernstand nach geänderter Bewertungsregel sofort neu auswerten statt bis zur nächsten Wochenauswertung
+  //     (Praxisbefund 15.12.: Agent zeigte nach dem Update auf 1.10.0 weiter „6 unwirksam“ aus der Auswertung vom 14.12.).
+  //     Nur Neubewertung vorhandener Daten mit der aktuellen Regel – keine Ergebnisse werden erfunden oder verändert.
+  out.lernKorrektur = await lernstandAktualisieren(c, st);
   // 2) Erkennen: nur echte Veränderungen und Befunde (keine künstlichen Aufträge)
   for (const [typ, P] of Object.entries(PROBLEME)) {
     for (const k of P.erkennen(st, c.now)) {
@@ -1463,7 +1477,7 @@ export async function appHolen(c, wer) {
   const R = [];
   for (const a of L) {
     const u = await wechsel(c, a, "in_bearbeitung", {}, { wer, grund: "von der App übernommen", besitzer: "app", lease_bis: c.now + GRENZEN.leaseAppMs });
-    if (u) R.push({ id: u.id, ver: u.ver, art: u.app.art, kontext: u.app.kontext, titel: u.titel, eltern: u.eltern });
+    if (u) R.push({ id: u.id, ver: u.ver, art: u.app.art, kontext: u.app.kontext, titel: u.titel, eltern: u.eltern, created: u.created }); // ab 1.11.0: Alter für die Frischeprüfung der App
   }
   return R;
 }
@@ -1577,7 +1591,7 @@ export async function uebersicht(c) {
     claudeGekoppelt: !!(claudeP && claudeP.k),
     // ab 1.6.1: Nachweise der Zusammenarbeit (nur Zeitpunkte und Zahlen)
     zusammenarbeit: {
-      ki: { letzter: ((await c.store.getMeta("ki:letzter", c.now)) || {}).v || null, letzterOk: ((await c.store.getMeta("ki:letzterOk", c.now)) || {}).v || null, heute: ((await c.store.getMeta("ki:agent:" + tag(c.now), c.now)) || {}).v || 0, maxJeTag: GRENZEN.kiJeTag },
+      ki: { letzter: ((await c.store.getMeta("ki:letzter", c.now)) || {}).v || null, letzterOk: ((await c.store.getMeta("ki:letzterOk", c.now)) || {}).v || null, heute: ((await c.store.getMeta("ki:agent:" + tag(c.now), c.now)) || {}).v || 0, heuteOk: ((await c.store.getMeta("ki:agentOk:" + tag(c.now), c.now)) || {}).v || 0, maxJeTag: GRENZEN.kiJeTag },
       claude: { letzteSitzung: ((await c.store.getMeta("claude:letzteSitzung", c.now)) || {}).v || null, abgeholtHeute: ((await c.store.getMeta("claude:abruf:" + tag(c.now), c.now)) || {}).v || 0 },
       app: { letzterAbruf: ((await c.store.getMeta("app:letzterAbruf", c.now)) || {}).v || null },
     },
@@ -1684,6 +1698,9 @@ export function kiAgentClient(fetchFn) {
     if (!(j && typeof j.text === "string" && j.text.trim())) return fehler("antwort_ungueltig", { status: r.status, version: m.version || null });
     await c.store.putMeta("ki:letzter", { at: c.now, ok: true, zweck, version: m.version || null }, c.now + 30 * 864e5);
     await c.store.putMeta("ki:letzterOk", { at: c.now, zweck, version: m.version || null }, c.now + 30 * 864e5);
+    // ab 1.11.0: erfolgreiche Antworten getrennt zählen (die Tageszahl „ki:agent:<Tag>“ zählt Versuche gegen das eigene Limit)
+    const okk = "ki:agentOk:" + tag(c.now);
+    await c.store.putMeta(okk, (((await c.store.getMeta(okk, c.now)) || { v: 0 }).v || 0) + 1, c.now + 2 * 864e5);
     return { text: str(j.text, 2000), modell: str(j.model || "", 60) };
   };
 }

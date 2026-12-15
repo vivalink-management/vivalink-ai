@@ -520,3 +520,16 @@ Testaufträge werden getrennt gezählt (`test_…`). Der Geschäftserfolg steht 
   - Allgemeine Kontowarnungen werden wie bisher eingeordnet.
   - Abruf, Bereiche, Adressen und `agent-email.mjs` sind unverändert; ein Bytevergleichstest prüft das.
 - Tests: `tests/agent-1800.spec.mjs` (1.10.0), `tests/agent-daten-150.spec.mjs`, `tests/agent-update-140.spec.mjs`.
+
+## 8f. Ab Agent 1.11.0: Lernstand sofort neu bewertet, KI-Zähler, Alter der App-Aufträge
+
+- **Lernstand:** Bisher wurde `lernen:stand` nur montags neu berechnet. Deshalb zeigte der Agent nach der Regeländerung in
+  1.10.0 noch „6 unwirksam“, während die App 0 zählte. Ab 1.11.0 gilt `LERN_REGEL = 2`: Ein mit älterer Regel
+  gespeicherter Stand wird beim nächsten Kreislauf sofort neu bewertet und mit `neuBewertet { at, grund, vorher }`
+  vermerkt. Weitere Läufe rechnen nicht erneut. Die App erklärt den Unterschied zwischen Agent- und lokalen Zahlen
+  (`#agLernHinweis`).
+- **„KI-Gegenstelle heute 2/6“:** Gemeint sind 2 von höchstens 6 Anfragen des Agenten an den eigenen KI-Worker
+  (eigenes Tageslimit `GRENZEN.kiJeTag`, kein bezahltes Kontingent). Fehlversuche zählen mit. Neu ist der
+  Erfolgszähler `ki:agentOk:<tag>`; die App zeigt beides (`#agKiHeute`).
+- **App-Aufträge:** `app_holen` liefert zusätzlich `created`. Die App führt Aufträge, die älter als 7 Tage sind, nicht
+  blind aus (siehe `docs/FEHLERKREISLAUF.md` §3).

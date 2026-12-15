@@ -164,11 +164,15 @@ async function cycleOnce(reason, T) {
   // 9. ab 2.39: Management-Lauf beim Öffnen (höchstens alle 6 Stunden; Not-Aus und Wiederholungsschutz im Lauf selbst)
   if (T === S && typeof laufBeimStart === "function") {
     // ab 2.45: manuell („Jetzt durchlaufen“) und nach neuer Freigabe ohne 6-Stunden-Sperre; Ergebnisart immer sichtbar
-    const L = await laufBeimStart(reason).catch((e) => ({ fehler: e }));
+    // ab 2.46: Ausnahme unter eigenem Namen – bis 2.45 hieß sie „fehler“, und die (meist leere) Fehlerliste jedes
+    // erfolgreichen Laufs landete deshalb im Fehlerzweig: Anzeige „Technisch fehlgeschlagen:“ ohne Text (Praxisfehler 15.12.)
+    const L = await laufBeimStart(reason).catch((e) => {
+      logEvent("error", "lauf.fehler", "Lauf abgebrochen: " + fehlerText(e));
+      return { ausnahme: e || new Error("") };
+    });
     const uhr = (ms) => new Date(ms).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
     if (L && L.gesperrt) step("lauf", null, LAUF_ART.zeitsperre + ": automatischer Lauf zuletzt um " + uhr(L.last.at) + " (" + (L.last.art ? LAUF_ART[L.last.art] || L.last.art : "ohne Angabe") + "), nächster frühestens " + uhr(L.bis) + " – „Jetzt durchlaufen“ läuft sofort");
-    else if (L && L.fehler) step("lauf", null, LAUF_ART.fehler + ": " + str(L.fehler.message || L.fehler, 80));
-    else if (L) step("lauf", L.wiederholt ? null : L.erledigt.length, LAUF_ART[L.art] + " · " + L.erledigt.length + " erledigt" + (L.erledigt.some((x) => x.kat) ? " (davon " + L.erledigt.filter((x) => x.kat).length + " mit Kategorie-Freigabe)" : "") + " · " + L.vorbereitet.length + " freigabebereit · " + L.wartet.length + " warten auf Angaben" + (L.blockiert.length ? " · " + L.blockiert.length + " blockiert (Freigabe/Kontingent)" : "") + (L.notaus ? " · Not-Aus: nichts ausgeführt" : ""));
+    else step("lauf", !L || L.ausnahme || L.wiederholt ? null : L.erledigt.length, laufZeile(L));
   }
   await kvPut("cycle-last", rep);
   return rep;

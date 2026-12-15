@@ -9,7 +9,7 @@ const NOW = new Date("2026-03-02T09:00:00"); // Montag
 const d = (n) => new Date(NOW.getTime() + n * 864e5).toLocaleDateString("sv-SE");
 const tabTo = (page, k) => page.click(`#sheet [data-a="stTab"][data-id="${k}"]`);
 function brandOk(s) {
-  s.studio = { brand: { region: "Testregion", signup: "Registrierung über die Test-Website", colorsConfirmed: true, website: "vivalink.me" }, settings: {}, posts: [], learned: {} };
+  s.studio = { brand: { region: "Testregion", signup: "Registrierung über die Test-Website", signupStatus: "bestaetigt", colorsConfirmed: true, website: "vivalink.me" }, settings: {}, posts: [], learned: {} };
   return s;
 }
 const fixClock = (page) => page.clock.setFixedTime(NOW);
@@ -329,4 +329,32 @@ test("Automatische Feinarbeit an KI-Entwürfen (transparent vermerkt), „Freiga
   expect(st["Mit Preis"]).toBe("entwurf");
   expect(st["Später"]).toBe("entwurf");
   expect(await page.evaluate(() => ACTIONS.filter((x) => x.name === "post.approve" && x.detail.includes("Sammelfreigabe")).length)).toBe(1);
+});
+
+test("2.46 Anmeldeweg: unbestätigt nie als Tatsache, Status bleibt beim Speichern erhalten, genau eine Rückfrage", async ({ page }) => {
+  await fixClock(page);
+  const s = brandOk(v2State());
+  s.studio.brand.signupStatus = "offen";
+  await seed(page, { state: s });
+  const r = await page.evaluate(() => {
+    const b = S.studio.brand;
+    const facts = studioFacts().map((f) => f.text).join(" | ");
+    const p = makePost({ date: "2026-03-04", pillar: "tipps", type: "einzelbild", title: "Anmeldeweg", slides: [{ template: "frage", title: "Frage" }], caption: "Ein ruhiger Abend in kleiner Runde. " + b.signup + "." }, "ki");
+    const fixed = { ...p, caption: "Ein ruhiger Abend in kleiner Runde ist oft der beste Anfang." };
+    polishPost(fixed);
+    const kept = cleanBrand({ ...b, signupStatus: "historisch" }).signupStatus;
+    const bad = cleanBrand({ ...b, signupStatus: "erfunden" }).signupStatus;
+    const qs = decisionsList().filter((d) => /Anmeldeweg|Rückfrage: Gilt/.test(d.title));
+    return {
+      ok: signupOk(b),
+      factNames: facts.includes(b.signup),
+      factOpen: facts.includes("noch nicht bestätigt"),
+      warn: p.hints.some((h) => h.includes("als Tatsache")),
+      fixedWay: /Mehr auf vivalink\.me\.$/.test(fixed.caption),
+      fixedSignup: fixed.caption.includes(b.signup),
+      kept, bad, fragen: qs.length,
+      missing: brandMissing(),
+    };
+  });
+  expect(r).toEqual({ ok: false, factNames: false, factOpen: true, warn: true, fixedWay: true, fixedSignup: false, kept: "historisch", bad: "offen", fragen: 1, missing: [] });
 });

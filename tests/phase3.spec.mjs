@@ -164,7 +164,10 @@ test("Störung: erst bei Fortbestehen gemeldet, nur technische Angaben; Claude h
   expect(out.lastOut).toBeGreaterThan(0);
   // nur technische Angaben (keine Gedächtnis-, Aufgaben- oder Kennzahleninhalte in der Meldung)
   // ab 2.21 zusätzlich „analyse“: ausschließlich Angaben aus dem festen Ursachenkatalog (Baustein B)
-  expect(Object.keys(a).sort()).toEqual(["analyse", "art", "details", "gemeldet", "id", "seit", "titel", "version"]);
+  // ab 2.46 zusätzlich „auftrag“: vollständiger Reparaturauftrag – ebenfalls nur technische Angaben (Fehlercode, Komponente, Katalog)
+  expect(Object.keys(a).sort()).toEqual(["analyse", "art", "auftrag", "details", "gemeldet", "id", "seit", "titel", "version"]);
+  expect(a.auftrag).toMatchObject({ fehlerkennung: "err:storage.save", komponente: "Gerätespeicher (js/core.js)", prioritaet: "hoch", wiederkehrend: false, bisherigeVersuche: [] });
+  expect(Object.keys(a.auftrag).sort()).toEqual(["abschluss", "anforderungen", "bisherigeVersuche", "diagnose", "erwartet", "fehlerkennung", "grenzen", "komponente", "prioritaet", "regressionstests", "tatsaechlich", "version", "versionAktuell", "wiederkehrend", "zeitpunkt", "zusammenhang"]);
   const kat = await page.evaluate((id) => URSACHEN.find((u) => u.id === id), a.analyse.katalog);
   expect(a.analyse).toMatchObject({ katalog: "speicher", ursache: kat.titel, pruefung: kat.pruefung, vorschlag: kat.vorschlag, risiko: kat.risiko, rueckweg: kat.rueckweg });
   expect(a.analyse.moeglich).toEqual(kat.ursachen.slice(0, 4));
@@ -180,7 +183,9 @@ test("Störung: erst bei Fortbestehen gemeldet, nur technische Angaben; Claude h
   expect(await alarm(BASE, tk, await pnow(page))).toBeNull(); // aus dem Auftrag entfernt
   await nav(page, "more");
   await page.click('button[data-a="auto"]');
-  await expect(page.locator("#incList")).toContainText("von Claude bearbeitet");
+  // ab 2.46: Rückmeldung ohne Zweig dieser Kennung und ohne Testergebnis ist unvollständig – keine Reparatur bewiesen
+  await expect(page.locator("#incList")).toContainText("Rückmeldung von Claude unvollständig");
+  await expect(page.locator("#incList")).toContainText("Testergebnis");
   // Fehler tritt weiter auf (vor dem Update): innerhalb von 24 h keine neue Meldung
   await later(page, 60);
   await page.evaluate(() => logEvent("error", "storage.save", "QuotaExceededError beim Speichern (künstlich)"));

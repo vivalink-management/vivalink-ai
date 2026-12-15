@@ -120,6 +120,10 @@ function decAnalyse(d, T = S, t = today()) {
   if (!fin) fehlt.push("Finanzdaten (Mehr › Finanzen) – ohne sie keine Aussage zur Liquidität");
   else if (fin.stand == null) fehlt.push("Kontostand in „Mehr › Finanzen“ – ohne ihn keine Reichweite");
   if (!d.pruefAm) fehlt.push("Prüftermin für die Wirkungskontrolle");
+  // ab 2.46 (§17): vollständige Vorlage = Optionen, Risiken, Quellen mit Aktualität, Empfehlung, fehlende Angaben
+  if (d.optionen.length >= 2 && !d.optionen.some((o) => o.risiko)) fehlt.push("Risiko je Option (mindestens bei einer Option angeben)");
+  const q = decQuelle(d);
+  if (q && !q.frisch) fehlt.push("aktuelle Quelle – die vorhandene Recherche ist älter als 30 Tage (Stand " + new Date(q.at).toLocaleDateString("de-DE") + ")");
   let empf = null;
   if (d.optionen.length >= 2 && d.kriterien.length) {
     const kand = A.filter((a) => !a.hart);
@@ -222,6 +226,12 @@ ${L.length ? L.map(item).join("") : '<p class="mut" id="decEmpty">Noch keine Ent
 <div class="row"><button data-a="close">Schließen</button></div>`);
 }
 /* ab 2.45: passende Claude-Recherche fließt sichtbar in die Vorlage ein (nur Anzeige – die Vorlage selbst änderst nur du) */
+/* ab 2.46: Quelle zur Vorlage (Claude-Recherche) mit Aktualität – oder null, wenn es keine gibt */
+function decQuelle(d) {
+  if (typeof wissenFuer !== "function") return null;
+  const art = /^Ort für das Meetup/i.test(d.titel || "") ? "ort" : /nutzer|markteinf|startregion|registrier/i.test((d.titel || "") + " " + (d.frage || "")) ? "nutzer" : null;
+  return art ? wissenFuer(art).ergebnisse[0] || null : null;
+}
 function decWissenHtml(d) {
   if (typeof wissenFuer !== "function" || typeof wissenInhalt !== "function") return "";
   const art = /^Ort für das Meetup/i.test(d.titel || "") ? "ort" : /nutzer|markteinf|startregion|registrier/i.test((d.titel || "") + " " + (d.frage || "")) ? "nutzer" : null;

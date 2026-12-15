@@ -396,7 +396,7 @@ function belegSheet() {
   };
   sheet(`<h1>Belege und Finanz-Entwürfe</h1><p class="mut">Entwürfe entstehen automatisch aus den Kopfzeilen von E-Mails, die der Hintergrund-Agent als Rechnung oder Mahnung erkennt. Betrag, Rechnungsnummer, Zahlungsstatus und Frist sind dort <b>unbekannt</b> – die App rät nichts. Ein Finanzeintrag entsteht erst, wenn du die Angaben ergänzt und übernimmst.</p>
 <div class="row"><button data-a="belNeu">+ Beleg manuell</button></div>
-${L.length ? L.map(item).join("") : '<p class="mut" id="belegLeer">Noch keine Entwürfe.</p>'}<div class="row"><button data-a="fin">Zurück zu Finanzen</button></div>`);
+${typeof belegBuendelHtml === "function" ? belegBuendelHtml() : ""}${L.length ? L.map(item).join("") : '<p class="mut" id="belegLeer">Noch keine Entwürfe.</p>'}<div class="row"><button data-a="fin">Zurück zu Finanzen</button></div>`);
 }
 function belegForm(e) {
   BELEG_EDIT = e.id;

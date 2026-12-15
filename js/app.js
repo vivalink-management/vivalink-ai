@@ -10,6 +10,16 @@ document.addEventListener("click", async (e) => {
     if (tab === "ai" && kiTab === "chat" && chatOpen) chatScroll();
   } else if (/^(chat|ki[A-Z]|voice)/.test(a) && (await chatAction(a, id, b))) return;
   else if (a === "close") close();
+  else if (a === "diagKopieren") {
+    // ab 2.46: kompakter Diagnosebericht ohne private Inhalte (§26)
+    const t = await diagnoseBericht(typeof AUF !== "undefined" && AUF.daten ? { ...(AUF.daten.autonomie || {}), offen: (AUF.daten.offen || []).length } : null);
+    try {
+      await navigator.clipboard.writeText(t);
+      toast("Diagnosebericht kopiert – ohne private Inhalte.");
+    } catch (e) {
+      toast("Kopieren nicht möglich");
+    }
+  }
   else if (a === "theme") {
     themeSet(id);
     render();

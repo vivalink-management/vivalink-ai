@@ -76,6 +76,29 @@ async function issues(page, scope) {
     return [...new Set(out)];
   }, scope);
 }
+/* ab 2.46: Zahlen in Kennzahlzeilen stehen in einer Zeile; Eingabefelder überlappen sich nicht */
+async function zahlenUndFelder(page, scope) {
+  return page.evaluate((scope) => {
+    const out = [];
+    const root = document.querySelector(scope);
+    if (!root) return ["Bereich fehlt: " + scope];
+    for (const b of root.querySelectorAll(".kv > b")) {
+      const r = b.getBoundingClientRect();
+      // nur Zahlen (z. B. „250“, „1 / 2“, „12 %“, „~2,8 Std.“); längere Texte dürfen umbrechen
+      if (!r.height || !(b.classList.contains("zahl") || /^[~≈]?\s?[\d.,\s/%+–-]+(\s?(Std\.|Min\.|%|×|€))?$/.test(b.innerText.trim()))) continue;
+      const lh = parseFloat(getComputedStyle(b).lineHeight) || parseFloat(getComputedStyle(b).fontSize) * 1.3;
+      if (b.getClientRects().length > 1 || r.height > lh * 1.6) out.push("Zahl umgebrochen: „" + b.innerText.trim().slice(0, 20) + "“");
+    }
+    const F = [...root.querySelectorAll("input:not([type=checkbox]):not([type=hidden]):not([type=file]), select, textarea")].filter((e) => e.getBoundingClientRect().height);
+    for (let i = 0; i < F.length; i++)
+      for (let j = i + 1; j < F.length; j++) {
+        const a = F[i].getBoundingClientRect(),
+          c = F[j].getBoundingClientRect();
+        if (a.left < c.right - 1 && c.left < a.right - 1 && a.top < c.bottom - 1 && c.top < a.bottom - 1) out.push("Felder überlappen: " + (F[i].id || F[i].tagName) + " / " + (F[j].id || F[j].tagName));
+      }
+    return out;
+  }, scope);
+}
 /* Letztes Element der Seite darf nicht unter der Navigationsleiste verschwinden */
 async function bottomClear(page) {
   return page.evaluate(async () => {
@@ -950,6 +973,69 @@ for (const small of [false, 375, 320]) {
       expect(g.errors).toEqual([]);
     });
 
+    test("Ab 2.46: Überblick, 10 Kennzahlen, Entlastung mit großen Zahlen, Markenprofil (Anmeldeweg, Uhrzeit, Reels), Beitrag Termin, Überarbeitungen, Entscheidungsarten", async ({ page }, info) => {
+      const g = await guard(page);
+      await seed(page, { state: rich() });
+      await fill(page);
+      const found = {};
+      const chk = async (name, sel) => {
+        await page.waitForTimeout(150);
+        const i = [...(await issues(page, sel)), ...(await zahlenUndFelder(page, sel))];
+        if (i.length) found[name] = i;
+      };
+      await page.evaluate(async () => {
+        S.studio.brand = { ...S.studio.brand, region: "Musterstadt", signup: "Registrierung über die Test-Website mit längerem Text", signupStatus: "offen", colorsConfirmed: true };
+        S.studio.posts.push(makePost({ date: addDays(today(), 4), time: "18:30", pillar: "tipps", type: "einzelbild", title: "Ruhiger Abend mit sehr langem internen Titel zur Prüfung", slides: [{ template: "frage", title: "Frage" }], caption: "Ein ruhiger Abend in kleiner Runde ist oft der beste Anfang für gute Gespräche. Registrierung über die Test-Website mit längerem Text." }, "ki"));
+        S.tasks.push({ id: "l46", title: "Umsatzsteuer-Voranmeldung beim Finanzamt abgeben – sehr langer Titel zur Prüfung", prio: "hoch", area: "Finanzen", due: addDays(today(), 3), done: false, updatedAt: 1 });
+        ACTIONS = Array.from({ length: 250 }, (_, i) => ({ at: Date.now() - i * 1000, name: i % 2 ? "kat.entwuerfe" : "snapshot.auto", by: "auto", ok: true, detail: "(1 geändert)" }));
+        await save();
+        render();
+      });
+      await nav(page, "home");
+      await expect(page.locator('#decide [data-art="info"]')).toBeVisible();
+      await chk("Start/Entscheidungen mit Art", "#app");
+      // Markenprofil: Anmeldeweg mit Stand, Uhrzeit und Reels nebeneinander
+      await nav(page, "studio");
+      await expect(page.locator("#stRevisionen")).toBeVisible();
+      await chk("Insta/Überarbeitungen", "#app");
+      await page.click('button[data-a="stBrand"] >> nth=0');
+      await expect(page.locator("#bp-signupst")).toBeVisible();
+      await chk("Markenprofil", "#sheet");
+      await page.screenshot({ path: info.outputPath("markenprofil-2460.png"), fullPage: true });
+      await page.evaluate(() => close());
+      // Beitrag: Termin (Datum und Uhrzeit)
+      await page.evaluate(() => postSheet(S.studio.posts.find((p) => p.title.startsWith("Ruhiger Abend")).id));
+      await page.click('#sheet [data-a="stTab"][data-id="termin"]');
+      await expect(page.locator("#pe-time")).toBeVisible();
+      await chk("Beitrag/Termin", "#sheet");
+      await page.evaluate(() => close());
+      // Aufgabe mit Einordnung
+      await page.evaluate(() => taskForm(S.tasks.find((x) => x.id === "l46")));
+      await expect(page.locator("#t-art")).toBeVisible();
+      await chk("Aufgabe/Einordnung", "#sheet");
+      await page.evaluate(() => close());
+      // Agent: Überblick, Entlastung (große Zahlen), 10 Kennzahlen
+      await page.evaluate(() => {
+        window.VL_AGENT_URL = "http://127.0.0.1:9/agent";
+        const now = Date.now();
+        AUF.daten = { offen: [], zuletzt: [], metrik7: {}, lagebild: null, wissen: [], autonomie: { tage7: { selbstErledigt: 12, routineErledigt: 1250, claudeDelegiert: 3, claudeErfolgreich: 2, stufen: { vorbereitung: 4, belegteWirkung: 1 }, test: { erfolgreich: 250 }, uebersprungen: 1, fehlgeschlagen: 0, manuell: 2 } } };
+        AUF.at = now;
+        AGENT.status = { einstellungen: { notaus: false, levels: {} }, bereiche: {}, stufen: [], stufenGrenze: 3, letzterLauf: now, gesundheit: { ok: true, checks: [] }, kontingent: { req: 1, writes: 1, runs: 1, exec: 0, grenzen: { anfragen: 2000, schreiben: 500, kostenlos: 100000 } }, aktionen: {}, auftraege: { offen: 0 } };
+        AGENT.items = [];
+        AGENT.recent = [];
+        AGENT.at = now;
+        agentPaint("", false);
+        document.querySelectorAll("#sheet details").forEach((x) => (x.open = true));
+      });
+      await expect(page.locator("#persUebersicht")).toBeVisible();
+      await expect(page.locator("#kz10")).toBeVisible();
+      await chk("Agent/Überblick, Entlastung, 10 Kennzahlen", "#sheet");
+      await page.locator("#kz10").scrollIntoViewIfNeeded();
+      await page.screenshot({ path: info.outputPath("kennzahlen-2460.png"), fullPage: false });
+      expect(found).toEqual({});
+      expect(g.errors).toEqual([]);
+    });
+
     test("Gedächtnis-Vorschlag (ab 2.22): Vorschau mit langem Inhalt, Bearbeiten-Fenster, Hinweis bei fehlendem Inhalt", async ({ page }) => {
       const lang = "Bis Ende März 40 zahlende Teilnehmer pro Meetup in Berlin gewinnen, Veranstaltungsraumvermietungsgesellschaft und Kooperationspartnerschaftsvereinbarung eingeschlossen";
       const { errors } = await setupVoice(page, { freigaben: { aufgaben: true, kennzahlen: true, gedaechtnis: true }, chat: () => (input) => (input.tools ? { response: "Soll ich das festhalten?", tool_calls: [{ name: "merken_vorschlagen", arguments: { titel: "Aktuelles operatives Unternehmensziel mit sehr langem Titel zur Prüfung", inhalt: /ohne/.test(input.messages.at(-1).content) ? "" : lang, art: "ziel" } }] } : { response: "ok" }) });
@@ -988,4 +1074,11 @@ test("Gegenprobe: die Prüfung erkennt echte Darstellungsfehler", async ({ page 
   expect(i).toContain("ragt aus dem Bildschirm");
   expect(i).toContain("Inhalt abgeschnitten");
   expect(i).toContain("Tippfläche zu klein");
+  // ab 2.46: umgebrochene Zahl und überlappende Felder werden erkannt
+  await page.evaluate(() => {
+    document.querySelector("#app").insertAdjacentHTML("beforeend", '<div class="kv" id="gp" style="width:60px"><span>x</span><b style="overflow-wrap:anywhere;min-width:0">1234567890</b></div><div style="position:relative;height:60px"><input id="gpa" style="position:absolute;left:0;top:0;width:150px"><input id="gpb" style="position:absolute;left:40px;top:10px;width:150px"></div>');
+  });
+  const z = (await zahlenUndFelder(page, "#app")).join(" | ");
+  expect(z).toContain("Zahl umgebrochen");
+  expect(z).toContain("Felder überlappen: gpa / gpb");
 });

@@ -45,7 +45,9 @@ test("Störungsmeldung an Claude: nur technische Angaben – keine Namen, Kontak
   expect(r.alarme[0].details).toContain("abgelehnt"); // Meldung ohne Inhalte bleibt lesbar
   expect(r.alarme[0].version).toMatch(/^\d+\.\d+\.\d+$/);
   // nur erlaubte Felder
-  for (const a of r.alarme) expect(Object.keys(a).sort()).toEqual(["analyse", "art", "details", "gemeldet", "id", "seit", "titel", "version"]);
+  // ab 2.46: zusätzlich der vollständige Reparaturauftrag – die Prüfung oben (GEHEIM, Teile) umfasst ihn bereits
+  for (const a of r.alarme) expect(Object.keys(a).sort()).toEqual(["analyse", "art", "auftrag", "details", "gemeldet", "id", "seit", "titel", "version"]);
+  for (const a of r.alarme) expect(a.auftrag.diagnose.startsWith(a.details)).toBe(true);
   expect(g.external).toEqual([]);
   expect(g.errors).toEqual([]);
 });

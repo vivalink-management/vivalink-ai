@@ -37,7 +37,7 @@ test("§5 Lauf: Zeitsperre nur für den automatischen Start; manueller Lauf und 
   expect(r.frKat).toEqual(["kat.fristen"]);
   expect(r.due >= day(0)).toBe(true);
   expect(r.lastBy).toBe("freigabe");
-  expect(["vollstaendig", "teilweise"]).toContain(r.lastArt);
+  expect(r.lastArt).toBe("erfolg"); // ab 2.46: acht Ergebnisarten; offene Vorbereitungen machen einen Lauf nicht „teilweise“
   expect(g.errors).toEqual([]);
 });
 
@@ -66,7 +66,7 @@ test("§5 Keine Doppelausführung: zwei gleichzeitige Läufe führen eine Katego
   expect(r.wiederholt).toBe(1);
   expect(r.kat).toBe(1);
   expect(r.wid).toBe(0);
-  expect(r.notausArt).toBe("notaus");
+  expect(r.notausArt).toBe("sicherheit"); // ab 2.46: „Durch Sicherheitsregel blockiert“
   expect(r.notausKat).toBe(0);
   expect(r.a2nachNotaus).toBe(day(-2));
   expect(r.widerrufKat).toBe(0);

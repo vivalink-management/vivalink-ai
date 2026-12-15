@@ -35,12 +35,19 @@ const PLAN_FORMAT = "vivalink-studio-plan";
 const DESIGNS = ["Logo-Verlauf", "Violett", "Hell", "Dunkel"];
 
 /* Markenfarben aus dem offiziellen Logo (vom Gründer bestätigt). Anmeldung über die Website (vom Gründer angegeben). */
+/* ab 2.46: Anmeldeweg unterscheiden – historisch (alte Formularanmeldung), bestätigt (neue Kunden-App), offen (nicht bestätigt).
+   Nur ein bestätigter Weg darf in Beiträgen als Tatsache stehen; sonst verweisen Entwürfe nur auf die Website. */
+const SIGNUP_STATUS = { offen: "Noch nicht bestätigt (neue Kunden-App)", bestaetigt: "Bestätigt für die neue Kunden-App", historisch: "Nur historisch (alte Formularanmeldung)" };
+const signupOk = (b) => !!(b && b.signup && b.signupStatus === "bestaetigt");
 const BRAND_DEFAULT = {
   name: "Vivalink",
   website: "vivalink.me",
   region: "",
   handle: "",
-  signup: "Registrierung über vivalink.me",
+  // ab 2.46: kein vorgegebener Anmeldeweg mehr – „Registrierung über vivalink.me“ stammte aus der Vorgabe des Programms
+  // (Formularanmeldung der alten Webseite) und galt ungeprüft auch für die neue Kunden-App
+  signup: "",
+  signupStatus: "offen",
   // Hauptfarben aus dem Logo (bestätigt); magenta und rose sind die Zwischentöne des Logo-Verlaufs
   colors: { pink: "#FA0372", violet: "#6203DD", orange: "#FE6603", magenta: "#AC01B7", rose: "#EE2278", text: "#000000" },
   colorsConfirmed: true,
@@ -96,7 +103,8 @@ function studioFacts(T = S) {
   add("marke", `Name: ${b.name}. Website: ${b.website}.`, "brand");
   if (b.region) add("marke", `Regionaler Schwerpunkt: ${b.region}.`, "brand");
   add("marke", `Besonderheiten: ${b.concept || BRAND_DEFAULT.concept}.`, "brand");
-  if (b.signup) add("marke", `So meldet man sich an: ${b.signup}`, "brand");
+  if (signupOk(b)) add("marke", `So meldet man sich an: ${b.signup}`, "brand");
+  else add("marke", "Anmeldeweg der neuen Kunden-App: noch nicht bestätigt – keinen Anmelde- oder Registrierungsweg nennen.", "brand"); // bewusst ohne „Download“/„App-Store“: Fakten heben sonst die Faktenprüfung auf
   if (b.handle) add("marke", `Instagram-Konto: ${b.handle}`, "brand");
   const u = T.meetup;
   if (u && u.date && u.place && u.date >= today()) add("meetup", `Nächstes Meetup: ${fmtLong(u.date)} (${u.date}), Ort: ${u.place}.`, "meetup");
@@ -243,12 +251,12 @@ WORUM ES BEI ${b.name.toUpperCase()} GEHT
 - Zielgruppe: ${b.audience}${b.region ? ", Schwerpunkt " + b.region + " und Umgebung" : ""}.
 - Ziele (Reihenfolge = Priorität): ${b.goals.join("; ")}.
 - Ton: ${b.tone}. Schreib so, wie ein sympathischer Mensch aus dem Team spricht – konkret, warm, ohne Werbesprache.
-- Website: ${b.website}${b.signup ? "; Anmeldung: " + b.signup : ""}.${b.avoid ? "\n- Niemals erwähnen: " + b.avoid : ""}
+- Website: ${b.website}${signupOk(b) ? "; Anmeldung: " + b.signup : "; Anmeldeweg der neuen Kunden-App noch nicht bestätigt"}.${b.avoid ? "\n- Niemals erwähnen: " + b.avoid : ""}
 
 WAHRHEIT VOR WIRKUNG (wichtigste Regel)
 1. Verwende ausschließlich die Fakten F1–F${F.length}. Erfinde KEINE Veranstaltungen, Orte, Termine, Teilnehmerzahlen, Erlebnisse, Zitate, Personen, Preise, App-Funktionen, Auszeichnungen oder Versprechen.
 2. Zahlen, Daten und Uhrzeiten nur aus den Fakten oder dem Termin des Beitrags. Keine Preise, nicht „kostenlos“, außer es steht in den Fakten.
-3. Anmeldung: nur ${b.signup ? "„" + b.signup + "“" : "über " + b.website}. Keine App-Store- oder Download-Hinweise und keine Aussage, dass es eine App zum Herunterladen gibt, außer es steht in den Fakten.
+3. Anmeldung: ${signupOk(b) ? "nur „" + b.signup + "“" : "keinen Anmelde- oder Registrierungsweg nennen (noch nicht bestätigt) – höchstens „Mehr Infos auf " + b.website + "“"}. Keine App-Store- oder Download-Hinweise und keine Aussage, dass es eine App zum Herunterladen gibt, außer es steht in den Fakten.
 4. Fehlt dir eine Angabe, erfinde sie nicht: schreibe an der Stelle [BITTE ERGÄNZEN: …]. Die App blockiert solche Beiträge, bis ich sie ausfülle.
 5. „Orte und Aktivitäten“: nur allgemeine Arten (z. B. „ein ruhiges Café“), keine Namen, außer sie stehen in den Fakten.
 6. Rückblicke nur mit echten Angaben aus den Fakten; Eindrücke, Stimmung und Zahlen als [BITTE ERGÄNZEN: …].
@@ -654,7 +662,10 @@ function styleCheck(p, T = S) {
   if (appLive !== true) {
     if (/registrier|jetzt anmelden|melde dich (jetzt )?an|lade die app|app herunterladen|im app ?store/i.test(String(p.caption || "") + " " + (p.slides || []).map((x) => x.text).join(" ")))
       H.push("Aufforderung zur Registrierung oder zum App-Download – der Anmeldeweg der neuen Kunden-App ist noch nicht bestätigt (vor der Veröffentlichung bzw. vor dem Domainwechsel)");
-  } else if (p.type !== "story" && !String(p.caption || "").toLowerCase().includes(site) && !(b.signup && String(p.caption || "").includes(b.signup)))
+  }
+  // ab 2.46: ein nicht bestätigter Anmeldeweg darf nicht als Tatsache im Beitrag stehen (z. B. die alte Formularanmeldung)
+  if (b.signup && !signupOk(b) && String(p.caption || "").includes(b.signup)) H.push("Nennt den Anmeldeweg „" + str(b.signup, 60) + "“ als Tatsache – der ist für die neue Kunden-App noch nicht bestätigt (Markenprofil)");
+  if (appLive === true && p.type !== "story" && !String(p.caption || "").toLowerCase().includes(site) && !(signupOk(b) && String(p.caption || "").includes(b.signup)))
     H.push("Keine Handlungsaufforderung mit „" + (b.website || "vivalink.me") + "“ – Ziel Nr. 1 sind Registrierungen");
   const low = [p.caption, p.hook, ...(p.slides || []).flatMap((s) => [s.title, s.text])].join(" \n ").toLowerCase();
   const word = (x) => new RegExp("(^|[^a-zäöüß])" + x.replace(/[.*+?^${}()|[\]\\!]/g, "\\$&") + "($|[^a-zäöüß])");
@@ -703,8 +714,8 @@ function polishPost(p, T = S) {
   const before = c;
   c = c.replace(/\p{Extended_Pictographic}\uFE0F?/gu, (m) => (++n > 2 ? "" : m)).replace(/ {2,}/g, " ");
   if (c !== before) done.push("Emojis auf 2 begrenzt");
-  if (p.type !== "story" && c && !c.toLowerCase().includes(site) && !(b.signup && c.includes(b.signup))) {
-    const way = b.signup || "Mehr auf " + b.website;
+  if (p.type !== "story" && c && !c.toLowerCase().includes(site) && !(signupOk(b) && c.includes(b.signup))) {
+    const way = signupOk(b) ? b.signup : "Mehr auf " + b.website;
     c += "\n\n" + (/[.!?]$/.test(way) ? way : way + ".");
     done.push("Anmelde-Hinweis ergänzt");
   }

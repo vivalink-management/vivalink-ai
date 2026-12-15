@@ -99,7 +99,7 @@ async function zfSetzen(S, z, t) {
 const meetupErgebnis = (x) => ({ zusammenfassung: "Recherche " + x.art + " (künstlich): In Musterstadt gibt es zwei öffentliche Räume mit Tischen; Bedingungen und Kosten sind öffentlich nicht angegeben und müssten erfragt werden.", befunde: ["Kein Spielecafé in Musterstadt gefunden", "Bürgerhaus Musterstadt vermietet Räume – Bedingungen unbekannt"], vorschlaege: [{ titel: "Bürgerhaus Musterstadt anfragen", begruendung: "zentrale Lage" }], quellen: ["https://example.invalid/buergerhaus"] });
 
 test("1.8.0 Version", () => {
-  expect(AGENT_VERSION).toBe("1.10.0");
+  expect(AGENT_VERSION).toBe("1.11.0");
 });
 
 test("1.8.0 KI-Fehlerklassen: nicht erreichbar, Rückweg blockiert, Anmeldung, Agent-Modus aus, Kontingent, Modell – eindeutig getrennt", () => {
@@ -391,7 +391,7 @@ test("1.9.0 Integrationstest je KI-Version: neue KI-Bereitstellung → neuer Tes
   await S.cron(T0);
   let tests = await oberste(S, "integrationstest");
   expect(tests.length).toBe(1);
-  expect(tests[0].titel).toContain("1.10.0+ki1.1.0");
+  expect(tests[0].titel).toContain("1.11.0+ki1.1.0");
   const alt = tests[0];
   // weitere Läufe mit gleicher Version: kein zweiter Test
   for (let t = T0 + 15 * 60e3; t < T0 + 3 * H; t += 15 * 60e3) await S.cron(t);
@@ -404,7 +404,7 @@ test("1.9.0 Integrationstest je KI-Version: neue KI-Bereitstellung → neuer Tes
   expect(tests.length).toBe(2);
   const a1 = tests.find((x) => x.id === alt.id),
     neu = tests.find((x) => x.id !== alt.id);
-  expect(neu.titel).toContain("1.10.0+ki1.1.1");
+  expect(neu.titel).toContain("1.11.0+ki1.1.1");
   expect(a1.status).toBe("nicht_mehr_noetig");
   expect(a1.pruefung).toMatchObject({ ok: false, art: "ueberholt" });
   const kinder = (await S.alle()).filter((k) => k.eltern === alt.id);
@@ -459,6 +459,31 @@ test("1.10.0 Lernen: Sicherheitshinweise zur Webseite (nie umgesetzt) gelten nic
   expect(L2.massnahmen.unwirksam).toBe(0);
   const B2 = (await S.deps.store.getMeta("massnahmen:bewertet", MO + 7 * 864e5)).v.filter((b) => b.typ === "webseite_sicherheit");
   expect(B2.every((b) => b.korrigiert && b.vorher === "unwirksam")).toBe(true);
+});
+
+test("1.11.0 Lernen: alter Lernstand („6 unwirksam“) wird nach dem Update sofort im nächsten Lauf neu bewertet – nicht erst bei der Wochenauswertung", async () => {
+  const S = await setup({});
+  const DI = Date.UTC(2026, 11, 15, 13, 0, 0); // Dienstag: keine Wochenauswertung
+  await zfSetzen(S, zfMeetup("2026-12-20"), DI - H);
+  const alt = Array.from({ length: 6 }, (_, i) => ({ id: String(i).repeat(32), typ: "webseite_sicherheit", schluessel: "web:sicherheit:" + i, wirkung: "unwirksam", at: T0 - i * 864e5 }));
+  await S.deps.store.putMeta("massnahmen:bewertet", alt, DI + 400 * 864e5);
+  // Lernstand der Wochenauswertung vom Montag mit Agent 1.9.0 (ohne Regel-Kennung)
+  await S.deps.store.putMeta("lernen:stand", { at: DI - 30 * H, massnahmen: { geprueft: 6, wirksam: 0, unwirksam: 6, offen: 0, nichtUmgesetzt: 0, zuWenigDaten: 0 }, kurz: "Agent-Maßnahmen: 6 geprüft – 0 nachweislich wirksam, 6 nachweislich unwirksam" }, DI + 400 * 864e5);
+  await S.cron(DI);
+  const L = (await S.deps.store.getMeta("lernen:stand", DI + 864e5)).v;
+  expect(L.regel).toBe(2);
+  expect(L.massnahmen.unwirksam).toBe(0);
+  expect(L.massnahmen.korrigiert).toBe(6);
+  expect(L.neuBewertet).toMatchObject({ vorher: { unwirksam: 6, wirksam: 0 } });
+  expect(L.neuBewertet.grund).toMatch(/Bewertungsregel geändert \(bis 1\.9\.0 → Regel 2\)/);
+  // nicht erfunden: keine Maßnahme wird dadurch „wirksam“; die Geschichte bleibt mit Vermerk erhalten
+  expect(L.massnahmen.wirksam).toBe(0);
+  const B = (await S.deps.store.getMeta("massnahmen:bewertet", DI)).v.filter((b) => b.typ === "webseite_sicherheit");
+  for (const b of B) expect(b).toMatchObject({ wirkung: "nicht_umgesetzt", korrigiert: true, vorher: "unwirksam" });
+  // nächster Lauf: keine erneute Neubewertung (Regel aktuell)
+  await S.cron(DI + 15 * 60e3);
+  const L2 = (await S.deps.store.getMeta("lernen:stand", DI + 864e5)).v;
+  expect(L2.at).toBe(L.at);
 });
 
 test("1.10.0 E-Mail-Einordnung: GitHub-Testlauf ist Technik, keine Rechnung; echte Belege technischer Anbieter bleiben Belege", async () => {

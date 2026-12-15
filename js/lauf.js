@@ -106,25 +106,41 @@ async function laufOnce(opt, T) {
   const R = { at: now, by: opt.by || "chat", erledigt: [], angefordert: [], entwickelt: [], vorbereitet: [], wartet: [], technisch: [], nichtErlaubt: [], unnoetig: [], pruefung: [], wirksam: [], fehler: [], blockiert: [], notaus: false, wiederholt: false };
   const stand0 = laufStand(T);
   const last = (await kvGet("lauf-last").catch(() => null)) || null;
-  if (!opt.force && last && last.stand === stand0 && now - last.at < LAUF_ABSTAND) {
+  // ab 2.46: nach einem technischen Fehler gilt der Wiederholungsschutz nicht – der nächste Lauf setzt die fehlende Arbeit fort
+  // (bereits Erledigtes wird nicht doppelt ausgeführt: jeder Schritt leitet seine Arbeit neu aus dem aktuellen Datenstand ab)
+  if (!opt.force && last && last.stand === stand0 && now - last.at < LAUF_ABSTAND && !(last.fehler > 0)) {
     R.wiederholt = true;
     R.letzter = last;
   }
   // Not-Aus des Hintergrund-Agenten gilt auch hier: dann nur Analyse und Vorbereitung, keine Ausführung
-  R.notaus = !!(typeof AGENT !== "undefined" && AGENT && AGENT.status && AGENT.status.einstellungen && AGENT.status.einstellungen.notaus);
+  R.notaus = laufNotaus();
   FIND_MEMO = null;
   const F0 = findings();
   const ids0 = new Set(F0.map((f) => f.id));
   const tun = !R.notaus && !R.wiederholt;
   const undo = { posts: [], flags: [], links: [] };
+  // ab 2.46: jeder Schritt einzeln abgesichert – ein Fehler bricht nicht den ganzen Lauf ab, erscheint mit verständlichem Text
+  // (nie leer) und geht als Fehlerkennung „lauf.fehler“ in den Fehlerkreislauf (js/incident.js)
+  const schritt = async (name, fn) => {
+    try {
+      await fn();
+    } catch (e) {
+      const d = fehlerText(e);
+      R.fehler.push({ t: name, d });
+      if (typeof logEvent === "function") logEvent("error", "lauf.fehler", name + ": " + d);
+    }
+  };
   if (tun) {
     // 1. Eindeutige Datenfehler (Stufe 1, eigener Rückgängig-Punkt)
-    const rep = typeof findRepairs === "function" ? findRepairs(T) : [];
-    if (rep.length) {
-      const r = await autoRepair(T);
-      if (r && r.ok && r.n) R.erledigt.push({ t: pl(r.n, "Datenfehler", "Datenfehler") + " behoben", d: r.detail || "", pruef: () => findRepairs(T).length === 0 ? "geprüft: keine Datenfehler mehr" : "nicht alle behoben", rueck: "über „Mehr › Daten › Rückgängig“" });
-    } else R.unnoetig.push({ t: "Datenreparatur", d: "keine Datenfehler gefunden" });
+    await schritt("Datenreparatur", async () => {
+      const rep = typeof findRepairs === "function" ? findRepairs(T) : [];
+      if (rep.length) {
+        const r = await autoRepair(T);
+        if (r && r.ok && r.n) R.erledigt.push({ t: pl(r.n, "Datenfehler", "Datenfehler") + " behoben", d: r.detail || "", pruef: () => findRepairs(T).length === 0 ? "geprüft: keine Datenfehler mehr" : "nicht alle behoben", rueck: "über „Mehr › Daten › Rückgängig“" });
+      } else R.unnoetig.push({ t: "Datenreparatur", d: "keine Datenfehler gefunden" });
+    });
     // 2. Unbelegte Rückblicke und veraltete Entwürfe zur Prüfung markieren (Stufe 1, nichts wird gelöscht)
+    await schritt("Entwürfe prüfen", async () => {
     const kand = T.studio ? livePosts(T).filter((p) => !p.pruefen && (laufRueckblickUnbelegt(p) || laufVeraltet(p, t))) : [];
     if (kand.length) {
       const r = await act("studio.check", "auto", async () => {
@@ -137,7 +153,9 @@ async function laufOnce(opt, T) {
       });
       if (r && r.ok) R.erledigt.push({ t: pl(kand.length, "Instagram-Entwurf", "Instagram-Entwürfe") + " zur Prüfung markiert", d: kand.map((p) => "„" + str(p.title || "Beitrag", 50) + "“").join(", ") + " – nichts gelöscht oder veröffentlicht.", pruef: () => (kand.every((p) => p.pruefen) ? "geprüft: Markierung gespeichert" : "Markierung fehlt") });
     }
+    });
     // 3. Hinweise mit vorhandenen Aufgaben verknüpfen statt neue Aufgaben anzulegen (Stufe 1)
+    await schritt("Hinweise verknüpfen", async () => {
     const offen = liveTasks(T).filter((x) => !x.done && !x.fid);
     const paare = [];
     for (const f of F0) {
@@ -156,7 +174,9 @@ async function laufOnce(opt, T) {
       });
       if (r && r.ok) R.erledigt.push({ t: pl(paare.length, "Hinweis", "Hinweise") + " mit vorhandenen Aufgaben verknüpft", d: paare.map((p) => "„" + str(p.f.title, 40) + "“ → Aufgabe „" + str(p.x.title, 40) + "“").join("; ") + ". Keine doppelte Aufgabe angelegt.", pruef: () => (paare.every((p) => p.x.fid === p.f.id) ? "geprüft: Verknüpfung gespeichert" : "nicht gespeichert") });
     }
+    });
     // 4. Instagram-Entwürfe aus bestätigten Fakten (Stufe 0; nur echte Anlässe, keine erfundenen Termine)
+    await schritt("Entwürfe aus Fakten", async () => {
     if (typeof autoDrafts === "function" && T.studio && autoDrafts(T).length) {
       const d = await act("studio.autoDraft", "auto", () => {
         const made = runAutomations(T);
@@ -166,6 +186,7 @@ async function laufOnce(opt, T) {
       for (const p of made) undo.posts.push(p.id);
       if (made.length) R.erledigt.push({ t: pl(made.length, "Instagram-Entwurf", "Instagram-Entwürfe") + " aus bestätigten Fakten angelegt", d: made.map((p) => "„" + p.title + "“").join(", ") + " – nur Entwurf, Freigabe und Veröffentlichung nur durch dich.", pruef: () => (made.every((p) => T.studio.posts.some((y) => y.id === p.id && !y.deleted)) ? "geprüft: Entwürfe gespeichert" : "nicht gespeichert") });
     } else R.unnoetig.push({ t: "Instagram-Entwürfe aus Fakten", d: "kein Anlass mit bestätigten Fakten (Meetup mit Datum und Ort in den nächsten 3 Wochen) ohne Entwurf" });
+    });
     // 5. Bekannte Webseiten-Hinweise durch den Hintergrund-Agenten nachprüfen lassen (nur lesend, höchstens alle 12 Std.)
     const AI = typeof AGENT !== "undefined" && AGENT && Array.isArray(AGENT.items) ? AGENT.items.filter((i) => i.status === "offen" && /^Sicherheit der Webseite|Webseite/i.test(i.titel || "")) : [];
     if (AI.length && typeof agentCall === "function" && typeof agentUrl === "function" && agentUrl()) {
@@ -189,10 +210,11 @@ async function laufOnce(opt, T) {
   FIND_MEMO = null;
   const F1 = findings();
   const ph = typeof kxPhase === "function" ? kxPhase(T) : { id: "unbekannt" };
-  for (const f of F1.slice(0, 20)) {
+  for (const f of F1.slice(0, 20))
+    await schritt("Hinweise einordnen", async () => {
     if (f.dupOf) {
       R.unnoetig.push({ t: f.title, d: "gleiche Ursache wie ein anderer Hinweis – wird dort gelöst" });
-      continue;
+      return;
     }
     const P = typeof lsgPlan === "function" ? lsgPlan(f, T) : null;
     const vb = P && P.vb;
@@ -206,7 +228,7 @@ async function laufOnce(opt, T) {
     else if (aussen) R.nichtErlaubt.push({ t: f.title, d: "Außenwirkung – nur durch dich. " + (P && P.vorhanden ? "Aufgabe vorhanden: „" + P.vorhanden.title + "“." : "Lösungsweg steht unter „Empfehlungen“.") });
     else if (f.g === "task") R.nichtErlaubt.push({ t: f.title, d: "Die Aufgaben selbst erledigst du; Fristen und Reihenfolge habe ich geprüft." });
     else R.nichtErlaubt.push({ t: f.title, d: "Entscheidung bei dir: " + (P && P.optionen && P.optionen.length ? P.optionen.join(" / ") : f.action) });
-  }
+    });
   // ab 2.44: Kategorie-Freigaben – vorbereitete Lösungen genau der Kategorien übernehmen, die der Gründer eingeschaltet hat
   // (je Hinweis nur die passende Kategorie; ein Rückgängig-Punkt; Ergebnis am Datenstand geprüft; nie bei Not-Aus)
   if (tun && typeof katFuer === "function") {
@@ -214,27 +236,54 @@ async function laufOnce(opt, T) {
     if (K.length && (await makeUndoPoint("Vor Übernahme mit Kategorie-Freigabe (Management-Lauf)"))) {
       for (const x of K) {
         const kat = katFuer(x.fid);
-        FIND_MEMO = null;
-        const f = findings().find((y) => y.id === x.fid);
-        const vb = f && lsgVorbereitet(f, T);
-        const fn = vb && ("applyKat" in vb ? vb.applyKat : vb.apply);
-        if (!fn) continue;
-        const r = await act(kat, "auto", () => {
-          const n = fn(T);
-          return { ok: n > 0, n, detail: GRANTABLE[kat].n + ": " + str(x.t, 60) + " (" + n + " geändert)" };
-        });
+        // ab 2.46: Freigabe und Not-Aus vor JEDER Aktion neu prüfen (Widerruf oder Not-Aus während des Laufs greifen sofort)
+        if (laufNotaus()) {
+          R.notaus = true;
+          R.blockiert.push({ t: x.t, d: "Not-Aus während des Laufs eingeschaltet – nicht ausgeführt", kat });
+          continue;
+        }
+        if (!activeGrant(kat, T)) {
+          R.blockiert.push({ t: x.t, d: "Kategorie-Freigabe während des Laufs widerrufen – nicht ausgeführt", kat });
+          continue;
+        }
+        let r = null;
+        try {
+          FIND_MEMO = null;
+          const f = findings().find((y) => y.id === x.fid);
+          const vb = f && lsgVorbereitet(f, T);
+          const fn = vb && ("applyKat" in vb ? vb.applyKat : vb.apply);
+          if (!fn) {
+            R.vorbereitet = R.vorbereitet.filter((y) => y !== x);
+            R.unnoetig.push({ t: x.t, d: "nichts mehr zu ändern – bereits erledigt" });
+            continue;
+          }
+          r = await act(kat, "auto", () => {
+            const n = fn(T);
+            // ab 2.46: 0 Änderungen ist kein Fehlschlag (wurde im Protokoll als „fehlgeschlagen“ gezählt) – nur „nichts zu tun“
+            return { ok: true, n, detail: GRANTABLE[kat].n + ": " + str(x.t, 60) + " (" + n + " geändert)" };
+          });
+        } catch (e) {
+          // ab 2.46: Ausnahme in einer einzelnen Aktion – die übrigen laufen weiter; Teiländerungen sichert der Rückgängig-Punkt
+          const d = fehlerText(e);
+          R.fehler.push({ t: x.t, d, kat });
+          if (typeof logEvent === "function") logEvent("error", "lauf.fehler", "Kategorie " + kat + ": " + d);
+          continue;
+        }
+        if (r && r.ok && !(r.n > 0)) r = { ok: false }; // nichts geändert → unten als „bereits erledigt“ einordnen
         if (!r || !r.ok) {
           // ab 2.45: Grund sichtbar machen – Freigabe/Kontingent fehlt (blockiert) oder technisch fehlgeschlagen
-          if (r && r.refused) (x.d += " – Kategorie-Freigabe greift nicht: " + r.error), R.blockiert.push({ t: x.t, d: r.error, kat });
-          else if (r && r.ok === false && r.error) R.fehler.push({ t: x.t, d: r.error });
-          else if (r && r.ok === false) R.unnoetig.push({ t: x.t, d: "nichts mehr zu ändern – bereits erledigt" });
+          // ab 2.46: ok:false ohne Fehlertext heißt „0 geändert“ (bereits erledigt) – nie als Fehler mit leerem Text
+          if (r && r.refused) (x.d += " – Kategorie-Freigabe greift nicht: " + r.error), R.blockiert.push({ t: x.t, d: r.error || "von der Richtlinie abgelehnt", kat });
+          else if (r && r.ok === false && r.error) R.fehler.push({ t: x.t, d: fehlerText(r.error), kat });
+          else R.vorbereitet = R.vorbereitet.filter((y) => y !== x), R.unnoetig.push({ t: x.t, d: "nichts mehr zu ändern – bereits erledigt" });
           continue;
         }
         FIND_MEMO = null;
         const weg = !findingsCalc().some((y) => y.id === x.fid);
         if (typeof lernNotiz === "function") lernNotiz(x.fid, weg ? 2 : 1);
         R.vorbereitet = R.vorbereitet.filter((y) => y !== x);
-        R.erledigt.push({ t: x.t + " – selbst übernommen", d: "Kategorie-Freigabe „" + GRANTABLE[kat].n + "“: " + x.d, kat, pruef: () => (weg ? "geprüft: Hinweis danach erledigt" : "teilweise: Hinweis besteht weiter"), rueck: "über „Mehr › Daten › Rückgängig“" });
+        // ab 2.46: Fristen neu ordnen ist keine Erledigung – die Aufgaben selbst bleiben offen (§13)
+        R.erledigt.push({ t: x.t + (kat === "kat.fristen" ? " – neu geordnet (Aufgaben bleiben offen, nicht erledigt)" : " – selbst übernommen"), neuGeplant: kat === "kat.fristen", d: "Kategorie-Freigabe „" + GRANTABLE[kat].n + "“: " + x.d, kat, pruef: () => (weg ? "geprüft: Hinweis danach erledigt" : "teilweise: Hinweis besteht weiter"), rueck: "über „Mehr › Daten › Rückgängig“" });
       }
     }
   }
@@ -273,37 +322,72 @@ async function laufOnce(opt, T) {
   R.undo = undo;
   R.stand = laufStand(T);
   R.art = laufArt(R);
-  const kurz = { erledigt: R.erledigt.length, vorbereitet: R.vorbereitet.length, wartet: R.wartet.length };
+  const kurz = { erledigt: R.erledigt.length, vorbereitet: R.vorbereitet.length, wartet: R.wartet.length, fehler: R.fehler.length, blockiert: R.blockiert.length, kat: R.erledigt.filter((x) => x.kat).length };
   LAUF_ZULETZT = R;
   if (!R.wiederholt) {
-    logAction("lauf.run", opt.by || "chat", true, "erledigt " + kurz.erledigt + ", vorbereitet " + kurz.vorbereitet + ", wartet " + kurz.wartet + (R.notaus ? " (Not-Aus)" : ""));
+    logAction("lauf.run", opt.by || "chat", !R.fehler.length, LAUF_ART[R.art] + ": erledigt " + kurz.erledigt + ", vorbereitet " + kurz.vorbereitet + ", wartet " + kurz.wartet + (R.fehler.length ? ", Fehler: " + R.fehler.map((x) => x.t + " – " + x.d).join("; ").slice(0, 200) : "") + (R.notaus ? " (Not-Aus)" : ""));
     await kvPut("lauf-last", { at: now, stand: R.stand, by: R.by, art: R.art, ...kurz });
   }
   return R;
 }
 /* ab 2.45: Ergebnis des letzten Laufs dieser Sitzung (z. B. der gezielten Prüfung nach dem Einschalten einer Kategorie) */
 let LAUF_ZULETZT = null;
-/* ab 2.45: Ergebnisart eines Laufs – ein übersprungener Lauf erscheint nie als ausgeführter Lauf */
+/* ab 2.45: Ergebnisart eines Laufs – ein übersprungener Lauf erscheint nie als ausgeführter Lauf
+   ab 2.46: die acht Ergebnisarten nach Vorgabe des Gründers. „Teilweise“ nur, wenn neben erledigter Arbeit etwas fehlschlug oder
+   blockiert wurde – offene Vorbereitungen für deine Freigabe machen einen erfolgreichen Lauf nicht zu einem teilweisen. */
 const LAUF_ART = {
-  vollstaendig: "Vollständig ausgeführt",
-  teilweise: "Teilweise ausgeführt",
-  nichts: "Nichts zu erledigen",
-  zeitsperre: "Übersprungen (Zeitsperre)",
-  freigabe: "Blockiert: fehlende Freigabe",
-  info: "Blockiert: fehlende Informationen",
-  notaus: "Blockiert: Not-Aus",
+  erfolg: "Erfolgreich ausgeführt",
+  teilweise: "Teilweise erfolgreich",
+  nichts: "Keine Arbeit erforderlich",
+  info: "Wartet auf Angaben",
+  freigabe: "Wartet auf Freigabe",
+  sicherheit: "Durch Sicherheitsregel blockiert",
   fehler: "Technisch fehlgeschlagen",
+  zeitsperre: "Wegen Zeitbegrenzung übersprungen",
+  // ältere gespeicherte Ergebnisse (bis 2.45) weiter lesbar
+  vollstaendig: "Erfolgreich ausgeführt",
+  notaus: "Durch Sicherheitsregel blockiert (Not-Aus)",
 };
 function laufArt(R) {
   if (R.wiederholt) return "zeitsperre";
-  if (R.notaus) return "notaus";
   const n = R.erledigt.length,
-    offen = R.vorbereitet.length + R.blockiert.length + R.fehler.length;
-  if (R.fehler.length && !n) return "fehler";
-  if (n) return offen ? "teilweise" : "vollstaendig";
-  if (R.vorbereitet.length || R.blockiert.length) return "freigabe";
+    f = R.fehler.length,
+    b = R.blockiert.length;
+  if (R.notaus && !n) return "sicherheit";
+  if (f && !n) return "fehler";
+  if (n && (f || b)) return "teilweise";
+  if (n) return "erfolg";
+  if (b) return "sicherheit";
+  if (R.vorbereitet.length) return "freigabe";
   if (R.wartet.length) return "info";
   return "nichts";
+}
+/* ab 2.46: Fehlertext ist nie leer (Ursache des Praxisfehlers „Technisch fehlgeschlagen:“ am 15.12.) */
+function fehlerText(e) {
+  if (e == null || e === "") return "unbekannter Fehler (keine Fehlermeldung übergeben)";
+  if (Array.isArray(e)) return e.length ? e.map((x) => fehlerText(x && (x.d || x.message || x))).join("; ") : "unbekannter Fehler (leere Fehlerliste)";
+  const m = typeof e === "string" ? e : e.message || e.d || e.name || "";
+  const t = String(m).trim();
+  return t ? str(t, 200) : "unbekannter Fehler ohne Meldung (" + ((e && e.constructor && e.constructor.name) || typeof e) + ")";
+}
+/* Not-Aus des Hintergrund-Agenten (in der App zuletzt bekannter Stand) */
+const laufNotaus = () => !!(typeof AGENT !== "undefined" && AGENT && AGENT.status && AGENT.status.einstellungen && AGENT.status.einstellungen.notaus);
+/* ab 2.46: eine Zeile für „Mehr › Autonomie“ – aus dem Ergebnis oder aus einer Ausnahme (nie leer) */
+function laufZeile(L) {
+  if (!L) return LAUF_ART.fehler + ": " + fehlerText(null);
+  if (L.ausnahme) return LAUF_ART.fehler + ": " + fehlerText(L.ausnahme) + " – wird beim nächsten Öffnen erneut versucht; bereits Erledigtes nicht doppelt";
+  const kat = L.erledigt.filter((x) => x.kat).length;
+  return [
+    LAUF_ART[L.art || laufArt(L)],
+    L.erledigt.length + " erledigt" + (kat ? " (davon " + kat + " mit Kategorie-Freigabe)" : ""),
+    L.vorbereitet.length + " freigabebereit",
+    L.wartet.length + " warten auf Angaben",
+    L.blockiert.length ? L.blockiert.length + " blockiert (" + str(L.blockiert[0].d, 80) + ")" : "",
+    L.fehler.length ? L.fehler.length + " fehlgeschlagen: " + L.fehler.map((x) => x.t + " – " + x.d).join("; ").slice(0, 200) : "",
+    L.notaus ? "Not-Aus: nichts ausgeführt" : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 /* Bericht als Chat-Blöcke (kurz, gegliedert, ohne Wiederholung bekannter Listen) */
 function laufBloecke(R) {
@@ -395,7 +479,7 @@ async function laufBeimStart(reason = "start") {
   const last = (await kvGet("lauf-last").catch(() => null)) || null;
   const manuell = reason === "manuell" || reason === "freigabe";
   const neueFreigabe = !!last && laufFreigabeStand(S) !== laufFreigabeAus(last.stand);
-  if (!manuell && !neueFreigabe && last && Date.now() - last.at < LAUF_SPERRE) return { gesperrt: true, last, bis: last.at + LAUF_SPERRE };
+  if (!manuell && !neueFreigabe && last && !(last.fehler > 0) && Date.now() - last.at < LAUF_SPERRE) return { gesperrt: true, last, bis: last.at + LAUF_SPERRE };
   return managementLauf({ by: manuell ? reason : neueFreigabe ? "freigabe" : "auto" });
 }
 const laufFreigabeAus = (stand) => String(stand || "").split(":").slice(8).join(":");

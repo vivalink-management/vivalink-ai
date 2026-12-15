@@ -1,5 +1,63 @@
 # Änderungsprotokoll
 
+## 2.46.0 (15.12.2026) – Agent 1.11.0: Fehlerkreislauf, ehrliche Laufergebnisse, fertige Arbeitsergebnisse
+
+- **„Technisch fehlgeschlagen:“ mit leerem Text (Lauf 14:03:51):**
+  - Ursache: `L.fehler` war seit 2.45 immer ein Feld (Array, also wahr). Dadurch landete jeder Lauf im Fehlerzweig,
+    ohne Text.
+  - Jetzt ist eine Ausnahme ein eigener Fall (`L.ausnahme`), und der Fehlertext ist nie leer (`fehlerText`).
+- **Lauf:**
+  - Jeder Schritt ist einzeln abgesichert. Fällt einer aus, laufen die übrigen weiter, und das Ergebnis heißt
+    „Teilweise erfolgreich“ mit Schritt und Grund.
+  - Nach einem Fehler gibt es keine 6-Stunden-Sperre; die Wiederholung setzt nur die fehlende Arbeit fort.
+  - Freigabe und Not-Aus werden vor jeder einzelnen Aktion neu geprüft.
+  - Acht einheitliche Ergebnisarten.
+  - Eine Aktion ohne Änderung zählt nicht mehr als Fehlschlag.
+  - Fristen neu ordnen heißt „neu geordnet (nicht erledigt)“.
+- **Fehlerkreislauf (14 Schritte, `docs/FEHLERKREISLAUF.md`):**
+  - neue Fehlerquellen `lauf.fehler` und `aktion.fehler`
+  - vollständiger Reparaturauftrag mit 16 Feldern an die bestehende geplante Claude-Aufgabe
+  - Rückmeldung wird geprüft (Zweig, Testergebnis); eine unvollständige löst nach 6 Std. einen Folgeauftrag aus
+  - wiederkehrende Fehler mit bisherigen Versuchen
+  - interne Reparaturen
+  - „behoben“ nur nach Funktionsprüfung
+  - Prompt der geplanten Aufgabe angepasst; Grenzen unverändert und um „keine Selbstfreigabe“ ergänzt
+- **Agent 1.11.0:**
+  - Der Lernstand wird bei alter Regel sofort neu bewertet (Ursache „6 unwirksam“ vs. 0 lokal).
+  - KI-Zähler „heute n von höchstens 6“ mit Erfolgen.
+  - App-Aufträge mit Alter.
+- **Anmeldeweg (§19):**
+  - Kein vorgegebener Weg mehr.
+  - Status „offen / bestätigt / nur historisch“.
+  - Nur ein bestätigter Weg darf in Beiträgen stehen.
+  - Genau eine Rückfrage unter „Entscheidungen für dich“.
+- **Fertige Arbeitsergebnisse (§16/§20):**
+  - Die AI bereitet überarbeitete Entwürfe vor (unbestätigter Anmeldeweg bzw. Registrierungsaufforderung entfernt).
+  - Übernahme mit einem Tipp, bleibt Entwurf.
+  - Die Kategorie-Freigabe wird dafür nicht erweitert.
+- **Einordnung (§13, §25):**
+  - Jede Aufgabe zeigt, ob die AI sie selbst kann, entwirft, aus Wissen beantwortet oder recherchiert, ob sie abhängig
+    ist oder nur durch dich geht. Geschützte Fristen sind markiert.
+  - Entscheidungen zeigen ihre Art: strategisch, Freigabe, nur du weißt es.
+- **Entscheidungsvorlage (§17):** Risiken je Option und eine aktuelle Quelle werden als fehlend genannt.
+- **Belege (§21):**
+  - Rechnung und Zahlungsbestätigung bilden einen Vorgang.
+  - Fehlende Angaben werden in einer gebündelten Rückfrage gesammelt.
+- **Überblick (§26, §27, §32–§34):**
+  - „Dein Überblick“ (erledigt / in Bearbeitung / vorbereitet / Entscheidung nötig / Einschränkung).
+  - Diagnosebericht zum Kopieren, ohne private Inhalte.
+  - 10 getrennte Kennzahlen ohne Doppelzählung.
+  - Abhängigkeit von Claude Code; „nicht messbar“ wird ehrlich ausgewiesen.
+- **Warteschlange (§23):** Veraltete, doppelte oder unbekannte geräteabhängige Aufträge werden nie blind ausgeführt;
+  bei Not-Aus wird nichts abgeholt.
+- **Darstellung:**
+  - „250“ bricht nicht mehr um.
+  - Uhrzeit und Reels überlappen nicht mehr.
+  - Neue automatische Prüfung auf umgebrochene Zahlen und überlappende Felder.
+  - Symbol erneut geprüft: Die Auslieferung ist korrekt; es bleibt die iOS-Grenze.
+- **Tests:** neue Datei `tests/autonomie-2460.spec.mjs` (Szenarien aus §36), Layoutprüfung 2.46, Gegenproben zum
+  Anmeldeweg.
+
 ## 2.45.0 (15.12.2026) – Agent 1.10.0: Die Management AI erledigt freigegebene Arbeit tatsächlich
 
 - **Management-Lauf:** Die 6-Stunden-Sperre gilt nur noch für den automatischen Start beim Öffnen der App.

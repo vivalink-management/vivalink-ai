@@ -63,6 +63,12 @@ nav button{flex:1;max-width:110px;min-width:0;display:flex;flex-direction:column
 .st-geplant{color:var(--ok);border-color:var(--ok)}.st-faellig{color:#fff;background:var(--ok);border-color:var(--ok)}.st-wichtig{color:var(--warn);border-color:var(--warn)}.st-veroeffentlicht{color:var(--actx);border-color:var(--ac)}.st-abgelehnt{opacity:.6}
 .bar{height:10px;border-radius:99px;background:var(--segbg);overflow:hidden;margin-top:8px}.bar span{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#5fd3bc,var(--ac))}
 .memprev{margin:6px 0;padding:8px 10px;border:1px solid var(--bd);border-radius:14px;overflow-wrap:anywhere}.memprev>div{margin:2px 0}.warn-t,.mem-chk{color:var(--warn)}.fingrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.fingrid>div{display:flex;flex-direction:column;min-width:0}.fingrid b{font-size:18px;overflow-wrap:anywhere}.fintbl{width:100%;border-collapse:collapse}.fintbl td,.fintbl th{padding:6px 4px;text-align:right;border-bottom:1px solid var(--bd);font-size:15px}.fintbl td:first-child,.fintbl th:first-child{text-align:left}.neg{color:var(--bad)}.finrow{display:grid;grid-template-columns:4.5em minmax(0,1fr) auto;gap:8px;align-items:center;margin:6px 0}.finbars{display:flex;flex-direction:column;gap:3px}.finbar{display:block;height:8px;border-radius:4px;min-width:2px}.finitem{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.finitem>div{min-width:0;overflow-wrap:anywhere}.todo>div,.decitem>div,.lageitem>div,.lagebereich>div,.belegitem>div,.wpitem>div,.mabcheck,.mabana,.mabkat>span,.belegkopf,.mabzeile span{min-width:0;overflow-wrap:anywhere}.decitem{display:flex;justify-content:space-between;align-items:center;gap:10px}.decopt,#decEmpf,#decFehlt,#decProg,#sheet h1,#sheet label,#sheet p{overflow-wrap:anywhere}.deckrit{flex-wrap:nowrap}.deckrit input{flex:1;min-width:0}.deckrit select{width:auto;flex:0 0 64px}.decpkt label,.decsz label{flex:1 1 100px;min-width:0}.finitem button{flex:none}label.chk{display:flex;gap:8px;align-items:center}label.chk input{width:auto}input[type=checkbox],input[type=radio]{width:auto;flex:none;margin:0 8px 0 0;vertical-align:middle}label:not(.chip):not(.chk):has(>input[type=checkbox]:first-child){display:flex;align-items:flex-start}label:not(.chip):not(.chk):has(>input[type=checkbox]:first-child)>input{margin-top:3px}.mk{display:inline-block;font-size:11px;font-weight:600;line-height:16px;padding:0 6px;border-radius:8px;vertical-align:1px;background:var(--soft);color:var(--mut)}.mk-f{color:var(--ok,#2e7d32)}.mk-e{color:var(--acc,var(--tx))}.bp2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end}.bp2>div{min-width:0}.bp2 input{min-width:0;width:100%;box-sizing:border-box}
+/* ab 2.46: iOS-Safari gibt Datums- und Uhrzeitfeldern mit nativer Darstellung eine eigene Mindestbreite und ignoriert width:100% –
+   Ursache der Überschneidung „Uhrzeit“/„Reels pro Monat“ im Markenprofil auf dem iPhone. Native Darstellung aus (Auswahlrad bleibt),
+   feste Mindesthöhe (leere Felder fallen sonst zusammen); auf schmalen Bildschirmen Felder untereinander. */
+input[type=date],input[type=time]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;min-height:46px;box-sizing:border-box}
+input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and-time-value{text-align:left}
+@media (max-width:480px){.bp2{grid-template-columns:minmax(0,1fr)}}
 .testbar{background:#b45309;color:#fff;font-weight:700;font-size:14px;text-align:center;border-radius:14px;padding:8px 10px;margin:0 0 10px}
 /* Design 2.35: Symbole, Kopf, Begrüßung, Fortschritt, Kacheln, Listenzeilen, Gruppen */
 .ic{width:22px;height:22px;flex:none;display:inline-block;vertical-align:middle}
@@ -95,6 +101,11 @@ details.mgrp>summary>.icb{flex:none}details.mgrp>summary .mut{display:block;font
 .kv{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:5px 0;border-bottom:1px solid var(--bd)}
 .kv>span{flex:none}
 .kv>b{text-align:right;font-weight:600;min-width:0;overflow-wrap:anywhere}
+/* ab 2.46: Zahlen nie auseinanderreißen (Praxisfehler „250“ in zwei Zeilen); die Beschriftung bricht stattdessen um */
+.kv>b.zahl{flex:none;white-space:nowrap;overflow-wrap:normal}
+.dec-art{font-size:12px;letter-spacing:.02em;margin-bottom:1px}
+.aufg-art{font-size:13px;margin:-4px 0 8px}
+.kv>span.lbl{flex:1 1 0;min-width:0}
 .agstat{font-size:17px}
 .agstat.ok{color:var(--ok)}
 .agstat.bad,.t-bad{color:var(--bad)}
@@ -145,46 +156,46 @@ details.agd>summary{cursor:pointer;min-height:44px;display:flex;flex-wrap:wrap;a
 <nav id="nav"></nav>
 <div class="sheet" id="sheet" hidden></div>
 <div id="toast"></div>
-<script src="js/config.js?v=2.45.0"></script>
-<script src="js/core.js?v=2.45.0"></script>
-<script src="js/data.js?v=2.45.0"></script>
-<script src="js/metrics.js?v=2.45.0"></script>
-<script src="js/quality.js?v=2.45.0"></script>
-<script src="js/actions.js?v=2.45.0"></script>
-<script src="js/rules.js?v=2.45.0"></script>
-<script src="js/studio.js?v=2.45.0"></script>
-<script src="js/advice.js?v=2.45.0"></script>
-<script src="js/manage.js?v=2.45.0"></script>
-<script src="js/render.js?v=2.45.0"></script>
-<script src="js/prompts.js?v=2.45.0"></script>
-<script src="js/aitest.js?v=2.45.0"></script>
-<script src="js/icons.js?v=2.45.0"></script>
-<script src="js/views.js?v=2.45.0"></script>
-<script src="js/studio-view.js?v=2.45.0"></script>
-<script src="js/diag.js?v=2.45.0"></script>
-<script src="js/sync.js?v=2.45.0"></script>
-<script src="js/autonomy.js?v=2.45.0"></script>
-<script src="js/kpi.js?v=2.45.0"></script>
-<script src="js/finance.js?v=2.45.0"></script>
-<script src="js/decide.js?v=2.45.0"></script>
-<script src="js/lage.js?v=2.45.0"></script>
-<script src="js/monat.js?v=2.45.0"></script>
-<script src="js/woche.js?v=2.45.0"></script>
-<script src="js/playbook.js?v=2.45.0"></script>
-<script src="js/profile.js?v=2.45.0"></script>
-<script src="js/kontext.js?v=2.45.0"></script><script src="js/faehig.js?v=2.45.0"></script>
-<script src="js/assistant.js?v=2.45.0"></script>
-<script src="js/memory.js?v=2.45.0"></script>
-<script src="js/insights.js?v=2.45.0"></script>
-<script src="js/ursachen.js?v=2.45.0"></script>
-<script src="js/loesung.js?v=2.45.0"></script><script src="js/strategie.js?v=2.45.0"></script><script src="js/lauf.js?v=2.45.0"></script>
-<script src="js/incident.js?v=2.45.0"></script>
-<script src="js/agent.js?v=2.45.0"></script>
-<script src="js/auftraege.js?v=2.45.0"></script>
-<script src="js/daten.js?v=2.45.0"></script>
-<script src="js/chat.js?v=2.45.0"></script>
-<script src="js/voice.js?v=2.45.0"></script>
-<script src="js/maildraft.js?v=2.45.0"></script>
-<script src="js/app.js?v=2.45.0"></script>
+<script src="js/config.js?v=2.46.0"></script>
+<script src="js/core.js?v=2.46.0"></script>
+<script src="js/data.js?v=2.46.0"></script>
+<script src="js/metrics.js?v=2.46.0"></script>
+<script src="js/quality.js?v=2.46.0"></script>
+<script src="js/actions.js?v=2.46.0"></script>
+<script src="js/rules.js?v=2.46.0"></script>
+<script src="js/studio.js?v=2.46.0"></script>
+<script src="js/advice.js?v=2.46.0"></script>
+<script src="js/manage.js?v=2.46.0"></script>
+<script src="js/render.js?v=2.46.0"></script>
+<script src="js/prompts.js?v=2.46.0"></script>
+<script src="js/aitest.js?v=2.46.0"></script>
+<script src="js/icons.js?v=2.46.0"></script>
+<script src="js/views.js?v=2.46.0"></script>
+<script src="js/studio-view.js?v=2.46.0"></script>
+<script src="js/diag.js?v=2.46.0"></script>
+<script src="js/sync.js?v=2.46.0"></script>
+<script src="js/autonomy.js?v=2.46.0"></script>
+<script src="js/kpi.js?v=2.46.0"></script>
+<script src="js/finance.js?v=2.46.0"></script>
+<script src="js/decide.js?v=2.46.0"></script>
+<script src="js/lage.js?v=2.46.0"></script>
+<script src="js/monat.js?v=2.46.0"></script>
+<script src="js/woche.js?v=2.46.0"></script>
+<script src="js/playbook.js?v=2.46.0"></script>
+<script src="js/profile.js?v=2.46.0"></script>
+<script src="js/kontext.js?v=2.46.0"></script><script src="js/faehig.js?v=2.46.0"></script>
+<script src="js/assistant.js?v=2.46.0"></script>
+<script src="js/memory.js?v=2.46.0"></script>
+<script src="js/insights.js?v=2.46.0"></script>
+<script src="js/ursachen.js?v=2.46.0"></script>
+<script src="js/loesung.js?v=2.46.0"></script><script src="js/strategie.js?v=2.46.0"></script><script src="js/lauf.js?v=2.46.0"></script>
+<script src="js/incident.js?v=2.46.0"></script>
+<script src="js/agent.js?v=2.46.0"></script>
+<script src="js/auftraege.js?v=2.46.0"></script><script src="js/uebersicht.js?v=2.46.0"></script>
+<script src="js/daten.js?v=2.46.0"></script>
+<script src="js/chat.js?v=2.46.0"></script>
+<script src="js/voice.js?v=2.46.0"></script>
+<script src="js/maildraft.js?v=2.46.0"></script>
+<script src="js/app.js?v=2.46.0"></script>
 </body>
 </html>

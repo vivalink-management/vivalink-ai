@@ -33,7 +33,6 @@ function brandMissing() {
   const b = S.studio.brand,
     m = [];
   if (!b.region) m.push("Region");
-  if (!b.signup) m.push("Anmeldeweg");
   if (!b.colorsConfirmed) m.push("Farben bestätigen");
   return m;
 }
@@ -52,6 +51,7 @@ function vStudio() {
 ${miss.length ? `<div class="card rec warn">Markenprofil vervollständigen: ${miss.join(", ")}. Ohne diese Angaben verweisen Beiträge nur auf die Website.<div class="row" style="margin-top:6px"><button class="s p" data-a="stBrand">Jetzt ergänzen</button></div></div>` : ""}
 <div class="row sp"><button class="s" data-a="stMonth" data-id="-1">‹</button><h2 style="margin:0">${monthName(ym)}</h2><button class="s" data-a="stMonth" data-id="1">›</button></div>
 ${monthOverview(ym, all)}
+${typeof ueberarbeitungenHtml === "function" ? ueberarbeitungenHtml() : ""}
 <div class="chips">${Object.keys(FILTERS).map((k) => `<button class="${stFilter === k ? "on" : ""}" data-a="stFilter" data-id="${k}">${FILTERS[k]}</button>`).join("")}</div>
 <div class="card"><b>Monatsplan</b><div class="mut">${slots ? slots + " freie Termine" : "Alle Termine sind belegt"}${P.filter((p) => p.status !== "abgelehnt").length ? " (" + P.filter((p) => p.status !== "abgelehnt").length + " Beiträge geplant)" : ""} (${S.studio.settings.perWeek} pro Woche, ${S.studio.settings.days.map((d) => WD[d]).join("/")}, ${S.studio.settings.time} Uhr). Die KI schreibt alle Beiträge mit Captions, Hashtags und Folientexten; die App gestaltet die Grafiken.</div>
 ${(() => {
@@ -157,7 +157,7 @@ ${ph ? `<button class="s" data-a="stPhotoDel">Foto entfernen</button>` : ""}</di
 )}
 ${panel(
   "termin",
-  `<div class="row"><div style="flex:1"><label>Datum</label><input type="date" id="pe-date" value="${esc(p.date)}"></div><div style="flex:1"><label>Uhrzeit</label><input type="time" id="pe-time" value="${esc(p.time)}"></div></div>
+  `<div class="bp2"><div><label for="pe-date">Datum</label><input type="date" id="pe-date" value="${esc(p.date)}"></div><div><label for="pe-time">Uhrzeit</label><input type="time" id="pe-time" value="${esc(p.time)}"></div></div>
 <label>Bereich</label><select id="pe-pillar">${PILLARS.map((q) => `<option value="${q.id}" ${q.id === p.pillar ? "selected" : ""}>${esc(q.name)}</option>`).join("")}</select>
 <label>Interner Titel</label><input id="pe-title" value="${esc(p.title)}">
 <label><input type="checkbox" id="pe-confirmed" ${p.confirmed ? "checked" : ""} style="width:auto;margin-right:6px">Angaben geprüft: Rückblicke und Erfahrungen stammen von mir und stimmen</label>
@@ -333,7 +333,9 @@ function brandSheet() {
   const col = (k, n) => `<div style="flex:1;min-width:30%"><label>${n}</label><input type="color" id="bc-${k}" value="${esc(c[k])}" style="height:44px;padding:3px"><div class="mut">${esc(c[k])}</div></div>`;
   sheet(`<h1>Markenprofil</h1><p class="mut">Diese Angaben nutzt die KI für alle Beiträge. Sie bleiben in deinen App-Daten und gelangen nicht in den öffentlichen Programmcode.</p>
 <label>Region (z. B. Stadt und Umgebung)</label><input id="bp-region" value="${esc(b.region)}">
-<label>So meldet man sich an (genauer Weg, z. B. „Registrierung über vivalink.me“)</label><input id="bp-signup" value="${esc(b.signup)}">
+<label for="bp-signup">So meldet man sich an (genauer Weg)</label><input id="bp-signup" value="${esc(b.signup)}">
+<label for="bp-signupst">Stand dieses Anmeldewegs</label><select id="bp-signupst">${Object.entries(SIGNUP_STATUS).map(([k, n]) => `<option value="${k}" ${(b.signupStatus || "offen") === k ? "selected" : ""}>${n}</option>`).join("")}</select>
+<p class="mut" style="margin-top:-6px" id="bp-signuphint">${signupOk(b) ? "Beiträge dürfen diesen Weg nennen." : "Bis zur Bestätigung nennen Beiträge keinen Anmelde- oder Downloadweg, nur die Website."}</p>
 <label>Website</label><input id="bp-website" value="${esc(b.website)}">
 <label>Instagram-Kontoname (z. B. @…)</label><input id="bp-handle" value="${esc(b.handle)}">
 <label>Feste Hashtags (optional)</label><input id="bp-tags" value="${esc(b.hashtags)}">
@@ -421,6 +423,12 @@ async function studioAction(a, id, b) {
     await save();
     render();
     postSheet(q.id);
+  } else if (a === "stRevOk") {
+    // ab 2.46: vorbereitete Überarbeitung übernehmen (nur durch dich; bleibt Entwurf)
+    const r = await ueberarbeitungUebernehmen(id);
+    if (r.ok) await save();
+    render();
+    toast(r.ok ? "Überarbeitung übernommen – weiterhin Entwurf" : r.error);
   } else if (a === "stApproveReady") {
     const R = livePosts().filter((x) => postReady(x) && x.date && x.date <= addDays(today(), 14));
     if (window._sar !== R.length) {
@@ -540,6 +548,7 @@ async function studioAction(a, id, b) {
       st = S.studio.settings;
     bb.region = val("bp-region").trim();
     bb.signup = val("bp-signup").trim();
+    bb.signupStatus = SIGNUP_STATUS[val("bp-signupst")] ? val("bp-signupst") : "offen";
     bb.website = val("bp-website").trim() || "vivalink.me";
     bb.handle = val("bp-handle").trim();
     bb.hashtags = val("bp-tags").trim();

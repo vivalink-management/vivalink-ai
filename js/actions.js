@@ -121,6 +121,8 @@ async function act(name, by, fn) {
     return r;
   } catch (e) {
     logAction(name, by, false, e.message, m.grant);
+    // ab 2.46: fehlgeschlagene interne Aktion als Fehlerkennung für den Fehlerkreislauf (nur Aktionsname und Fehlerart)
+    if (typeof logEvent === "function") logEvent("error", "aktion.fehler", name + ": " + ((e && (e.message || e.name)) || "ohne Meldung"));
     throw e;
   } finally {
     if (m.grant) GRANT_PENDING[m.grant]--;
