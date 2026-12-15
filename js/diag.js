@@ -49,6 +49,13 @@ function recLine(coll, r, mid) {
   if (coll === "meetup") return `${esc(r.place || "Ort fehlt")} <span class="mut">· ${r.date ? fmt(r.date) : "Datum fehlt"}${r.goal !== "" && r.goal != null ? " · Ziel " + esc(r.goal) : ""}</span>`;
   return "";
 }
+/* ab 2.45: der aktuelle Eintrag gehört in die Entscheidung, wenn er seit der Erkennung erneut geändert wurde */
+function cfNeuesterHtml(c) {
+  const cur = typeof cfAktuell === "function" ? cfAktuell(c) : null;
+  const ku = (c.kept && c.kept.updatedAt) || 0;
+  if (!cur || !cur.updatedAt || cur.updatedAt <= ku) return "";
+  return `<div class="cf-neu"><span class="mut">Neuester Stand (geändert ${whenDe(cur.updatedAt)} – nach der Erkennung):</span> ${recLine(c.coll, cur, c.mid) || ""}<div class="mut">„So lassen“ behält diesen neuesten Stand. Eine ältere Version überschreibt nie einen neueren Wert.</div></div>`;
+}
 function conflictHtml(c) {
   const when = new Date(c.at).toLocaleDateString("de-DE");
   if (c.kind === "fork") {
@@ -62,7 +69,7 @@ function conflictHtml(c) {
       })
       .join("")}<button class="s" data-a="cfx" data-id="${esc(c.id)}" data-v="both">Beide als getrennte Einträge behalten</button></div>`;
   }
-  return `<div class="card rec warn" data-conflict="${esc(c.id)}"><b>${COLL[c.coll] || esc(c.coll)}: unterschiedlich geändert</b><div class="mut">erkannt ${when}</div><div><span class="mut">Gilt jetzt${c.kept && c.kept.updatedAt ? " (geändert " + whenDe(c.kept.updatedAt) + ")" : ""}:</span> ${recLine(c.coll, c.kept, c.mid) || '<span class="mut">(keine Anzeige möglich)</span>'}</div><div><span class="mut">Andere Version${c.other && c.other.updatedAt ? " (geändert " + whenDe(c.other.updatedAt) + ")" : ""}:</span> ${recLine(c.coll, c.other, c.mid) || '<span class="mut">(keine Anzeige möglich)</span>'}</div><div class="cf-diff"><span class="mut">Unterschiede:</span><br>${diffText(c.coll, c.kept, c.other)}</div><div class="row" style="margin-top:6px"><button class="s" data-a="cfx" data-id="${esc(c.id)}" data-v="keep">So lassen</button><button class="s p" data-a="cfx" data-id="${esc(c.id)}" data-v="other">Andere Version übernehmen</button></div></div>`;
+  return `<div class="card rec warn" data-conflict="${esc(c.id)}"><b>${COLL[c.coll] || esc(c.coll)}: unterschiedlich geändert</b><div class="mut">erkannt ${when}</div><div><span class="mut">Gilt jetzt${c.kept && c.kept.updatedAt ? " (geändert " + whenDe(c.kept.updatedAt) + ")" : ""}:</span> ${recLine(c.coll, c.kept, c.mid) || '<span class="mut">(keine Anzeige möglich)</span>'}</div><div><span class="mut">Andere Version${c.other && c.other.updatedAt ? " (geändert " + whenDe(c.other.updatedAt) + ")" : ""}:</span> ${recLine(c.coll, c.other, c.mid) || '<span class="mut">(keine Anzeige möglich)</span>'}</div><div class="cf-diff"><span class="mut">Unterschiede:</span><br>${diffText(c.coll, c.kept, c.other)}</div>${cfNeuesterHtml(c)}<div class="row" style="margin-top:6px"><button class="s" data-a="cfx" data-id="${esc(c.id)}" data-v="keep">So lassen</button><button class="s p" data-a="cfx" data-id="${esc(c.id)}" data-v="other">Andere Version übernehmen</button></div></div>`;
 }
 
 /* ---------- Backup prüfen / Import-Vorschau ---------- */
@@ -263,6 +270,10 @@ function darstellungMessen(doc, win, h, ort) {
     seitenzoom: vv ? Math.round(vv.scale * 1000) / 1000 : 1,
     modus: standalone ? "Home-Bildschirm-App" : "Browser",
     sicher: safe,
+    randstreifen: (() => {
+      const k = doc.getElementById ? doc.getElementById("kopfrand") : null;
+      return k ? Math.round(k.getBoundingClientRect().height) + " Punkte (fest, deckend)" : "fehlt";
+    })(),
     titel: r && r.width ? "x " + r.left.toFixed(2) + ", y " + r.top.toFixed(2) + ", " + r.width.toFixed(2) + "×" + r.height.toFixed(2) : "nicht gefunden",
     schrift: cs ? cs.fontWeight + " " + cs.fontSize + " / " + cs.lineHeight + " · " + cs.fontFamily.split(",")[0] : "",
     stil,
@@ -282,7 +293,7 @@ function darstellungMessen(doc, win, h, ort) {
   D.ursachen = U;
   return D;
 }
-const darstellungText = (D) => ["Darstellung:", "- Gemessen: " + (D.gemessen ? "ja, " + D.ort : "nein – keine Aussage zur Ursache"), "- Gerät: " + D.geraet, "- Fenster: " + D.fenster, "- Seitenzoom: " + D.seitenzoom, "- Modus: " + D.modus, "- Sicherer Bereich oben: " + D.sicher, "- Titel: " + D.titel, "- Schrift: " + D.schrift, "- Grafikebenen: " + (D.ebenen.join("; ") || "keine"), "- Stil: " + ((D.stil || []).join(", ") || "Standard"), "- Überlagerung: " + (D.ueber || "keine"), ...D.ursachen.map((u) => "- Befund: " + u.t)];
+const darstellungText = (D) => ["Darstellung:", "- Gemessen: " + (D.gemessen ? "ja, " + D.ort : "nein – keine Aussage zur Ursache"), "- Gerät: " + D.geraet, "- Fenster: " + D.fenster, "- Seitenzoom: " + D.seitenzoom, "- Modus: " + D.modus, "- Sicherer Bereich oben: " + D.sicher, "- Randstreifen oben: " + D.randstreifen, "- Titel: " + D.titel, "- Schrift: " + D.schrift, "- Grafikebenen: " + (D.ebenen.join("; ") || "keine"), "- Stil: " + ((D.stil || []).join(", ") || "Standard"), "- Überlagerung: " + (D.ueber || "keine"), ...D.ursachen.map((u) => "- Befund: " + u.t)];
 function darstellungHtml(D) {
   return `<h2>Darstellung prüfen</h2><div class="card" id="darstellung">${D.ursachen.map((u) => `<div class="rec ${u.k}" style="margin:4px 0">${esc(u.t)}</div>`).join("")}<div class="mut" style="margin-top:6px">Gerät ${esc(D.geraet)} · ${esc(D.modus)} · Seitenzoom ${esc(D.seitenzoom)} · Titel ${esc(D.titel)}</div>
 <div class="mut" style="margin-top:6px">Die Vergleichszeilen hier liegen in diesem Fenster (eigene Ebene) – sie können schärfer wirken als der Titel, ohne etwas zu beweisen. Aussagekräftig ist nur der Vergleich direkt auf der Startseite unter dem echten Titel.</div><button class="p" data-a="dsVergleich" style="margin-top:8px">Vergleich auf der Startseite</button></div>`;

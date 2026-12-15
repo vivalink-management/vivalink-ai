@@ -101,8 +101,8 @@ const CYCLE = [
   ["massnahmen", "Maßnahmen entwickeln"],
   ["entwuerfe", "Entwürfe erstellen"],
   ["freigaben", "Freigaben einholen"],
-  ["ausfuehren", "Freigegebenes ausführen"],
-  ["pruefen", "Ergebnisse prüfen"],
+  ["ausfuehren", "Freigegebene Instagram-Beiträge (veröffentlichst du)"],
+  ["pruefen", "Maßnahmen zur Auswertung fällig"],
   ["lauf", "Management-Lauf: erledigen, vorbereiten, Ergebnis prüfen"],
 ];
 let CYCLE_BUSY = null;
@@ -163,9 +163,12 @@ async function cycleOnce(reason, T) {
   }
   // 9. ab 2.39: Management-Lauf beim Öffnen (höchstens alle 6 Stunden; Not-Aus und Wiederholungsschutz im Lauf selbst)
   if (T === S && typeof laufBeimStart === "function") {
-    const L = await laufBeimStart().catch(() => null);
-    if (L) step("lauf", L.erledigt.length, L.erledigt.length + " erledigt · " + L.vorbereitet.length + " freigabebereit · " + L.wartet.length + " warten auf Angaben" + (L.notaus ? " · Not-Aus: nichts ausgeführt" : ""));
-    else step("lauf", null, "vor Kurzem gelaufen (höchstens alle 6 Stunden)");
+    // ab 2.45: manuell („Jetzt durchlaufen“) und nach neuer Freigabe ohne 6-Stunden-Sperre; Ergebnisart immer sichtbar
+    const L = await laufBeimStart(reason).catch((e) => ({ fehler: e }));
+    const uhr = (ms) => new Date(ms).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+    if (L && L.gesperrt) step("lauf", null, LAUF_ART.zeitsperre + ": automatischer Lauf zuletzt um " + uhr(L.last.at) + " (" + (L.last.art ? LAUF_ART[L.last.art] || L.last.art : "ohne Angabe") + "), nächster frühestens " + uhr(L.bis) + " – „Jetzt durchlaufen“ läuft sofort");
+    else if (L && L.fehler) step("lauf", null, LAUF_ART.fehler + ": " + str(L.fehler.message || L.fehler, 80));
+    else if (L) step("lauf", L.wiederholt ? null : L.erledigt.length, LAUF_ART[L.art] + " · " + L.erledigt.length + " erledigt" + (L.erledigt.some((x) => x.kat) ? " (davon " + L.erledigt.filter((x) => x.kat).length + " mit Kategorie-Freigabe)" : "") + " · " + L.vorbereitet.length + " freigabebereit · " + L.wartet.length + " warten auf Angaben" + (L.blockiert.length ? " · " + L.blockiert.length + " blockiert (Freigabe/Kontingent)" : "") + (L.notaus ? " · Not-Aus: nichts ausgeführt" : ""));
   }
   await kvPut("cycle-last", rep);
   return rep;
@@ -504,7 +507,12 @@ async function autonomyAction(a, id) {
     const r = await act("grant.manage", "gruender", () => addGrant(id, addDays(today(), tage), 20, "woche"));
     if (!r.ok) return toast(r.error);
     await save();
-    toast("Kategorie eingeschaltet – jederzeit widerrufbar");
+    // ab 2.45: gezielte Prüfung der jetzt erlaubten Arbeit sofort (nicht erst beim nächsten Öffnen nach 6 Stunden)
+    const L = typeof laufNachFreigabe === "function" ? await laufNachFreigabe().catch(() => null) : null;
+    const k = L ? L.erledigt.filter((x) => x.kat === id).length : 0;
+    if (L) await save();
+    render();
+    toast("Kategorie eingeschaltet – " + (L ? (k ? k + " vorbereitete Arbeit(en) sofort selbst übernommen" : "geprüft: zurzeit nichts in dieser Kategorie zu erledigen") : "Prüfung beim nächsten Lauf") + " · jederzeit widerrufbar");
     return autonomySheet();
   }
   if (a === "auRevoke") {

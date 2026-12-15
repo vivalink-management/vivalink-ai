@@ -72,7 +72,13 @@ let LAUF_BUSY = null;
 /* Fingerabdruck des Datenstands (ohne Chat): gleicher Stand → gleiche Arbeit → kein zweiter Lauf */
 function laufStand(T = S) {
   const mx = (L) => (L || []).reduce((m, x) => Math.max(m, x.updatedAt || 0), 0);
-  return [mx(T.tasks), mx(T.memory), T.studio ? mx(T.studio.posts) : 0, mx(T.metrics), mx(T.fin), (T.tasks || []).length, (T.memory || []).length, T.studio ? T.studio.posts.length : 0].join(":");
+  // ab 2.45: aktive Kategorie-Freigaben gehören zum Stand – nach dem Einschalten ist neue Arbeit erlaubt, auch wenn sich an den
+  // Daten nichts geändert hat (vorher galt ein Lauf direkt nach dem Einschalten als „nichts geändert“)
+  return [mx(T.tasks), mx(T.memory), T.studio ? mx(T.studio.posts) : 0, mx(T.metrics), mx(T.fin), (T.tasks || []).length, (T.memory || []).length, T.studio ? T.studio.posts.length : 0, laufFreigabeStand(T)].join(":");
+}
+function laufFreigabeStand(T = S) {
+  const t = today();
+  return (T.grants || []).filter((g) => /^kat\./.test(g.action) && !g.revokedAt && g.until >= t).map((g) => g.action + "@" + g.until).sort().join(",");
 }
 /* Rückblick-Entwurf ohne Beleg für ein durchgeführtes Meetup? (Entwurf ≠ Beleg; Veröffentlichungstag ≠ Meetup-Termin) */
 function laufRueckblickUnbelegt(p) {
@@ -97,7 +103,7 @@ async function managementLauf(opt = {}, T = S) {
 async function laufOnce(opt, T) {
   const now = Date.now(),
     t = today();
-  const R = { at: now, erledigt: [], angefordert: [], entwickelt: [], vorbereitet: [], wartet: [], technisch: [], nichtErlaubt: [], unnoetig: [], pruefung: [], wirksam: [], notaus: false, wiederholt: false };
+  const R = { at: now, by: opt.by || "chat", erledigt: [], angefordert: [], entwickelt: [], vorbereitet: [], wartet: [], technisch: [], nichtErlaubt: [], unnoetig: [], pruefung: [], wirksam: [], fehler: [], blockiert: [], notaus: false, wiederholt: false };
   const stand0 = laufStand(T);
   const last = (await kvGet("lauf-last").catch(() => null)) || null;
   if (!opt.force && last && last.stand === stand0 && now - last.at < LAUF_ABSTAND) {
@@ -218,7 +224,10 @@ async function laufOnce(opt, T) {
           return { ok: n > 0, n, detail: GRANTABLE[kat].n + ": " + str(x.t, 60) + " (" + n + " geändert)" };
         });
         if (!r || !r.ok) {
-          if (r && r.refused) x.d += " – Kategorie-Freigabe greift nicht: " + r.error;
+          // ab 2.45: Grund sichtbar machen – Freigabe/Kontingent fehlt (blockiert) oder technisch fehlgeschlagen
+          if (r && r.refused) (x.d += " – Kategorie-Freigabe greift nicht: " + r.error), R.blockiert.push({ t: x.t, d: r.error, kat });
+          else if (r && r.ok === false && r.error) R.fehler.push({ t: x.t, d: r.error });
+          else if (r && r.ok === false) R.unnoetig.push({ t: x.t, d: "nichts mehr zu ändern – bereits erledigt" });
           continue;
         }
         FIND_MEMO = null;
@@ -263,18 +272,44 @@ async function laufOnce(opt, T) {
   if (neu.length) R.pruefung.push("Neu aufgetreten: " + neu.map((f) => "„" + f.title + "“").join(", ") + ".");
   R.undo = undo;
   R.stand = laufStand(T);
+  R.art = laufArt(R);
   const kurz = { erledigt: R.erledigt.length, vorbereitet: R.vorbereitet.length, wartet: R.wartet.length };
+  LAUF_ZULETZT = R;
   if (!R.wiederholt) {
     logAction("lauf.run", opt.by || "chat", true, "erledigt " + kurz.erledigt + ", vorbereitet " + kurz.vorbereitet + ", wartet " + kurz.wartet + (R.notaus ? " (Not-Aus)" : ""));
-    await kvPut("lauf-last", { at: now, stand: R.stand, ...kurz });
+    await kvPut("lauf-last", { at: now, stand: R.stand, by: R.by, art: R.art, ...kurz });
   }
   return R;
+}
+/* ab 2.45: Ergebnis des letzten Laufs dieser Sitzung (z. B. der gezielten Prüfung nach dem Einschalten einer Kategorie) */
+let LAUF_ZULETZT = null;
+/* ab 2.45: Ergebnisart eines Laufs – ein übersprungener Lauf erscheint nie als ausgeführter Lauf */
+const LAUF_ART = {
+  vollstaendig: "Vollständig ausgeführt",
+  teilweise: "Teilweise ausgeführt",
+  nichts: "Nichts zu erledigen",
+  zeitsperre: "Übersprungen (Zeitsperre)",
+  freigabe: "Blockiert: fehlende Freigabe",
+  info: "Blockiert: fehlende Informationen",
+  notaus: "Blockiert: Not-Aus",
+  fehler: "Technisch fehlgeschlagen",
+};
+function laufArt(R) {
+  if (R.wiederholt) return "zeitsperre";
+  if (R.notaus) return "notaus";
+  const n = R.erledigt.length,
+    offen = R.vorbereitet.length + R.blockiert.length + R.fehler.length;
+  if (R.fehler.length && !n) return "fehler";
+  if (n) return offen ? "teilweise" : "vollstaendig";
+  if (R.vorbereitet.length || R.blockiert.length) return "freigabe";
+  if (R.wartet.length) return "info";
+  return "nichts";
 }
 /* Bericht als Chat-Blöcke (kurz, gegliedert, ohne Wiederholung bekannter Listen) */
 function laufBloecke(R) {
   const B = [];
   const n = R.erledigt.length;
-  B.push({ k: "h", t: "Management-Lauf " + new Date(R.at).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) });
+  B.push({ k: "h", t: "Management-Lauf " + new Date(R.at).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) + " – " + LAUF_ART[R.art || laufArt(R)] });
   B.push({ k: "fakt", t: (R.notaus ? "Not-Aus aktiv: nur analysiert. " : "") + pl(n, "Arbeit", "Arbeiten") + " ausgeführt und geprüft, " + (R.angefordert.length ? R.angefordert.length + " angefordert (Ergebnis steht aus), " : "") + pl(R.entwickelt.length, "Lösung", "Lösungen") + " entwickelt, " + pl(R.vorbereitet.length, "Lösung", "Lösungen") + " freigabebereit, " + R.wartet.length + " " + (R.wartet.length === 1 ? "Punkt wartet" : "Punkte warten") + " auf Angaben von dir." });
   // ab 2.43: Ergebnisse und Entscheidungen zuerst; Grenzen, Technisches und Unnötiges als aufklappbare Einzelheiten
   const DETAIL = new Set(["nichtErlaubt", "technisch", "unnoetig"]);
@@ -350,9 +385,21 @@ function laufUndo(u) {
   }
   return n;
 }
-/* Beim Öffnen der App: Lauf ohne Chat (nur Stufe 0/1), höchstens alle 6 Stunden – kein Bericht, nur Protokoll */
-async function laufBeimStart() {
+/* Beim Öffnen der App: Lauf ohne Chat, höchstens alle 6 Stunden – kein Bericht, nur Protokoll.
+   ab 2.45: Ursache des Praxisfehlers (15.12.): „Jetzt durchlaufen“ nach dem Einschalten von Kategorie-Freigaben wurde ebenfalls
+   von der 6-Stunden-Sperre des automatischen Starts blockiert. Jetzt gilt die Sperre nur für den automatischen Start.
+   Ein manueller Lauf und eine geänderte Freigabelage laufen sofort; Doppelausführung verhindern weiterhin die Warteschlange
+   (managementLauf) und der Datenstand-Schutz (gleicher Stand inkl. Freigaben innerhalb von 10 Minuten → nichts doppelt). */
+const LAUF_SPERRE = 6 * 3600e3;
+async function laufBeimStart(reason = "start") {
   const last = (await kvGet("lauf-last").catch(() => null)) || null;
-  if (last && Date.now() - last.at < 6 * 3600e3) return null;
-  return managementLauf({ by: "auto" });
+  const manuell = reason === "manuell" || reason === "freigabe";
+  const neueFreigabe = !!last && laufFreigabeStand(S) !== laufFreigabeAus(last.stand);
+  if (!manuell && !neueFreigabe && last && Date.now() - last.at < LAUF_SPERRE) return { gesperrt: true, last, bis: last.at + LAUF_SPERRE };
+  return managementLauf({ by: manuell ? reason : neueFreigabe ? "freigabe" : "auto" });
+}
+const laufFreigabeAus = (stand) => String(stand || "").split(":").slice(8).join(":");
+/* ab 2.45: gezielte Prüfung direkt nach dem Einschalten einer Kategorie (nur Stufe 0/1 und die eingeschalteten Kategorien) */
+async function laufNachFreigabe() {
+  return managementLauf({ by: "freigabe" });
 }

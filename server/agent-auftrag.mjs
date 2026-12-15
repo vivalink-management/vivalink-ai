@@ -940,14 +940,20 @@ async function erfahrungAuswerten(c, st) {
   const M = ((await c.store.getMeta(mk, c.now)) || { v: [] }).v;
   // ab 1.8.0: ehrliche Bewertungsstufen – keine Maßnahme gilt ohne gemessene Wirkung als unwirksam:
   // nicht umgesetzt (Entscheidung offen/abgelehnt) · umgesetzt, noch nicht bewertbar · zu wenig Daten · wirksam · unwirksam
-  const res = { wirksam: 0, unwirksam: 0, offen: 0, nichtUmgesetzt: 0, zuWenigDaten: 0, geprueft: 0 };
+  const res = { wirksam: 0, unwirksam: 0, offen: 0, nichtUmgesetzt: 0, zuWenigDaten: 0, geprueft: 0, korrigiert: 0 };
   const bleibt = [];
   let bewertet = (((await c.store.getMeta("massnahmen:bewertet", c.now)) || {}).v || []).slice(-40);
   // Korrektur früherer Bewertungen (bis 1.7.0): „unwirksam“ ohne angenommene Entscheidung war nie umgesetzt
+  // ab 1.10.0 für alle Arten: Ursache „6 geprüft: 0 wirksam, 6 unwirksam“ – Hinweise ohne Entscheidung (z. B. Sicherheits-
+  // Kopfzeilen der Webseite, die nur du bzw. der Anbieter ändern kannst) galten sofort als „unwirksam“, sobald der Befund noch
+  // bestand. Umgesetzt war aber nichts. Diese Bewertungen werden nachvollziehbar korrigiert (Grund bleibt sichtbar).
   for (const b of bewertet)
-    if (b.wirkung === "unwirksam" && !b.korrigiert && b.typ === "zf_befund") {
+    if (b.wirkung === "unwirksam" && !b.korrigiert) {
       const E = b.schluessel ? ((await c.store.getMeta("massnahme:entscheidung:" + b.schluessel, c.now)) || {}).v : null;
-      if (!E || E.entscheidung !== "angenommen") Object.assign(b, { wirkung: "nicht_umgesetzt", korrigiert: true, grund: "bis 1.7.0 fälschlich „unwirksam“: Vorschlag wurde nie angenommen bzw. umgesetzt" });
+      if (!E || E.entscheidung !== "angenommen") {
+        Object.assign(b, { wirkung: "nicht_umgesetzt", korrigiert: true, vorher: "unwirksam", grund: (b.typ === "zf_befund" ? "bis 1.7.0" : "bis 1.9.0") + " fälschlich „unwirksam“: Umsetzung war nie belegt (Vorschlag nicht angenommen bzw. Hinweis nicht umgesetzt)" });
+        res.korrigiert++;
+      }
     }
   for (const m of M) {
     const b = await wirkungBewerten(c, st, m);
@@ -982,7 +988,7 @@ async function erfahrungAuswerten(c, st) {
     if ((D.abgelehnt || 0) >= 3 && D.abgelehnt > 2 * (D.angenommen || 0)) anpassung[t] = { zurueck: true, grund: D.abgelehnt + "× abgelehnt, " + (D.angenommen || 0) + "× angenommen" };
   }
   await c.store.putMeta("lernen:anpassung", anpassung, c.now + 400 * 864e5);
-  return { at: c.now, arten, massnahmen: res, bewertet: bewertet.slice(-10), falscheAnnahmen: falsch, wiederholteProbleme: wiederholt, schwaechen, claude, entscheidungen, anpassung, kurz: res.geprueft + " Maßnahme(n) geprüft: " + res.wirksam + " nachweislich wirksam, " + res.unwirksam + " nachweislich unwirksam, " + res.offen + " umgesetzt/noch nicht bewertbar, " + res.nichtUmgesetzt + " nicht umgesetzt, " + res.zuWenigDaten + " zu wenig Daten" };
+  return { at: c.now, arten, massnahmen: res, bewertet: bewertet.slice(-10), falscheAnnahmen: falsch, wiederholteProbleme: wiederholt, schwaechen, claude, entscheidungen, anpassung, kurz: "Agent-Maßnahmen: " + res.geprueft + " geprüft – " + res.wirksam + " nachweislich wirksam, " + res.unwirksam + " nachweislich unwirksam, " + res.offen + " umgesetzt, noch nicht bewertbar, " + res.nichtUmgesetzt + " nicht umgesetzt, " + res.zuWenigDaten + " keine Datengrundlage" + (res.korrigiert ? " · " + res.korrigiert + " frühere Bewertung(en) „unwirksam“ korrigiert (Umsetzung nie belegt)" : "") };
 }
 /* Wirkung einer Maßnahme mit Begründung. Vorschläge, die eine Entscheidung brauchen, wirken erst nach Annahme;
    bewertet wird frühestens 14 Tage danach und nur mit aktueller Zusammenfassung. */
@@ -997,7 +1003,12 @@ async function wirkungBewerten(c, st, m) {
     if (c.now - E.at < WIRKUNG_FRIST_MS) return { wirkung: "offen", grund: "angenommen am " + new Date(E.at).toISOString().slice(0, 10) + " – Bewertung frühestens nach 14 Tagen" };
   }
   if (m.typ === "zf_befund" && (!st.zf || st.zf.veraltet)) return { wirkung: "zu_wenig_daten", grund: "keine aktuelle freigegebene Zusammenfassung" };
-  const w = P && P.wirkung ? P.wirkung(st, m) : "offen";
+  let w = P && P.wirkung ? P.wirkung(st, m) : "offen";
+  // ab 1.10.0: „nachweislich unwirksam“ nur nach belegter Umsetzung (angenommene Entscheidung, Wartezeit abgelaufen) und mit
+  // Datengrundlage. Ein Hinweis ohne Entscheidung ist nicht belegt umgesetzt; vor dem Marktstart (0 echte Registrierungen) fehlt
+  // die Datengrundlage für strategische Wirkungen.
+  if (w === "unwirksam" && !braucht) return { wirkung: "nicht_umgesetzt", grund: "Umsetzung nicht belegt – der Hinweis liegt bei dir; ohne Umsetzung keine Bewertung als unwirksam" };
+  if (w === "unwirksam" && m.typ === "zf_befund" && ZF_EBENE[m.ausloeser && m.ausloeser.befund] === "strategisch" && !(st.zf && st.zf.kennzahlen && st.zf.kennzahlen.registrierungenEcht > 0)) return { wirkung: "zu_wenig_daten", grund: "vor dem Marktstart (0 bestätigte Registrierungen) keine Datengrundlage für eine Wirkungsaussage" };
   return { wirkung: w, grund: w === "wirksam" ? "Befund besteht nicht mehr" : w === "unwirksam" ? "Befund besteht nach Umsetzung und Wartezeit weiter" : "Wirkung noch nicht messbar" };
 }
 

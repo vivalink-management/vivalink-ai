@@ -111,3 +111,55 @@ ganzen Inhalt vorübergehend 48 Punkte tiefer (nicht gespeichert, „Vergleich b
   angepasst.
 - Wirkt er weiterhin weich → die Lage ist ausgeschlossen; dann entscheiden die Zeilen B–E (Schriftstärke, Ebene,
   Glättung).
+
+## 2.45: Ergebnis der Probe G und dauerhafte Lösung ohne Verschieben der App
+
+**Befund des Gründers auf dem echten iPhone (15.12.2026):**
+- Ohne Probe G steht der Titel 16 Punkte unter der Oberkante und wirkt unscharf.
+- Mit Probe G (48 Punkte tiefer) wirkt er scharf.
+
+Damit ist die **Lage am oberen Rand** als Ursache bestätigt. Schriftstärke oder Glättung sind es nicht, deshalb ist eine
+Änderung des Schriftgewichts keine Lösung.
+
+**Warum der Randstreifen aus 2.43 nie wirkte:**
+- Seine Höhe war `env(safe-area-inset-top) + 4px`, aber nur, wenn ein oberer Sicherheitsbereich vorhanden war.
+- In der Home-Bildschirm-App mit `apple-mobile-web-app-status-bar-style: default` meldet iOS den Sicherheitsbereich
+  als 0. Der Streifen hatte also die Höhe 0.
+- Dass der Titel bei genau 16 Punkten steht (dem normalen Seitenrand), bestätigt das.
+
+**Lösung (2.45):**
+- Neues echtes, festes und deckendes Element `#kopfrand` (erstes Element im `body`, Hintergrund wie die Seite,
+  Ebene 10).
+- Höhe `max(12px, Sicherheitsbereich + Rand)`, also auch ohne Sicherheitsbereich mindestens 12 Punkte.
+- Der Inhalt wird **nicht** verschoben: Der Titel bleibt an seiner Stelle. Gescrollte Inhalte laufen unter dem Streifen
+  hindurch statt unter der Systemkante.
+- Haftende Kopfzeilen (Chat) beginnen unter dem Streifen. Für Sprungmarken gilt `scroll-padding-top`.
+
+**Arbeitshypothese zur Wirkung:**
+- iOS 26 legt im Home-Bildschirm-Modus eine Unschärfe auf den obersten Randbereich, wenn dort kein festes, deckendes
+  Element liegt.
+- Liegt dort ein solches Element, gilt der Effekt diesem Element und nicht dem Text.
+- Öffentlich dokumentiert ist das nicht. Automatisch geprüft ist nur, dass der Streifen vorhanden, deckend und
+  12 Punkte hoch ist, dass er ganz oben liegt und dass der Titel darunter beginnt.
+
+**Was auf dem Gerät zu prüfen bleibt:**
+- Ohne Probe G sollte der Titel jetzt scharf sein.
+- Falls nicht, zeigt Mehr › Diagnose › Darstellung die Zeile „Randstreifen oben: … px“ zur Kontrolle.
+
+## 2.45: Home-Bildschirm-Symbol (altes grünes V)
+
+Geprüft:
+- `apple-touch-icon` (180 px) und die Symbole im Manifest (192/512 px) zeigen seit 2.44 das Original-Logo.
+- Der Service Worker liefert sie mit jeder neuen Version neu aus.
+
+**iOS übernimmt das Symbol aber nur beim Hinzufügen zum Home-Bildschirm** und aktualisiert es danach nicht, auch nicht
+bei neuem Manifest oder Cache. Das liegt nicht an der App und lässt sich aus der Web-App heraus nicht ändern.
+
+Weg ohne Datenverlust:
+1. Die alte App **nicht** löschen.
+2. In Safari die App-Adresse öffnen und „Teilen › Zum Home-Bildschirm“ wählen.
+3. Das neue Symbol einmal mit dem Wiederherstellungscode koppeln (Ende-zu-Ende-Synchronisierung). Daten, Freigaben und
+   Verlauf kommen vom Tresor.
+4. Erst wenn dort alles vollständig ist, das alte Symbol entfernen. Bis dahin funktionieren beide.
+
+Logo, Testversion und Kunden-App sind unverändert.

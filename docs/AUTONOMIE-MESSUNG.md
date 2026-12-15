@@ -72,3 +72,56 @@ Nicht vorgeschlagen werden Kategorie-Freigaben für externe Handlungen, Veröffe
   - Live- und Bereitstellungstests bleiben, wie ihre Abläufe sie aufrufen, in `chromium-desktop`.
 - Gezielt während der Entwicklung: `npm run test:node` (≈ 15 s) bzw. einzelne Dateien.
 - Vor jeder Veröffentlichung läuft weiterhin die vollständige Suite: lokal `npm run test:local`, in CI zusätzlich WebKit und der echte Worker.
+
+## 4. Fähigkeiten (17/7/12/5/13) und Richtlinie (13/9/34/13) – warum die Zahlen verschieden sind (2.45, §7)
+
+Die beiden Übersichten zählen verschiedene Dinge. Beide wurden am 15.12.2026 im Code nachgezählt.
+
+| Übersicht | zählt | Einteilung | Summe |
+|---|---|---|---|
+| Fähigkeiten (Mehr › Autonomie › Fähigkeiten) | sichtbare Fähigkeiten, wie du sie verstehst (z. B. „Fristen ordnen“, „Instagram-Entwürfe aufräumen“) | selbstständig 17 · mit Rückgängig 7 · nur nach Freigabe 12 · technisch nicht möglich 5 · bewusst ausgeschlossen 13 | 54 |
+| Richtlinie (`POLICY`) | einzelne technische Aktionen, die der Code prüft (z. B. `task.write`, `fin.entwurf`, `kat.fristen`) | Stufe 0: 13 · Stufe 1: 9 · Stufe 2 (du oder aktive Kategorie-Freigabe): 34 · verboten: 13 | 69 |
+
+Warum die Zahlen abweichen:
+- **Mehrere Fähigkeiten nutzen dieselbe Aktion.** 37 verschiedene Richtlinien-Einträge werden von Fähigkeiten benutzt.
+- **15 Fähigkeiten brauchen keinen Richtlinien-Eintrag**, weil sie nur lesen oder analysieren. Sie sind ausdrücklich
+  eingeordnet, technisch Unmögliches als „technisch“.
+- **32 Richtlinien-Einträge haben keine eigene Fähigkeit.** Das sind Einstellungen und Technik, z. B. Sync-Kopplung
+  oder Agent-Not-Aus.
+- **Stufe 2 umfasst zwei Fälle.** Ein Teil davon ist laut Fähigkeitenliste „selbstständig“, aber nur über eine aktive
+  Kategorie-Freigabe. Der Katalog kann Stufen nur strenger machen, nie lockerer.
+- „Bewusst ausgeschlossen“ (13) und „verboten“ (13) stimmen überein. Beispiele: veröffentlichen, E-Mails senden,
+  Zahlungen, Verträge, Strategie.
+
+Wo eine Fähigkeit ausgeführt wird:
+
+| App | Agent | Claude-Aufgabe | keiner (nur Analyse oder ausgeschlossen) | du |
+|---|---|---|---|---|
+| 25 | 8 | 3 | 6 | 12 |
+
+Ausgelöst wird sie vom Management-Lauf, vom Zyklus, vom Agenten oder von dir. Ab 2.45 wird das Ergebnis jedes Laufs
+geprüft und als Art angezeigt. Neue Rechte entstehen durch diese Erklärung nicht.
+
+## 5. „Dir abgenommen“ und Kennzahlenarten (2.45, §21/§22)
+
+Die Agent-Ansicht trennt folgende Arten:
+- Routine
+- Prüfung ohne Änderung
+- selbst erkannte und ausgeführte Geschäftsarbeit
+- interne Änderung
+- Entwurf
+- Recherche
+- Entscheidungsvorbereitung
+- an Claude verteilt
+- Test
+- fehlgeschlagen
+- übersprungen
+- überholt
+- belegte Wirkung
+
+Für die beobachteten Werte (19 angelegt, 16 erfolgreich, 1 Routine, 1 selbst erledigt, 1 Claude, 9 Tests, 0 Wirkung)
+heißt das: Die meisten Erfolge sind Tests und Routine, und die eigentliche Geschäftsarbeit ist klein. **0 Kunden heißt
+nicht 0 Selbstständigkeit**, aber Tests sind auch kein Geschäftserfolg.
+
+„Dir abgenommen (7 Tage)“ ist eine Schätzung: Anzahl × typische Minuten je Vorgang, beide sichtbar. Routine, Tests und
+Synchronisierung zählen nicht als Zeitersparnis.

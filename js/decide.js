@@ -221,6 +221,13 @@ function decSheet() {
 ${L.length ? L.map(item).join("") : '<p class="mut" id="decEmpty">Noch keine Entscheidung erfasst. Beispiel: „Zweites Meetup-Format starten?“ mit den Optionen „ja, ab Februar“ und „nein, erst Auslastung steigern“.</p>'}
 <div class="row"><button data-a="close">Schließen</button></div>`);
 }
+/* ab 2.45: passende Claude-Recherche fließt sichtbar in die Vorlage ein (nur Anzeige – die Vorlage selbst änderst nur du) */
+function decWissenHtml(d) {
+  if (typeof wissenFuer !== "function" || typeof wissenInhalt !== "function") return "";
+  const art = /^Ort für das Meetup/i.test(d.titel || "") ? "ort" : /nutzer|markteinf|startregion|registrier/i.test((d.titel || "") + " " + (d.frage || "")) ? "nutzer" : null;
+  const e = art ? wissenFuer(art).ergebnisse[0] : null;
+  return e ? `<details class="card" id="decWissen" open><summary><b>Recherche von Claude: ${esc(WISSEN_NAME[e.art] || e.art)}${e.region ? " · " + esc(e.region) : ""}</b></summary>${wissenInhalt(e)}</details>` : "";
+}
 function decDetail(d) {
   DEC_UI.edit = d.id;
   const a = decAnalyse(d);
@@ -249,7 +256,7 @@ ${x.warn.map((w) => `<div class="rec warn">⚠️ ${esc(w)}</div>`).join("")}</d
             .join("")}</select></label><label>Notiz (optional)<input id="decErgNotiz" maxlength="300"></label><div class="row"><button class="p" data-a="decAuswerten">Auswertung speichern</button></div>`
         : "";
   sheet(`<h1>${esc(d.titel)}</h1>${d.frage ? `<p>${esc(d.frage)}</p>` : ""}<p class="mut">Kriterien: ${d.kriterien.map((k) => esc(k.n) + " (Gewicht " + k.g + ")").join(", ") || "–"} · ${finInfo}</p>
-${fehlt}${empf}${opt}${prog}${d.begruendung ? `<p class="mut">Begründung: ${esc(d.begruendung)}</p>` : ""}${aktion}
+${fehlt}${empf}${decWissenHtml(d)}${opt}${prog}${d.begruendung ? `<p class="mut">Begründung: ${esc(d.begruendung)}</p>` : ""}${aktion}
 <div class="row"><button data-a="decEdit" data-id="${esc(d.id)}">Bearbeiten</button><button data-a="decDel">Löschen</button><button data-a="decBack">Zurück</button></div>`);
 }
 function decForm(d) {

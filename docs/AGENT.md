@@ -502,3 +502,21 @@ Testaufträge werden getrennt gezählt (`test_…`). Der Geschäftserfolg steht 
 - **Zeitplan nicht garantiert:** Cloudflare kann Zeitpläne in seltenen Fällen auslassen. Der Wächter und der Befund in der App melden das.
 - **Kein Ende-zu-Ende-Schutz für Konnektor-Daten:** Inhalte späterer Anbindungen (z. B. E-Mails) verarbeitet der Agent serverseitig. Sie liegen in der EU-Datenbank, nicht Ende-zu-Ende verschlüsselt wie der Tresor. Das gehört in die Datenschutzerklärung; das ist eine Entscheidung des Gründers.
 - **Kein Ersatz für echte Geräte:** Die automatischen Tests garantieren das Verhalten auf echten Geräten nicht.
+
+## 8e. Ab Agent 1.10.0: ehrliche Wirkungsbewertung, E-Mail-Einordnung technischer Meldungen
+
+- **Wirkung:** „Unwirksam“ gilt nur, wenn die Umsetzung belegt ist (angenommene Entscheidung bzw. eine Maßnahme, die
+  keine Umsetzung braucht) und die Wirkung nach der Wartezeit ausbleibt.
+  - Reine Hinweise wie `webseite_sicherheit` (der Agent ändert die Webseite nie) ohne belegte Umsetzung gelten als
+    „nicht umgesetzt“.
+  - Strategische Befunde ohne Datengrundlage (0 Anmeldungen) gelten als „keine Datengrundlage“.
+- **Korrektur der Geschichte:** Bewertungen, die bis 1.9.0 fälschlich „unwirksam“ waren, werden einmalig auf „nicht
+  umgesetzt“ gesetzt, mit `korrigiert`, `vorher: "unwirksam"` und Grund.
+  - Die Kurzfassung nennt die Zahl der Korrekturen.
+  - Beobachtet war „6 geprüft: 0 wirksam, 6 unwirksam“ für sechs Sicherheitshinweise.
+- **E-Mail-Einordnung (`connectors.mjs`, nur Einordnung):**
+  - Betreffzeilen wie `[owner/repo] … run failed`, Testläufe, Builds und Dependabot sind Technik.
+  - Rechnungen, Quittungen und Zahlungen technischer Anbieter (GitHub, Rork …) bleiben Belege.
+  - Allgemeine Kontowarnungen werden wie bisher eingeordnet.
+  - Abruf, Bereiche, Adressen und `agent-email.mjs` sind unverändert; ein Bytevergleichstest prüft das.
+- Tests: `tests/agent-1800.spec.mjs` (1.10.0), `tests/agent-daten-150.spec.mjs`, `tests/agent-update-140.spec.mjs`.

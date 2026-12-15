@@ -152,7 +152,8 @@ function lsgVorbereitet(f, T = S) {
       kurz: "Neue Fristen für " + pl(P.length, "überfällige Aufgabe", "überfällige Aufgaben") + " zwischen " + fmt(von) + " und " + fmt(bis) + " (höchstens 2 je Werktag, Abhängigkeiten beachtet)" + (Tr.pruefen.length ? "; " + Tr.pruefen.length + " zuerst prüfen" : ""),
       t: "Neue Fristen für " + pl(P.length, "überfällige Aufgabe", "überfällige Aufgaben") + ", höchstens 2 je Werktag: " + lsgListe(P) + zusatz,
       label: "Neue Fristen übernehmen",
-      apply: (T2) => P.reduce((n, p) => n + lsgSet(T2, p.id, { due: p.neu }), 0),
+      // ab 2.45: Zähler „verschoben“ – beim dritten Mal wird nicht mehr verschoben, sondern die Ursache untersucht
+      apply: (T2) => P.reduce((n, p) => n + lsgSet(T2, p.id, { due: p.neu, verschoben: lsgVerschoben((T2.tasks || []).find((y) => y.id === p.id) || {}) + 1 }), 0),
     };
   }
   if (f.id === "t-hn") {
@@ -229,8 +230,12 @@ function lsgVorbereitet(f, T = S) {
   if (f.id === "ig-alt" && T.studio) {
     const A = T.studio.posts.filter((p) => !p.deleted && !p.demo && p.status === "entwurf" && p.date && p.date < t);
     const zeit = (p) => p.pillar === "meetup" || p.pillar === "rueckblick" || !!p.meetupDate || /ankuendigung|erinnerung|rueckblick/.test(String(p.kind || "") + String(p.auto || ""));
+    // ab 2.45: die automatische Markierung „Termin … ist vorbei“ (Lauf, Stufe 1) ist kein inhaltlicher Prüfgrund – vorher
+    // blockierte sie das Neu-Einplanen zeitloser Entwürfe dauerhaft (8 Entwürfe mit vergangenem Datum blieben liegen)
+    // auch die bis 2.44 daraus verschachtelte Markierung („Vor neuem Termin überarbeiten: unbestätigt: Termin … ist vorbei …“)
+    const nurTermin = (p) => /^(Vor neuem Termin überarbeiten: (unbestätigt: )?)?Termin [^:]* ist vorbei, der Entwurf wurde nie freigegeben\.+$/.test(String(p.pruefen || ""));
     const arch = A.filter(zeit),
-      alle = A.filter((p) => !zeit(p) && !p.pruefen);
+      alle = A.filter((p) => !zeit(p) && (!p.pruefen || nurTermin(p)));
     // ab 2.40: vor dem Neu-Einplanen den Inhalt prüfen (Relevanz, Phase, Belege, Individualität, Wiederholung, Ziel)
     const PR = alle.map((p) => ({ p, g: lsgPostPruefung(p, T) }));
     const dop = PR.filter((x) => x.g.dop),
@@ -260,7 +265,7 @@ function lsgVorbereitet(f, T = S) {
         }
         for (const x of plan) {
           const q = T2.studio.posts.find((y) => y.id === x.p.id);
-          if (q && q.status === "entwurf") (q.date = x.d), touch(q), n++;
+          if (q && q.status === "entwurf") (q.date = x.d), nurTermin(q) && (q.pruefen = ""), touch(q), n++;
         }
         return n;
       },
@@ -276,7 +281,7 @@ function lsgVorbereitet(f, T = S) {
     const v = spVorlageOrt(T);
     if (!spDecOffen(v.titel, T))
       return {
-        t: "Entscheidungsvorlage „" + v.titel + "“ anlegen: " + v.kriterien.length + " Kriterien, " + v.optionen.length + " Optionen" + (v.bekannt.length ? " (davon " + v.bekannt.length + " aus deinem Gedächtnis)" : "") + ", Risiken und Empfehlung; Rechercheauftrag für Claude/ChatGPT liegt bei. Den Ort wählst du.",
+        t: "Entscheidungsvorlage „" + v.titel + "“ anlegen: " + v.kriterien.length + " Kriterien, " + v.optionen.length + " Optionen" + (v.bekannt.length ? " (davon " + v.bekannt.length + " aus deinem Gedächtnis)" : "") + ", Risiken und Empfehlung; " + (v.claude ? "Grundlage ist die vorhandene Claude-Recherche vom " + new Date(v.claude.at).toLocaleDateString("de-DE") + " (" + v.claude.quellen + " Quellen, extern, ungeprüft) – keine neue Recherche nötig." : v.laufend ? "Claude recherchiert bereits (Auftrag " + v.laufend.id + ") – kein neuer Auftrag nötig." : "Rechercheauftrag für Claude/ChatGPT liegt bei.") + " Den Ort wählst du.",
         label: "Vorlage anlegen",
         apply: (T2) => {
           if (spDecOffen(v.titel, T2)) return 0;
@@ -284,7 +289,7 @@ function lsgVorbereitet(f, T = S) {
           return 1;
         },
       };
-    return { fehlt: "Ort des Meetups – die Entscheidungsvorlage „" + v.titel + "“ liegt unter „Mehr › Entscheidungen“ bereit" };
+    return { fehlt: "Ort des Meetups – die Entscheidungsvorlage „" + v.titel + "“ liegt unter „Mehr › Entscheidungen“ bereit" + (v.claude ? "; die Claude-Recherche vom " + new Date(v.claude.at).toLocaleDateString("de-DE") + " ist dort eingeblendet" : "") };
   }
   if (f.id === "mt-ms") return { fehlt: f.why[0].replace(/^Fehlt: /, "").replace(/\.\s*$/, "") + " des nächsten Meetups – nur du kennst diese Angaben." };
   return null;
@@ -300,13 +305,29 @@ function lsgTriage(L, T = S) {
     const tage = Math.round((new Date(t + "T12:00") - new Date(x.due + "T12:00")) / 864e5);
     const erl = typeof similarTitle === "function" ? done.find((d) => similarTitle(d.title, x.title)) : null;
     const dop = typeof similarTitle === "function" ? gesehen.find((g) => similarTitle(g.title, x.title)) : null;
-    if (erl) pruefen.push({ x, grund: "möglicherweise schon erledigt (ähnlich: „" + str(erl.title, 40) + "“, abgehakt)" });
+    const vs = lsgVerschoben(x);
+    if (LSG_VERBINDLICH.test(x.title + " " + (x.area || "")) || x.fest) pruefen.push({ x, verbindlich: true, grund: "verbindliche oder externe Frist (z. B. Behörde, Vertrag, Zahlung) – wird nie automatisch verschoben" });
+    else if (vs >= 2) pruefen.push({ x, wiederholt: vs, grund: "schon " + vs + "× verschoben – Verschieben löst nichts. " + lsgUrsacheVerschoben(x, T) });
+    else if (erl) pruefen.push({ x, grund: "möglicherweise schon erledigt (ähnlich: „" + str(erl.title, 40) + "“, abgehakt)" });
     else if (dop) pruefen.push({ x, grund: "doppelt mit „" + str(dop.title, 40) + "“ – zusammenfassen?" });
     else if (tage > 30 && x.prio === "niedrig") pruefen.push({ x, grund: "seit " + tage + " Tagen überfällig bei niedriger Priorität – noch relevant?" });
     else neu.push(x);
     gesehen.push(x);
   }
   return { neu, pruefen };
+}
+/* ab 2.45: Fristen, die nie automatisch verschoben werden (gesetzlich, vertraglich, extern verbindlich) */
+const LSG_VERBINDLICH = /\b(finanzamt|steuer\w*|umsatzsteuer|ust-?voranmeldung|gewerbe\w*|behörde\w*|gericht\w*|gesetzlich\w*|vertrag\w*|kündigung\w*|kündigungsfrist|widerspruchsfrist|zahlungsfrist|mahnung\w*|bußgeld\w*|abgabefrist|einspruch\w*|versicherung\w*|krankenkasse|handelsregister|datenschutzbehörde|frist(ablauf)? (des|der|beim)|deadline)\b/i;
+/* Wie oft wurde die Frist von der App schon verschoben? (Zähler ab 2.45; der Änderungsverlauf enthält nur Zeitpunkte) */
+const lsgVerschoben = (x) => Math.max(0, Number(x && x.verschoben) || 0);
+/* Ursachenvermutung für eine immer wieder verschobene Aufgabe – nur aus vorhandenen Daten, mit konkretem Lösungsansatz */
+function lsgUrsacheVerschoben(x, T = S) {
+  const vor = x.after ? (T.tasks || []).find((y) => y.id === x.after && !y.deleted) : null;
+  if (vor && !vor.done) return "Ursache: wartet auf „" + str(vor.title, 40) + "“ (noch offen) → erst diese Aufgabe lösen; die Frist folgt danach.";
+  if (/\b(und|sowie|inkl\.?|komplett|gesamte?n?|alle[sn]?)\b/i.test(x.title) || String(x.title).length > 70) return "Vermutete Ursache: zu groß für einen Schritt → in 2–3 Teilschritte zerlegen, der erste mit Frist in dieser Woche.";
+  if (/\b(klären|entscheiden|überlegen|prüfen ob|abstimmen)\b/i.test(x.title)) return "Vermutete Ursache: offene Entscheidung → Entscheidungsvorlage nutzen statt neue Frist.";
+  if (x.prio !== "hoch") return "Vermutete Ursache: geringe Priorität → noch relevant? Sonst erledigt markieren oder ohne Frist führen.";
+  return "Vermutete Ursache: unklarer nächster Schritt → konkreten ersten Schritt (≤ 30 Min.) als eigene Aufgabe anlegen.";
 }
 const lsgTriageText = (Tr) => Tr.pruefen.slice(0, 3).map((p) => "„" + str(p.x.title, 40) + "“ " + p.grund).join(" · ") + (Tr.pruefen.length > 3 ? " und " + (Tr.pruefen.length - 3) + " weitere" : "");
 /* Nächste freie Veröffentlichungstage laut Studio-Rhythmus (ohne vorhandene Beiträge), höchstens 60 Tage voraus */
@@ -320,7 +341,10 @@ function lsgPostPruefung(p, T = S) {
   const live = T.studio.posts.filter((q) => q.id !== p.id && !q.deleted && q.status !== "abgelehnt");
   const d = live.find((q) => similar(q.hook, p.hook) >= 0.8 || similar(q.title, p.title) >= 0.9 || (txt.length > 80 && similar([q.title, q.hook, q.caption].join(" "), txt) >= 0.75));
   // Belege und Behauptungen: vorhandene Faktenprüfung wiederverwenden (ohne den Dublettenhinweis, der hier eigens geprüft wird)
-  const fc = typeof factCheck === "function" ? factCheck(p, T).filter((w) => !/^Ähnlich wie/.test(w)) : [];
+  // ab 2.45: die gespeicherte Prüfmarkierung (p.pruefen) ist kein Inhaltsbefund – vorher kam die automatische Markierung
+  // „Termin … ist vorbei“ als „unbestätigt“ zurück und verschachtelte sich bei jedem Lauf („Vor neuem Termin überarbeiten: unbestätigt: …“)
+  const eigen = String(p.pruefen || "").slice(0, 160);
+  const fc = typeof factCheck === "function" ? factCheck(p, T).filter((w) => !/^Ähnlich wie/.test(w) && w !== eigen) : [];
   for (const w of fc.slice(0, 2)) L.push("unbestätigt: " + w.replace(/\s*\(.*$/, ""));
   // Phase: vor der bestätigten Markteinführung keine App-Werbung als Hauptbotschaft
   const ph = typeof kxPhase === "function" ? kxPhase(T) : null;

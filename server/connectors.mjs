@@ -74,6 +74,12 @@ export const KATEGORIEN = {
   mahnung: { titel: "Zahlungserinnerung oder Mahnung", area: "email", sev: 2, fristH: 24 },
   werbung: { titel: "Werbung oder Newsletter", area: "email", sev: 0, fristH: 0 },
   system: { titel: "Automatische Nachricht", area: "email", sev: 0, fristH: 0 },
+  // ab Agent 1.10.0: technische Meldungen (GitHub, CI, Tests, Veröffentlichungen) und Zahlungsbestätigungen getrennt –
+  // vorher wurde z. B. „[…/vivalink-ai] PR run failed: … Belege …“ wegen des Wortstücks „beleg“ zur Rechnung
+  technik_fehler: { titel: "Technische Meldung: Test oder Lauf fehlgeschlagen", area: "technik", sev: 1, fristH: 0 },
+  sicherheit: { titel: "Sicherheitsmeldung", area: "technik", sev: 2, fristH: 72 },
+  technik: { titel: "Technische Statusmeldung", area: "technik", sev: 0, fristH: 0 },
+  zahlung: { titel: "Zahlungsbestätigung", area: "email", sev: 1, fristH: 0 },
   sonstiges: { titel: "Sonstige E-Mail", area: "email", sev: 0, fristH: 0 },
   // App Store (Apple) und Google Play: Meldungen zum Betrieb der Kunden-Apps (ab Agent 1.3.0). Nur Hinweise, keine Aktion.
   appstore_kritisch: { titel: "App Store/Google Play: Handlung nötig", area: "technik", sev: 3, fristH: 24 },
@@ -89,18 +95,31 @@ export function storeArt({ from = "", domain = "", betreff = "" }) {
   if (!istApple(domain) && !istGooglePlay(domain, from, betreff)) return null;
   return STORE_KRITISCH.test(betreff) ? "appstore_kritisch" : "appstore";
 }
+/* ab Agent 1.10.0: technische Herkunft vor Wortsuche – Absender-Domain bzw. Betreffstruktur „[owner/repo] …“ */
+const TECH_DOMAIN = /(^|\.)(github\.com|githubusercontent\.com|gitlab\.com|bitbucket\.org|circleci\.com|travis-ci\.com|vercel\.com|netlify\.com|sentry\.io|npmjs\.com|statuspage\.io)$/i;
+const TECH_BETREFF = /^\s*\[[\w.-]+\/[\w.-]+\]|\b(run (failed|succeeded|cancell?ed)|workflow run|pipeline (failed|passed|succeeded)|build (failed|passed|succeeded)|checks? (failed|passed)|tests? (failed|passed)|test(s|lauf)? fehlgeschlagen|dependabot)\b/i;
+export function technikArt({ domain = "", betreff = "" }) {
+  if (!TECH_BETREFF.test(betreff) && (!TECH_DOMAIN.test(String(domain)) || /\b(rechnung|invoice|receipt|quittung|beleg|gutschrift|payment|zahlung\w*)\b/i.test(betreff))) return null; // Abrechnungen technischer Anbieter bleiben Belege
+  if (/\b(vulnerab\w*|security|sicherheit\w*|secret|dependabot)\b/i.test(betreff)) return "sicherheit";
+  if (/\b(fail\w*|fehlgeschlagen|error|cancell?ed)\b/i.test(betreff)) return "technik_fehler";
+  return "technik";
+}
 const KAT_RE = [
   ["mahnung", /\b(mahnung|zahlungserinnerung|überfällig|letzte erinnerung|payment reminder|overdue)\b/i],
   ["storno", /(storn|erstatt|rückerstatt|absage|absagen|kündig|abmeld|refund|cancel)/i],
-  ["rechnung", /(rechnung|invoice|beleg|quittung|receipt|gutschrift|zahlungsbestätigung)/i],
+  // Zahlungsbestätigungen sind keine neuen Rechnungen; Rechnung nur bei ganzen Wörtern
+  ["zahlung", /(zahlungsbestätigung|zahlung (erhalten|eingegangen|bestätigt)|payment (received|confirmation|successful)|\bquittung\b|\breceipt\b)/i],
+  ["rechnung", /\b(rechnung|rechnungen|rechnungsnummer|invoice|beleg|gutschrift)\b/i],
   ["kooperation", /(kooperation|sponsor|partnerschaft|zusammenarbeit|collaboration|presseanfrage)/i],
   ["anfrage", /(anfrage|frage|teilnahme|teilnehmen|anmeld|buchung|gebucht|ticket|meetup|termin|kontakt|treffen|mitmachen|warteliste|\?\s*$)/i],
 ];
 /* Einordnung nur aus Kopfzeilen bzw. Betreff – ohne Nachrichtentext */
-export function einordnen({ betreff = "", domain = "", labels = [], listUnsubscribe = false, eigeneDomains = [] }) {
+export function einordnen({ betreff = "", domain = "", labels = [], listUnsubscribe = false, eigeneDomains = [], formular = false }) {
   const L = new Set(labels || []);
   if (eigeneDomains.includes(domain)) return "system";
   if (L.has("SPAM") || L.has("TRASH")) return "system";
+  const tech = formular ? null : technikArt({ domain, betreff }); // Formulartexte von Kunden nie als Technik einordnen
+  if (tech) return tech;
   if (L.has("CATEGORY_PROMOTIONS") || L.has("CATEGORY_SOCIAL") || (listUnsubscribe && !/(rechnung|invoice|mahnung|zahlungserinnerung)/i.test(betreff))) return "werbung";
   for (const [k, re] of KAT_RE) if (re.test(betreff)) return k;
   return "sonstiges";
@@ -157,7 +176,7 @@ export function emailMeta(msg, { eigeneDomains = [] } = {}) {
   const auto = !!h["auto-submitted"] && h["auto-submitted"] !== "no";
   let kategorie = auto ? "system" : einordnen({ betreff: rohBetreff, domain, labels: msg.labelIds, listUnsubscribe: !!h["list-unsubscribe"], eigeneDomains });
   // Absender ohne Antwortmöglichkeit (no-reply): Rechnungen und Mahnungen bleiben, alles andere ist automatisch
-  if (/(no-?reply|do-?not-?reply|mailer-daemon|postmaster)@/i.test(h.from || "") && !["rechnung", "mahnung", "werbung"].includes(kategorie)) kategorie = "system";
+  if (/(no-?reply|do-?not-?reply|mailer-daemon|postmaster)@/i.test(h.from || "") && !["rechnung", "mahnung", "werbung", "zahlung", "technik_fehler", "sicherheit"].includes(kategorie)) kategorie = "system";
   // App Store/Google Play (meist no-reply): kritische Meldungen immer, Statusmeldungen nur ohne Werbung; nie aus Spam/Papierkorb
   const L = new Set(msg.labelIds || []);
   const st = L.has("SPAM") || L.has("TRASH") ? null : storeArt({ from: h.from, domain, betreff: rohBetreff });
@@ -287,8 +306,8 @@ export async function formularEingang({ body, signatur, zeit }, { secret, now = 
   // Einordnung zusätzlich aus dem Text, aber nur im Arbeitsspeicher; der Text selbst wird nicht übernommen
   // Die dringendere Einordnung gewinnt (z. B. Thema „Meetup“, Text „Buchung stornieren“ → Absage/Storno)
   const RANG = ["storno", "mahnung", "kooperation", "anfrage", "rechnung"];
-  const k1 = einordnen({ betreff, domain, eigeneDomains }),
-    k2 = einordnen({ betreff: str(f.nachricht, 2000), domain, eigeneDomains });
+  const k1 = einordnen({ betreff, domain, eigeneDomains, formular: true }),
+    k2 = einordnen({ betreff: str(f.nachricht, 2000), domain, eigeneDomains, formular: true });
   let kategorie = [k1, k2].filter((k) => RANG.includes(k)).sort((a, b) => RANG.indexOf(a) - RANG.indexOf(b))[0] || "anfrage";
   const k = KATEGORIEN[kategorie];
   return {

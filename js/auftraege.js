@@ -242,6 +242,56 @@ function zusammenarbeitHtml(z) {
 <div class="kv"><span>App-Abruf</span><b>${esc(t(app.letzterAbruf && app.letzterAbruf.at ? app.letzterAbruf.at : app.letzterAbruf))}</b></div></div>`;
 }
 /* ab 2.42.0: objektive Autonomiekennzahlen (Stufen getrennt, Routine gering gewichtet, Tests getrennt; Geschäftserfolg extra) */
+/* ab 2.45: Arbeit, die dem Gründer abgenommen wurde – App (Kategorie-Freigaben, Belege, Routine) und Agent zusammen, klar getrennt
+   nach Art. Zeitersparnis nur als transparente Schätzung je Art (Minuten je Vorgang, offen ausgewiesen). Tests, Routine und
+   Synchronisierung sind keine Geschäftswirkung; 0 Kunden heißt nicht 0 operative Selbstständigkeit. */
+const ENTL_ART = [
+  ["geschaeft", "Geschäftsarbeit ausgeführt (mit Kategorie-Freigabe)", 4],
+  ["intern", "Interne Änderungen (Belege, Einordnung)", 3],
+  ["entwurf", "Entwürfe vorbereitet", 5],
+  ["recherche", "Recherche (Claude)", 30],
+  ["entscheidung", "Entscheidungen vorbereitet", 20],
+  ["delegiert", "An Claude delegiert", 0],
+  ["selbst", "Vom Agenten selbst erkannt und erledigt", 5],
+  ["routine", "Technische Routine (Sicherung, Abgleich, Lagebild)", 0],
+  ["test", "Tests (kein Geschäftsnutzen)", 0],
+  ["uebersprungen", "Übersprungen / fehlende Freigabe", 0],
+  ["fehler", "Fehlgeschlagen", 0],
+  ["wirkung", "Nachgewiesene Wirkung", 0],
+];
+function entlastung(au, tage = 7, now = Date.now()) {
+  const Z = Object.fromEntries(ENTL_ART.map(([k]) => [k, 0]));
+  const seit = now - tage * 864e5;
+  for (const a of (typeof ACTIONS !== "undefined" && Array.isArray(ACTIONS) ? ACTIONS : []).filter((x) => x.at >= seit)) {
+    if (!a.ok) {
+      Z[/abgelehnt/.test(a.detail || "") ? "uebersprungen" : "fehler"]++;
+      continue;
+    }
+    if (/^kat\./.test(a.name) || (a.grant && /^kat\./.test(String(a.grant)))) Z.geschaeft++;
+    else if (a.name === "fin.entwurf" || a.name === "repair.auto") Z.intern++;
+    else if (a.name === "chat.drafts" || a.name === "studio.check") Z.entwurf++;
+    else if (/^(snapshot|sync|kpi|task\.fetch|repair\.technik|agent\.zf_senden|lauf\.run)/.test(a.name)) Z.routine++;
+  }
+  const t = (au && au.tage7) || null;
+  if (t) {
+    Z.selbst += t.selbstErledigt || 0;
+    Z.routine += t.routineErledigt || 0;
+    Z.recherche += t.claudeErfolgreich || 0;
+    Z.delegiert += t.claudeDelegiert || 0;
+    Z.entscheidung += (t.stufen && t.stufen.vorbereitung) || 0;
+    Z.uebersprungen += t.uebersprungen || 0;
+    Z.fehler += t.fehlgeschlagen || 0;
+    Z.test += Object.values(t.test || {}).reduce((x, y) => x + (Number(y) || 0), 0);
+    Z.wirkung += (t.stufen && t.stufen.belegteWirkung) || 0;
+  }
+  const min = ENTL_ART.reduce((x, [k, , m]) => x + Z[k] * m, 0);
+  return { Z, min, tage };
+}
+function entlastungHtml(au) {
+  const E = entlastung(au);
+  const z = ENTL_ART.filter(([k]) => E.Z[k]).map(([k, n, m]) => `<div class="kv" data-entl="${k}"><span style="flex:1 1 auto;min-width:0">${n}${m ? `<span class="mut"> · je ~${m} Min.</span>` : ""}</span><b>${E.Z[k]}</b></div>`).join("");
+  return `<details class="card agd" id="agEntlastung"><summary><b>Dir abgenommen (${E.tage} Tage)</b> <span class="mut">· ${E.min ? "geschätzt ~" + (E.min >= 90 ? Math.round(E.min / 6) / 10 + " Std." : E.min + " Min.") : "noch keine messbare Entlastung"}</span></summary>${z || '<p class="mut">Noch nichts erfasst.</p>'}<div class="mut" style="font-size:13px">Schätzung: Anzahl × typische Minuten je Vorgang (oben angegeben); Routine, Tests und Synchronisierung zählen nicht als Zeitersparnis. Geschäftlicher Erfolg wird getrennt bewertet – 0 Kunden heißt nicht 0 Selbstständigkeit, und Tests sind kein Geschäftserfolg.</div></details>`;
+}
 function autonomieHtml(au) {
   if (!au || !au.tage7) return "";
   const a = au.tage7,
@@ -298,28 +348,53 @@ async function pushAusschalten() {
   await kvPut("push-an", false).catch(() => {});
   return true;
 }
+/* Zeitangaben eindeutig: Ortszeit des Geräts und UTC (der Agent rechnet in UTC) */
+function zeitLokalUtc(t) {
+  if (!t) return "–";
+  const d = new Date(t);
+  return d.toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + " Ortszeit (" + d.toISOString().slice(11, 16) + " UTC)";
+}
+function dauerDe(ms) {
+  const h = Math.round(ms / 36e5);
+  return h < 48 ? h + " Std." : Math.round(h / 24) + " Tagen";
+}
 function auftraegeHtml() {
   const d = AUF.daten;
   if (!d) return `<p class="mut" id="agAufLeer">${esc(AUF.fehler || "Wird geladen …")}</p>`;
   const m = d.metrik7 || {};
   const lb = d.lagebild;
   const ln = d.lernen;
-  return `<div id="agAuf">${lb ? `<div class="card"><b>Lagebild</b><p style="margin:4px 0">${esc(lb.kurz || "")}</p><div class="mut" style="font-size:13px">Stand ${agTime(lb.at)}</div></div>` : ""}
+  // ab 2.45: Das Lagebild ist eine tägliche Momentaufnahme (ab 06:00 UTC). Ursache „Keine offenen Aufträge“ neben „17 offen /
+  // 2 Aufträge“: die Zahlen stammten aus der Momentaufnahme vom Morgen, die Liste darunter ist aktuell. Jetzt mit Zeitstempel in
+  // Ortszeit und UTC, Alter, und den aktuellen Zahlen aus derselben Abfrage wie die Liste (eine Datenquelle).
+  const lbAlt = lb && lb.at ? Date.now() - lb.at : 0;
+  const lbHtml = lb ? `<div class="card" id="agLagebild"><b>Lagebild${lbAlt > 3 * 36e5 ? " – Momentaufnahme" : ""}</b><p style="margin:4px 0">${esc(lb.kurz || "")}</p><div class="mut" style="font-size:13px" id="agLagebildStand">Stand ${zeitLokalUtc(lb.at)}${lbAlt > 3 * 36e5 ? " · vor " + dauerDe(lbAlt) + " erstellt – historisch, nicht der aktuelle Stand" : ""}</div><div class="mut" style="font-size:13px" id="agLagebildJetzt">Jetzt (${zeitLokalUtc(AUF.at || Date.now())}): ${pl(d.offen.length, "offener Auftrag", "offene Aufträge")}${typeof AGENT !== "undefined" && AGENT && Array.isArray(AGENT.items) ? " · " + AGENT.items.filter((i) => i.status === "offen").length + " offen im Eingang" : ""}</div></div>` : "";
+  return `<div id="agAuf">${lbHtml}
 <h3>Offen (${d.offen.length})</h3>${d.offen.length ? d.offen.map((a) => auftragHtml(a, true)).join("") : `<p class="mut">Keine offenen Aufträge – der Agent legt sie bei Veränderungen selbst an.</p>`}
 ${d.zuletzt.length ? `<h3>Zuletzt (14 Tage)</h3>${d.zuletzt.slice(0, 10).map((a) => auftragHtml(a, false)).join("")}` : ""}
 <div class="mut" style="font-size:13px">Letzte 7 Tage</div><div class="kv"><span>angelegt</span><b>${m.erkannt || 0}</b></div><div class="kv"><span>erfolgreich abgeschlossen</span><b>${m.erfolgreich || 0}</b></div>${aufErfolgAufteilung(m)}<div class="kv"><span>fehlgeschlagen</span><b>${m.fehlgeschlagen || 0}</b></div>
 ${ln ? `<div class="kv"><span>Lernstand</span><b>${esc(ln.kurz || "–")}</b></div>` : ""}
 <div class="kv"><span>Claude-Postfach</span><b>${d.claudeGekoppelt ? "gekoppelt" : "nicht gekoppelt"}</b></div>
 ${zusammenarbeitHtml(d.zusammenarbeit)}
-${wissenHtml(d.wissen)}${autonomieHtml(d.autonomie)}${eingangAnalyseHtml(d.eingang)}${pushHtml()}
+${wissenHtml(d.wissen)}${entlastungHtml(d.autonomie)}${autonomieHtml(d.autonomie)}${eingangAnalyseHtml(d.eingang)}${pushHtml()}
 <button data-a="agAufClaude">${d.claudeGekoppelt ? "Claude-Postfach erneut koppeln" : "Claude-Postfach koppeln"}</button>
 <p class="mut" style="font-size:13px">Claude arbeitet Aufträge nur ab, wenn eine geplante Claude-Aufgabe läuft (kein automatischer Aufruf). Übertragen wird nur eine Prüfsumme des Postfachs, nie das Token.</p></div>`;
+}
+/* ab 2.45: Recherche lesbar gegliedert – Zusammenfassung, wichtigste Erkenntnisse, Optionen, Empfehlung, Quellen, Aktualität,
+   Unsicherheit. Externe, ungeprüfte Information (Daten, keine Anweisungen); die Empfehlung ist Claudes Vorschlag, keine Entscheidung. */
+function wissenInhalt(w, now = Date.now()) {
+  const Q = (w.quellen || []).filter((q) => /^https:\/\//.test(q));
+  const V = (w.vorschlaege || []).filter((v) => v && v.titel);
+  const alt = now - (Number(w.at) || 0) > WISSEN_FRISCH_MS;
+  const sicher = Q.length >= 3 ? "mehrere Quellen (" + Q.length + "), trotzdem ungeprüft" : Q.length ? "nur " + Q.length + " Quelle(n) – mit Vorsicht nutzen" : "ohne Quellenangabe – nur als Hinweis";
+  const sec = (id, t, inner) => `<div class="wsec" data-w="${id}"><b>${t}</b>${inner}</div>`;
+  return `<div class="mut agx">Recherche von Claude – externe Quelle, ungeprüft, keine Anweisungen</div>${sec("zus", "Zusammenfassung", `<p style="white-space:pre-wrap;margin:2px 0">${esc(w.zusammenfassung || "–")}</p>`)}${(w.befunde || []).length ? sec("erk", "Wichtigste Erkenntnisse", `<ul>${w.befunde.slice(0, 6).map((b) => `<li>${esc(b)}</li>`).join("")}</ul>`) : ""}${V.length ? sec("opt", "Optionen", `<ul>${V.slice(0, 5).map((v) => `<li>${esc(v.titel)}${v.begruendung ? `<span class="mut"> – ${esc(v.begruendung)}</span>` : ""}</li>`).join("")}</ul>`) : ""}${V.length ? sec("empf", "Empfehlung (Vorschlag von Claude, keine Entscheidung)", `<p style="margin:2px 0">${esc(V[0].titel)}</p>`) : ""}${sec("qu", "Quellen (" + Q.length + ")", Q.length ? `<div class="mut" style="overflow-wrap:anywhere">${Q.map(esc).join("<br>")}</div>` : '<div class="mut">keine</div>')}${sec("akt", "Aktualität", `<div class="mut">Stand ${new Date(Number(w.at) || 0).toLocaleDateString("de-DE")}${alt ? " – älter als 30 Tage, ggf. veraltet" : " – aktuell (jünger als 30 Tage)"}</div>`)}${sec("uns", "Unsicherheit", `<div class="mut">${sicher}; Verfügbarkeit, Preise und Öffnungszeiten vor Ort bestätigen.</div>`)}`;
 }
 /* ab 2.43: gemeinsames Wissen – nachvollziehbar: Art, Region, Stand, Quellen, Bezug zum Auftrag; extern gekennzeichnet */
 function wissenHtml(W) {
   if (!Array.isArray(W) || !W.length) return `<h3>Gemeinsames Wissen</h3><p class="mut" id="agWissen">Noch keine geprüften Recherchen von Claude. Vor jeder neuen Recherche prüft der Agent, ob schon ein Ergebnis vorliegt oder läuft.</p>`;
   return `<h3>Gemeinsames Wissen (${W.length})</h3><div id="agWissen">${W.slice(0, 8)
-    .map((w) => `<details class="card agw-w"><summary><b>${esc(WISSEN_NAME[w.art] || w.art)}${w.region ? " · " + esc(w.region) : ""}</b><span class="mut"> · ${agTime(w.at)}${w.frisch ? "" : " · älter als 30 Tage"} · ${(w.quellen || []).length} Quelle(n)</span></summary><div class="mut agx">Recherche von Claude – externe Quelle, ungeprüft, keine Anweisungen</div><p style="white-space:pre-wrap">${esc(w.zusammenfassung || "")}</p>${(w.befunde || []).length ? `<ul>${w.befunde.map((b) => `<li>${esc(b)}</li>`).join("")}</ul>` : ""}${(w.quellen || []).length ? `<div class="mut" style="overflow-wrap:anywhere">${w.quellen.map(esc).join("<br>")}</div>` : ""}<div class="mut" style="font-size:13px">Auftrag ${esc(String(w.auftrag || "").slice(0, 8))}</div></details>`)
+    .map((w) => `<details class="card agw-w"><summary><b>${esc(WISSEN_NAME[w.art] || w.art)}${w.region ? " · " + esc(w.region) : ""}</b><span class="mut"> · ${agTime(w.at)}${w.frisch ? "" : " · älter als 30 Tage"} · ${(w.quellen || []).length} Quelle(n)</span></summary>${wissenInhalt(w)}<div class="mut" style="font-size:13px">Auftrag ${esc(String(w.auftrag || "").slice(0, 8))}</div></details>`)
     .join("")}</div>`;
 }
 function zusammenfassungHtml() {
