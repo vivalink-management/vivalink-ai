@@ -168,7 +168,7 @@ function startMeasure(fid, idx, T = S) {
   if (m.studio && T.studio) {
     const b = T.studio.brand,
       has = u && u.date && u.place && u.date >= today();
-    const cta = b.signup || "Mehr auf " + b.website;
+    const cta = signupOk(b) ? b.signup : "Mehr auf " + b.website;
     const p = makePost(
       has
         ? {

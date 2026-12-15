@@ -112,7 +112,7 @@ test("Ohne Auffälligkeiten: „Aktuell kein Handlungsbedarf erkannt“", async 
   s.meetup = { date: day(40), place: "Testort", goal: "10", note: "", updatedAt: 1 };
   s.lastBackup = day(0);
   // Studio vollständig eingerichtet und Beitrag für die nächsten Tage freigegeben
-  s.studio = { posts: [{ id: "p1", status: "freigegeben", source: "ki", date: day(2), time: "18:00", pillar: "tipps", type: "einzelbild", title: "Testbeitrag", hook: "", slides: [{ template: "frage", title: "Testfrage", text: "" }], caption: "Test", hashtags: [], updatedAt: 1 }], brand: { region: "Testregion", signup: "Registrierung über die Test-Website", colorsConfirmed: true }, settings: {}, learned: {} };
+  s.studio = { posts: [{ id: "p1", status: "freigegeben", source: "ki", date: day(2), time: "18:00", pillar: "tipps", type: "einzelbild", title: "Testbeitrag", hook: "", slides: [{ template: "frage", title: "Testfrage", text: "" }], caption: "Test", hashtags: [], updatedAt: 1 }], brand: { region: "Testregion", signup: "Registrierung über die Test-Website", signupStatus: "bestaetigt", colorsConfirmed: true }, settings: {}, learned: {} };
   await seed(page, { state: s });
   const ids = await page.evaluate(() => findings().map((f) => f.id));
   expect(ids.filter((i) => !i.startsWith("m-nv"))).toEqual([]);

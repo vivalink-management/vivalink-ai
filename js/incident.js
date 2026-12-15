@@ -10,8 +10,8 @@
    - keine KI-Aufrufe der App; Meldungen enthalten nur technische Angaben (Fehlercode, gekürzte Meldung, Version),
      keine Unternehmensdaten; Fehlermeldungen sind bereits beim Protokollieren bereinigt (redact). */
 const INC_LIM = { persistMs: 30 * 60e3, repeatMs: 7 * 864e5, afterAckMs: 864e5, maxWeek: 3, gapMs: 6 * 3600e3, ruheMs: 30 * 60e3, unbestaetigtMs: 30 * 864e5 };
-const INC_CRIT = /^(storage\.(save|load|corrupt|probe)|migration\.safety|sync\.(merge|intern|selbsttest|groesse)|render|undo\.snapshot|repair\.fehlschlag)$/;
-const INC_BURST = /^(js\.(error|promise)|cycle|csp|kpi\.reject)$/;
+const INC_CRIT = /^(storage\.(save|load|corrupt|probe)|migration\.safety|sync\.(merge|intern|selbsttest|groesse)|render|undo\.snapshot|repair\.fehlschlag|lauf\.fehler)$/;
+const INC_BURST = /^(js\.(error|promise)|cycle|csp|kpi\.reject|aktion\.fehler)$/;
 let INC = null;
 async function incState() {
   if (!INC) INC = (await kvGet("incident-state")) || { items: {}, sent: [] };
@@ -60,15 +60,23 @@ async function incidentUpdate(now = Date.now()) {
   for (const f of found) {
     let it = st.items[f.key];
     // neu oder nach Unterbrechung wieder aufgetreten: neue Beobachtungsreihe; Meldezeitpunkt bleibt (7-Tage-Grenze)
-    if (!it) it = st.items[f.key] = { key: f.key, first: now, seen: 0, sentAt: 0, ackAt: 0, ack: null, id: incId(f.key, now) };
+    if (!it) it = st.items[f.key] = { key: f.key, first: now, seen: 0, sentAt: 0, ackAt: 0, ack: null, id: incId(f.key, now), version: APP_VERSION, versuche: [] };
     if (!it.seen) it.first = now;
+    // ab 2.46: wiederkehrend = erneut aufgetreten, nachdem eine Korrektur gemeldet oder die Behebung bestätigt war
+    if (!it.seen && (it.resolvedAt || (it.ack && it.ack.stufe === "korrektur" && it.versionGemeldet && it.versionGemeldet !== APP_VERSION && it.last && now - it.last >= INC_LIM.ruheMs))) {
+      it.wiederkehrend = (it.wiederkehrend || 0) + 1;
+      if (it.resolvedAt) (it.versuche = it.versuche || []).push({ id: it.id, at: it.resolvedAt, stufe: "behoben, aber erneut aufgetreten", text: it.bestaetigt || "" });
+    }
+    if (!it.intern && INC_INTERN[f.key]) it.intern = INC_INTERN[f.key];
     it.last = now;
     it.seen++;
     it.title = f.title;
     it.detail = f.detail;
     delete it.resolvedAt;
     const persistent = f.burst || (it.seen >= 2 && now - it.first >= INC_LIM.persistMs);
-    const fresh = !it.sentAt || (it.ackAt ? now - it.ackAt >= INC_LIM.afterAckMs && it.last > it.ackAt && now - it.sentAt >= INC_LIM.afterAckMs : now - it.sentAt >= INC_LIM.repeatMs);
+    // ab 2.46: unvollständige Rückmeldung → gezielter Folgeauftrag schon nach 6 Std. (wenn der Fehler weiter besteht)
+    const folge = it.ack && it.ack.stufe === "unvollstaendig" && it.last > it.ackAt && now - it.ackAt >= INC_LIM.gapMs;
+    const fresh = !it.sentAt || folge || (it.ackAt ? now - it.ackAt >= INC_LIM.afterAckMs && it.last > it.ackAt && now - it.sentAt >= INC_LIM.afterAckMs : now - it.sentAt >= INC_LIM.repeatMs);
     if (persistent && fresh) due.push(it);
   }
   // nicht mehr gesehen: Zählung beginnt neu (nur aufeinanderfolgende Beobachtungen gelten als anhaltend).
@@ -97,6 +105,9 @@ async function incidentUpdate(now = Date.now()) {
   const gapOk = !st.sent.length || now - st.sent.reduce((a, b) => Math.max(a, b), 0) >= INC_LIM.gapMs;
   const go = gapOk ? due.slice(0, Math.min(1, room)) : [];
   for (const it of go) {
+    // ab 2.46: bisherigen Versuch festhalten (Folgeauftrag nennt ihn; derselbe Auftrag wird nie einfach wiederholt)
+    if (it.sentAt) (it.versuche = it.versuche || []).push({ id: it.id, at: it.sentAt, stufe: it.ack ? it.ack.stufe || (it.ack.ok ? "korrektur" : "extern") : "ohne Rückmeldung", text: it.ack ? str(it.ack.text, 200) : "" });
+    it.versuche = (it.versuche || []).slice(-5);
     it.sentAt = now;
     it.ack = null;
     it.ackAt = 0;
@@ -135,6 +146,10 @@ async function incidentPruefung(it, now = Date.now()) {
     const c = typeof KPI_STATE !== "undefined" ? KPI_STATE : null;
     return c && c.last > seit && !c.fails ? "Kennzahlen danach erfolgreich abgerufen" : null;
   }
+  if (k === "err:lauf.fehler") {
+    const l = await kvGet("lauf-last").catch(() => null);
+    return l && l.at > seit && !(l.fehler > 0) ? "Management-Lauf danach ohne technischen Fehler abgeschlossen (" + (LAUF_ART[l.art] || l.art || "Ergebnis") + ")" : null;
+  }
   if (k === "sync-prognose") return typeof syncTrendFinding === "function" && SYNC_STATE && !syncTrendFinding() ? "Speichergrenze nach neuer Prognose nicht mehr absehbar" : null;
   if (k === "err:repair.fehlschlag") {
     const r = typeof REPAIR !== "undefined" && REPAIR.ok;
@@ -160,7 +175,80 @@ async function incidentAlarms(now = Date.now()) {
   const st = await incState();
   return Object.values(st.items)
     .filter((it) => it.sentAt && !it.ackAt && now - it.sentAt < 7 * 864e5)
-    .map((it) => ({ id: it.id, art: it.key.split(":")[0], titel: redact(it.title).slice(0, 120) /* von der App aus dem Fehlercode erzeugt */, details: incSafe(it.detail), seit: new Date(it.first).toISOString(), gemeldet: new Date(it.sentAt).toISOString(), version: APP_VERSION, analyse: incidentAnalyse(it) }));
+    .map((it) => ({ id: it.id, art: it.key.split(":")[0], titel: redact(it.title).slice(0, 120) /* von der App aus dem Fehlercode erzeugt */, details: incSafe(it.detail), seit: new Date(it.first).toISOString(), gemeldet: new Date(it.sentAt).toISOString(), version: APP_VERSION, analyse: incidentAnalyse(it), auftrag: incidentAuftrag(it) }));
+}
+/* ab 2.46: vollständiger, reproduzierbarer Reparaturauftrag (§7) – ausschließlich technische Angaben.
+   Keine Bildschirmfotos, Chats, Unternehmens- oder Personendaten: Texte stammen aus Fehlercodes und dem Katalog und laufen
+   zusätzlich durch incSafe (entfernt zitierte Inhalte, Links, Kennungen). */
+const INC_KOMP = { storage: "Gerätespeicher (js/core.js)", migration: "Datenmigration (js/app.js)", sync: "Synchronisierung (js/sync.js)", render: "Anzeige (js/render.js, js/views.js)", undo: "Rückgängig-Punkte (js/diag.js)", repair: "Selbstreparatur (js/diag.js)", lauf: "Management-Lauf (js/lauf.js)", aktion: "Interne Aktionen (js/actions.js)", js: "Laufzeit (Programmfehler)", cycle: "Zyklus (js/autonomy.js)", csp: "Sicherheitsrichtlinie (index.html)", kpi: "Kennzahlen-Abruf (js/kpi.js)", agent: "Hintergrund-Agent (server/)" };
+function incidentAuftrag(it) {
+  const code = it.key.replace(/^err:/, ""),
+    a = incidentAnalyse(it) || {};
+  const komp = INC_KOMP[code.split(".")[0]] || INC_KOMP[it.key] || "unbekannt";
+  const andere = INC ? Object.values(INC.items).filter((x) => x !== it && !x.resolvedAt && x.last && Math.abs(x.last - (it.last || 0)) < 864e5).map((x) => x.key) : [];
+  return {
+    fehlerkennung: it.key,
+    version: it.version || APP_VERSION,
+    versionAktuell: APP_VERSION,
+    komponente: komp,
+    zeitpunkt: { erstmals: new Date(it.first).toISOString(), zuletzt: new Date(it.last || it.first).toISOString() },
+    diagnose: incSafe(it.detail, 300),
+    erwartet: code === "lauf.fehler" ? "Lauf endet mit einer der acht Ergebnisarten; jeder Schritt läuft ohne Ausnahme." : "Funktion arbeitet ohne Fehlermeldung „" + code + "“.",
+    tatsaechlich: redact(it.title).slice(0, 160) /* von der App aus dem Fehlercode erzeugt */,
+    zusammenhang: [a.hinweis || "", andere.length ? "Zeitgleich offen: " + andere.join(", ") : "", it.intern ? "Interne Reparatur bereits versucht: " + it.intern : ""].filter(Boolean),
+    bisherigeVersuche: (it.versuche || []).map((v) => ({ auftrag: v.id, ergebnis: v.stufe, rueckmeldung: incSafe(v.text, 200) })),
+    wiederkehrend: !!it.wiederkehrend,
+    prioritaet: INC_CRIT.test(code) ? "hoch" : "mittel",
+    anforderungen: [it.wiederkehrend ? "Zuerst klären, warum die vorherige Korrektur nicht dauerhaft gewirkt hat; nicht dieselbe Korrektur wiederholen; gemeinsame Ursache auch in anderen Bereichen prüfen." : "Ursache im Code finden und beheben.", "Fehler zuerst mit einem Test nachstellen (schlägt vor der Korrektur fehl).", "Erneute Ausführung darf bereits Erledigtes nicht doppelt ausführen."],
+    grenzen: "Nur eigener Zweig claude/stoerung-<id>; nie mergen oder veröffentlichen; keine Worker-Bereitstellung; keine Änderungen an Rork, Kundendatenbank, Webseite, DNS; keine kostenpflichtigen Dienste; keine Unternehmensdaten.",
+    regressionstests: ["neuer Test für genau diesen Fehler (Chromium und WebKit, iPhone- und iPad-Größe)", "npm run test:local", "node scripts/check-sensitive.mjs"],
+    abschluss: "Rückmeldung „<id>: Ursache …; Zweig claude/stoerung-<id>; Tests: <N> bestanden, 0 fehlgeschlagen; Regressionstest: <Datei>“. Als behoben gilt der Fehler erst, wenn die App nach der Veröffentlichung den ursprünglichen Fehler nicht mehr feststellt (Funktionsprüfung).",
+  };
+}
+/* ab 2.46: Rückmeldung von Claude prüfen (§8) – eine Rückmeldung allein ist kein Beweis für eine Reparatur */
+function incidentAckBewerten(text, id, ok) {
+  const t = String(text || "");
+  const zweig = new RegExp("claude/stoerung-" + id).test(t);
+  const tests = /(\d+)\s*(tests?\s*)?bestanden/i.exec(t);
+  const rot = /([1-9]\d*)\s*(tests?\s*)?fehlgeschlagen/i.test(t);
+  const schonBehoben = /bereits (in main )?behoben|in main bereits behoben|bereits in bearbeitung/i.test(t);
+  if (!ok) return { stufe: "extern", fehlt: [] };
+  if (schonBehoben) return { stufe: "korrektur", fehlt: [] };
+  const fehlt = [!zweig && "Zweig claude/stoerung-" + id, !tests && "Testergebnis (Anzahl bestanden)", rot && "fehlgeschlagene Tests"].filter(Boolean);
+  return { stufe: fehlt.length ? "unvollstaendig" : "korrektur", fehlt };
+}
+/* ab 2.46: Stand im 14-Schritte-Kreislauf (verständlich, ehrlich: „behoben“ nur nach Funktionsprüfung) */
+function incidentStufe(it, now = Date.now()) {
+  if (it.resolvedAt) return { k: "behoben", t: "✅ Behoben – durch Funktionsprüfung bestätigt" + (it.bestaetigt ? ": " + it.bestaetigt : "") };
+  const a = it.ack;
+  if (a && a.stufe === "unvollstaendig") return { k: "unvollstaendig", t: "⚠️ Rückmeldung von Claude unvollständig (es fehlt: " + (a.fehlt || []).join(", ") + ") – gezielter Folgeauftrag, falls der Fehler weiter besteht" };
+  if (a && a.stufe === "extern") return { k: "extern", t: "🧭 Laut Claude nicht im Code behebbar: " + str(a.text, 160) };
+  if (a && a.stufe === "korrektur") return { k: "pruefen", t: APP_VERSION !== (it.versionGemeldet || it.version) ? "🔎 Korrektur veröffentlicht (" + APP_VERSION + ") – Wirkung wird geprüft; behoben erst nach bestandener Funktionsprüfung" : "🔧 Korrektur vorbereitet (Zweig claude/stoerung-" + it.id + ") – wartet auf deine Freigabe der nächsten Version, danach Wirkungsprüfung" };
+  if (!a && !it.seen && now - (it.last || 0) >= INC_LIM.ruheMs) return { k: "ruhig", t: "⏸️ seit " + new Date(it.last).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) + " nicht mehr beobachtet – Behebung noch nicht durch eine Funktionsprüfung bestätigt" + (it.sentAt ? " (an Claude gemeldet)" : "") };
+  if (it.sentAt) return { k: "claude", t: "📨 Reparaturauftrag an Claude übergeben am " + new Date(it.sentAt).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) + (it.wiederkehrend ? " (wiederkehrend – Folgeauftrag mit bisherigen Versuchen)" : "") };
+  if (it.intern) return { k: "intern", t: "🛠️ Interne Reparatur: " + it.intern };
+  return { k: "beobachtet", t: "👀 Erkannt – wird beobachtet (Auftrag nur, wenn der Fehler anhält)" };
+}
+/* ab 2.46: sichere interne Reparaturen (Schritt 7) – nur, was ohnehin erlaubt ist; sonst Auftrag an Claude */
+const INC_INTERN = {
+  "err:lauf.fehler": "Der nächste Lauf setzt nur die fehlende Arbeit fort (Wiederholungssperre nach Fehler aufgehoben, Erledigtes wird nicht doppelt ausgeführt).",
+  sync: "Synchronisierung wird automatisch erneut versucht (mit Wartezeit).",
+  "err:repair.fehlschlag": "Selbstreparatur wird beim nächsten Start erneut versucht.",
+};
+/* ab 2.46: Kennzahlen des Fehlerkreislaufs (für Diagnosebericht und Claude-Abhängigkeit) */
+function incidentZahlen(st = INC) {
+  const L = st ? Object.values(st.items) : [];
+  const auftraege = L.reduce((n, it) => n + (it.versuche || []).length + (it.sentAt ? 1 : 0), 0);
+  return {
+    offen: L.filter((it) => !it.resolvedAt).length,
+    behoben: L.filter((it) => it.resolvedAt).length,
+    internBehoben: L.filter((it) => it.resolvedAt && !it.sentAt).length,
+    auftraege,
+    geprueft: L.filter((it) => it.ack && it.ack.stufe).length,
+    unvollstaendig: L.filter((it) => it.ack && it.ack.stufe === "unvollstaendig").length,
+    wiederkehrend: L.filter((it) => it.wiederkehrend).length,
+    extern: L.filter((it) => it.ack && it.ack.stufe === "extern").length,
+  };
 }
 /* Baustein B (ab 2.21): Ursachenanalyse aus dem Katalog (js/ursachen.js) – wahrscheinliche Ursachen, Prüfung,
    Lösungsvorschlag, Risikostufe und Rückweg. Nur technische Angaben; Grundlage für Claudes Korrekturvorschlag. */
@@ -177,7 +265,8 @@ async function incidentAck(hb, now = Date.now()) {
   for (const it of Object.values(st.items))
     if (it.id && String(hb.summary || "").includes(it.id)) {
       it.ackAt = now;
-      it.ack = { ok: hb.ok === true, text: redact(String(hb.summary || "")).slice(0, 300) };
+      it.ack = { ok: hb.ok === true, text: redact(String(hb.summary || "")).slice(0, 300), ...incidentAckBewerten(hb.summary, it.id, hb.ok === true) };
+      it.versionGemeldet = APP_VERSION;
       n++;
     }
   if (n) await incSave();
@@ -200,7 +289,7 @@ async function incidentAuto(publish) {
 function incidentHtml(st = INC, now = Date.now()) {
   const L = st ? Object.values(st.items).filter((it) => it.sentAt || it.seen >= 2) : [];
   if (!L.length) return '<p class="mut" id="incList">Keine schweren technischen Störungen erkannt.</p>';
-  return '<div id="incList">' + L.sort((a, b) => b.last - a.last).map((it) => `<div class="card"><b>${esc(it.title)}</b><div class="mut">${esc(it.detail || "")}</div>${incidentAnalyseHtml(it)}<div class="mut">${it.resolvedAt ? "✅ behoben am " + new Date(it.resolvedAt).toLocaleDateString("de-DE") + (it.bestaetigt ? " – bestätigt: " + esc(it.bestaetigt) : "") : !it.seen && now - (it.last || 0) >= INC_LIM.ruheMs && !it.ackAt ? "⏸️ seit " + new Date(it.last).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) + " nicht mehr beobachtet – Behebung noch nicht durch eine Funktionsprüfung bestätigt" + (it.sentAt ? " (an Claude gemeldet)" : "") : it.ackAt ? (it.ack && it.ack.ok ? "🔧 von Claude bearbeitet: " : "⚠️ Claude: ") + esc(it.ack ? it.ack.text : "") : it.sentAt ? "📨 an Claude gemeldet am " + new Date(it.sentAt).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) + " (Prüfung zweimal täglich)" : "👀 wird beobachtet (gemeldet wird nur, wenn sie anhält)"}</div></div>`).join("") + "</div>";
+  return '<div id="incList">' + L.sort((a, b) => b.last - a.last).map((it) => `<div class="card"><b>${esc(it.title)}</b><div class="mut">${esc(it.detail || "")}</div>${incidentAnalyseHtml(it)}<div class="mut inc-stufe">${esc(incidentStufe(it, now).t)}${(it.versuche || []).length ? " · bisherige Versuche: " + it.versuche.length : ""}</div></div>`).join("") + "</div>";
 }
 function incidentAnalyseHtml(it) {
   const a = incidentAnalyse(it);

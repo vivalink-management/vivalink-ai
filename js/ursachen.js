@@ -237,6 +237,26 @@ const URSACHEN = [
     risiko: "hoch",
     rueckweg: "wrangler rollback bzw. git revert.",
   },
+  {
+    id: "lauf",
+    match: /^err:lauf\.fehler$/,
+    titel: "Management-Lauf technisch fehlgeschlagen",
+    ursachen: ["Programmfehler in einem Schritt des Laufs (z. B. unerwarteter Datenzustand)", "Rückgängig-Punkt oder Gerätespeicher nicht verfügbar", "Veraltete Kennung einer vorbereiteten Lösung"],
+    pruefung: "Fehlertext im Protokoll („lauf.fehler“, nennt den Schritt); denselben Datenzustand mit künstlichen Daten nachstellen.",
+    vorschlag: "Interne Reparatur zuerst: Der nächste Lauf setzt nur die fehlende Arbeit fort (Erledigtes wird aus dem Datenstand erkannt, nicht doppelt ausgeführt). Hält der Fehler an: Ursache im betroffenen Schritt beheben und Regressionstest ergänzen.",
+    risiko: "mittel",
+    rueckweg: "Rückgängig-Punkt vor der Kategorie-Arbeit; vorherige App-Version.",
+  },
+  {
+    id: "aktion",
+    match: /^err:aktion\.fehler$/,
+    titel: "Interne Aktion mehrfach fehlgeschlagen",
+    ursachen: ["Programmfehler in der Aktion", "Datenzustand, den die Aktion nicht erwartet"],
+    pruefung: "Aktionsname im Protokoll; Aktion mit künstlichen Daten im Test nachstellen.",
+    vorschlag: "Aktion korrigieren und Regressionstest ergänzen; bis dahin wird sie nicht als erledigt gezählt.",
+    risiko: "mittel",
+    rueckweg: "Rückgängig im Aktionsprotokoll; vorherige App-Version.",
+  },
 ];
 /* Passenden Katalogeintrag zu einer Störung finden (Schlüssel wie in js/incident.js bzw. „live:<code>“) */
 function ursacheFuer(key) {

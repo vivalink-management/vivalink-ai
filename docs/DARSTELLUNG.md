@@ -163,3 +163,30 @@ Weg ohne Datenverlust:
 4. Erst wenn dort alles vollständig ist, das alte Symbol entfernen. Bis dahin funktionieren beide.
 
 Logo, Testversion und Kunden-App sind unverändert.
+
+## 2.46: Zahl „250“ umgebrochen, Markenprofil-Felder überlappend, Symbol erneut geprüft
+
+**„250“ in „Dir abgenommen“:**
+
+- Ursache: Der Wert (`b`) hatte `overflow-wrap:anywhere` und `min-width:0` neben einer schrumpfenden Beschriftung.
+- Lösung: Zahlen sind `b.zahl` (nie umbrechen, `flex:none`); die Beschriftung `span.lbl` darf umbrechen.
+- Neue automatische Prüfung `zahlenUndFelder` in `tests/layout.spec.mjs`, mit Gegenprobe: Sie meldet jede umgebrochene
+  Zahl in Kennzahlzeilen und jedes überlappende Eingabefeld.
+
+**Uhrzeit / Reels pro Monat:**
+
+- Ursache: Native Datums- und Uhrzeitfelder von iOS Safari haben eine eigene Mindestbreite und sprengen das Raster.
+- Lösung: `appearance:none`, `min-width:0`, `max-width:100%`, Mindesthöhe 46 px. Unter 480 px Breite stehen die Felder
+  untereinander (`.bp2`). Gilt auch für Datum und Uhrzeit im Beitrag.
+
+**Symbol (15.12.2026 erneut geprüft):**
+
+- Die ausgelieferten Dateien auf GitHub Pages sind byteweise identisch mit dem Repository.
+- Geprüft wurden `icon-180.png`, `icon-167.png`, `icon-192.png`, `icon-512.png`, `favicon.png` und
+  `manifest.webmanifest`.
+- Pfade in `index.html` und Manifest sind korrekt, und der Service Worker speichert die Symbole versioniert.
+- Das alte weiße V auf Grün kommt deshalb nicht aus der Auslieferung. iOS übernimmt das Symbol einmalig beim „Zum
+  Home-Bildschirm“ und aktualisiert es danach nicht.
+- Eine automatische Neuinstallation gibt es nicht und wird nicht versucht. Der Weg ohne Datenverlust ist unverändert
+  (Abschnitt 2.45 oben).
+- Das Symbol der Testversion bleibt unverändert und wird beim Bau per Prüfsumme kontrolliert.

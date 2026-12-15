@@ -399,7 +399,8 @@ function kxFindings(add, T = S) {
     if (r) add("kx-region", "studio", 1, "fakt", "Region im Instagram-Markenprofil fehlt", "Ergänze „" + r.ort + "“ als Region – so steht es in deinem bestätigten Wissen.", ["Markenprofil: keine Region eingetragen.", "Quelle für „" + r.ort + "“: " + r.quellen.join(", ") + "."], "studio");
   }
   const app = typeof kundenAppLive === "function" ? kundenAppLive() : null;
-  if (app === false && /registrier|vivalink\.me|app ?store|herunterladen/i.test(String(b.signup || "")))
+  // ab 2.46: die Rückfrage zum Anmeldeweg steht genau einmal unter „Entscheidungen für dich“ (decisionsList) – hier kein zweiter Hinweis
+  if (false)
     add("kx-signup", "studio", 1, "annahme", "Anmeldeweg im Markenprofil prüfen", "Lege fest, welcher Anmeldeweg ab der Veröffentlichung der Kunden-App gilt.", ["Markenprofil: „" + str(b.signup, 80) + "“.", "Die Kunden-App ist laut bestätigtem Gedächtnis noch nicht veröffentlicht.", "Bis dahin fordern Entwürfe nicht zur Registrierung auf."], "studio");
 }
 /* Vorbereitete Lösungen für diese Hinweise (aufgerufen aus lsgVorbereitet) */
@@ -496,7 +497,7 @@ function kxMeetupStatus(T = S) {
    Download-Aufruf über einen unbestätigten Weg, sondern der Hinweis auf die Webseite. */
 const KX_CTA_APP_RE = /registrier|app ?store|download|herunterlad|in der app/i;
 function kxCtaWeg(b) {
-  const way = (b && b.signup) || "";
+  const way = (b && signupOk(b) && b.signup) || "";
   const live = typeof kundenAppLive === "function" ? kundenAppLive() : null;
   if (way && (live === true || !KX_CTA_APP_RE.test(way))) return way;
   return b && b.website ? "Mehr Infos auf " + b.website : "";

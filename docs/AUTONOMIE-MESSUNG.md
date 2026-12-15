@@ -125,3 +125,37 @@ nicht 0 Selbstständigkeit**, aber Tests sind auch kein Geschäftserfolg.
 
 „Dir abgenommen (7 Tage)“ ist eine Schätzung: Anzahl × typische Minuten je Vorgang, beide sichtbar. Routine, Tests und
 Synchronisierung zählen nicht als Zeitersparnis.
+
+## 6. Zehn getrennte Kennzahlen und Abhängigkeit von Claude Code (2.46, §32–§34)
+
+Angezeigt unter „Mehr › Hintergrund-Agent › Aufträge“ (`#kz10`), berechnet in `js/uebersicht.js` (`kennzahlen10`).
+
+| Kategorie | Quelle |
+| --- | --- |
+| Technische Routine | lokales Protokoll (Sicherung, Abgleich, Abrufe, Lauf) + Agent-Routine |
+| Technische Tests | Agent (Testaufträge); ohne Agent-Daten „unbekannt“ |
+| Behobene Fehler | Fehlerkreislauf, nur nach Funktionsprüfung |
+| Interne Organisation | Belege, Einordnung, **Fristen neu ordnen** (ab 2.46 nicht mehr als Geschäftsarbeit gezählt) |
+| Selbst ausgeführte Geschäftsarbeit | Kategorie-Aktionen außer Fristen (z. B. Entwürfe aufräumen, Wissen ergänzen) |
+| Vorbereitet | Entwürfe und Entscheidungsvorlagen |
+| An Claude delegiert / durch Claude abgeschlossen | Agent |
+| Nachweislich wirksam | Agent (belegte Wirkung) |
+| Persönliche Eingriffe | Aktionen des Gründers auf diesem Gerät + Agent |
+
+Jede Handlung zählt in genau einer Kategorie. Lokale und Agent-Zahlen überschneiden sich nicht. Die App zählt ihre
+Aktionen, der Agent seine Aufträge.
+
+**Zwei Zählfehler behoben (2.46):**
+
+- Kategorie-Aktionen ohne Änderung (`n = 0`) wurden als `ok:false` protokolliert und in „Dir abgenommen“ als
+  „fehlgeschlagen“ gezählt.
+- Das Neuordnen von Fristen galt als „Geschäftsarbeit“. Verschieben ist aber kein Erledigen (§13).
+
+**„Dir abgenommen“ (2,8 Std.):** bleibt eine Schätzung (Anzahl × typische Minuten). Durch die Korrektur sinken die
+Geschäftsarbeit-Minuten (4 → 3 Min. je neu geordneter Frist). Die Anzeige sagt ausdrücklich „geschätzt“.
+
+**Abhängigkeit von Claude Code (§34):**
+
+- Gezählt wird, wie viele Fehler ohne Claude behoben wurden und wie viele über die geplante Claude-Aufgabe.
+- Wie oft der Gründer Claude Code selbst öffnen musste, sieht die App nicht. Das ist ausdrücklich als „nicht messbar“
+  ausgewiesen.

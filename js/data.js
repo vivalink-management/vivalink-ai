@@ -244,6 +244,8 @@ function cleanBrand(r) {
   o.colors = {};
   for (const k in BRAND_DEFAULT.colors) o.colors[k] = /^#[0-9a-fA-F]{6}$/.test((r.colors || {})[k] || "") ? r.colors[k] : BRAND_DEFAULT.colors[k];
   o.colorsConfirmed = !!r.colorsConfirmed;
+  // ab 2.46: Stand des Anmeldewegs (bestätigt für die neue Kunden-App / nur historisch / offen). Fehlt die Angabe: offen.
+  o.signupStatus = SIGNUP_STATUS[r.signupStatus] ? r.signupStatus : "offen";
   o.goals = Array.isArray(r.goals) ? r.goals.map((g) => str(g, 200)).slice(0, 10) : BRAND_DEFAULT.goals;
   o.updatedAt = optNum(r.updatedAt) || 0;
   o.revs = revList(r.revs);

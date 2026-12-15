@@ -9,7 +9,7 @@ const NOW = new Date("2026-03-02T09:00:00"); // Montag
 const tabTo = (page, k) => page.click(`#sheet [data-a="stTab"][data-id="${k}"]`);
 const d = (n) => new Date(NOW.getTime() + n * 864e5).toLocaleDateString("sv-SE");
 function brandOk(s) {
-  s.studio = { brand: { region: "Testregion", signup: "Registrierung über die Test-Website", colorsConfirmed: true, website: "vivalink.me" }, settings: {}, posts: [], learned: {} };
+  s.studio = { brand: { region: "Testregion", signup: "Registrierung über die Test-Website", signupStatus: "bestaetigt", colorsConfirmed: true, website: "vivalink.me" }, settings: {}, posts: [], learned: {} };
   return s;
 }
 /* Künstliche KI-Antwort im Austauschformat für die übergebenen Termine */
@@ -48,10 +48,15 @@ test("Markenprofil: Hinweis bei fehlenden Angaben, Speichern, Farben aus dem Log
   await expect(page.locator("#app")).toContainText("Markenprofil vervollständigen: Region.");
   const s0 = await state(page);
   expect(s0.studio.brand.colors).toMatchObject({ pink: "#FA0372", violet: "#6203DD", orange: "#FE6603" });
-  expect(s0.studio.brand).toMatchObject({ website: "vivalink.me", signup: "Registrierung über vivalink.me", colorsConfirmed: true });
+  // ab 2.46: kein vorgegebener Anmeldeweg (die alte Vorgabe galt ungeprüft auch für die neue Kunden-App)
+  expect(s0.studio.brand).toMatchObject({ website: "vivalink.me", signup: "", signupStatus: "offen", colorsConfirmed: true });
   await page.click('button[data-a="stBrand"] >> nth=0');
   await page.fill("#bp-region", "Testregion");
-  await expect(page.locator("#bp-signup")).toHaveValue("Registrierung über vivalink.me");
+  await expect(page.locator("#bp-signup")).toHaveValue("");
+  await expect(page.locator("#bp-signupst")).toHaveValue("offen");
+  await expect(page.locator("#bp-signuphint")).toContainText("nur die Website");
+  await page.fill("#bp-signup", "Registrierung über die Test-Website");
+  await page.selectOption("#bp-signupst", "bestaetigt");
   await expect(page.locator("#bp-ok")).toBeChecked();
   await page.uncheck('[data-day="5"]');
   await page.check('[data-day="6"]');
@@ -59,7 +64,7 @@ test("Markenprofil: Hinweis bei fehlenden Angaben, Speichern, Farben aus dem Log
   await expectToast(page, "Markenprofil gespeichert");
   await expect(page.locator("#app")).not.toContainText("Markenprofil vervollständigen");
   const s = await state(page);
-  expect(s.studio.brand).toMatchObject({ region: "Testregion", signup: "Registrierung über vivalink.me", colorsConfirmed: true });
+  expect(s.studio.brand).toMatchObject({ region: "Testregion", signup: "Registrierung über die Test-Website", signupStatus: "bestaetigt", colorsConfirmed: true });
   expect(s.studio.settings.days.sort()).toEqual([1, 3, 6]);
   expect(g.errors).toEqual([]);
 });

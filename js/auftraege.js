@@ -152,11 +152,16 @@ async function auftraegeAppAusfuehren(T = S, now = Date.now()) {
   let n = 0;
   try {
     await kvPut("auftrag-app-at", now).catch(() => {});
+    // ab 2.46 (§23): bei Not-Aus gar nicht erst abholen – die Aufträge bleiben beim Agenten und laufen später
+    if (typeof laufNotaus === "function" && laufNotaus()) return 0;
     const r = await act("agent.auftrag_app", "auto", () => agentCall("auftraege", { aktion: "app_holen" }));
+    const gesehen = new Set();
     for (const a of (r && r.auftraege) || []) {
       let e;
       try {
-        e = auftragAppSchritt(a, T);
+        const p = auftragAppPruefen(a, gesehen, now);
+        e = p ? { ok: false, art: a.art, anzahl: 0 } : auftragAppSchritt(a, T);
+        if (p && typeof logEvent === "function") logEvent("warn", "auftrag.app", "Auftrag " + String(a.id).slice(0, 8) + " (" + a.art + ") nicht ausgeführt: " + p);
       } catch (err) {
         e = { ok: false, art: a.art };
       }
@@ -170,6 +175,18 @@ async function auftraegeAppAusfuehren(T = S, now = Date.now()) {
     AUF.laeuft = false;
   }
   return n;
+}
+/* ab 2.46 (§23): Sicherheitsprüfung vor jedem geräteabhängigen Auftrag – veraltet (älter als 7 Tage: Lage hat sich
+   vermutlich geändert, nie blind ausführen), unbekannte Art, Doppelung im selben Abruf. Liefert den Grund oder "". */
+const AUF_APP_ARTEN = ["appstore_live", "ueberfaellige_aufgaben", "claude_ergebnis", "integrationstest"];
+const AUF_APP_MAX_ALTER = 7 * 864e5;
+function auftragAppPruefen(a, gesehen = new Set(), now = Date.now()) {
+  if (!a || !AUF_APP_ARTEN.includes(a.art)) return "unbekannte Auftragsart";
+  if (Number(a.created) > 0 && now - Number(a.created) > AUF_APP_MAX_ALTER) return "veraltet (älter als 7 Tage) – Lage zuerst neu prüfen";
+  const k = a.art + ":" + JSON.stringify(a.kontext || {});
+  if (gesehen.has(k)) return "doppelt im selben Abruf";
+  gesehen.add(k);
+  return "";
 }
 /* Ein App-Auftrag: Ergebnis nur { ok, art, anzahl } */
 function auftragAppSchritt(a, T = S) {
@@ -225,6 +242,15 @@ function auftragHtml(a, offen) {
 <div class="mut" style="font-size:13px">${esc(a.ausfuehrer)} · ${esc(a.dringlichkeit || "")} · angelegt ${agTime(a.created)}${a.versuche ? " · Versuche " + a.versuche : ""}</div>${stufen}${plan}${nachweis}${pr}
 ${offen ? `<button class="s" data-a="agAufStop" data-id="${esc(a.id)}">Auftrag abbrechen</button>` : ""}</details>`;
 }
+/* ab 2.46: „heute 2/6“ war missverständlich. Zähler = KI-Anfragen, die der Hintergrund-Agent heute gestellt hat (Versuche,
+   auch fehlgeschlagene); Nenner = sein eigenes Tageslimit (6) – kein bezahltes Kontingent, keine Prüfungen, keine Erfolge.
+   Erfolgreiche Antworten zählt der Agent ab 1.11.0 getrennt (heuteOk); fehlt der Wert (ältere Version), steht „unbekannt“. */
+function kiHeuteText(ki) {
+  const max = ki.maxJeTag || 6,
+    n = Number(ki.heute) || 0;
+  const ok = ki.heuteOk == null ? "unbekannt" : String(ki.heuteOk);
+  return "Heute " + n + " von höchstens " + max + " KI-Anfragen des Agenten gestellt (eigenes Tageslimit, kein bezahltes Kontingent) · davon erfolgreich: " + ok + (ki.heuteOk != null ? " · fehlgeschlagen: " + Math.max(0, n - ki.heuteOk) : "") + (n >= max ? " · Limit für heute erreicht, weitere Anfragen ab Mitternacht (UTC)" : "");
+}
 /* ab 2.41.1: Nachweis, dass KI-Gegenstelle, Claude und App tatsächlich mit dem Agenten zusammenarbeiten */
 function zusammenarbeitHtml(z) {
   if (!z) return "";
@@ -237,7 +263,7 @@ function zusammenarbeitHtml(z) {
   const cl = z.claude || {};
   const app = z.app || {};
   return `<div id="agZusammenarbeit"><div class="mut" style="font-size:13px">Zusammenarbeit</div>
-<div class="kv"><span>KI-Gegenstelle</span><b>${esc(kiTxt)}${ki.heute != null ? " · heute " + esc(String(ki.heute)) + "/" + esc(String(ki.maxJeTag || 6)) : ""}</b></div>
+<div class="kv"><span>KI-Gegenstelle</span><b>${esc(kiTxt)}</b></div>${ki.heute != null ? `<div class="mut" style="font-size:13px" id="agKiHeute">${esc(kiHeuteText(ki))}</div>` : ""}
 <div class="kv"><span>Claude-Sitzung</span><b>${esc(t(cl.letzteSitzung && cl.letzteSitzung.at ? cl.letzteSitzung.at : cl.letzteSitzung))}${cl.abgeholtHeute ? " · heute " + esc(String(cl.abgeholtHeute)) + " Auftrag/Aufträge" : ""}</b></div>
 <div class="kv"><span>App-Abruf</span><b>${esc(t(app.letzterAbruf && app.letzterAbruf.at ? app.letzterAbruf.at : app.letzterAbruf))}</b></div></div>`;
 }
@@ -247,7 +273,7 @@ function zusammenarbeitHtml(z) {
    Synchronisierung sind keine Geschäftswirkung; 0 Kunden heißt nicht 0 operative Selbstständigkeit. */
 const ENTL_ART = [
   ["geschaeft", "Geschäftsarbeit ausgeführt (mit Kategorie-Freigabe)", 4],
-  ["intern", "Interne Änderungen (Belege, Einordnung)", 3],
+  ["intern", "Interne Organisation (Belege, Einordnung, Fristen neu geordnet)", 3],
   ["entwurf", "Entwürfe vorbereitet", 5],
   ["recherche", "Recherche (Claude)", 30],
   ["entscheidung", "Entscheidungen vorbereitet", 20],
@@ -267,7 +293,9 @@ function entlastung(au, tage = 7, now = Date.now()) {
       Z[/abgelehnt/.test(a.detail || "") ? "uebersprungen" : "fehler"]++;
       continue;
     }
-    if (/^kat\./.test(a.name) || (a.grant && /^kat\./.test(String(a.grant)))) Z.geschaeft++;
+    // ab 2.46: Fristen neu ordnen ist interne Organisation, keine erledigte Geschäftsarbeit (Verschieben ≠ Erledigen)
+    if (a.name === "kat.fristen" || String(a.grant || "") === "kat.fristen") Z.intern++;
+    else if (/^kat\./.test(a.name) || (a.grant && /^kat\./.test(String(a.grant)))) Z.geschaeft++;
     else if (a.name === "fin.entwurf" || a.name === "repair.auto") Z.intern++;
     else if (a.name === "chat.drafts" || a.name === "studio.check") Z.entwurf++;
     else if (/^(snapshot|sync|kpi|task\.fetch|repair\.technik|agent\.zf_senden|lauf\.run)/.test(a.name)) Z.routine++;
@@ -289,7 +317,7 @@ function entlastung(au, tage = 7, now = Date.now()) {
 }
 function entlastungHtml(au) {
   const E = entlastung(au);
-  const z = ENTL_ART.filter(([k]) => E.Z[k]).map(([k, n, m]) => `<div class="kv" data-entl="${k}"><span style="flex:1 1 auto;min-width:0">${n}${m ? `<span class="mut"> · je ~${m} Min.</span>` : ""}</span><b>${E.Z[k]}</b></div>`).join("");
+  const z = ENTL_ART.filter(([k]) => E.Z[k]).map(([k, n, m]) => `<div class="kv" data-entl="${k}"><span class="lbl">${n}${m ? `<span class="mut"> · je ~${m} Min.</span>` : ""}</span><b class="zahl">${E.Z[k]}</b></div>`).join("");
   return `<details class="card agd" id="agEntlastung"><summary><b>Dir abgenommen (${E.tage} Tage)</b> <span class="mut">· ${E.min ? "geschätzt ~" + (E.min >= 90 ? Math.round(E.min / 6) / 10 + " Std." : E.min + " Min.") : "noch keine messbare Entlastung"}</span></summary>${z || '<p class="mut">Noch nichts erfasst.</p>'}<div class="mut" style="font-size:13px">Schätzung: Anzahl × typische Minuten je Vorgang (oben angegeben); Routine, Tests und Synchronisierung zählen nicht als Zeitersparnis. Geschäftlicher Erfolg wird getrennt bewertet – 0 Kunden heißt nicht 0 Selbstständigkeit, und Tests sind kein Geschäftserfolg.</div></details>`;
 }
 function autonomieHtml(au) {
@@ -298,7 +326,7 @@ function autonomieHtml(au) {
     s = a.stufen || {};
   const g = au.geschaeft || {};
   const test = a.test && Object.keys(a.test).length ? Object.values(a.test).reduce((x, y) => x + y, 0) : 0;
-  const z = (k, v) => `<div class="kv"><span>${k}</span><b>${esc(String(v ?? 0))}</b></div>`;
+  const z = (k, v) => `<div class="kv"><span class="lbl">${k}</span><b class="zahl">${esc(String(v ?? 0))}</b></div>`;
   return `<details class="card agd" id="agAutonomie"><summary><b>Selbstständigkeit (7 Tage)</b> <span class="mut">· ${esc(String((s.ausfuehrung || 0) + (s.belegteWirkung || 0)))} erledigt</span></summary>
 ${z("selbst erkannt", a.selbstErkannt)}${z("selbst erledigt (ohne Routine)", a.selbstErledigt)}${z("Routine (Lagebild, Prüfungen)", a.routineErledigt)}${z("an Claude verteilt / erfolgreich", (a.claudeDelegiert || 0) + " / " + (a.claudeErfolgreich || 0))}${z("bei geschlossener App erledigt", a.beiGeraetAus)}${z("Doppelungen vermieden", a.dublettenVermieden)}${z("Recherche wiederverwendet", a.wiederverwendet)}${z("übersprungen (kein Erfolg)", a.uebersprungen)}${z("fehlgeschlagen/abgebrochen", a.fehlgeschlagen)}${z("deine Eingriffe", a.manuell)}
 <div class="mut" style="font-size:13px">Stufen: Analyse ${esc(String(s.analyse || 0))} · Vorbereitung ${esc(String(s.vorbereitung || 0))} · Ausführung ${esc(String(s.ausfuehrung || 0))} · belegte Wirkung ${esc(String(s.belegteWirkung || 0))}${test ? " · Testaufträge getrennt: " + esc(String(test)) : ""}${a.test && a.test.veraltet ? " (davon überholt: " + esc(String(a.test.veraltet)) + ")" : ""}</div>
@@ -358,6 +386,17 @@ function dauerDe(ms) {
   const h = Math.round(ms / 36e5);
   return h < 48 ? h + " Std." : Math.round(h / 24) + " Tagen";
 }
+/* ab 2.46: zwei Datenquellen, verständlich getrennt (Praxisbefund 15.12.: Agent „6 unwirksam“, Zusammenfassung „0 unwirksam“).
+   Agent: bewertet seine EIGENEN Hinweise und Vorschläge (z. B. Webseiten-Sicherheit) anhand der Zusammenfassung.
+   App/Zusammenfassung: zählt DEINE Maßnahmen, die du selbst ausgewertet hast. Beide nutzen dieselben sechs Lernzustände. */
+const LERN_ZUSTAENDE = ["nicht umgesetzt", "in Bearbeitung", "umgesetzt, noch nicht bewertbar", "keine Datengrundlage", "nachweislich wirksam", "nachweislich unwirksam"];
+function lernstandHinweis(ln) {
+  const t = [];
+  if (!ln.regel) t.push("⚠️ Bewertet nach der alten Regel (bis Agent 1.9.0): „unwirksam“ ohne belegte Umsetzung ist dort möglich. Agent 1.11.0 bewertet beim nächsten Lauf (alle 15 Min.) automatisch neu – nicht erst bei der Wochenauswertung.");
+  if (ln.neuBewertet) t.push("Neu bewertet " + zeitLokalUtc(ln.neuBewertet.at) + ": " + ln.neuBewertet.grund + (ln.neuBewertet.vorher ? " – vorher " + ln.neuBewertet.vorher.unwirksam + " „unwirksam“, jetzt " + ((ln.massnahmen && ln.massnahmen.unwirksam) || 0) : "") + ".");
+  t.push("Hier: Hinweise und Vorschläge des Agenten. Die Zusammenfassung zählt dagegen deine selbst ausgewerteten Maßnahmen – deshalb können die Zahlen abweichen. Zustände: " + LERN_ZUSTAENDE.join(" · ") + ".");
+  return `<div class="mut" style="font-size:13px" id="agLernHinweis">${t.map(esc).join("<br>")}</div>`;
+}
 function auftraegeHtml() {
   const d = AUF.daten;
   if (!d) return `<p class="mut" id="agAufLeer">${esc(AUF.fehler || "Wird geladen …")}</p>`;
@@ -372,11 +411,11 @@ function auftraegeHtml() {
   return `<div id="agAuf">${lbHtml}
 <h3>Offen (${d.offen.length})</h3>${d.offen.length ? d.offen.map((a) => auftragHtml(a, true)).join("") : `<p class="mut">Keine offenen Aufträge – der Agent legt sie bei Veränderungen selbst an.</p>`}
 ${d.zuletzt.length ? `<h3>Zuletzt (14 Tage)</h3>${d.zuletzt.slice(0, 10).map((a) => auftragHtml(a, false)).join("")}` : ""}
-<div class="mut" style="font-size:13px">Letzte 7 Tage</div><div class="kv"><span>angelegt</span><b>${m.erkannt || 0}</b></div><div class="kv"><span>erfolgreich abgeschlossen</span><b>${m.erfolgreich || 0}</b></div>${aufErfolgAufteilung(m)}<div class="kv"><span>fehlgeschlagen</span><b>${m.fehlgeschlagen || 0}</b></div>
-${ln ? `<div class="kv"><span>Lernstand</span><b>${esc(ln.kurz || "–")}</b></div>` : ""}
+<div class="mut" style="font-size:13px">Letzte 7 Tage</div><div class="kv"><span class="lbl">angelegt</span><b class="zahl">${m.erkannt || 0}</b></div><div class="kv"><span class="lbl">erfolgreich abgeschlossen</span><b class="zahl">${m.erfolgreich || 0}</b></div>${aufErfolgAufteilung(m)}<div class="kv"><span class="lbl">fehlgeschlagen</span><b class="zahl">${m.fehlgeschlagen || 0}</b></div>
+${ln ? `<div class="kv"><span>Lernstand</span><b>${esc(ln.kurz || "–")}</b></div>${lernstandHinweis(ln)}` : ""}
 <div class="kv"><span>Claude-Postfach</span><b>${d.claudeGekoppelt ? "gekoppelt" : "nicht gekoppelt"}</b></div>
 ${zusammenarbeitHtml(d.zusammenarbeit)}
-${wissenHtml(d.wissen)}${entlastungHtml(d.autonomie)}${autonomieHtml(d.autonomie)}${eingangAnalyseHtml(d.eingang)}${pushHtml()}
+${typeof persUebersichtHtml === "function" ? persUebersichtHtml({ ...(d.autonomie || {}), offen: d.offen.length }) : ""}${wissenHtml(d.wissen)}${entlastungHtml(d.autonomie)}${typeof kennzahlen10Html === "function" ? kennzahlen10Html(d.autonomie) : ""}${autonomieHtml(d.autonomie)}${eingangAnalyseHtml(d.eingang)}${pushHtml()}
 <button data-a="agAufClaude">${d.claudeGekoppelt ? "Claude-Postfach erneut koppeln" : "Claude-Postfach koppeln"}</button>
 <p class="mut" style="font-size:13px">Claude arbeitet Aufträge nur ab, wenn eine geplante Claude-Aufgabe läuft (kein automatischer Aufruf). Übertragen wird nur eine Prüfsumme des Postfachs, nie das Token.</p></div>`;
 }
