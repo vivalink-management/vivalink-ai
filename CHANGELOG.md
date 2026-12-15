@@ -1,5 +1,12 @@
 # Änderungsprotokoll
 
+## 2.46.1 (15.12.2026) – Fehlerkreislauf: eigene Kennung für jeden Folgeauftrag
+
+- **Gefunden durch den gekennzeichneten Testlauf des Fehlerkreislaufs** gegen den echten Worker (`tests/worker.spec.mjs`, „TESTLAUF Fehlerkreislauf“, nur künstliche Daten).
+- **Ursache:** Die Kennung einer Störungsmeldung entstand nur aus Tag und Fehlercode. Ein Folgeauftrag am selben Tag (z. B. nach unvollständiger Rückmeldung) trug daher dieselbe Kennung wie der erste Auftrag; die geplante Claude-Aufgabe hätte ihn am vorhandenen Zweig `claude/stoerung-<Kennung>` für „bereits in Bearbeitung“ gehalten – entgegen der Regel „derselbe Auftrag wird nie einfach wiederholt“.
+- **Behebung:** Jeder Auftrag erhält eine eigene Kennung (Zusatz `f2`, `f3` … bei Gleichheit mit einem früheren Versuch). Der Regressionstest schlägt ohne die Korrektur fehl.
+- Agent, KI-Worker, Datenformat (SCHEMA 8), Freigaben und App-Symbol unverändert.
+
 ## 2.46.0 (15.12.2026) – Agent 1.11.0: Fehlerkreislauf, ehrliche Laufergebnisse, fertige Arbeitsergebnisse
 
 - **„Technisch fehlgeschlagen:“ mit leerem Text (Lauf 14:03:51):**
