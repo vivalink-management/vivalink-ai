@@ -5,7 +5,7 @@
 import { test, expect } from "@playwright/test";
 import { APP } from "./version.mjs";
 import { spawn } from "node:child_process";
-import { ready, reloadReady, state, freePort, abgeschottet } from "./helpers.mjs";
+import { ready, reloadReady, state, freePort, abgeschottet, SYNC_ECHT } from "./helpers.mjs";
 import { v2State } from "./fixtures.mjs";
 
 const V2180 = "tests/fixtures/legacy-v2180";
@@ -35,6 +35,8 @@ test.describe("mit Service Worker", () => {
     const port = await freePort();
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
+    const echt = [];
+    page.context().on("request", (r) => r.url().startsWith(SYNC_ECHT) && echt.push(r.method() + " " + r.url()));
     await abgeschottet(page.context(), port); // keine echten Server
     let srv = await serve(port, V2180);
     const switchTo = async (root, v) => {
@@ -98,5 +100,6 @@ test.describe("mit Service Worker", () => {
     expect(keep(s)).toEqual(keep(v2181));
     for (const k of ["sync-config", "kpi-config", "ki-config", "voice-config", "kpi-parallel"]) expect((await kvAll(page))[k]).toEqual(kvBefore[k]);
     expect(errors).toEqual([]);
+    expect(echt).toEqual([]); // keine Anfrage an den echten Synchronisierungs-Server
   });
 });

@@ -117,6 +117,8 @@ const agentGoogle = { widerruf: "" };
 http
   .createServer(async (req, res) => {
     const path = decodeURIComponent(new URL(req.url, "http://x").pathname);
+    // Update-Tests (abgeschottet): Synchronisierungsadresse auf demselben Ursprung, antwortet wie ein ausgefallener Server
+    if (path.startsWith("/__sync-ausfall/")) return res.writeHead(503, { "content-type": "application/json", "cache-control": "no-store" }).end('{"error":"vorübergehend nicht erreichbar"}');
     if (path === "/agent-test-sync/v1/health") return res.writeHead(200, { "content-type": "application/json" }).end('{"ok":true,"service":"vivalink-sync"}');
     if (path.startsWith("/agent/v1/agent/")) {
       const r = await handleAgent({ method: req.method, path: path.slice(6), auth: req.headers.authorization, body: req.method === "POST" ? await readBody(req) : null, client: req.headers["x-test-client"] || "", query: new URL(req.url, "http://x").search }, agentDeps);
