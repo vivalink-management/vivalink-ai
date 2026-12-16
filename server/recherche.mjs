@@ -16,7 +16,9 @@
 
 /* Erkennbarer Absender mit Kontaktadresse (Richtlinie der Wikimedia-Dienste und faire Nutzung von Overpass) */
 export const RECHERCHE_UA = "vivalink-management-agent/1.13 (+https://github.com/vivalink-management/vivalink-ai; wenige Abrufe je Tag)";
-export const RECHERCHE_GRENZEN = Object.freeze({ abrufeJeTag: 40, jeQuelleJeTag: 15, zeitMs: 9000, maxBytes: 400000, textMax: 120 });
+// zeitMs je Abruf; OpenStreetMap/Overpass ist ein gemeinschaftlicher, oft ausgelasteter Dienst: Recherche-Probe vom
+// 16.12.2026 brach dort nach 9 s ab (Wikidata 1,6 s, Eurostat 3,5 s, EZB 7,7 s) → eigene, längere Grenze
+export const RECHERCHE_GRENZEN = Object.freeze({ abrufeJeTag: 40, jeQuelleJeTag: 15, zeitMs: 12000, zeitMsOsm: 30000, maxBytes: 400000, textMax: 120 });
 
 /* Quellenkatalog: geprüft am 16.12.2026 anhand der öffentlichen Dokumentation; aus der Entwicklungsumgebung NICHT live
    erreichbar (Netzwerkregeln) – die Abfragen sind daher nur mit nachgebildeten Antworten getestet. */
@@ -82,7 +84,7 @@ export async function abrufen(quelle, url, { fetchFn, zaehler, now = Date.now(),
     if (!z.ok) return { ok: false, grund: z.grund };
   }
   const ctl = new AbortController();
-  const t = setTimeout(() => ctl.abort(), RECHERCHE_GRENZEN.zeitMs);
+  const t = setTimeout(() => ctl.abort(), quelle === "osm" ? RECHERCHE_GRENZEN.zeitMsOsm : RECHERCHE_GRENZEN.zeitMs);
   try {
     const r = await fetchFn(u.toString(), { method: methode, headers: { accept: "application/json, application/sparql-results+json", "user-agent": RECHERCHE_UA, ...(body ? { "content-type": "application/x-www-form-urlencoded" } : {}) }, ...(body ? { body } : {}), redirect: "manual", signal: ctl.signal });
     if (r.status >= 300 && r.status < 400) return { ok: false, grund: "Umleitung nicht erlaubt" };
@@ -185,7 +187,7 @@ export function overpassAnfrage(kat, lat, lon, radiusM) {
   const k = OSM_KATEGORIEN[kat];
   if (!k || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
   const r = Math.max(200, Math.min(5000, Math.round(radiusM || 2000)));
-  return "data=" + encodeURIComponent(`[out:json][timeout:15];nwr["${k[0]}"="${k[1]}"](around:${r},${lat.toFixed(4)},${lon.toFixed(4)});out count;`);
+  return "data=" + encodeURIComponent(`[out:json][timeout:25];nwr["${k[0]}"="${k[1]}"](around:${r},${lat.toFixed(4)},${lon.toFixed(4)});out count;`);
 }
 export function overpassLesen(j) {
   const e = j && Array.isArray(j.elements) ? j.elements.find((x) => x && x.type === "count") : null;

@@ -62,7 +62,30 @@ if (istCli) {
   const profil = await ortsprofil(ort, { fetchFn, zaehler, kategorien: ["cafe", "gemeinschaftszentrum"] });
   const wirtschaft = await wirtschaftslage({ fetchFn, zaehler });
   const P = plausibel(profil, wirtschaft);
-  const z = ["## Recherche-Probe gegen die echten Quellen (Referenzort: " + ort + ")", "", "Absender: `" + RECHERCHE_UA + "`", "", "### Abrufe", ...abrufe.map((a) => "- " + a.host + ": " + a.status + " in " + a.ms + " ms"), "", "### Befunde", ...[...profil.befunde, ...wirtschaft.befunde].map((b) => "- [" + b.kategorie + "] " + b.text + (b.stand ? " · Stand " + b.stand : "")), "", "### Fehler", ...(profil.fehler.concat(wirtschaft.fehler).map((f) => "- " + f) || []), "", "### Quellen und Lizenzen", ...[...profil.quellen, ...wirtschaft.quellen].map((q) => "- " + q.quelle + " – " + (q.lizenz || "?") + " – " + q.url), "", "### Prüfungen", ...P.map(([n2, ok, d]) => (ok ? "✓ " : "✗ ") + n2 + (d ? " – " + d : "")), "", "Nicht verfügbar (bewusst): " + Object.values(QUELLEN).filter((q) => !q.verfuegbar).map((q) => q.name).join(", ")];
+  // Diagnose bei veralteter EZB-Reihe: welche HVPI-Reihen für Deutschland haben aktuelle Werte? (nur Lesen, 1 Abruf)
+  const diag = [];
+  if (P.some(([n2, ok]) => /EZB: Zeitraum/.test(n2) && !ok)) {
+    try {
+      const u = "https://data-api.ecb.europa.eu/service/data/ICP/M.DE.N..4.ANR?format=jsondata&lastNObservations=1&detail=dataonly";
+      const r = await fetch(u, { headers: { accept: "application/json", "user-agent": RECHERCHE_UA } });
+      abrufe.push({ host: "data-api.ecb.europa.eu (Diagnose)", status: r.status, ms: 0 });
+      const j = await r.json();
+      const dims = j.structure.dimensions.series;
+      const zeit = j.structure.dimensions.observation[0].values;
+      const reihen = Object.entries(j.dataSets[0].series).map(([k, v]) => {
+        const teile = k.split(":").map((i, d) => dims[d].values[Number(i)].id);
+        const o = Object.keys(v.observations)[0];
+        return { key: teile.join("."), zeit: zeit[Number(o)].id, wert: v.observations[o][0] };
+      });
+      const neu = reihen.map((x) => x.zeit).sort().pop();
+      diag.push("Neuester Zeitraum aller HVPI-Reihen DE: " + neu + " (" + reihen.length + " Reihen)");
+      for (const x of reihen.filter((x) => x.zeit === neu && /^(M\.DE\.N\.)?(000000|TOTAL|CP00|_T|00)/i.test(x.key.split(".")[3] || "")).slice(0, 10)) diag.push("- " + x.key + ": " + x.wert + " (" + x.zeit + ")");
+      if (diag.length === 1) for (const x of reihen.filter((x) => x.zeit === neu).slice(0, 15)) diag.push("- " + x.key + ": " + x.wert + " (" + x.zeit + ")");
+    } catch (e) {
+      diag.push("Diagnose nicht möglich: " + String((e && e.message) || e).slice(0, 80));
+    }
+  }
+  const z = ["## Recherche-Probe gegen die echten Quellen (Referenzort: " + ort + ")", "", "Absender: `" + RECHERCHE_UA + "`", "", "### Abrufe", ...abrufe.map((a) => "- " + a.host + ": " + a.status + " in " + a.ms + " ms"), "", "### Befunde", ...[...profil.befunde, ...wirtschaft.befunde].map((b) => "- [" + b.kategorie + "] " + b.text + (b.stand ? " · Stand " + b.stand : "")), "", "### Fehler", ...(profil.fehler.concat(wirtschaft.fehler).map((f) => "- " + f) || []), "", "### Quellen und Lizenzen", ...[...profil.quellen, ...wirtschaft.quellen].map((q) => "- " + q.quelle + " – " + (q.lizenz || "?") + " – " + q.url), "", "### Prüfungen", ...P.map(([n2, ok, d]) => (ok ? "✓ " : "✗ ") + n2 + (d ? " – " + d : "")), ...(diag.length ? ["", "### Diagnose EZB-Reihen", ...diag] : []), "", "Nicht verfügbar (bewusst): " + Object.values(QUELLEN).filter((q) => !q.verfuegbar).map((q) => q.name).join(", ")];
   const s = z.join("\n");
   console.log(s);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, s + "\n");
