@@ -162,7 +162,7 @@ async function diagnoseBericht(au, now = Date.now()) {
   const last = await kvGet("lauf-last").catch(() => null);
   L.push("Letzter Management-Lauf: " + (last && last.at ? new Date(last.at).toISOString().slice(0, 16).replace("T", " ") + " UTC · " + ((typeof LAUF_ART !== "undefined" && LAUF_ART[last.art]) || last.art || "unbekannt") + (last.fehler ? " · " + last.fehler + " Schritt(e) mit Fehler" : "") : "noch keiner"));
   const inc = typeof incidentZahlen === "function" ? incidentZahlen() : null;
-  if (inc) L.push("Störungen: " + inc.offen + " offen, " + inc.behoben + " behoben (" + inc.internBehoben + " ohne Claude), " + inc.auftraege + " Reparaturaufträge, " + inc.unvollstaendig + " Rückmeldungen unvollständig, " + inc.wiederkehrend + " wiederkehrend");
+  if (inc) L.push("Störungen: " + inc.offen + " offen, " + inc.behoben + " behoben (" + inc.internBehoben + " ohne Claude), " + inc.auftraege + " Reparaturaufträge, " + inc.unvollstaendig + " Rückmeldungen unvollständig, " + inc.wiederkehrend + " wiederkehrend" + (inc.reparaturen != null ? ", " + inc.reparaturen + " Reparaturverfahren (" + inc.reparaturenWirksam + " wirksam), " + inc.kiAnalysen + " KI-Analysen" : "") + (typeof CLAUDE_AUS_CACHE !== "undefined" ? " · Claude-Anbindung " + (CLAUDE_AUS_CACHE ? "abgeschaltet" : "an") : ""));
   if (typeof INC !== "undefined" && INC && INC.items)
     for (const it of Object.values(INC.items).filter((x) => !x.resolvedAt).slice(0, 5)) L.push("  · " + it.key + " – " + (typeof incidentStufe === "function" ? incidentStufe(it).t : "offen") + " (seit Version " + (it.version || "?") + ")");
   const seit = now - 7 * 864e5;

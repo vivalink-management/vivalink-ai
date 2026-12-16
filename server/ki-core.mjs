@@ -28,9 +28,14 @@ export const LAENGE = { kurz: 400, normal: MAX_TOKENS, lang: 1500 };
 /* ab 1.1.0: „lang“ nur, solange das Tagesbudget reicht; darunter automatisch „normal“ (keine abgeschnittenen Antworten
    durch ein leeres Budget, keine kostenpflichtigen Kontingente) */
 export const LANG_AB_REST = 3000;
-export const KI_VERSION = "1.1.1";
+export const KI_VERSION = "1.2.0";
 /* ab 1.1.0: Agent-Modus (Hintergrund-Agent ohne Gerätezugang): eigenes Teilbudget, Antwortlänge je Zweck, keine Werkzeuge */
-export const AGENT_BUDGET = 2000;
+/* ab 1.2.0 (App 2.47, vorbereitet – wirkt erst nach Bereitstellung über den geschützten Ablauf durch den Gründer):
+   2.000 → 4.000 Neurons. Der Hintergrund-Agent ist jetzt der primäre Analyst (Analysen zuerst durch den eigenen
+   KI-Worker statt Claude, bis 12 Anfragen je Tag). Eine Analyse wird vorsichtig mit etwa 450 Neurons geschätzt, mit 2.000
+   reichten nur rund 4 je Tag. Das Gesamtbudget bleibt 8.000 (kostenlos: 10.000) – keine Kosten; der Chat behält mindestens
+   4.000 je Tag (rund 20 Antworten normaler Länge). */
+export const AGENT_BUDGET = 4000;
 export const AGENT_ZWECK = Object.freeze({ plan: 700, bewertung: 450, analyse: 900 });
 export const agentUrlOk = (u) => /^https:\/\/vivalink-agent\.[a-z0-9-]+\.workers\.dev$/.test(String(u || ""));
 export const maxTokens = (l) => LAENGE[l] || MAX_TOKENS;

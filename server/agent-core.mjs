@@ -24,7 +24,7 @@ import { stripeJob, webStatJob, datenAntwort, fingerabdruck, stripeAktiv, FEHLER
 import { kreislauf, kiAgentClient, kiNachweis, uebersicht, gruenderAbbrechen, appHolen, appErgebnis, claudeKoppeln, claudeEntkoppeln, claudeSitzung, claudeSitzungOk, claudeAuftraege, claudeAnnehmen, claudeErgebnis, claudeAbbrechen, entscheidungLernen, OFFENSTATUS } from "./agent-auftrag.mjs";
 import { pushStatus, pushAbo, pushAbmelden, pushPruefen, pushBereit } from "./agent-push.mjs";
 import { zfStatus, zfFreigeben, zfSpeichern, zfWiderrufen, ZF_AKTIV } from "./zusammenfassung.mjs";
-export const AGENT_VERSION = "1.11.0";
+export const AGENT_VERSION = "1.12.0";
 
 /* Bereiche: Standardstufe und Obergrenze */
 export const AREAS = {
@@ -168,7 +168,8 @@ export function normSettings(s, env = {}) {
   const h = Number(o.gesundheitStunde);
   // ab 1.4.0: Adresse der eigenen Webseite (nur der Gründer ändert sie in der App; ungültig → keine Adresse)
   const w = pruefeWebAdresse(o.webseite);
-  return { levels, notaus: o.notaus === true, auto, gesundheitStunde: Number.isInteger(h) && h >= 0 && h < 24 ? h : d.gesundheitStunde, webseite: w.ok ? w.url : null };
+  // ab 1.12.0: Claude-Anbindung abschaltbar (schränkt nur ein; Standard: an, damit nichts versehentlich ausfällt)
+  return { levels, notaus: o.notaus === true, auto, gesundheitStunde: Number.isInteger(h) && h >= 0 && h < 24 ? h : d.gesundheitStunde, webseite: w.ok ? w.url : null, ...(o.claudeAus === true ? { claudeAus: true } : {}) }; // claudeAus nur wenn gesetzt: alter Einstellungsstand bleibt unverändert (Rückweg 1.11.0)
 }
 
 /* ---------- Berechtigung (einzige Stelle, die über Aktionen entscheidet) ---------- */
@@ -900,6 +901,7 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
       }
       const { s } = await settingsOf(c);
       if (s.notaus || c.env.AGENT_AUS === "1") return json(423, { error: "Not-Aus aktiv" });
+      if (s.claudeAus || c.env.CLAUDE_AUS === "1") return json(423, { error: "Claude-Anbindung abgeschaltet" });
       if (cm[2] === "sitzung") {
         if (!deps.postfach) return json(503, { error: "nicht eingerichtet" });
         const r = await claudeSitzung(c, deps.postfach, b.nonce);
@@ -1070,6 +1072,7 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
       if (n.notaus !== s.notaus) diff.push("Not-Aus " + (n.notaus ? "EIN" : "aus"));
       for (const t of new Set([...Object.keys(n.auto), ...Object.keys(s.auto)])) if (!!n.auto[t] !== !!s.auto[t]) diff.push("Regel " + t + (n.auto[t] ? " erlaubt" : " entzogen"));
       if (n.gesundheitStunde !== s.gesundheitStunde) diff.push("Gesundheitscheck " + n.gesundheitStunde + " Uhr UTC");
+      if (!!n.claudeAus !== !!s.claudeAus) diff.push("Claude-Anbindung " + (n.claudeAus ? "ABGESCHALTET" : "eingeschaltet"));
       if ((n.webseite || null) !== (s.webseite || null)) diff.push("Webseite: " + (s.webseite || "keine") + " → " + (n.webseite || "keine"));
       await c.protokoll({ art: "einstellung", wer, was: diff.join("; ") || "unverändert" });
       return json(200, { einstellungen: n, ver: ver + 1 });

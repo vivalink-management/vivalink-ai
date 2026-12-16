@@ -257,11 +257,22 @@ const URSACHEN = [
     risiko: "mittel",
     rueckweg: "Rückgängig im Aktionsprotokoll; vorherige App-Version.",
   },
+  {
+    // ab 2.47: vorher nicht im Katalog (galt als „unbekannt“)
+    id: "selbstreparatur",
+    match: /^err:repair\.fehlschlag$/,
+    titel: "Automatische Selbstreparatur mehrfach erfolglos",
+    ursachen: ["Ursache besteht weiter, die Reparatur behandelt nur das Symptom", "Veralteter Offline-Speicher oder hängende Synchronisierung, die sich nicht von selbst löst", "Programmfehler im Reparaturschritt"],
+    pruefung: "Protokoll „repair.fehlschlag“ nennt die Reparaturart; Diagnosebericht ansehen; nach vollständigem Schließen und Neustart der App erneut prüfen.",
+    vorschlag: "Die Reparatur ist für 24 Stunden ausgesetzt (Schleifenschutz). Erst die eigene KI-Analyse, dann die Ursache im betroffenen Reparaturschritt beheben und Regressionstest ergänzen – dieselbe Reparatur nicht einfach wiederholen.",
+    risiko: "mittel",
+    rueckweg: "Vorherige App-Version; Daten bleiben auf dem Gerät.",
+  },
 ];
 /* Passenden Katalogeintrag zu einer Störung finden (Schlüssel wie in js/incident.js bzw. „live:<code>“) */
 function ursacheFuer(key) {
   const k = String(key || "");
-  return URSACHEN.find((u) => u.match.test(k)) || { id: "unbekannt", titel: "Unbekannte Störung", ursachen: ["Noch nicht im Katalog"], pruefung: "Fehlermeldung und Diagnose ansehen, Fehler mit künstlichen Daten nachstellen.", vorschlag: "Analyse durch Claude; Katalog anschließend ergänzen.", risiko: "mittel", rueckweg: "Vorherige Version." };
+  return URSACHEN.find((u) => u.match.test(k)) || { id: "unbekannt", titel: "Unbekannte Störung", ursachen: ["Noch nicht im Katalog"], pruefung: "Fehlermeldung und Diagnose ansehen, Fehler mit künstlichen Daten nachstellen.", vorschlag: "Zuerst Analyse durch den eigenen KI-Worker (nur technische Angaben); eine Korrektur im Programmcode durch Claude nur, wenn das nicht ausreicht und die Claude-Anbindung eingeschaltet ist. Katalog anschließend ergänzen.", risiko: "mittel", rueckweg: "Vorherige Version." };
 }
 /* Zusätzliche Hinweise aus der Fehlermeldung (z. B. Datei und Zeile) */
 function ursacheHinweis(detail) {

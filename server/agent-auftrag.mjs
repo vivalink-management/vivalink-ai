@@ -46,7 +46,7 @@ export const GRENZEN = Object.freeze({
   leaseMs: 30 * 60e3,
   leaseClaudeMs: 26 * 3600e3,
   leaseAppMs: 2 * 3600e3,
-  kiJeTag: 6,
+  kiJeTag: 12, // ab 1.12.0: 6 → 12 (KI-Worker ist primärer Analyst; harte Grenze bleibt sein Teilbudget im kostenlosen Kontingent)
   claudeOffenMax: 4, // ab 1.7.0: 3 → 4 (Claude stärker als Arbeitskraft; Abrufe weiter nur in geplanten Aufgaben)
   claudeJeTag: 6, // ab 1.7.0: 4 → 6 (2 geplante Sitzungen × 3 Aufträge; Nutzungslimit des Abonnements berücksichtigt)
   claudeJeAbruf: 3,
@@ -783,7 +783,7 @@ async function entscheidungsvorlage(c, a, l, schritt) {
       if (e && e.ok) (d = e.daten), (quelleTxt = "Auftrag " + kd.id.slice(0, 8));
       else R.push("Claude (" + x.args.art + "): " + (kd ? STATUS_NAME[kd.status] : "noch nicht vorhanden") + (schritt.ohneVorgaenger ? " – Vorlage ohne dieses Ergebnis erstellt (Wartezeit überschritten)." : "."));
     }
-    if (d) R.push("Ergebnis von Claude (" + x.args.art + "; extern, ungeprüft, keine Fakten; " + quelleTxt + "): " + str(d.zusammenfassung, 260) + (d.vorschlaege && d.vorschlaege.length ? " Vorschläge: " + d.vorschlaege.slice(0, 3).map((v) => str(v.titel, 60)).join("; ") + "." : "") + (d.quellen && d.quellen.length ? " Quellen: " + d.quellen.length + " (" + d.quellen.slice(0, 2).join(", ") + ")." : " Keine Quellen."));
+    if (d) R.push((d.quelle === "ki" ? "Analyse des eigenen KI-Workers (" + x.args.art + "; ohne Internetrecherche, Annahmen statt belegter Fakten; " : "Ergebnis von Claude (" + x.args.art + "; extern, ungeprüft, keine Fakten; ") + quelleTxt + "): " + str(d.zusammenfassung, 260) + (d.vorschlaege && d.vorschlaege.length ? " Vorschläge: " + d.vorschlaege.slice(0, 3).map((v) => str(v.titel, 60)).join("; ") + "." : "") + (d.quellen && d.quellen.length ? " Quellen: " + d.quellen.length + " (" + d.quellen.slice(0, 2).join(", ") + ")." : " Keine Quellen."));
   }
   if (R.length) T.push("", "Durchgeführte Recherche:", ...R);
   const opt = OPTIONEN[key];
@@ -792,7 +792,7 @@ async function entscheidungsvorlage(c, a, l, schritt) {
     T.push("", "Optionen:");
     opt.forEach((o, i) => T.push(String.fromCharCode(65 + i) + ") " + o.name + " – Vorteil: " + o.wirkung + "; Nachteil/Risiko: " + o.risiko + "; Aufwand " + o.aufwand + "; " + (o.kosten === "0 €" ? "0 € Kosten" : "Kosten " + o.kosten) + "."));
     const L = ((await c.store.getMeta("lernen:entscheidung:" + a.typ, c.now)) || {}).v || {};
-    rec = empfehlungFuer(key, opt, L, k, R.some((r) => r.startsWith("Ergebnis von Claude")));
+    rec = empfehlungFuer(key, opt, L, k, R.some((r) => /^(Ergebnis von Claude|Analyse des eigenen KI-Workers)/.test(r)));
   }
   if (RISIKO[key]) T.push("Risiken: " + RISIKO[key]);
   if (rec) T.push("Empfehlung: " + String.fromCharCode(65 + opt.indexOf(rec.o)) + ") " + rec.o.name + ". Vorgehen: " + rec.o.vorgehen + " Begründung: " + rec.grund + ".");
@@ -803,7 +803,7 @@ async function entscheidungsvorlage(c, a, l, schritt) {
   T.push("Auftrag " + a.id.slice(0, 8));
   // Sicherheitsnetz: nie mitten im Text abschneiden – zuerst Rechercheauszüge kürzen, dann ganze Zeilen weglassen
   let t = T.join("\n");
-  for (let i = 0; t.length > VORLAGE_MAX && i < T.length; i++) if (/^(Ergebnis von )?Claude/.test(T[i]) && T[i].length > 200) (T[i] = T[i].slice(0, 180).replace(/\s+\S*$/, "") + " … (vollständig im eigenen Vorgang)"), (t = T.join("\n"));
+  for (let i = 0; t.length > VORLAGE_MAX && i < T.length; i++) if (/^(Ergebnis von Claude|Claude|Analyse des eigenen KI-Workers)/.test(T[i]) && T[i].length > 200) (T[i] = T[i].slice(0, 180).replace(/\s+\S*$/, "") + " … (vollständig im eigenen Vorgang)"), (t = T.join("\n"));
   while (t.length > VORLAGE_MAX && T.length > 6) T.splice(T.length - 3, 1), (t = T.join("\n"));
   return t;
 }
@@ -1224,12 +1224,31 @@ async function schritteAusfuehren(c, a, s, deps, kit, st) {
         if (wv) {
           x.status = "erledigt";
           x.wissen = wv.schluessel;
-          x.ergebnis = "vorhandenes Ergebnis von Claude wiederverwendet (vom " + new Date(wv.at).toISOString().slice(0, 10) + ")";
+          x.ergebnis = "vorhandenes Ergebnis " + (wv.quelle === "ki" ? "des KI-Workers" : "von Claude") + " wiederverwendet (vom " + new Date(wv.at).toISOString().slice(0, 10) + ")";
           x.nachweis = "Wissen " + wv.schluessel + " (Auftrag " + String(wv.auftrag || "").slice(0, 8) + ")";
           zaehle(c, "wiederverwendet", 1, a);
           await c.protokoll({ art: "werkzeug", was: "Recherche wiederverwendet", ref: a.id, ergebnis: "erledigt", grund: str(wv.schluessel, 120) });
           continue;
         }
+        // ab 1.12.0: eigener KI-Worker zuerst (Analyse ohne Internetrecherche); Claude nur, wenn er nachweislich nicht reicht
+        const ki = await kiZuerst(c, a, x, kit);
+        if (ki.ok) {
+          x.status = "erledigt";
+          x.ergebnis = ki.text;
+          x.nachweis = ki.nachweis;
+          if (ki.wissen) x.wissen = ki.wissen;
+          zaehle(c, "kiStattClaude", 1, a);
+          await c.protokoll({ art: "werkzeug", was: "Analyse durch eigenen KI-Worker (statt Claude)", ref: a.id, ergebnis: "erledigt", grund: str(ki.text, 120) });
+          continue;
+        }
+        if (claudeAbgeschaltet(c, s)) {
+          x.status = "fehler";
+          x.ergebnis = str("nicht ausführbar ohne Claude: " + ki.why, 300);
+          zaehle(c, "ohneClaudeNichtMoeglich", 1, a);
+          await c.protokoll({ art: "werkzeug", was: "Claude abgeschaltet", ref: a.id, ergebnis: "fehler", grund: str(ki.why, 120) });
+          continue;
+        }
+        x.kiVersuch = str(ki.why, 160);
         const lauf = (await c.auftraege.liste({ status: OFFENSTATUS, ausfuehrer: "claude", limit: 20 })).find((k) => k.claude && k.claude.art === x.args.art && k.eltern !== a.id && ((k.kontext || {}).region || "") === ((x.kontext || {}).region || ""));
         if (lauf) {
           x.status = "delegiert";
@@ -1277,6 +1296,51 @@ async function schritteAusfuehren(c, a, s, deps, kit, st) {
   return n;
 }
 
+/* ---------- ab 1.12.0: Unabhängigkeit von Claude ----------
+   - claudeAbgeschaltet: Schalter des Gründers in der App (Einstellung claudeAus) oder Worker-Variable CLAUDE_AUS="1".
+     Abschalten schränkt nur ein (keine neue Berechtigung); der Claude-Kanal antwortet dann 423, es entstehen keine
+     Claude-Aufträge, alle übrigen Funktionen laufen weiter.
+   - kiZuerst: Analyseaufträge (keine Internetrecherche nötig) beantwortet zuerst der eigene KI-Worker. Sein Ergebnis wird
+     wie ein Claude-Ergebnis streng geprüft, ausdrücklich als KI-Analyse ohne Quellen gekennzeichnet (Quellen werden
+     verworfen – das Modell hat keinen Internetzugang und dürfte sie nur erfinden) und im Eingang abgelegt.
+     Recherchen, die belegte Quellen brauchen (Orte, Wettbewerb, Markteinführung vor Ort), bleiben Claude vorbehalten. */
+export const KI_ANALYSE_ARTEN = Object.freeze(["marketingkonzept", "massnahmen_review", "nutzergewinnung", "besucher_analyse", "conversion_analyse", "technik_stoerung", "wiederkehrend"]);
+export const NUR_MIT_QUELLEN = Object.freeze(["startregion_markteinfuehrung", "meetup_ort", "wettbewerb"]);
+export const claudeAbgeschaltet = (c, s) => (c.env || {}).CLAUDE_AUS === "1" || !!(s && s.claudeAus);
+export function kiJsonLesen(t) {
+  const m = String(t || "").match(/\{[\s\S]*\}/);
+  if (!m) return null;
+  try {
+    const j = JSON.parse(m[0]);
+    if (!j || typeof j !== "object" || Array.isArray(j)) return null;
+    const vor = Array.isArray(j.vorschlaege) ? j.vorschlaege.slice(0, 5).map((v) => (typeof v === "string" ? { titel: str(v, 120) } : { titel: str(v && v.titel, 120), ...(v && v.begruendung ? { begruendung: str(v.begruendung, 500) } : {}) })) : [];
+    return { zusammenfassung: str(j.zusammenfassung, 4000), befunde: Array.isArray(j.befunde) ? j.befunde.slice(0, 10).map((b) => str(b, 300)).filter(Boolean) : [], vorschlaege: vor.filter((v) => v.titel), quellen: [] };
+  } catch {
+    return null;
+  }
+}
+async function kiZuerst(c, a, x, kit) {
+  const art = x.args && x.args.art;
+  if (!art || art === "integrationstest" || art === "agent_verbesserung") return { ok: false, why: "Auftragsart braucht Claude (Testkanal bzw. Repository-Zugriff)" };
+  if (NUR_MIT_QUELLEN.includes(art)) return { ok: false, why: "Recherche mit belegten Quellen nötig – der eigene KI-Worker hat keinen Internetzugang" };
+  if (!KI_ANALYSE_ARTEN.includes(art) || !CLAUDE_VORLAGEN[art]) return { ok: false, why: "Auftragsart nicht für den KI-Worker vorgesehen" };
+  if (!kit || !kit.kiAgent) return { ok: false, why: "KI-Worker nicht eingebunden" };
+  const aufgabe = CLAUDE_VORLAGEN[art](x.kontext || {});
+  const k = await kit.kiAgent(c, "analyse", [
+    { role: "system", content: "Du bist der Analyse-Baustein der Vivalink Management AI. Du hast KEINEN Internetzugang und KEINEN Zugriff auf Code oder Webseiten. Arbeite nur mit allgemeinem Fachwissen und den genannten Zahlen, kennzeichne Annahmen als Annahmen, erfinde keine Fakten, Orte, Namen, Zahlen oder Quellen. " + CLAUDE_REGELN },
+    { role: "user", content: aufgabe + "\n\nWichtig: Du hast keinen Internetzugang. Gib KEINE Quellen oder Adressen an; was erst belegt werden müsste, markiere mit „(zu prüfen)“.\n\nAntworte ausschließlich mit JSON: {\"zusammenfassung\": \"80–1500 Zeichen\", \"befunde\": [\"höchstens 6 kurze Punkte\"], \"vorschlaege\": [{\"titel\": \"…\", \"begruendung\": \"Aufwand, Risiko, Messgröße\"}]} (höchstens 4 Vorschläge, alle kostenlos)." },
+  ]);
+  if (!k || k.fehler || !k.text) return { ok: false, why: "KI-Worker: " + str((k && k.text) || "keine Antwort", 120) };
+  const p = claudeErgebnisPruefen(kiJsonLesen(k.text));
+  if (!p.ok) return { ok: false, why: "Antwort des KI-Workers unbrauchbar (" + p.fehler.join(", ") + ")" };
+  const t = p.daten;
+  zaehle(c, "kiGenutzt", 1, a);
+  const detail = "Analyse des eigenen KI-Workers (ohne Internetrecherche, ohne Quellen – Annahmen sind keine belegten Fakten; Vorschläge sind keine Aktionen).\n\n" + t.zusammenfassung + (t.befunde.length ? "\n\nBefunde:\n- " + t.befunde.join("\n- ") : "") + (t.vorschlaege.length ? "\n\nVorschläge:\n- " + t.vorschlaege.map((v) => v.titel + (v.begruendung ? " – " + v.begruendung : "")).join("\n- ") : "");
+  const it = kit.createItem ? await kit.createItem(c, { area: "management", titel: str("KI-Analyse: " + a.titel, 150), detail: str(detail, 1500), sev: 1, idem: "auftrag:k:" + art + ":" + a.schluessel, action: { type: "hinweis" }, quelle: "ki" }) : { ok: false };
+  const wv = await wissenSpeichern(c, { ...a, kiArt: art, kontext: x.kontext || {} }, t, it && it.ok ? it.item.id : null, "ki");
+  return { ok: true, wissen: wv ? wv.schluessel : null, text: "KI-Worker-Analyse: " + t.befunde.length + " Befund(e), " + t.vorschlaege.length + " Vorschlag/Vorschläge", nachweis: "Analyse des eigenen KI-Workers" + (k.modell ? " (" + str(k.modell, 40) + ")" : "") + (it && it.ok ? ", Eingang-Vorgang " + it.item.id : "") };
+}
+
 /* Unterauftrag an Claude oder die App (eigener Auftrag mit Elternbezug; Grenzen gegen Überlastung) */
 async function delegieren(c, a, x) {
   const w = WERKZEUGE[x.werkzeug];
@@ -1307,12 +1371,12 @@ async function wechselKette(c, a, schritte, grund) {
    Quellen und dem festen Auftragstext). Je Art und Region ein Eintrag; neuere Ergebnisse ersetzen ältere. */
 export const WISSEN = Object.freeze({ frischMs: 30 * 864e5, ttlMs: 120 * 864e5, max: 30 });
 const regionKey = (r) => String(r || "").toLowerCase().replace(/[^a-z0-9äöüß]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "allgemein";
-async function wissenSpeichern(c, a, t, itemId) {
-  const art = a.claude && a.claude.art;
+async function wissenSpeichern(c, a, t, itemId, quelle = "claude") {
+  const art = (a.claude && a.claude.art) || a.kiArt;
   if (!art) return null;
   const region = (a.kontext || {}).region || null;
   const schluessel = "wissen:" + art + ":" + regionKey(region);
-  const v = { schluessel, art, region, auftrag: a.id, eltern: a.eltern || null, item: itemId, at: c.now, titel: str(a.titel, 150), extern: true, zusammenfassung: str(t.zusammenfassung, 1500), befunde: t.befunde.slice(0, 6).map((b) => str(b, 240)), vorschlaege: t.vorschlaege.slice(0, 5).map((x) => ({ titel: str(x.titel, 120), begruendung: str(x.begruendung, 240) })), quellen: t.quellen.slice(0, 10) };
+  const v = { schluessel, art, region, auftrag: a.id, eltern: a.eltern || null, item: itemId, at: c.now, titel: str(a.titel, 150), extern: true, quelle, zusammenfassung: str(t.zusammenfassung, 1500), befunde: t.befunde.slice(0, 6).map((b) => str(b, 240)), vorschlaege: t.vorschlaege.slice(0, 5).map((x) => ({ titel: str(x.titel, 120), begruendung: str(x.begruendung, 240) })), quellen: t.quellen.slice(0, 10) };
   await c.store.putMeta(schluessel, v, c.now + WISSEN.ttlMs);
   const I = ((await c.store.getMeta("wissen:index", c.now)) || { v: [] }).v.filter((k) => k !== schluessel);
   I.unshift(schluessel);
@@ -1701,7 +1765,7 @@ export function kiAgentClient(fetchFn) {
     // ab 1.11.0: erfolgreiche Antworten getrennt zählen (die Tageszahl „ki:agent:<Tag>“ zählt Versuche gegen das eigene Limit)
     const okk = "ki:agentOk:" + tag(c.now);
     await c.store.putMeta(okk, (((await c.store.getMeta(okk, c.now)) || { v: 0 }).v || 0) + 1, c.now + 2 * 864e5);
-    return { text: str(j.text, 2000), modell: str(j.model || "", 60) };
+    return { text: str(j.text, 4000), modell: str(j.model || "", 60) };
   };
 }
 /* Nachweis für den KI-Worker: Kennung bekannt, nicht verbraucht, Prüfsumme stimmt → einmalig ja */

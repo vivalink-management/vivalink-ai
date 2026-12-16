@@ -150,15 +150,18 @@ const later = async (page, min) => page.evaluate((min) => Date.now() + min * 60e
 
 test("Störung: erst bei Fortbestehen gemeldet, nur technische Angaben; Claude holt genau diese Meldung, meldet zurück; danach keine erneute Bearbeitung", async ({ browser }) => {
   const { ctx, page, tk } = await incSetup(browser);
-  await page.evaluate(() => logEvent("error", "storage.save", "QuotaExceededError beim Speichern (künstlich)"));
+  // ab 2.47: „storage.save“ repariert die App zuerst selbst (erneut speichern + Speicherprüfung) und meldet ihn nur, wenn
+  // das zweimal ohne Wirkung bleibt (tests/autonomie-2470.spec.mjs). Für den Meldeweg an Claude daher ein Speicherfehler
+  // ohne sicheres Reparaturverfahren – gleiche Komponente, gleicher Katalogeintrag.
+  await page.evaluate(() => logEvent("error", "storage.load", "QuotaExceededError beim Speichern (künstlich)"));
   await page.evaluate(() => runCycle("test"));
   expect(await alarm(BASE, tk, await pnow(page))).toBeNull(); // einmal gesehen: noch nicht gemeldet
   await later(page, 31);
-  await page.evaluate(() => logEvent("error", "storage.save", "QuotaExceededError beim Speichern (künstlich)"));
+  await page.evaluate(() => logEvent("error", "storage.load", "QuotaExceededError beim Speichern (künstlich)"));
   const r = await page.evaluate(() => runCycle("test"));
   expect(r.steps[0].note).toContain("Störung an Claude gemeldet");
   const a = await alarm(BASE, tk, await pnow(page));
-  expect(a).toMatchObject({ art: "err", titel: "Fehler „storage.save“" });
+  expect(a).toMatchObject({ art: "err", titel: "Fehler „storage.load“" });
   expect(a.details).toContain("QuotaExceededError");
   const out = await page.evaluate(() => kvGet("task-config"));
   expect(out.lastOut).toBeGreaterThan(0);
@@ -166,7 +169,7 @@ test("Störung: erst bei Fortbestehen gemeldet, nur technische Angaben; Claude h
   // ab 2.21 zusätzlich „analyse“: ausschließlich Angaben aus dem festen Ursachenkatalog (Baustein B)
   // ab 2.46 zusätzlich „auftrag“: vollständiger Reparaturauftrag – ebenfalls nur technische Angaben (Fehlercode, Komponente, Katalog)
   expect(Object.keys(a).sort()).toEqual(["analyse", "art", "auftrag", "details", "gemeldet", "id", "seit", "titel", "version"]);
-  expect(a.auftrag).toMatchObject({ fehlerkennung: "err:storage.save", komponente: "Gerätespeicher (js/core.js)", prioritaet: "hoch", wiederkehrend: false, bisherigeVersuche: [] });
+  expect(a.auftrag).toMatchObject({ fehlerkennung: "err:storage.load", komponente: "Gerätespeicher (js/core.js)", prioritaet: "hoch", wiederkehrend: false, bisherigeVersuche: [] });
   expect(Object.keys(a.auftrag).sort()).toEqual(["abschluss", "anforderungen", "bisherigeVersuche", "diagnose", "erwartet", "fehlerkennung", "grenzen", "komponente", "prioritaet", "regressionstests", "tatsaechlich", "version", "versionAktuell", "wiederkehrend", "zeitpunkt", "zusammenhang"]);
   const kat = await page.evaluate((id) => URSACHEN.find((u) => u.id === id), a.analyse.katalog);
   expect(a.analyse).toMatchObject({ katalog: "speicher", ursache: kat.titel, pruefung: kat.pruefung, vorschlag: kat.vorschlag, risiko: kat.risiko, rueckweg: kat.rueckweg });
@@ -188,7 +191,7 @@ test("Störung: erst bei Fortbestehen gemeldet, nur technische Angaben; Claude h
   await expect(page.locator("#incList")).toContainText("Testergebnis");
   // Fehler tritt weiter auf (vor dem Update): innerhalb von 24 h keine neue Meldung
   await later(page, 60);
-  await page.evaluate(() => logEvent("error", "storage.save", "QuotaExceededError beim Speichern (künstlich)"));
+  await page.evaluate(() => logEvent("error", "storage.load", "QuotaExceededError beim Speichern (künstlich)"));
   await page.evaluate(() => runCycle("test"));
   expect(await alarm(BASE, tk, await pnow(page))).toBeNull();
   await ctx.close();
@@ -308,13 +311,14 @@ test("Störung (Prüfung 2.17): nur aufeinanderfolgende Beobachtungen zählen; S
       if (k === "incident-state" || (v && v.k === "incident-state")) throw new DOMException("voll", "QuotaExceededError");
       return orig.apply(this, arguments);
     };
-    logEvent("error", "storage.save", "QuotaExceededError (künstlich)");
-    logEvent("error", "storage.save", "QuotaExceededError (künstlich) erneut");
+    // ab 2.47: Speicherfehler ohne sicheres Reparaturverfahren („storage.save“ würde zuerst selbst repariert)
+    logEvent("error", "storage.load", "QuotaExceededError (künstlich)");
+    logEvent("error", "storage.load", "QuotaExceededError (künstlich) erneut");
     const x = await incidentAuto(() => taskPublish());
     IDBObjectStore.prototype.put = orig;
     return x;
   });
   expect(r).toContain("Störung an Claude gemeldet");
-  expect((await alarm(BASE, tk, await pnow(page))).titel).toMatch(/storage\.save|Synchronisierung/);
+  expect((await alarm(BASE, tk, await pnow(page))).titel).toMatch(/storage\.load|Synchronisierung/);
   await ctx.close();
 });

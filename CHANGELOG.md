@@ -1,5 +1,46 @@
 # Änderungsprotokoll
 
+## 2.47.0 (16.12.2026) – Agent 1.12.0, KI-Worker 1.2.0 (vorbereitet): Unabhängigkeit von Claude
+
+- **Agent 1.12.0 – eigener KI-Worker zuerst:**
+  - Analyseaufträge (Marketingkonzept, Maßnahmen-Review, Nutzergewinnung, Besucher-, Conversion-, Störungsanalyse,
+    Wiederkehrendes) beantwortet zuerst der eigene KI-Worker.
+  - Das Ergebnis wird wie ein Claude-Ergebnis streng geprüft und ausdrücklich als „KI-Analyse ohne Quellen“
+    gekennzeichnet. Vom Modell genannte Quellen werden verworfen, weil es keinen Internetzugang hat.
+  - Ablage im Eingang und im gemeinsamen Wissen (Quelle „ki“). Entscheidungsvorlagen nennen es als „Analyse des eigenen
+    KI-Workers“.
+  - Claude nur, wenn die Antwort die Prüfung nicht besteht; der Grund steht im Schritt (`kiVersuch`).
+  - Recherchen mit belegten Quellen (Startregion, Meetup-Ort, Wettbewerb) bleiben bei Claude.
+  - Vorhandenes Wissen wird vor jedem KI-Aufruf wiederverwendet.
+- **Claude-Anbindung abschaltbar:**
+  - Einstellung `claudeAus` (vom Gründer in der App) oder Worker-Variable `CLAUDE_AUS=1`.
+  - Wirkung: keine Claude-Aufträge, Claude-Kanal antwortet 423. Nicht ohne Claude ausführbare Schritte enden
+    kontrolliert mit „nicht ausführbar ohne Claude“; alles andere läuft weiter.
+  - Das Feld wird nur gespeichert, wenn es eingeschaltet ist, damit der Rückweg zu 1.11.0 unverändert möglich bleibt.
+- **KI-Tagesgrenze des Agenten** 6 → 12 Anfragen (harte Grenze bleibt das Teilbudget des KI-Workers).
+- **KI-Worker 1.2.0 (vorbereitet, Bereitstellung nur über den geschützten Ablauf durch den Gründer):**
+  - Teilbudget des Agenten 2.000 → 4.000 Neurons; Gesamtbudget 8.000 (kostenlos 10.000) unverändert.
+- **App – Fehlerkreislauf ohne Claude zuerst:**
+  - Ausführbare Reparaturverfahren: Synchronisierung erneut, Daten erneut speichern und Speicher prüfen, Kennzahlen
+    erneut abrufen, Agent-Status neu abrufen.
+  - Wirkung wird mit der bestehenden Funktionsprüfung bestätigt; erst dann „behoben“.
+  - Schleifenschutz: höchstens 2 Versuche je Störung in 24 h, 30 Min. Abstand. Wiederkehrende Störungen werden nicht
+    endlos repariert.
+  - Unbekannte Fehler analysiert zuerst der eigene KI-Worker: nur technische Angaben, höchstens 3 je Tag. Das Ergebnis
+    steht in Anzeige und Reparaturauftrag.
+  - Claude erst, wenn Reparatur und Analyse nicht reichen.
+  - Schalter „Claude-Anbindung“ unter Mehr › Autonomie überträgt die Einstellung an den Agenten.
+  - Ursachen-Katalog: neuer Eintrag „Selbstreparatur mehrfach erfolglos“; unbekannte Fehler empfehlen zuerst die
+    KI-Analyse.
+- **Codekorrektur-Werkzeug (vorbereitet, nicht aktiv):** `scripts/ki-korrektur.mjs`
+  - prüft Korrekturvorschläge: erlaubte Dateien, Größe, Regressionstest Pflicht, kein Sicherheitsabbau
+  - wendet sie auf einem lokalen Zweig an und führt die Tests aus
+  - überträgt nie
+- **Abhängigkeitsanalyse und isolierter Unabhängigkeitstest:** `docs/UNABHAENGIGKEIT.md`, `tests/agent-1120.spec.mjs`,
+  `tests/autonomie-2470.spec.mjs`, `tests/ki-korrektur.spec.mjs`.
+- Datenformat (SCHEMA 8), Freigaben, Not-Aus, Verschlüsselung und App-Symbol unverändert. Keine neue Datenkategorie:
+  An den KI-Worker gehen nur technische Fehlerangaben.
+
 ## 2.46.1 (15.12.2026) – Fehlerkreislauf: eigene Kennung für jeden Folgeauftrag
 
 - **Gefunden durch den gekennzeichneten Testlauf des Fehlerkreislaufs** gegen den echten Worker (`tests/worker.spec.mjs`, „TESTLAUF Fehlerkreislauf“, nur künstliche Daten).
