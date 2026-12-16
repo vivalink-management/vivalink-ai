@@ -253,7 +253,7 @@ test("Gegenstelle: gleichzeitige Anfragen überschreiten das Budget nicht, Auswe
   // 4) Status: ohne Zugang, ohne Daten, ohne KI-Aufruf
   const c0 = calls.length;
   r = await handleKi({ method: "GET", path: "/v1/ki/status" }, { ai, store });
-  expect(JSON.parse(r.body)).toEqual({ ok: true, service: "vivalink-ki", budget: BUDGET, version: KI_VERSION, agentModus: false }); // ab 1.1.0: Version und Agent-Modus, weiterhin ohne Daten
+  expect(JSON.parse(r.body)).toEqual({ ok: true, service: "vivalink-ki", budget: BUDGET, version: KI_VERSION, agentModus: false, korrektur: false }); // ab 1.3.0 zusätzlich: Korrekturzugang (aus); ab 1.1.0: Version und Agent-Modus, weiterhin ohne Daten
   expect(calls.length).toBe(c0);
 });
 

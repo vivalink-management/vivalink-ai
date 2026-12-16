@@ -1,7 +1,59 @@
 # Zentrale Entwicklungsübersicht: Vivalink Management AI
 
 **Fortsetzungsdokument für alle weiteren Entwicklungsaufträge.** Bei jedem Auftrag zuerst lesen und am Ende aktualisieren. Arbeitsweise (Tests, Gerätetests, Grenzen): **`CLAUDE.md`**.
-Stand: 16.12.2026 · **In Vorbereitung: App 2.47.0 / Agent 1.12.0 / KI-Worker 1.2.0 (Unabhängigkeit von Claude; PR #73, nicht veröffentlicht, nicht bereitgestellt; Testversion „VL Test“ 2.47.0 `e8086f3`, Symbol unverändert)** · **Produktion seit 15.12.2026 (abends): App 2.46.1 (PR #72, Merge `c8452a3`), Agent 1.11.0 (Version `b1bf70be`, Rückkehrpunkt `c7051c99` = 1.10.0), KI-Worker 1.1.1 unverändert live** · Testversion „VL Test“ 2.46.1 (`fc37b0d`, Symbol unverändert) · vorher **Produktion seit 15.12.2026: App 2.45.0 (PR #70, Merge `60a73af`), Agent 1.10.0 (Version `c7051c99`, Rückkehrpunkt `88d46c96` = 1.9.0), KI-Worker 1.1.1 unverändert live** · Testversion „VL Test“ 2.45.0 (`d47aaf7`, Symbol unverändert) · vorher **Produktion seit 14.12.2026 (spätabends): App 2.44.0 (PR #69, Merge `fb42968`), Agent 1.9.0 (Version `88d46c96`, Rückkehrpunkt `75014876` = 1.8.1), KI-Worker 1.1.1 live** · Testversion „VL Test“ 2.44.0 (`6952267`, Symbol unverändert) · vorher **Produktion seit 14.12.2026 (abends): App 2.43.0 (PR #67, Merge `d348cc1`), Agent 1.8.1 (PR #68, Merge `728644b`, Version `75014876`, Rückkehrpunkt `01a27ace` = 1.8.0, davor `69de09a9` = 1.7.0), KI-Worker 1.1.0 live – 1.1.1 vorbereitet (geschützter Schritt des Gründers)** · Testversion „VL Test“ 2.43.0 (`cbb629b`) · vorher **Produktion seit 14.12.2026: App 2.42.0 (PR #66, Merge `c99b206`), Agent 1.7.0 (Version `69de09a9`, Rückkehrpunkt `b6ade848` = 1.6.1)** · Testversion „VL Test“ 2.42.0 (`446af8d`) · vorher **Produktion seit 14.12.2026: App 2.41.1 (PR #65, Merge `d628170`), Agent 1.6.1 (Version `b6ade848`, Rückkehrpunkt `260f7f13` = 1.6.0), KI-Worker 1.1.0 produktiv (Workflow `ki-bereitstellung` Lauf #3, vom Gründer freigegeben)** · Testversion „VL Test“ 2.41.1 (`52e14b2`) · vorher App 2.41.0 (PR #63, Merge `5d23a8f`), Agent 1.6.0 (Version `260f7f13`, Rückkehrpunkt `67492158` = 1.5.2) · Testversion „VL Test“ 2.41.0 (`060f388`) · vorher App 2.40.0 (PR #62, Merge `c5432f4`), Testversion 2.40.0 (`4072871`) · vorher App 2.39.0 (PR #61, Merge `25c48de`), Testversion 2.39.0 (`746d70b`) · vorher App 2.38.0 (PR #60, Merge `7a4249c`), Agent 1.5.2 (Version `67492158`, Rückkehrpunkt `4cdd476a` = 1.5.1)** · Testversion „VL Test“ 2.38.0 (`c3d9927`) · vorher App 2.37.0 (PR #59, Merge `156a6b2`), Agent 1.5.1 · vorher App 2.36.1 (PR #58, Merge `1b0afcf`) · vorher App 2.36.0 (Rückkehrpunkt Merge `6875d78`) · Testversion „VL Test“ 2.36.1 (`5281142`) (vorher App 2.34.1) (Version `4cdd476a`, Rückkehrpunkt `35dd86d0`) · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Version 2.10.0** (`main`, Pull Request #8; echte Kennzahlen, Testdaten getrennt; Supabase-Erweiterung, neue Edge Function und Kennzeichnung der vier Testkonten durch den Gründer erledigt – App zeigt 0 echte Nutzer) · Veröffentlicht: **2.12.1** (PR #12) · Veröffentlicht: **2.13.0** (PR #13, Phase 1) · Veröffentlicht: **2.13.1** (PR #14) · Veröffentlicht: **2.14.0** (PR #15, Phase 2 Gesprächsgedächtnis, 30.11.2026) · Veröffentlicht: **2.15.0** (PR #16, 30.11.2026) · Veröffentlicht: **2.16.0** (PR #17, 30.11.2026; Störungsprüfung aktiv) · Veröffentlicht: **2.17.0** (PR #18, 30.11.2026, Merge durch den Gründer) · Veröffentlicht: **2.17.1** (PR #19, 30.11.2026, Synchronisierung KI-Chat) · Veröffentlicht: **2.18.0** (PR #20, 01.12.2026, Freigabe 3c; geprüfte Geschäftskennzahlen v2, Parallelbetrieb läuft) · Veröffentlicht: **2.18.1** (PR #21, 01.12.2026; Korrektur Synchronisierung bei großen Datenmengen; auf iPhone und iPad bestätigt) · Veröffentlicht: **2.18.2** (PR #22, 01.12.2026; Speichergrenze, Komprimierung, Schutz vor Überlauf; Worker 19d874e0) · Veröffentlicht: **2.28.0** (PR #40, 04.12.2026; PR #41 ohne App-Änderung) · Veröffentlicht: **2.28.1** (PR #42, 07.12.2026) · Veröffentlicht: **2.29.0** (PR #43, 07.12.2026) · **Produktion seit 09.12.2026: App 2.34.0, Agent 1.5.0** (Version `48ad1742`) · vorher Agent live: **1.3.3** (PR #49, Version `c72bf2e9`, 08.12.2026; Google verbunden mit `gmail.metadata`, Entzug wird eindeutig erkannt; Supabase und App Store nicht eingerichtet) · Veröffentlicht: **2.29.2** (PR #49, 08.12.2026) · Veröffentlicht: **2.29.1** (PR #47, 07.12.2026; Datenschutzhinweis Google vor dem ersten E-Mail-Abruf) · In Vorbereitung: **2.30.0 / Agent 1.4.0** (Webseiten-Prüfung, nicht bereitgestellt) · Veröffentlicht: **2.34.0 / Agent 1.5.0** (PR #51, 09.12.2026) · **App 2.35.0** (neues Erscheinungsbild, veröffentlicht 10.12.2026, PR #55, Merge `b01d6a0`) · Testversion „VL Test“: 2.35.0 (10.12.2026, Stand `b01d6a0`, nur künstliche Daten)
+Stand: 16.12.2026 · **In Vorbereitung (nicht veröffentlicht): App 2.48.0, Agent 1.13.0, KI-Worker 1.3.0 – Selbstentwicklung ohne Claude, alles standardmäßig aus** · **Produktion seit 16.12.2026: App 2.47.0 (PR #73, Merge `83470b1`), Agent 1.12.0 (Version `4e82354b`, Rückkehrpunkt `b1bf70be` = 1.11.0), KI-Worker 1.2.0 (geschützter Workflow Lauf #10 probe, #11 bereitstellen; Version `ce3e3efd`, Rückkehrpunkt `a18e592e` = 1.1.1)** · Testversion „VL Test“ 2.47.0 (`e8086f3`, Symbol unverändert) · vorher **Produktion seit 15.12.2026 (abends): App 2.46.1 (PR #72, Merge `c8452a3`), Agent 1.11.0 (Version `b1bf70be`, Rückkehrpunkt `c7051c99` = 1.10.0), KI-Worker 1.1.1 unverändert live** · Testversion „VL Test“ 2.46.1 (`fc37b0d`, Symbol unverändert) · vorher **Produktion seit 15.12.2026: App 2.45.0 (PR #70, Merge `60a73af`), Agent 1.10.0 (Version `c7051c99`, Rückkehrpunkt `88d46c96` = 1.9.0), KI-Worker 1.1.1 unverändert live** · Testversion „VL Test“ 2.45.0 (`d47aaf7`, Symbol unverändert) · vorher **Produktion seit 14.12.2026 (spätabends): App 2.44.0 (PR #69, Merge `fb42968`), Agent 1.9.0 (Version `88d46c96`, Rückkehrpunkt `75014876` = 1.8.1), KI-Worker 1.1.1 live** · Testversion „VL Test“ 2.44.0 (`6952267`, Symbol unverändert) · vorher **Produktion seit 14.12.2026 (abends): App 2.43.0 (PR #67, Merge `d348cc1`), Agent 1.8.1 (PR #68, Merge `728644b`, Version `75014876`, Rückkehrpunkt `01a27ace` = 1.8.0, davor `69de09a9` = 1.7.0), KI-Worker 1.1.0 live – 1.1.1 vorbereitet (geschützter Schritt des Gründers)** · Testversion „VL Test“ 2.43.0 (`cbb629b`) · vorher **Produktion seit 14.12.2026: App 2.42.0 (PR #66, Merge `c99b206`), Agent 1.7.0 (Version `69de09a9`, Rückkehrpunkt `b6ade848` = 1.6.1)** · Testversion „VL Test“ 2.42.0 (`446af8d`) · vorher **Produktion seit 14.12.2026: App 2.41.1 (PR #65, Merge `d628170`), Agent 1.6.1 (Version `b6ade848`, Rückkehrpunkt `260f7f13` = 1.6.0), KI-Worker 1.1.0 produktiv (Workflow `ki-bereitstellung` Lauf #3, vom Gründer freigegeben)** · Testversion „VL Test“ 2.41.1 (`52e14b2`) · vorher App 2.41.0 (PR #63, Merge `5d23a8f`), Agent 1.6.0 (Version `260f7f13`, Rückkehrpunkt `67492158` = 1.5.2) · Testversion „VL Test“ 2.41.0 (`060f388`) · vorher App 2.40.0 (PR #62, Merge `c5432f4`), Testversion 2.40.0 (`4072871`) · vorher App 2.39.0 (PR #61, Merge `25c48de`), Testversion 2.39.0 (`746d70b`) · vorher App 2.38.0 (PR #60, Merge `7a4249c`), Agent 1.5.2 (Version `67492158`, Rückkehrpunkt `4cdd476a` = 1.5.1)** · Testversion „VL Test“ 2.38.0 (`c3d9927`) · vorher App 2.37.0 (PR #59, Merge `156a6b2`), Agent 1.5.1 · vorher App 2.36.1 (PR #58, Merge `1b0afcf`) · vorher App 2.36.0 (Rückkehrpunkt Merge `6875d78`) · Testversion „VL Test“ 2.36.1 (`5281142`) (vorher App 2.34.1) (Version `4cdd476a`, Rückkehrpunkt `35dd86d0`) · Zweig `claude/vivalink-ai-audit-5jsxqp` · Produktion: **Version 2.10.0** (`main`, Pull Request #8; echte Kennzahlen, Testdaten getrennt; Supabase-Erweiterung, neue Edge Function und Kennzeichnung der vier Testkonten durch den Gründer erledigt – App zeigt 0 echte Nutzer) · Veröffentlicht: **2.12.1** (PR #12) · Veröffentlicht: **2.13.0** (PR #13, Phase 1) · Veröffentlicht: **2.13.1** (PR #14) · Veröffentlicht: **2.14.0** (PR #15, Phase 2 Gesprächsgedächtnis, 30.11.2026) · Veröffentlicht: **2.15.0** (PR #16, 30.11.2026) · Veröffentlicht: **2.16.0** (PR #17, 30.11.2026; Störungsprüfung aktiv) · Veröffentlicht: **2.17.0** (PR #18, 30.11.2026, Merge durch den Gründer) · Veröffentlicht: **2.17.1** (PR #19, 30.11.2026, Synchronisierung KI-Chat) · Veröffentlicht: **2.18.0** (PR #20, 01.12.2026, Freigabe 3c; geprüfte Geschäftskennzahlen v2, Parallelbetrieb läuft) · Veröffentlicht: **2.18.1** (PR #21, 01.12.2026; Korrektur Synchronisierung bei großen Datenmengen; auf iPhone und iPad bestätigt) · Veröffentlicht: **2.18.2** (PR #22, 01.12.2026; Speichergrenze, Komprimierung, Schutz vor Überlauf; Worker 19d874e0) · Veröffentlicht: **2.28.0** (PR #40, 04.12.2026; PR #41 ohne App-Änderung) · Veröffentlicht: **2.28.1** (PR #42, 07.12.2026) · Veröffentlicht: **2.29.0** (PR #43, 07.12.2026) · **Produktion seit 09.12.2026: App 2.34.0, Agent 1.5.0** (Version `48ad1742`) · vorher Agent live: **1.3.3** (PR #49, Version `c72bf2e9`, 08.12.2026; Google verbunden mit `gmail.metadata`, Entzug wird eindeutig erkannt; Supabase und App Store nicht eingerichtet) · Veröffentlicht: **2.29.2** (PR #49, 08.12.2026) · Veröffentlicht: **2.29.1** (PR #47, 07.12.2026; Datenschutzhinweis Google vor dem ersten E-Mail-Abruf) · In Vorbereitung: **2.30.0 / Agent 1.4.0** (Webseiten-Prüfung, nicht bereitgestellt) · Veröffentlicht: **2.34.0 / Agent 1.5.0** (PR #51, 09.12.2026) · **App 2.35.0** (neues Erscheinungsbild, veröffentlicht 10.12.2026, PR #55, Merge `b01d6a0`) · Testversion „VL Test“: 2.35.0 (10.12.2026, Stand `b01d6a0`, nur künstliche Daten)
+- 🔧 **App 2.48.0 / Agent 1.13.0 / KI-Worker 1.3.0 (Auftrag „Version 2.48.0“, 16.12.2026): Selbstentwicklung ohne Claude – vorbereitet, nicht veröffentlicht** (Einzelheiten `docs/SELBSTENTWICKLUNG.md`, `CHANGELOG.md`)
+  - **Geschützter Korrekturablauf** `.github/workflows/ki-korrektur.yml`:
+    - Ablauf: Analyse → Korrektur → isolierte Tests → höchstens 1 Überarbeitung → Entwurfs-Pull-Request mit Testergebnissen.
+    - Identität nur über kurzlebiges GitHub-OIDC (`server/oidc.mjs`), kein gespeicherter Schlüssel.
+    - **Technische Trennung (Härtung nach Freigabe 16.12.2026):** KI-Vorschlag (OIDC, kein erzeugter Code), Testjobs (`permissions: {}`, anonymer Klon, erzeugter Code nur als Benutzer `kitest` ohne sudo/Gruppen, leere Umgebung, kein Netz außer lokal), Abgabe (Diff nur aus dem Vorschlagsjob, erneut geprüft, nur `git apply`; Zweige `ki/korrektur-*`).
+    - Gesperrt für KI-Änderungen: Workflows, Skripte, Sicherheits-/Autonomie-/Synchronisierungscode, Server-Kern, Testkonfiguration; bestehende Tests nur ergänzen. Echte Sicherheitsprüfung auf GitHub-Läufer: 12 von 12 Isolationsprüfungen bestanden.
+    - **Übungsmodus** für den ersten eigenen Korrekturversuch: fester künstlicher Fehler `fehler-1` (CSV-Kontoauszug, Einnahmen/Ausgaben vertauscht) nur in der Arbeitskopie; KI sieht nur das Symptom; PR „ÜBUNG – NICHT ZUSAMMENFÜHREN“, keine Meldung an den Agenten. Lokal geprüft: mit Fehler schlägt `tests/finanzen.spec.mjs` an (1 von 8), ohne Fehler 8 von 8.
+    - Kein Push auf `main`, kein Merge, keine Genehmigung. `tests.yml` wird ausdrücklich auf dem Zweig gestartet.
+    - Grenzen: 3 Läufe/Tag, 40 Min., 6 KI-Aufrufe/Tag, 2400 Neuronen/Tag.
+  - **KI-Worker 1.3.0:** `/v1/ki/code` nur mit OIDC-Nachweis dieses Workflows auf `main`; `KORREKTUR_AKTIV="1"` nach Freigabe 3/6 (16.12.2026), wirksam erst mit Repository-Variable `KI_KORREKTUR=1`.
+  - **Agent 1.13.0:**
+    - Technik-Warteschlange (App meldet, Workflow holt ab und meldet zurück).
+    - Wartung bei ausgeschalteten Geräten: Fortsetzen pausierter Abrufe mit Wirkungsprüfung; Claude-Aufträge nach 72 h beenden; Token-Erinnerung ab 30 Tagen vor 10.01.2027.
+    - Eigene Internetrecherche (Wikidata, Eurostat, EZB, OSM; gekennzeichnet, injektionsgeschützt; Schalter `rechercheAktiv` aus, Freigabe 7 erteilt).
+    - **Live-Probe 16.12.2026** (`recherche-probe.yml`, ohne Rechte): Wikidata, Eurostat-Bevölkerung, Eurostat-HVPI (2,7 % für 2026-11) und EZB-Einlagezins aktuell und plausibel. EZB-HVPI-Reihen für Deutschland enden bei 2025-12 → Inflation jetzt aus Eurostat; ältere Werte werden als „veraltet, nicht überprüfbar“ gekennzeichnet. overpass-api.de war in allen Läufen überlastet (502 bzw. Zeitgrenze 30 s) → OSM-Zählungen fehlen dann mit Fehlermeldung; andere Overpass-Betreiber wären neue Empfänger (Entscheidung des Gründers).
+    - 7-Tage-Messung echt/Routine/Simulation getrennt.
+  - **App:**
+    - Mehr › Autonomie: Schalter „Korrekturablauf“ und „Internetrecherche“ (nur Gründer).
+    - Ehrlicher Hinweis: Die geplante Claude-Aufgabe hat keinen GitHub-Schreibzugang.
+    - Störungen gehen bei Freigabe an die Warteschlange.
+    - Hintergrund-Agent › Aufträge › „Messung Echtbetrieb“.
+  - **Wartung:** checkout@v5, setup-node@v5, upload-artifact@v6; Warnung im Bereitstellungsablauf 30 Tage vor Token-Ablauf.
+  - **Schutzregel Forms:** Zusammenfassung lehnt Felder wie `formsAnmeldungen`, `interessenten`, `kunden` ab (Test in `tests/agent-auftrag.spec.mjs`).
+  - **Freigaben unverändert:** `kat.fristen`, `kat.wissen`, `kat.entwuerfe` bis 14.01.2027; `kat.widerspruch` aus. Web Push aus.
+  - **Stand der Abgabe:**
+    - PR #74 offen, nicht zusammengeführt.
+    - VL Test 2.48.0 = `0bc4087` (Symbole unverändert).
+    - `npm run test:local`: 1928 bestanden, 0 fehlgeschlagen.
+  - **CI-Befunde behoben:**
+    - Der isolierte Testlauf des Korrekturwerkzeugs startete in Actions nicht, weil der Port des laufenden Testservers belegt war. Lokal hätte er den fremden Server mitbenutzt.
+    - Jetzt `PW_EIGENER_SERVER`: Ein belegter Port wird als „nicht ausgeführt“ gemeldet; der Kreislauf endet ohne weitere KI-Aufrufe.
+    - Ein WebKit-Update-Test lud während der ersten Service-Worker-Installation neu und blieb in „installing“ stehen. Jetzt wartet der Test vorher.
+  - **Erwartet rot bis zur Bereitstellung:**
+    - Live-Prüfung Agent (live 1.12.0 ≠ 1.13.0)
+    - Live-Prüfung Veröffentlichung (Pages 2.47.0 ≠ 2.48.0)
+  - **Zielbewertung 16.12.2026** (gleiche Skala; belegt = in Produktion beobachtet, erwartet = nach Freigaben):
+
+    | Ziel | Belegt | Erwartet |
+    | --- | --- | --- |
+    | 1 | 93 % | 93 % |
+    | 2 | 73 % | 78 % |
+    | 3 | 32 % | 36 % |
+
+    Neue Fähigkeiten sind nicht aktiviert, darum steigt der belegte Wert nicht.
+  - **Offene Freigaben des Gründers:**
+    - Merge der PR
+    - Agent 1.13.0 bereitstellen
+    - KI-Worker 1.3.0 über den geschützten Workflow bereitstellen
+    - Repository-Variablen `KI_KORREKTUR` / `KI_KORREKTUR_AUTO` setzen
+    - Actions darf Pull Requests anlegen
+    - `KORREKTUR_AKTIV`, `korrekturAktiv`, `rechercheAktiv` einschalten (Letzteres ist eine neue externe Datenübermittlung)
+    - KI-Token vor dem 10.01.2027 erneuern
 - 🔧 **App 2.47.0 / Agent 1.12.0 / KI-Worker 1.2.0 (Auftrag „Vivalink Management AI – Version 2.47.0“, 16.12.2026): Unabhängigkeit von Claude** (Einzelheiten `CHANGELOG.md`, `docs/UNABHAENGIGKEIT.md`, `docs/AGENT.md` 8g, `docs/FEHLERKREISLAUF.md` 4)
   - **Agent 1.12.0:**
     - Analyseaufträge beantwortet zuerst der eigene KI-Worker. Das Ergebnis wird geprüft und als „KI-Analyse ohne
@@ -31,8 +83,26 @@ Stand: 16.12.2026 · **In Vorbereitung: App 2.47.0 / Agent 1.12.0 / KI-Worker 1.
       sind in der App unter Mehr › Hintergrund-Agent und Mehr › Autonomie sichtbar.
   - **Freigaben unverändert:** `kat.fristen`, `kat.wissen`, `kat.entwuerfe` bis 14.01.2027; `kat.widerspruch` AUS.
     Keine neue Freigabe, keine Laufzeitverlängerung.
-  - **Nicht veröffentlicht:** PR #73 (Zweig `claude/vivalink-ai-audit-5jsxqp`). Merge in `main`, Bereitstellung von
-    Agent 1.12.0 und KI-Worker 1.2.0 (geschützter Workflow) warten auf die Freigabe des Gründers.
+  - **Veröffentlicht 16.12.2026 (Freigabe des Gründers):** PR #73 → Merge `83470b1`; Pages liefert 2.47.0; Agent
+    1.12.0 bereitgestellt (Version `4e82354b`, Rückkehrpunkt `b1bf70be` = 1.11.0; `CLAUDE_AUS` nicht gesetzt →
+    Claude-Anbindung und geplante Claude-Aufgabe bleiben als Rückfall aktiv).
+  - **Nachkontrolle (16.12.2026):**
+    - Agent-Gesundheit 1.12.0, erster Lauf unter 1.12.0 ohne Störung, Not-Aus aus.
+    - Alle Agent-Routen ohne Sitzung 401, fremder Origin 403; KI-Worker ohne Anmeldung 401 (Chat) bzw. 403 (Agent-Modus).
+    - Live-App (iPhone, iPad, frisches Profil): 2.47.0, keine Konsolenfehler.
+    - Echte Reparatur in der Live-App (künstlicher Speicherfehler, isoliertes Profil): repariert, Wirkung bestätigt,
+      nichts an Claude gesendet.
+    - Geplante Claude-Aufgabe aktiv (viermal täglich, letzter Lauf erfolgreich).
+    - Nicht von außen prüfbar (Geräteanmeldung nötig): echter Austausch App ↔ Agent ↔ KI mit Ihren Daten,
+      KI-zuerst-Antworten in Agent-Aufträgen.
+  - **KI-Worker 1.2.0 live (16.12.2026, vom Gründer gestartet):** Lauf #10 (probe) und #11 (bereitstellen) grün;
+    Token nur für vivalink-ki (alles andere gesperrt, Ablauf 10.01.2027), Bindungen unverändert, Gesundheitsprüfung
+    1.2.0 mit Agent-Modus an. Einzige Warnung: GitHub-Hinweis zur Node-20-Abkündigung der Aktionen `checkout@v4`/
+    `setup-node@v4` (ohne Auswirkung; Anpassung bei Gelegenheit).
+  - **Abschlussprüfung:** `systemstand.mjs` zeigt App 2.47.0, Sync gesund, KI 1.2.0, Agent 1.12.0 (ohne Not-Aus und
+    Störungen). Nicht von außen prüfbar (Geräteanmeldung; das Bereitstellungs-Token hat bewusst keinen Datenbankzugriff):
+    tatsächliche KI-Aufrufe des Agenten (Zähler x/12), KI-zuerst in echten Aufträgen, KI-Analyse in der App,
+    Integrationstest. Sichtbar in der App unter Mehr › Hintergrund-Agent.
   - **Testversion „VL Test“ 2.47.0** (`e8086f3`, Symbol-Prüfsummen unverändert).
   - **Prüfungen:** `npm run test:local` 1875 bestanden (ein Zeitmessungs-Test danach repariert und 90/90 wiederholt
     bestanden), `check:sensitive`, `check:syntax`, `check:deploy` in Ordnung; WebKit in GitHub Actions (PR #73).

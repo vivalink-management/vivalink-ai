@@ -84,6 +84,21 @@ und Wochenanalyse der geplanten Aufgabe, Claude-Schritt des Integrationstests, A
 **Grenze des Tests:** Er beweist das Verhalten des Codes, nicht das der echten Geräte und Worker. Der echte Agent 1.12.0
 und KI-Worker 1.2.0 sind noch nicht bereitgestellt (Freigabe des Gründers).
 
+## 4a. Stand 2.48.0 / Agent 1.13.0 (vorbereitet, nicht veröffentlicht)
+
+Einzelheiten in `docs/SELBSTENTWICKLUNG.md`.
+
+- **Neu ohne Claude möglich, sobald freigegeben:**
+  - Codekorrekturen über den geschützten GitHub-Ablauf: Analyse, Korrektur, Tests, Bewertung, Entwurfs-Pull-Request.
+  - Eigene Internetrecherche aus kostenlosen offenen Quellen.
+  - Serverseitige Wiederaufnahme pausierter Abrufe.
+- **Weiter bei Claude:**
+  - Korrekturen, die der kleine KI-Kontext nicht erfasst.
+  - Recherchen außerhalb der Quellenliste.
+  - Bewertung von Architekturfragen.
+- **Ehrlich:** Die geplante Claude-Aufgabe hat keinen GitHub-Schreibzugang. Die App zeigt das unter Mehr › Autonomie an.
+  Sie wird nicht neu angelegt; Ersatz ist der eigene Korrekturablauf.
+
 ## 5. Verbleibende Abhängigkeiten und nächste Schritte (jeweils mit Freigabe)
 
 1. **Wöchentliche Inhalte ohne Claude:** Instagram-Entwürfe und Wochenanalyse durch den eigenen KI-Worker im Agenten

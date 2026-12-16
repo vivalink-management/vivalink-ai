@@ -1,0 +1,376 @@
+#!/usr/bin/env node
+/* Begrenzter Korrekturkreislauf ohne Claude (ab 2.48) – läuft im geschützten Ablauf .github/workflows/ki-korrektur.yml.
+
+   Ablauf je Störung (nur technische Angaben):
+   1. Analyse ohne KI (scripts/ki-analyse.mjs): betroffene Dateien, Abhängigkeiten, geschwärzte Ausschnitte, Tests.
+   2. Der eigene KI-Worker (Workers AI, kostenloses Kontingent) bekommt NUR diese Ausschnitte und schlägt Ursache und
+      Korrektur (unified diff, mit Regressionstest) vor.
+   3. Der Vorschlag wird geprüft (Umfang, gesperrte Bereiche, verbotene Inhalte; scripts/ki-korrektur.mjs) und in einem
+      ISOLIERTEN Arbeitsverzeichnis (git worktree, Zweig ki/korrektur-<id>) angewendet; Syntax-, Datenschutz- und
+      ausgewählte Tests laufen.
+   4. Scheitert er, bekommt die KI die (geschwärzte) Testausgabe und darf GENAU EINMAL überarbeiten.
+   5. Erfolg → Commit auf dem Zweig (nicht übertragen; das macht der Ablauf als Entwurfs-Pull-Request).
+   Harte Grenzen (GRENZEN): Versuche, KI-Aufrufe, Laufzeit, Testzeit, Läufe je Tag. Keine Schleife ohne Ende.
+
+   NIE: auf main schreiben, zusammenführen, genehmigen, veröffentlichen, Abläufe/Regeln/Berechtigungen ändern.
+
+   Ab 2.48 (Sicherheitsprüfung vor der Aktivierung) läuft der Kreislauf im Ablauf SCHRITTWEISE in getrennten Aufträgen:
+     vorschlagen  – Analyse, KI-Aufruf (mit OIDC-Nachweis), Prüfung des Vorschlags, git apply --check. Führt KEINEN
+                    vorgeschlagenen Code aus.
+     testen       – Vorschlag anwenden und testen. Läuft in einem Auftrag OHNE Rechte (permissions: {}), ohne Nachweis,
+                    ohne Token, als eigener Benutzer ohne sudo und ohne Netz nach außen. Sein Ergebnis gilt als
+                    UNGEPRÜFT: es entscheidet nur, ob der (vertrauenswürdige) Vorschlag weitergegeben wird.
+     abschluss    – letztes Testergebnis auswerten, Bericht (mit dem Diff aus dem Vorschlagsauftrag) erzeugen.
+   Der Zustand wandert als JSON zwischen den Aufträgen. reparieren() führt dieselben Schritte lokal hintereinander aus.
+
+   Aufruf:
+     node scripts/ki-reparatur.mjs --stoerung <datei.json> --bericht <bericht.json> [--probe]   (lokal, alles in einem)
+       --probe   nur Analyse (kein KI-Aufruf, kein Zweig) – zeigt, was an den KI-Worker ginge
+     node scripts/ki-reparatur.mjs vorschlagen (--stoerung <s.json> | --zustand <z.json> [--test <t.json>]) --aus <z.json>
+     node scripts/ki-reparatur.mjs testen --zustand <z.json> --aus <t.json>
+     node scripts/ki-reparatur.mjs abschluss --zustand <z.json> [--test <t.json>] --aus <bericht.json>
+   KI-Zugang: KI_URL (https://vivalink-ki…/v1/ki/code) und ein kurzlebiger GitHub-OIDC-Nachweis (per Aufruf aus ACTIONS_ID_TOKEN_REQUEST_URL) – kein Schlüssel.
+*/
+import { readFileSync, writeFileSync, mkdtempSync, rmSync, existsSync, symlinkSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { analysieren, kiAnfrage, kiAntwortLesen, risikoBewerten, schwaerzen } from "./ki-analyse.mjs";
+import { anwendenIn, vorschlagEinspielen, sh } from "./ki-korrektur.mjs";
+
+export const GRENZEN = Object.freeze({
+  versuche: 2, // erster Vorschlag + genau eine Überarbeitung
+  kiAufrufe: 2,
+  laufzeitMs: 25 * 60e3, // gesamter Kreislauf lokal (reparieren)
+  ablaufMs: 80 * 60e3, // schrittweise im Ablauf (inkl. Einrichtung der isolierten Testaufträge)
+  testZeitMs: 10 * 60e3, // je Testlauf
+  kiZeitMs: 120e3, // je KI-Anfrage
+  laeufeJeTag: 3, // geprüft im Ablauf (GitHub-API) und im KI-Worker (Tagesgrenze)
+  mindestWahrscheinlichkeit: 0.3, // darunter wird kein Zweig angelegt – Ergebnis „unsicher“ an den Gründer
+});
+
+/* KI-Worker-Aufruf mit kurzlebigem OIDC-Nachweis (kein dauerhafter Schlüssel) */
+/* GitHub-OIDC-Nachweis im Ablauf holen (nur mit „permissions: id-token: write“ vorhanden). Der Nachweis wird nie
+   ausgegeben oder gespeichert; er gilt wenige Minuten und beim KI-Worker bzw. Agenten nur einmal. */
+export function githubOidc(aud, { env = process.env, fetchFn = fetch } = {}) {
+  return async () => {
+    const u = env.ACTIONS_ID_TOKEN_REQUEST_URL,
+      t = env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
+    if (!u || !t) return null;
+    const r = await fetchFn(u + (u.includes("?") ? "&" : "?") + "audience=" + encodeURIComponent(aud), { headers: { authorization: "Bearer " + t, accept: "application/json" } });
+    if (!r.ok) return null;
+    const j = await r.json();
+    return j && typeof j.value === "string" ? j.value : null;
+  };
+}
+
+/* oidc: async () → frischer GitHub-OIDC-Nachweis. Jeder Nachweis gilt beim KI-Worker nur EINMAL – daher je Aufruf neu. */
+export function kiCodeClient({ url, oidc, fetchFn = fetch, zeitMs = GRENZEN.kiZeitMs }) {
+  return async (messages) => {
+    let tok = null;
+    try {
+      tok = typeof oidc === "function" ? await oidc() : null;
+    } catch {
+      tok = null;
+    }
+    if (!tok || typeof tok !== "string") return { ok: false, fehler: "kein GitHub-Nachweis erhältlich" };
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), zeitMs);
+    try {
+      const r = await fetchFn(url, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + tok }, body: JSON.stringify({ zweck: "code", messages }), signal: ctl.signal });
+      const tx = await r.text();
+      let j = null;
+      try {
+        j = JSON.parse(tx);
+      } catch {
+        j = null;
+      }
+      if (!r.ok) return { ok: false, fehler: "KI-Worker " + r.status + (j && j.error ? " (" + String(j.error).slice(0, 80) + ")" : "") };
+      return { ok: true, text: String((j && j.text) || ""), neurons: (j && j.usage && j.usage.neurons) || null, modell: (j && j.model) || null };
+    } catch (e) {
+      return { ok: false, fehler: "KI-Worker nicht erreichbar (" + String((e && e.name) || e).slice(0, 40) + ")" };
+    } finally {
+      clearTimeout(t);
+    }
+  };
+}
+
+function arbeitsverzeichnis(root, zweig) {
+  const dir = mkdtempSync(join(tmpdir(), "ki-korrektur-"));
+  rmSync(dir, { recursive: true, force: true });
+  const r = sh("git", ["worktree", "add", "-b", zweig, dir, "HEAD"], { cwd: root });
+  if (!r.ok) return { ok: false, fehler: r.out };
+  if (existsSync(join(root, "node_modules")) && !existsSync(join(dir, "node_modules"))) symlinkSync(join(root, "node_modules"), join(dir, "node_modules"), "dir");
+  return { ok: true, dir };
+}
+function zuruecksetzen(dir) {
+  sh("git", ["checkout", "--", "."], { cwd: dir });
+  sh("git", ["clean", "-fdq", "-e", "node_modules"], { cwd: dir });
+}
+export function aufraeumen(root, dir, zweig, { zweigBehalten = false } = {}) {
+  if (dir) sh("git", ["worktree", "remove", "--force", dir], { cwd: root });
+  if (zweig && !zweigBehalten) sh("git", ["branch", "-D", zweig], { cwd: root });
+}
+
+/* ---------- Schrittweiser Kreislauf (Zustand als JSON zwischen getrennten Aufträgen) ---------- */
+const kurz = (v, n) => String(v == null ? "" : v).slice(0, n);
+function analyseKurz(a) {
+  return { karte: a.karte, kandidaten: a.kandidaten, abhaengigkeiten: a.abhaengigkeiten, tests: a.tests, ausschnitte: { zeichen: a.ausschnitte.zeichen, geschwaerzt: a.geschwaerzt, teile: a.ausschnitte.teile.map((t) => ({ datei: t.datei, von: t.von, bis: t.bis, zeichen: t.text.length })) } };
+}
+
+/* Testergebnis aus dem isolierten Auftrag: UNGEPRÜFTE Eingabe (dort lief vorgeschlagener Code). Nur bekannte Felder,
+   begrenzte Längen; ein fehlendes oder kaputtes Ergebnis zählt als „nicht ausgeführt“, nie als bestanden. */
+export function testErgebnisLesen(o) {
+  if (!o || typeof o !== "object") return { ok: false, fehlt: true, schritte: [], tests: [], ausgabe: "" };
+  const schritte = (Array.isArray(o.schritte) ? o.schritte : []).slice(0, 12).map((x) => [kurz(Array.isArray(x) ? x[0] : "", 160), !!(Array.isArray(x) && x[1] === true), kurz(Array.isArray(x) ? x[2] : "", 400)]);
+  const tests = (Array.isArray(o.tests) ? o.tests : []).slice(0, 5).map((t) => ({ tests: (Array.isArray(t && t.tests) ? t.tests : []).slice(0, 5).map((x) => kurz(x, 120)), ok: !!(t && t.ok === true), zahlen: kurz(t && t.zahlen, 200), ...(t && t.portBelegt === true ? { portBelegt: true } : {}) }));
+  const ok = o.ok === true && schritte.length > 0 && schritte.every((x) => x[1]);
+  return { nr: Number.isInteger(o.nr) ? o.nr : null, ok, schritte, tests, ausgabe: kurz(o.ausgabe, 6000) };
+}
+
+/* Testergebnis in den Zustand übernehmen (vertrauenswürdiger Auftrag). */
+export function testAuswerten(Z, test) {
+  if (Z.ende || !Z.offen) return Z;
+  const o = Z.offen;
+  const t = testErgebnisLesen(test);
+  const grund = t.fehlt ? "Testauftrag ohne Ergebnis" : t.ok ? null : (t.schritte.find((x) => !x[1]) || ["unbekannt"])[0];
+  Z.versuche.push({ nr: o.nr, ok: t.ok, ursache: o.ursache, wahrscheinlichkeit: o.wahrscheinlichkeit, schritte: t.schritte, tests: t.tests, risiko: o.risiko, grund });
+  Z.offen = null;
+  if (t.ok) {
+    Z.erfolg = o;
+    Z.ende = "korrektur_bereit";
+  } else if (t.fehlt || t.tests.some((x) => x.portBelegt)) {
+    // Tests konnten gar nicht laufen: kein Urteil über den Vorschlag, keine weiteren KI-Aufrufe
+    Z.testsNichtAusfuehrbar = true;
+    Z.ende = "tests_nicht_ausfuehrbar";
+  } else Z.vorher = { grund: (t.schritte.find((x) => !x[1]) || ["unbekannt", false, ""]).slice(0, 3).join(": "), ausgabe: t.ausgabe };
+  return Z;
+}
+
+/* Vorschlagsschritt: führt NIE vorgeschlagenen Code aus (nur KI-Aufruf, Textprüfung, git apply --check). */
+export async function vorschlagen({ root, stoerung = null, zustand = null, test, ki, uhr = () => Date.now(), grenzen = GRENZEN, zeitGrenze = grenzen.laufzeitMs }) {
+  let Z = zustand ? JSON.parse(JSON.stringify(zustand)) : null;
+  let a;
+  if (!Z) {
+    Z = { version: 2, start: uhr(), stoerung: null, versuche: [], kiAufrufe: 0, neurons: 0, vorher: null, offen: null, ende: null };
+    a = analysieren(root, stoerung);
+    if (!a.stoerung) return Object.assign(Z, { ende: "ungueltig", fehler: a.fehler });
+    Z.stoerung = a.stoerung;
+    Z.analyse = analyseKurz(a);
+    if (!a.ok) return Object.assign(Z, { ende: "keine_kandidaten", fehler: a.fehler });
+  } else {
+    if (Z.ende) return Z;
+    if (Z.offen) testAuswerten(Z, test);
+    if (Z.ende) return Z;
+    a = analysieren(root, Z.stoerung); // gleiche Fassung (main) → gleiche Analyse
+    if (!a.ok) return Object.assign(Z, { ende: "keine_kandidaten", fehler: a.fehler });
+  }
+  const erlaubt = a.kandidaten.map((k) => k.datei);
+  while (Z.versuche.length < grenzen.versuche) {
+    const nr = Z.versuche.length + 1;
+    if (uhr() - Z.start > zeitGrenze) {
+      Z.versuche.push({ nr, ok: false, grund: "Laufzeitgrenze erreicht" });
+      break;
+    }
+    if (Z.kiAufrufe >= grenzen.kiAufrufe) break;
+    const nachricht = kiAnfrage(a.stoerung, a.kandidaten, a.ausschnitte, a.tests, Z.vorher);
+    // letzte Prüfung direkt vor dem Senden: darf nichts Vertrauliches mehr enthalten (alles ist bereits geschwärzt)
+    const rest = nachricht.reduce((n, m) => n + schwaerzen(m.content).geschwaerzt, 0);
+    if (rest) {
+      Z.versuche.push({ nr, ok: false, grund: "Ausgangsprüfung: " + rest + " vertrauliche Stelle(n) – nichts gesendet" });
+      break;
+    }
+    Z.kiAufrufe++;
+    const k = await ki(nachricht);
+    if (k && k.neurons) Z.neurons += k.neurons;
+    if (!k || !k.ok) {
+      Z.versuche.push({ nr, ok: false, grund: (k && k.fehler) || "keine Antwort" });
+      break; // KI nicht verfügbar: nicht wiederholen (Kontingent schonen)
+    }
+    const ant = kiAntwortLesen(k.text, { erlaubteDateien: erlaubt });
+    if (!ant.ok) {
+      Z.versuche.push({ nr, ok: false, grund: "Antwort unbrauchbar: " + ant.fehler.join(", ") });
+      Z.vorher = { grund: "Antwort unbrauchbar (" + ant.fehler.join(", ") + ")", ausgabe: "" };
+      continue;
+    }
+    if (ant.wahrscheinlichkeit < grenzen.mindestWahrscheinlichkeit) {
+      Z.versuche.push({ nr, ok: false, grund: "KI selbst unsicher (Wahrscheinlichkeit " + ant.wahrscheinlichkeit + ")", ursache: ant.ursache });
+      Z.unsicher = { ursache: ant.ursache, begruendung: ant.begruendung };
+      break;
+    }
+    // Prüfung ohne Ausführung (Umfang, gesperrte Bereiche, verbotene Inhalte, git apply --check, Gegenprüfung durch git)
+    const e = vorschlagEinspielen(root, ant.diff, { nurPruefen: true });
+    if (!e.ok) {
+      const f = e.schritte.find((x) => !x[1]) || ["?", false, ""];
+      Z.versuche.push({ nr, ok: false, ursache: ant.ursache, wahrscheinlichkeit: ant.wahrscheinlichkeit, schritte: e.schritte, tests: [], risiko: null, grund: f[0] });
+      Z.vorher = { grund: f.slice(0, 3).join(": "), ausgabe: e.ausgabe };
+      continue;
+    }
+    const tests = [...new Set([...ant.tests, ...a.tests])].filter((t) => /^tests\/[\w.-]+\.spec\.mjs$/.test(t)).slice(0, 5);
+    Z.offen = { nr, diff: ant.diff, ursache: ant.ursache, wahrscheinlichkeit: ant.wahrscheinlichkeit, begruendung: ant.begruendung, tests, risiko: risikoBewerten(e.pruefung, a._karte), pruefung: e.pruefung.dateien };
+    return Z;
+  }
+  Z.ende = Z.unsicher ? "unsicher" : "fehlgeschlagen";
+  return Z;
+}
+
+/* Testschritt: läuft im isolierten Auftrag (bzw. lokal im git worktree). Hier läuft vorgeschlagener Code. */
+export function testen({ cwd, zustand, testsAusfuehren = true, grenzen = GRENZEN, pwConfig }) {
+  const o = zustand && zustand.offen;
+  if (!o || typeof o.diff !== "string") return { ok: false, schritte: [["Vorschlag vorhanden", false, ""]], tests: [], ausgabe: "" };
+  const tests = (o.tests || []).filter((t) => /^tests\/[\w.-]+\.spec\.mjs$/.test(t)).slice(0, 5);
+  const r = anwendenIn(cwd, o.diff, testsAusfuehren ? tests : [], { testZeitMs: grenzen.testZeitMs, pwConfig });
+  return { nr: o.nr, ok: r.ok, schritte: r.schritte, tests: r.tests || [], ausgabe: r.ausgabe || "" };
+}
+
+/* Abschluss: letztes Testergebnis auswerten, Bericht. Der Diff stammt aus dem Zustand des Vorschlagsauftrags. */
+export function abschluss(zustand, test, { uhr = () => Date.now() } = {}) {
+  const Z = JSON.parse(JSON.stringify(zustand));
+  if (!Z.ende && Z.offen) testAuswerten(Z, test);
+  if (!Z.ende) Z.ende = Z.unsicher ? "unsicher" : "fehlgeschlagen";
+  const B = { version: 2, start: new Date(Z.start).toISOString(), ergebnis: Z.ende, versuche: Z.versuche, kiAufrufe: Z.kiAufrufe, neurons: Z.neurons, grenzen: GRENZEN, stoerung: Z.stoerung, analyse: Z.analyse, dauerSek: Math.round((uhr() - Z.start) / 1000) };
+  if (Z.fehler) B.fehler = Z.fehler;
+  if (Z.unsicher) B.unsicher = Z.unsicher;
+  if (Z.testsNichtAusfuehrbar) B.testsNichtAusfuehrbar = true;
+  if (Z.ende === "korrektur_bereit" && Z.erfolg) {
+    const e = Z.erfolg;
+    const ant = { ursache: e.ursache, wahrscheinlichkeit: e.wahrscheinlichkeit, begruendung: e.begruendung };
+    Object.assign(B, { zweig: "ki/korrektur-" + Z.stoerung.id, diff: e.diff, ursache: e.ursache, wahrscheinlichkeit: e.wahrscheinlichkeit, begruendung: e.begruendung, risiko: e.risiko, tests: e.tests });
+    B.commitNachricht = "KI-Korrektur " + Z.stoerung.id + ": " + schwaerzen(kurz(e.ursache, 60)).text + "\n\nVorbereitet vom eigenen KI-Worker im geschützten Ablauf (ohne Claude). Nur zur Prüfung durch den Gründer.";
+    B.prText = prText(B, { ant, risiko: e.risiko });
+  }
+  return B;
+}
+
+/* Der Kreislauf lokal in einem Prozess (gleiche Schritte wie im Ablauf). ki: async (messages) => {ok, text, neurons}. */
+export async function reparieren({ root, stoerung, ki, probe = false, uhr = () => Date.now(), testsAusfuehren = true, grenzen = GRENZEN, pwConfig }) {
+  if (probe) {
+    const t0 = uhr();
+    const a = analysieren(root, stoerung);
+    const B = { version: 2, start: new Date(t0).toISOString(), ergebnis: null, versuche: [], kiAufrufe: 0, neurons: 0, grenzen };
+    if (!a.stoerung) return Object.assign(B, { ergebnis: "ungueltig", fehler: a.fehler, dauerSek: 0 });
+    Object.assign(B, { stoerung: a.stoerung, analyse: analyseKurz(a), dauerSek: Math.round((uhr() - t0) / 1000) });
+    if (!a.ok) return Object.assign(B, { ergebnis: "keine_kandidaten", fehler: a.fehler });
+    return Object.assign(B, { ergebnis: "probe", hinweis: "nur Analyse – kein KI-Aufruf, kein Zweig" });
+  }
+  let Z = await vorschlagen({ root, stoerung, ki, uhr, grenzen });
+  let wt = null,
+    zweig = null;
+  try {
+    while (Z.offen && !Z.ende) {
+      if (!wt) {
+        zweig = "ki/korrektur-" + Z.stoerung.id;
+        wt = arbeitsverzeichnis(root, zweig);
+        if (!wt.ok) {
+          wt = null;
+          return Object.assign(abschluss(Object.assign(Z, { offen: null, ende: "abgebrochen" }), null, { uhr }), { fehler: ["isoliertes Arbeitsverzeichnis nicht anlegbar"] });
+        }
+      }
+      const t = testen({ cwd: wt.dir, zustand: Z, testsAusfuehren, grenzen, pwConfig });
+      zuruecksetzen(wt.dir);
+      Z = await vorschlagen({ root, zustand: Z, test: t, ki, uhr, grenzen });
+    }
+    const B = abschluss(Z, null, { uhr });
+    if (B.ergebnis !== "korrektur_bereit") {
+      if (wt) aufraeumen(root, wt.dir, zweig);
+      B.zweig = null;
+      return B;
+    }
+    // Commit auf dem Zweig im isolierten Verzeichnis – mit dem Diff aus dem Vorschlagsschritt (nicht aus dem Test)
+    const e = vorschlagEinspielen(wt.dir, B.diff);
+    sh("git", ["add", "--", ...e.pruefung.dateien.map((d) => d.datei)], { cwd: wt.dir });
+    const c = e.ok && sh("git", ["-c", "user.name=vivalink-ki-korrektur", "-c", "user.email=ki-korrektur@users.noreply.github.com", "commit", "-q", "-m", B.commitNachricht], { cwd: wt.dir });
+    if (!c || !c.ok) {
+      aufraeumen(root, wt.dir, zweig);
+      return Object.assign(B, { ergebnis: "abgebrochen", zweig: null, fehler: ["Commit nicht möglich"] });
+    }
+    const fp = sh("git", ["format-patch", "-1", "--stdout", "HEAD"], { cwd: wt.dir });
+    aufraeumen(root, wt.dir, zweig, { zweigBehalten: true });
+    wt = null;
+    if (fp.ok) B.patch = fp.out;
+    return B;
+  } catch (err) {
+    if (wt) aufraeumen(root, wt.dir, zweig);
+    return Object.assign(abschluss(Object.assign(Z, { offen: null, ende: "abgebrochen" }), null, { uhr }), { zweig: null, fehler: [String((err && err.message) || err).slice(0, 300)] });
+  }
+}
+
+export function prText(B, e) {
+  const s = (t) => schwaerzen(t).text;
+  const v = B.versuche.map((x) => "- Versuch " + x.nr + ": " + (x.ok ? "bestanden" : "gescheitert – " + s(x.grund || "")) + (x.tests && x.tests.length ? " (" + x.tests.map((t) => t.zahlen || (t.ok ? "ok" : "fehlgeschlagen")).join("; ") + ")" : "")).join("\n");
+  return [
+    "## Korrekturvorschlag des eigenen KI-Workers (ohne Claude)",
+    "",
+    "**Störung:** `" + B.stoerung.fehlerkennung + "` (" + s(B.stoerung.titel || B.stoerung.komponente || "") + ", Version " + (B.stoerung.version || "?") + ")",
+    "",
+    "**Wahrscheinlichste Ursache** (Einschätzung der KI, Wahrscheinlichkeit " + Math.round(e.ant.wahrscheinlichkeit * 100) + " %): " + s(e.ant.ursache),
+    "",
+    "**Begründung:** " + s(e.ant.begruendung || "–"),
+    "",
+    "**Betroffene Dateien (Analyse):** " + B.analyse.kandidaten.map((k) => "`" + k.datei + "`").join(", "),
+    "",
+    "**Risiko:** " + (e.risiko ? e.risiko.stufe + " – " + (e.risiko.gruende.join("; ") || "nur Tests/Dokumentation") + ". " + e.risiko.hinweis : "unbekannt"),
+    "",
+    "**Tests im isolierten Verzeichnis:**",
+    v,
+    "",
+    "Die vollständige Testsuite (Chromium und WebKit) läuft zusätzlich als Pflichtprüfung `test` dieses Pull Requests.",
+    "",
+    "**Wichtig: Grüne Tests sind kein Nachweis, dass diese Korrektur sicher und fachlich richtig ist.** Die Tests prüfen nur, was sie abdecken; der Vorschlag stammt von einer KI und muss vor einer Übernahme als Diff gelesen und fachlich beurteilt werden. Der vorgeschlagene Code lief ausschließlich in einem isolierten Testauftrag (keine Rechte, keine Zugangsdaten, eigener Benutzer ohne Netz nach außen); dieser Pull Request wurde mit dem Diff aus dem Vorschlagsauftrag erstellt und dort erneut geprüft.",
+    "",
+    "**Grenzen:** " + B.kiAufrufe + " von " + B.grenzen.kiAufrufe + " KI-Aufrufen, " + B.versuche.length + " von " + B.grenzen.versuche + " Versuchen. Nichts wurde zusammengeführt oder veröffentlicht. Entwurf – erst nach Prüfung durch den Gründer als bereit markieren.",
+  ].join("\n");
+}
+
+const istCli = process.argv[1] && import.meta.url === new URL("file://" + process.argv[1]).href;
+if (istCli) {
+  const arg = (n) => {
+    const i = process.argv.indexOf(n);
+    return i > 0 ? process.argv[i + 1] : null;
+  };
+  const lies = (f) => (f ? JSON.parse(readFileSync(f, "utf8")) : null);
+  const liesOpt = (f) => {
+    try {
+      return lies(f);
+    } catch {
+      return null; // fehlendes/kaputtes Testergebnis zählt als „nicht ausgeführt“
+    }
+  };
+  const modus = process.argv[2];
+  const kiAusUmgebung = () => {
+    const url = process.env.KI_URL;
+    if (!(url && process.env.ACTIONS_ID_TOKEN_REQUEST_URL)) {
+      console.error("KI_URL oder GitHub-Nachweis (id-token) fehlt.");
+      process.exit(2);
+    }
+    return kiCodeClient({ url, oidc: githubOidc("vivalink-ki") });
+  };
+  const aus = arg("--aus");
+  if (modus === "vorschlagen" && aus) {
+    const Z = await vorschlagen({ root: process.cwd(), stoerung: lies(arg("--stoerung")), zustand: lies(arg("--zustand")), test: liesOpt(arg("--test")), ki: kiAusUmgebung(), zeitGrenze: GRENZEN.ablaufMs });
+    writeFileSync(aus, JSON.stringify(Z));
+    console.log(JSON.stringify({ ende: Z.ende, offen: Z.offen ? { nr: Z.offen.nr, dateien: Z.offen.pruefung, tests: Z.offen.tests } : null, versuche: Z.versuche.map((v) => ({ nr: v.nr, ok: v.ok, grund: v.grund })), kiAufrufe: Z.kiAufrufe }));
+    process.exit(0);
+  } else if (modus === "testen" && aus) {
+    // Läuft im isolierten Auftrag. Ergebnis wird vom nächsten Auftrag nur als ungeprüfte Angabe gelesen.
+    const t = testen({ cwd: process.cwd(), zustand: lies(arg("--zustand")) });
+    writeFileSync(aus, JSON.stringify(t));
+    console.log(JSON.stringify({ ok: t.ok, schritte: t.schritte.map((x) => x[0] + ": " + (x[1] ? "ok" : "nein")) }));
+    process.exit(0);
+  } else if (modus === "abschluss" && aus) {
+    const B = abschluss(lies(arg("--zustand")), liesOpt(arg("--test")));
+    writeFileSync(aus, JSON.stringify(B, null, 2));
+    console.log(JSON.stringify({ ergebnis: B.ergebnis, versuche: B.versuche.length, kiAufrufe: B.kiAufrufe }));
+    process.exit(0);
+  }
+  const sf = arg("--stoerung"),
+    bf = arg("--bericht") || "ki-korrektur-bericht.json";
+  if (!sf) {
+    console.log("Aufruf: node scripts/ki-reparatur.mjs --stoerung <s.json> --bericht <b.json> [--probe] | vorschlagen … | testen … | abschluss … (siehe Kopf der Datei)");
+    process.exit(2);
+  }
+  const probe = process.argv.includes("--probe");
+  const B = await reparieren({ root: process.cwd(), stoerung: lies(sf), probe, ki: probe ? null : kiAusUmgebung() });
+  writeFileSync(bf, JSON.stringify(B, null, 2));
+  console.log(JSON.stringify({ ergebnis: B.ergebnis, zweig: B.zweig || null, versuche: B.versuche.length, kiAufrufe: B.kiAufrufe, dauerSek: B.dauerSek }));
+  process.exit(["korrektur_bereit", "probe"].includes(B.ergebnis) ? 0 : 1);
+}

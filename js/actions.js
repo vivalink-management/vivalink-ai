@@ -60,6 +60,7 @@ const POLICY = {
   "incident.reparatur": { lvl: 0, n: "Sicheres Reparaturverfahren bei technischer Störung (erneut versuchen, erneut speichern) mit Wirkungsprüfung, höchstens 2 je Störung in 24 h" },
   "incident.ki": { lvl: 0, n: "Technische Störung durch den eigenen KI-Worker analysieren (nur technische Angaben, höchstens 3 je Tag)" },
   "claude.schalter": { lvl: 2, n: "Claude-Anbindung ab- oder einschalten (nur durch dich; schränkt nur ein)" },
+  "selbst.schalter": { lvl: 2, n: "Eigenen Korrekturablauf oder eigene Internetrecherche ein- oder ausschalten (nur durch dich)" },
   "chat.measure": { lvl: 1, n: "Empfehlung aus dem KI-Chat als Maßnahme mit Erfolgskontrolle anlegen (mit Rückgängig)" },
   "chat.task.delete": { lvl: 2, n: "Aufgabe aus dem KI-Chat löschen" },
   "chat.delete": { lvl: 2, n: "Chat löschen" },

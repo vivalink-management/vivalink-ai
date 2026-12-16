@@ -485,7 +485,7 @@ async function autonomySheet(extra = "") {
       return K.length ? `<details class="austufe"><summary><b>${esc(LVL[L][0].toUpperCase() + LVL[L].slice(1))}</b> <span class="mut">(${K.length})</span></summary><ul class="austl">${K.map((k) => `<li>${esc(POLICY[k].n)}${activeGrant(k) ? ' <span class="chip">Berechtigung aktiv</span>' : ""}</li>`).join("")}</ul></details>` : "";
     })
     .join("")}</div>
-<h2>Störungen</h2>${typeof claudeSchalterHtml === "function" ? (await claudeAbgeschaltet(), claudeSchalterHtml()) : ""}<p class="mut">Ab 2.47 repariert die App anhaltende Störungen zuerst selbst (sichere Verfahren, Wirkung durch Funktionsprüfung bestätigt, höchstens 2 Versuche je Störung in 24 Stunden) und lässt unbekannte Fehler vom eigenen KI-Worker analysieren. Erst wenn das nachweislich nicht reicht, meldet sie die Störung über das Aufgaben-Postfach an Claude. Eine geplante Claude-Aufgabe (im bestehenden Pro-Abo, kein direkter Aufruf) prüft ab 2.44 viermal täglich (7:37, 11:37, 19:37, 22:37 Uhr), analysiert und bereitet eine Korrektur auf einem eigenen Zweig vor (nie veröffentlichen ohne deine Freigabe). Höchstens 3 Meldungen pro Woche.</p>${typeof incidentHtml === "function" ? (await incState(), incidentHtml()) : ""}
+<h2>Störungen</h2>${typeof claudeSchalterHtml === "function" ? (await claudeAbgeschaltet(), claudeSchalterHtml()) : ""}${typeof selbstSchalterHtml === "function" ? (await selbstLaden(), selbstSchalterHtml()) : ""}<p class="mut">Ab 2.47 repariert die App anhaltende Störungen zuerst selbst (sichere Verfahren, Wirkung durch Funktionsprüfung bestätigt, höchstens 2 Versuche je Störung in 24 Stunden) und lässt unbekannte Fehler vom eigenen KI-Worker analysieren. Erst wenn das nachweislich nicht reicht, meldet sie die Störung über das Aufgaben-Postfach an Claude. Eine geplante Claude-Aufgabe (im bestehenden Pro-Abo, kein direkter Aufruf) prüft viermal täglich (7:37, 11:37, 19:37, 22:37 Uhr) und analysiert; eine Korrektur kann sie ohne GitHub-Schreibzugang nur lokal vorbereiten (nie veröffentlichen ohne deine Freigabe). Ab 2.48 gibt es dafür einen eigenen, geschützten Korrekturablauf ohne Claude (siehe oben, standardmäßig aus). Höchstens 3 Meldungen pro Woche.</p>${typeof incidentHtml === "function" ? (await incState(), incidentHtml()) : ""}
 <h2>Geplante KI-Aufgaben</h2>${tc && syncUrl() ? automationsHtml(await automationStatus()) : ""}<div class="card">${
     !syncUrl()
       ? '<div class="mut">Vorbereitet. Braucht den Synchronisierungs-Server (Entscheidung offen). Bis dahin: Monatsplan in Insta per „Auftrag kopieren“.</div>'
@@ -550,6 +550,13 @@ async function autonomyAction(a, id) {
     const r = await act("claude.schalter", "gruender", () => claudeSchalten(aus));
     if (!r || !r.ok) return toast((r && r.error) || "Nicht umgeschaltet");
     toast((aus ? "Claude-Anbindung abgeschaltet" : "Claude-Anbindung eingeschaltet") + " · Hintergrund-Agent: " + r.agent);
+    return autonomySheet();
+  }
+  if (a === "auSelbst") {
+    const [feld, wert] = String(id).split(":");
+    const r = await act("selbst.schalter", "gruender", () => selbstSchalten(feld, wert === "an"));
+    if (!r || !r.ok) return toast((r && r.error) || "Nicht umgeschaltet");
+    toast(r.name + (r.an ? " eingeschaltet" : " ausgeschaltet"));
     return autonomySheet();
   }
   if (a === "auTaskOut") {

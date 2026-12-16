@@ -111,6 +111,9 @@ test("Rückbau auf Version 1 und erneutes Update: keine Daten gehen verloren", a
   await serve(port, null);
   await page.goto(base);
   await ready(page);
+  // Erstinstallation abwarten, bevor neu geladen wird: Ein Neuladen mitten in der ersten Installation ließ WebKit unter
+  // Last gelegentlich dauerhaft in „installing“ stehen (CI 16.12.2026, Lauf zu 2.48.0). Geprüft wird hier der Datenerhalt.
+  await swReady(page);
   await page.evaluate(async (s) => kvPut("state", s), v2State());
   await reloadReady(page);
   await page.click('button[data-a="allMet"]');
@@ -195,6 +198,7 @@ test("Aktualisierung 2.1 → aktuelle Version: Daten bleiben, Studio wird ergän
   await page.goto(base);
   await ready(page);
   await expect.poll(() => version(page)).toBe("2.1.0");
+  await swReady(page); // wie oben: Erstinstallation vor dem Neuladen abschließen (WebKit)
   await page.evaluate(async (s) => kvPut("state", s), v2State());
   await reloadReady(page);
   await page.click('[data-a="met"][data-id="m_signups"]');
@@ -233,6 +237,9 @@ test("Rückbau aktuelle Version → 2.1 → aktuelle Version: Instagram-Beiträg
   await serve(port, null);
   await page.goto(base);
   await ready(page);
+  // Erstinstallation abwarten, bevor neu geladen wird: Ein Neuladen mitten in der ersten Installation ließ WebKit unter
+  // Last gelegentlich dauerhaft in „installing“ stehen (CI 16.12.2026, Lauf zu 2.48.0). Geprüft wird hier der Datenerhalt.
+  await swReady(page);
   await page.evaluate(async (s) => kvPut("state", s), v2State());
   await reloadReady(page);
   await page.evaluate(() => {

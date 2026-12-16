@@ -86,7 +86,9 @@ export async function pruefeToken({ fetchFn = fetch, token = "x", accountId, erl
     const r = await get(pfad);
     pruef(name + " gesperrt", leerOderGesperrt(r), "Status " + r.status + (r.ok && Array.isArray(r.j && r.j.result) ? ", " + r.j.result.length + " Einträge" : ""));
   }
-  return { bestanden: ergebnisse.every((e) => e.bestanden), ergebnisse };
+  // ab 2.48: verbleibende Laufzeit (für die Erinnerung „Token läuft bald ab“; verlängert wird nur vom Gründer)
+  const restTage = Number.isFinite(ablauf) ? Math.floor((ablauf - jetzt) / 864e5) : null;
+  return { bestanden: ergebnisse.every((e) => e.bestanden), ergebnisse, ablauf: Number.isFinite(ablauf) ? new Date(ablauf).toISOString().slice(0, 10) : null, restTage };
 }
 
 import { fileURLToPath } from "node:url";

@@ -332,6 +332,21 @@ ${z("selbst erkannt", a.selbstErkannt)}${z("selbst erledigt (ohne Routine)", a.s
 <div class="mut" style="font-size:13px">Stufen: Analyse ${esc(String(s.analyse || 0))} · Vorbereitung ${esc(String(s.vorbereitung || 0))} · Ausführung ${esc(String(s.ausfuehrung || 0))} · belegte Wirkung ${esc(String(s.belegteWirkung || 0))}${test ? " · Testaufträge getrennt: " + esc(String(test)) : ""}${a.test && a.test.veraltet ? " (davon überholt: " + esc(String(a.test.veraltet)) + ")" : ""}</div>
 <div class="mut" style="font-size:13px">Geschäftlich (getrennt): ${esc(g.text || "unbekannt")}</div></details>`;
 }
+/* ab 2.48.0: 7-Tage-Messung im Echtbetrieb (Agent 1.13.0) – echt, Routine und Simulation strikt getrennt; keine Hochrechnung.
+   Nur echte Arbeit zählt oben; Routine und Simulation stehen klein darunter und fließen nirgends ein. */
+function messungHtml(m) {
+  if (!m) return "";
+  if (!m.laeuft) return `<details class="card agd" id="agMessung"><summary><b>Messung Echtbetrieb</b> <span class="mut">· noch nicht gestartet</span></summary><p class="mut" style="font-size:13px">${esc(m.hinweis || "Beginnt mit dem ersten Lauf des Hintergrund-Agenten ab 1.13.0.")}</p></details>`;
+  const e = m.echt || {},
+    n = (v) => esc(String(v ?? 0));
+  const z = (k, v) => `<div class="kv"><span class="lbl">${k}</span><b class="zahl">${n(v)}</b></div>`;
+  const liste = (o) => Object.entries(o || {}).map(([k, v]) => esc(k.replace(/_/g, " ")) + " " + n(v)).join(" · ");
+  const summe = (o) => Object.values(o || {}).reduce((a, b) => a + (typeof b === "number" ? b : 0), 0);
+  return `<details class="card agd" id="agMessung"><summary><b>Messung Echtbetrieb</b> <span class="mut">· Tag ${n(m.tag)} von 7${m.abgeschlossen ? " (abgeschlossen)" : ""}</span></summary>
+${z("selbstständig erledigt", e.selbstErledigt)}${z("KI-Analysen erfolgreich / fehlgeschlagen", n(e.kiAnalysenOk) + " / " + n(e.kiAnalysenFehl))}${z("Rückgriffe auf Claude", e.claudeRueckgriffe)}${z("Störungen selbst behoben (Wirkung belegt)", e.stoerungenSelbstBehoben)}${z("serverseitige Reparaturversuche", e.serverReparaturen)}${z("Codekorrekturen vorbereitet / gescheitert", n(e.korrekturenVorbereitet) + " / " + n(e.korrekturenFehlgeschlagen))}${z("Maßnahmen mit belegter Wirkung", e.wirkungBelegt)}${z("deine Eingriffe", e.eingriffe)}${z("KI-Verbrauch (Neuronen, kostenloses Kontingent)", e.kiNeurons)}${z("GitHub-Actions-Minuten", e.actionsMinuten)}
+${Object.keys(e.claudeGruende || {}).length ? `<div class="mut" style="font-size:13px">Gründe für Claude: ${liste(e.claudeGruende)}</div>` : ""}${Object.keys(e.kiFehlerKlassen || {}).length ? `<div class="mut" style="font-size:13px">KI-Fehler: ${liste(e.kiFehlerKlassen)}</div>` : ""}
+<div class="mut" style="font-size:13px">Getrennt und nicht mitgezählt: Routine ${n(summe(m.routine))} · Simulation/Prüfaufrufe ${n(summe(m.simuliert))}. Beginn ${esc(m.beginn || "")}. Vorbereitete Codekorrekturen gelten erst nach deiner Übernahme als behoben.</div></details>`;
+}
 /* ab 2.43: „erfolgreich“ aufgeteilt – Routine (Lagebild, Prüfungen), eigene Erledigung, Claude, App; Tests getrennt.
    Ursache der Verwirrung „16 erfolgreich“ vs. „0 ausgeführte Aktionen“: fast alle Erfolge waren Routine ohne Geschäftswirkung. */
 function aufErfolgAufteilung(m) {
@@ -415,7 +430,7 @@ ${d.zuletzt.length ? `<h3>Zuletzt (14 Tage)</h3>${d.zuletzt.slice(0, 10).map((a)
 ${ln ? `<div class="kv"><span>Lernstand</span><b>${esc(ln.kurz || "–")}</b></div>${lernstandHinweis(ln)}` : ""}
 <div class="kv"><span>Claude-Postfach</span><b>${d.claudeGekoppelt ? "gekoppelt" : "nicht gekoppelt"}</b></div>
 ${zusammenarbeitHtml(d.zusammenarbeit)}
-${typeof persUebersichtHtml === "function" ? persUebersichtHtml({ ...(d.autonomie || {}), offen: d.offen.length }) : ""}${wissenHtml(d.wissen)}${entlastungHtml(d.autonomie)}${typeof kennzahlen10Html === "function" ? kennzahlen10Html(d.autonomie) : ""}${autonomieHtml(d.autonomie)}${eingangAnalyseHtml(d.eingang)}${pushHtml()}
+${typeof persUebersichtHtml === "function" ? persUebersichtHtml({ ...(d.autonomie || {}), offen: d.offen.length }) : ""}${wissenHtml(d.wissen)}${entlastungHtml(d.autonomie)}${typeof kennzahlen10Html === "function" ? kennzahlen10Html(d.autonomie) : ""}${autonomieHtml(d.autonomie)}${messungHtml(d.messung)}${eingangAnalyseHtml(d.eingang)}${pushHtml()}
 <button data-a="agAufClaude">${d.claudeGekoppelt ? "Claude-Postfach erneut koppeln" : "Claude-Postfach koppeln"}</button>
 <p class="mut" style="font-size:13px">Claude arbeitet Aufträge nur ab, wenn eine geplante Claude-Aufgabe läuft (kein automatischer Aufruf). Übertragen wird nur eine Prüfsumme des Postfachs, nie das Token.</p></div>`;
 }

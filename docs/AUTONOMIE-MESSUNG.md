@@ -159,3 +159,10 @@ Geschäftsarbeit-Minuten (4 → 3 Min. je neu geordneter Frist). Die Anzeige sag
 - Gezählt wird, wie viele Fehler ohne Claude behoben wurden und wie viele über die geplante Claude-Aufgabe.
 - Wie oft der Gründer Claude Code selbst öffnen musste, sieht die App nicht. Das ist ausdrücklich als „nicht messbar“
   ausgewiesen.
+
+## 7. 7-Tage-Messung im Echtbetrieb (ab 2.48.0 / Agent 1.13.0)
+
+- Beginnt mit dem ersten Lauf von Agent 1.13.0 (`messung:start`). Zählt je Tag getrennt nach **echt**, **Routine** und **Simulation** (Testaufträge, Prüfaufrufe).
+- Nur „echt“ erscheint oben in der App (Hintergrund-Agent › Aufträge › „Messung Echtbetrieb“). Routine und Simulation stehen getrennt darunter und werden nirgends mitgezählt.
+- „Störungen selbst behoben“ zählt nur Reparaturen mit belegter Wirkung. Vorbereitete Codekorrekturen gelten erst nach Übernahme durch den Gründer als behoben.
+- Erfasst werden auch KI-Verbrauch (Neuronen) und Actions-Minuten, damit die Kostenfreiheit belegt bleibt.

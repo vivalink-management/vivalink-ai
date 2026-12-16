@@ -5,7 +5,7 @@ const webkit = !!process.env.CI || !!process.env.PW_WEBKIT;
 // ab 2.42.0 (Testeffizienz): reine Server-/Node-Tests (kein Browser, keine Seite) laufen einmal im Projekt „node“ statt in
 // jedem Browser-Projekt (vorher bis zu 5× dieselbe Prüfung). Kein Test entfällt; WebKit ist für diese Dateien bedeutungslos,
 // weil sie keinen Browser öffnen. Live- und Bereitstellungstests bleiben, wie von ihren Abläufen aufgerufen, in chromium-desktop.
-const NUR_NODE = ["agent-1700", "agent-1800", "agent-1120", "ki-korrektur", "agent-appstore", "agent-auftrag", "agent-core", "agent-daten-150", "agent-email", "agent-ueberwachung", "agent-update-130", "agent-update-133", "agent-update-140", "agent-update", "agent-web", "anbindungen-233", "dns-stand", "systemstand", "testports", "token-pruefung", "ueberwachung-probe"].map((n) => new RegExp("[\\/]" + n + "\\.spec\\.mjs$"));
+const NUR_NODE = ["agent-1700", "agent-1800", "agent-1120", "ki-korrektur", "ki-reparatur", "ki-code", "ki-ablauf", "recherche", "agent-1130", "agent-appstore", "agent-auftrag", "agent-core", "agent-daten-150", "agent-email", "agent-ueberwachung", "agent-update-130", "agent-update-133", "agent-update-140", "agent-update", "agent-web", "anbindungen-233", "dns-stand", "systemstand", "testports", "token-pruefung", "ueberwachung-probe"].map((n) => new RegExp("[\\/]" + n + "\\.spec\\.mjs$"));
 const iphone = devices["iPhone 15"],
   ipad = devices["iPad (gen 7)"];
 
@@ -23,7 +23,7 @@ export default defineConfig({
   retries: 0,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : [["list"]],
   use: { baseURL: "http://127.0.0.1:4173", trace: "off", serviceWorkers: "block" },
-  webServer: { command: "node tests/server.mjs", url: "http://127.0.0.1:4173/index.html", reuseExistingServer: !process.env.CI },
+  webServer: { command: "node tests/server.mjs", url: "http://127.0.0.1:4173/index.html", reuseExistingServer: !process.env.CI && !process.env.PW_EIGENER_SERVER }, // PW_EIGENER_SERVER: nie einen fremden Server mitbenutzen (isolierte Korrekturtests, scripts/ki-korrektur.mjs)
   projects: [
     { name: "node", testMatch: NUR_NODE, use: { browserName: "chromium" } },
     { name: "chromium-desktop", testIgnore: NUR_NODE, use: { browserName: "chromium" } },
