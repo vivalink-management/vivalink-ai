@@ -101,7 +101,13 @@ if (istCli) {
     diag.push("Inflation (Ersatzkandidaten):");
     await kandidat("EZB ICP Euroraum", "https://data-api.ecb.europa.eu/service/data/ICP/M.U2.N.000000.4.ANR?format=jsondata&lastNObservations=1", ecbLetzte);
     await kandidat("Eurostat prc_hicp_manr DE CP00", "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/prc_hicp_manr?format=JSON&lang=DE&geo=DE&coicop=CP00&lastTimePeriod=1", esLetzte);
-    await kandidat("Eurostat prc_hicp_minr DE TOTAL", "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/prc_hicp_minr?format=JSON&lang=DE&geo=DE&lastTimePeriod=1", (t) => esLetzte(t) + " · Dimensionen " + Object.keys(JSON.parse(t).dimension).join(","));
+    await kandidat("Eurostat prc_hicp_minr DE TOTAL", "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/prc_hicp_minr?format=JSON&lang=DE&geo=DE&lastTimePeriod=1", (t) => {
+      const j = JSON.parse(t);
+      const kat = (d) => Object.keys((j.dimension[d] && j.dimension[d].category.index) || {}).slice(0, 12).join("/");
+      return esLetzte(t) + " · Dimensionen " + Object.keys(j.dimension).join(",") + " · unit " + kat("unit") + " · coicop18 " + kat("coicop18");
+    });
+    await kandidat("Eurostat prc_hicp_minr DE TOTAL RCH_A", "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/prc_hicp_minr?format=JSON&lang=DE&geo=DE&coicop18=TOTAL&unit=RCH_A&lastTimePeriod=1", esLetzte);
+    await kandidat("Eurostat prc_hicp_manr DE TOTAL (coicop18)", "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/prc_hicp_manr?format=JSON&lang=DE&geo=DE&coicop18=TOTAL&lastTimePeriod=1", esLetzte);
     await kandidat("Eurostat prc_hicp_mmor DE CP00", "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/prc_hicp_mmor?format=JSON&lang=DE&geo=DE&coicop=CP00&lastTimePeriod=1", esLetzte);
   }
   if (P.some(([n2, ok]) => /OpenStreetMap/.test(n2) && !ok)) {
