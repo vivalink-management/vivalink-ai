@@ -8,6 +8,7 @@ Stand: 16.12.2026 · **In Vorbereitung (nicht veröffentlicht): App 2.48.0, Agen
     - Identität nur über kurzlebiges GitHub-OIDC (`server/oidc.mjs`), kein gespeicherter Schlüssel.
     - **Technische Trennung (Härtung nach Freigabe 16.12.2026):** KI-Vorschlag (OIDC, kein erzeugter Code), Testjobs (`permissions: {}`, anonymer Klon, erzeugter Code nur als Benutzer `kitest` ohne sudo/Gruppen, leere Umgebung, kein Netz außer lokal), Abgabe (Diff nur aus dem Vorschlagsjob, erneut geprüft, nur `git apply`; Zweige `ki/korrektur-*`).
     - Gesperrt für KI-Änderungen: Workflows, Skripte, Sicherheits-/Autonomie-/Synchronisierungscode, Server-Kern, Testkonfiguration; bestehende Tests nur ergänzen. Echte Sicherheitsprüfung auf GitHub-Läufer: 12 von 12 Isolationsprüfungen bestanden.
+    - **Übungsmodus** für den ersten eigenen Korrekturversuch: fester künstlicher Fehler `fehler-1` (CSV-Kontoauszug, Einnahmen/Ausgaben vertauscht) nur in der Arbeitskopie; KI sieht nur das Symptom; PR „ÜBUNG – NICHT ZUSAMMENFÜHREN“, keine Meldung an den Agenten. Lokal geprüft: mit Fehler schlägt `tests/finanzen.spec.mjs` an (1 von 8), ohne Fehler 8 von 8.
     - Kein Push auf `main`, kein Merge, keine Genehmigung. `tests.yml` wird ausdrücklich auf dem Zweig gestartet.
     - Grenzen: 3 Läufe/Tag, 40 Min., 6 KI-Aufrufe/Tag, 2400 Neuronen/Tag.
   - **KI-Worker 1.3.0:** `/v1/ki/code` nur mit OIDC-Nachweis dieses Workflows auf `main`; `KORREKTUR_AKTIV="1"` nach Freigabe 3/6 (16.12.2026), wirksam erst mit Repository-Variable `KI_KORREKTUR=1`.

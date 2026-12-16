@@ -15,11 +15,17 @@ Alles Neue ist standardmäßig **aus** und wird erst mit ausdrücklicher Freigab
     dürfen nur ergänzt werden. Sicherheitsmechanismen, Prüfverfahren, Abläufe und Berechtigungsregeln sind gesperrt.
     Angewendet wird nur eine kanonische Fassung.
   - `abgeben` pusht nur Zweige `ki/korrektur-*`.
+  - **Übungsmodus** (Eingabe `uebung`, feste Liste): Ein künstlicher Fehler aus `scripts/ki-uebung/` wird nur in die
+    Arbeitskopie des Laufs eingespielt, nie in `main`. Die KI sieht nur das Symptom. Der Entwurfs-PR heißt
+    „ÜBUNG – NICHT ZUSAMMENFÜHREN“ und zählt nicht als echte Korrektur.
+  - Codeausschnitte für die KI enthalten die ganze Funktion, deren Definition getroffen wird (höchstens 90 Zeilen).
 - **Recherche-Probe** (`.github/workflows/recherche-probe.yml`, `scripts/recherche-probe.mjs`):
   - prüft die eigene Internetrecherche gegen die echten Quellen (Wikidata, Eurostat, EZB, OpenStreetMap)
   - neutraler Referenzort, höchstens 8 Abrufe, ohne Rechte und Token
   - Plausibilität und Aktualität werden geprüft
   - erkennbarer Absender mit Kontaktadresse (Wikimedia-Richtlinie)
+  - Inflation jetzt aus Eurostat-HVPI (ECOICOP 2, `prc_hicp_minr`): Die EZB-HVPI-Reihen für Deutschland enden bei 2025-12.
+    Werte älter als etwa 3 Monate gelten als „veraltet, nicht überprüfbar“, nie als aktuelle Tatsache.
   - Kein Push auf `main`, kein Merge, keine Genehmigung, keine Änderung an Regelwerk oder Berechtigungen.
   - Erforderliche Prüfungen werden auf dem Zweig ausdrücklich gestartet (`tests.yml` per `workflow_dispatch`).
   - Harte Grenzen: höchstens 3 Läufe je Tag, 40 Minuten je Lauf, 6 KI-Aufrufe und 2400 Neuronen je Tag.
