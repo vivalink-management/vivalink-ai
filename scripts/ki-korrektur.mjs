@@ -1,0 +1,122 @@
+#!/usr/bin/env node
+/* Codekorrektur-Werkzeug (ab 2.47, VORBEREITET – nicht automatisch aktiv).
+   Zweck: einen Korrekturvorschlag (unified diff) – gleich von wem: eigener KI-Worker, Claude oder ein Mensch – sicher
+   prüfen, auf einem eigenen lokalen Zweig anwenden und die Tests laufen lassen. Ergebnis ist ein Prüfbericht.
+
+   Was dieses Werkzeug NIE tut (Regelwerk main-schutz und Vorgaben des Gründers):
+   - nichts übertragen (kein push), keinen Pull Request anlegen, nichts zusammenführen oder veröffentlichen
+   - keine Worker bereitstellen, keine Einstellungen, Regelwerke, Abläufe (.github/) oder Berechtigungen ändern
+   - keine Dateien außerhalb des erlaubten Bereichs ändern; keine Geheimnisse (check:sensitive läuft immer)
+   Übertragen und Pull Request bleiben bei jemandem mit Schreibrecht (heute: Gründer oder Claude-Sitzung mit Freigabe).
+
+   Aufruf:
+     node scripts/ki-korrektur.mjs pruefen <vorschlag.diff>              nur Umfang prüfen (ändert nichts)
+     node scripts/ki-korrektur.mjs anwenden <vorschlag.diff> <kennung>   Zweig ki/korrektur-<kennung>, anwenden, Tests
+       [--tests tests/a.spec.mjs,tests/b.spec.mjs]                       gezielte Tests (sonst nur Syntax- und Datenschutzprüfung)
+*/
+import { execFileSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
+
+export const KORREKTUR = Object.freeze({
+  maxDateien: 6,
+  maxZeilen: 200, // hinzugefügte + entfernte Zeilen
+  erlaubt: [/^js\/[\w.-]+\.js$/, /^tests\/[\w.-]+\.spec\.mjs$/, /^server\/agent-[\w-]+\.mjs$/, /^server\/(ki|sync|kpi)-core\.mjs$/, /^docs\/[\w./-]+\.md$/, /^css\/[\w.-]+\.css$/],
+  // ausdrücklich gesperrt, auch wenn ein Muster oben passt
+  gesperrt: [/^\.github\//, /wrangler.*\.toml$/, /^server\/.*(secret|token|key)/i, /^docs\/github\//, /^sw\.js$/, /^index\.html$/, /^package(-lock)?\.json$/, /^CLAUDE\.md$/, /^docs\/ENTWICKLUNGSSTAND\.md$/, /^scripts\//, /^supabase\//, /^icons?\//],
+  // Inhalte, die in einem Vorschlag nie vorkommen dürfen (Sicherheitsabbau, Netz nach außen, Geheimnisse)
+  verboten: [
+    [/\b(eval|new Function)\s*\(/, "dynamische Codeausführung"],
+    [/\.skip\(|test\.only\(|\.fixme\(/, "Test übersprungen oder eingeschränkt"],
+    [/innerHTML\s*=(?!=)/, "direktes innerHTML (nur über esc()/sheet())"],
+    [/https?:\/\/(?!127\.0\.0\.1|localhost|example\.invalid|[\w.-]*\.test\b)/, "neue externe Adresse"],
+    [/(api[_-]?key|secret|passwor[dt]|bearer\s+[a-z0-9])/i, "mögliche Zugangsdaten"],
+    [/APP_VERSION\s*=|const VERSION\s*=|SCHEMA\s*=/, "Version oder Datenformat geändert (nur im Veröffentlichungsablauf)"],
+    [/CLAUDE_AUS|claudeAus\s*:\s*false|notaus\s*:\s*false/, "Schalter des Gründers verändert"],
+  ],
+});
+
+export function vorschlagLesen(diff) {
+  const D = [];
+  let cur = null;
+  for (const z of String(diff || "").split("\n")) {
+    const m = /^\+\+\+ b\/(.+)$/.exec(z);
+    if (/^diff --git /.test(z)) cur = null;
+    if (/^--- (a\/|\/dev\/null)/.test(z)) continue;
+    if (m) {
+      cur = { datei: m[1].trim(), plus: 0, minus: 0, neu: [] };
+      D.push(cur);
+      continue;
+    }
+    if (!cur || /^@@/.test(z)) continue;
+    if (z.startsWith("+")) cur.plus++, cur.neu.push(z.slice(1));
+    else if (z.startsWith("-")) cur.minus++;
+  }
+  return D;
+}
+export function pruefeVorschlag(diff) {
+  const F = [];
+  const D = vorschlagLesen(diff);
+  if (!D.length) F.push("kein gültiger Vorschlag (unified diff mit „+++ b/<datei>“ erwartet)");
+  if (D.length > KORREKTUR.maxDateien) F.push("zu viele Dateien: " + D.length + " (höchstens " + KORREKTUR.maxDateien + ")");
+  const zeilen = D.reduce((n, d) => n + d.plus + d.minus, 0);
+  if (zeilen > KORREKTUR.maxZeilen) F.push("zu groß: " + zeilen + " geänderte Zeilen (höchstens " + KORREKTUR.maxZeilen + ")");
+  for (const d of D) {
+    if (/(^|\/)\.\.(\/|$)/.test(d.datei)) F.push(d.datei + ": Pfad verlässt das Repository");
+    else if (KORREKTUR.gesperrt.some((r) => r.test(d.datei))) F.push(d.datei + ": gesperrter Bereich");
+    else if (!KORREKTUR.erlaubt.some((r) => r.test(d.datei))) F.push(d.datei + ": außerhalb des erlaubten Bereichs");
+    for (const [re, was] of KORREKTUR.verboten) if (d.neu.some((z) => re.test(z))) F.push(d.datei + ": " + was);
+  }
+  const testsNeu = D.some((d) => /^tests\//.test(d.datei) && d.plus > 0);
+  const code = D.some((d) => /^(js|server)\//.test(d.datei));
+  if (code && !testsNeu) F.push("Codeänderung ohne Test (Regressionstest erforderlich)");
+  return { ok: !F.length, fehler: F, dateien: D.map((d) => ({ datei: d.datei, plus: d.plus, minus: d.minus })), zeilen };
+}
+
+function sh(cmd, args, opt = {}) {
+  try {
+    return { ok: true, out: execFileSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 32 * 1024 * 1024, ...opt }) };
+  } catch (e) {
+    return { ok: false, out: String((e.stdout || "") + (e.stderr || "")).slice(-4000) };
+  }
+}
+export function anwenden(datei, kennung, tests = []) {
+  if (!/^[a-z0-9-]{3,40}$/.test(kennung)) return { ok: false, schritte: [["Kennung", false, "nur a-z, 0-9, Bindestrich (3–40 Zeichen)"]] };
+  const S = [];
+  const schritt = (n, ok, d = "") => (S.push([n, ok, d]), ok);
+  const p = pruefeVorschlag(readFileSync(datei, "utf8"));
+  if (!schritt("Umfang und Inhalt geprüft", p.ok, p.ok ? p.zeilen + " Zeilen in " + p.dateien.length + " Datei(en)" : p.fehler.join("; "))) return { ok: false, schritte: S };
+  const sauber = sh("git", ["status", "--porcelain"]);
+  if (!schritt("Arbeitsverzeichnis sauber", sauber.ok && !sauber.out.trim(), sauber.out.trim().slice(0, 200))) return { ok: false, schritte: S };
+  const zweig = "ki/korrektur-" + kennung;
+  if (!schritt("Zweig " + zweig + " angelegt", sh("git", ["checkout", "-b", zweig]).ok)) return { ok: false, schritte: S };
+  if (!schritt("Vorschlag passt (git apply --check)", sh("git", ["apply", "--check", datei]).ok)) return { ok: false, schritte: S, zweig };
+  schritt("Vorschlag angewendet", sh("git", ["apply", datei]).ok);
+  const syn = sh("node", ["scripts/check-syntax.mjs"]);
+  schritt("Syntaxprüfung", syn.ok, syn.ok ? "" : syn.out.slice(-300));
+  const sen = sh("node", ["scripts/check-sensitive.mjs"]);
+  schritt("Datenschutzprüfung (keine Geheimnisse, keine personenbezogenen Daten)", sen.ok, sen.ok ? "" : sen.out.slice(-300));
+  if (tests.length) {
+    const t = sh("npx", ["playwright", "test", ...tests, "--project=node", "--project=chromium-iphone", "--reporter=line"]);
+    schritt("Tests " + tests.join(", "), t.ok, (t.out.match(/\d+ (passed|failed)[^\n]*/g) || []).join(", "));
+  }
+  const ok = S.every((s) => s[1]);
+  return { ok, zweig, schritte: S, hinweis: "Nichts übertragen. Übertragen und Pull Request nur durch jemanden mit Schreibrecht; Zusammenführen nur nach Freigabe des Gründers (Regelwerk main-schutz)." };
+}
+
+const istCli = process.argv[1] && import.meta.url === new URL("file://" + process.argv[1]).href;
+if (istCli) {
+  const [cmd, datei, kennung] = process.argv.slice(2);
+  const ti = process.argv.indexOf("--tests");
+  const tests = ti > 0 ? String(process.argv[ti + 1] || "").split(",").filter((t) => /^tests\/[\w.-]+\.spec\.mjs$/.test(t)) : [];
+  let r;
+  if (cmd === "pruefen" && datei) r = pruefeVorschlag(readFileSync(datei, "utf8"));
+  else if (cmd === "anwenden" && datei && kennung) r = anwenden(datei, kennung, tests);
+  else {
+    console.log("Aufruf: node scripts/ki-korrektur.mjs pruefen <vorschlag.diff> | anwenden <vorschlag.diff> <kennung> [--tests a,b]");
+    process.exit(2);
+  }
+  const bericht = JSON.stringify(r, null, 2);
+  console.log(bericht);
+  if (process.env.KORREKTUR_BERICHT) writeFileSync(process.env.KORREKTUR_BERICHT, bericht);
+  process.exit(r.ok ? 0 : 1);
+}

@@ -1,0 +1,97 @@
+# Unabhängigkeit von Claude – Abhängigkeitsanalyse (Stand 2.47.0 / Agent 1.12.0, 16.12.2026)
+
+**Vorgabe des Gründers (dauerhaft):** Claude Code ist eine Übergangslösung. Betrieb, Fehlerbehebung und – soweit möglich –
+Weiterentwicklung sollen ohne Claude funktionieren. Diese Datei ordnet jede Funktion einer von drei Stufen zu und nennt,
+was die Abhängigkeit in 2.47 verringert hat. Sie wird bei jeder Version mit aktualisiert.
+
+Stufen:
+- **U** – vollständig unabhängig: läuft mit abgeschalteter Claude-Anbindung unverändert.
+- **T** – teilweise abhängig: läuft ohne Claude, aber mit geringerem Umfang (z. B. ohne belegte Internetquellen).
+- **A** – vollständig abhängig: ohne Claude (oder einen menschlichen Entwickler) nicht möglich.
+
+## 1. Abschalten der Claude-Anbindung (neu in 2.47)
+
+| Ort | Schalter | Wirkung |
+| --- | --- | --- |
+| App | Mehr › Autonomie › Störungen › „Claude-Anbindung: Abschalten“ (nur der Gründer, Protokoll `claude.schalter`) | keine Störungsmeldungen und keine Postfach-Aufträge an Claude; frühere Ergebnisse können weiter abgeholt werden |
+| Agent ab 1.12.0 | dieselbe Einstellung wird an den Agenten übertragen (`claudeAus`) | keine neuen Claude-Aufträge; Claude-Kanal antwortet 423; alles andere läuft weiter |
+| Agent (Notfall, ohne App) | Worker-Variable `CLAUDE_AUS=1` | wie oben, unabhängig von der Einstellung |
+
+Das Abschalten schränkt nur ein, erteilt nie eine Berechtigung und ist jederzeit rückgängig zu machen. Not-Aus, Widerruf
+und Kategorie-Freigaben bleiben unverändert. Die **produktive** Claude-Anbindung wurde für die Tests nicht abgeschaltet –
+alle Unabhängigkeitstests laufen isoliert mit künstlichen Daten (siehe Abschnitt 4).
+
+## 2. Funktionen nach Abhängigkeit
+
+| Bereich | Funktion | Stufe | Anmerkung |
+| --- | --- | --- | --- |
+| App-Grundbetrieb | Aufgaben, Gedächtnis, Finanzen, Insta-Studio (Bearbeiten), Meetups, Entscheidungen, Rückgängig-Punkte | **U** | rein lokal |
+| App-Grundbetrieb | Ende-zu-Ende-verschlüsselte Synchronisierung, Wiederherstellung | **U** | eigener Worker (Cloudflare, kostenlos) |
+| App-Grundbetrieb | Geschäftskennzahlen aus der Verwaltung, Kennzahlen-Wächter | **U** | eigene Edge Function |
+| Management | Management-Lauf, Kategorie-Freigaben (Fristen, Wissen, Entwürfe), Empfehlungen, Rangfolge, Lernen | **U** | regelbasiert, lokal |
+| Management | KI-Chat, Sprachmodus, Einordnungen, Entwurfsprüfung | **U** | eigener KI-Worker (Workers AI, kostenloses Kontingent) |
+| Hintergrund-Agent | Überwachung (Webseite, App Store, Erreichbarkeit), E-Mail-Kopfzeilen, Stripe, Besucherstatistik, Lagebild, Entscheidungsvorlagen | **U** | Cloudflare-Worker, alle 15 Minuten, auch bei ausgeschalteten Geräten |
+| Hintergrund-Agent | Analyseaufträge (Marketingkonzept, Maßnahmen-Review, Nutzergewinnung, Besucher-, Conversion-, Störungsanalyse, Wiederkehrendes) | **T → U** (neu 1.12.0) | zuerst eigener KI-Worker; Ergebnis als „KI-Analyse ohne Quellen“ gekennzeichnet; Claude nur, wenn die Antwort die Prüfung nicht besteht |
+| Hintergrund-Agent | Recherchen mit belegten Quellen (Startregion, Meetup-Ort, Wettbewerb) | **A** | der KI-Worker hat keinen Internetzugang; erfundene Quellen wären schlimmer als keine – ohne Claude: „nicht ausführbar ohne Claude“ |
+| Hintergrund-Agent | Integrationstest (Claude-Schritt), Agent-Verbesserung | **A** | prüfen bzw. ändern Claude-Kanal und Code |
+| Fehlerkreislauf | Erkennung, Ursachen-Katalog, Funktionsprüfung, „behoben“ nur nach Prüfung | **U** | |
+| Fehlerkreislauf | Reparaturverfahren mit Wirkungsprüfung (Sync, Speicher, Kennzahlen, Agent-Status) | **U** (neu 2.47) | höchstens 2 Versuche je Störung in 24 h, 30 Min. Abstand; Wiederkehrendes wird nicht endlos repariert |
+| Fehlerkreislauf | Analyse unbekannter Fehler | **U** (neu 2.47) | eigener KI-Worker, nur technische Angaben, höchstens 3 je Tag – Einschätzung, keine Korrektur |
+| Fehlerkreislauf | Korrektur im Programmcode | **A** | Claude oder ein menschlicher Entwickler; Werkzeug zur sicheren Prüfung vorbereitet (Abschnitt 3) |
+| Weiterentwicklung | neue Funktionen, Tests schreiben, Versionen, Pull Requests | **A** | heute Claude Code-Sitzungen mit dem Gründer |
+| Weiterentwicklung | Tests ausführen, Sicherheits- und Datenschutzprüfung, Regelwerk `main-schutz` | **U** | GitHub Actions (kostenlos), Pflichtprüfung `test` |
+| Weiterentwicklung | Veröffentlichen, Worker bereitstellen | Gründer | bewusst nicht automatisiert (Freigabe des Gründers) |
+| Inhalte | wöchentliche Instagram-Entwürfe, Wochenanalyse, Aufgabenvorschläge der geplanten Aufgabe | **A** | geplante Claude-Aufgabe; Ersatz durch eigenen KI-Worker möglich, aber noch nicht gebaut (siehe 5.) |
+
+## 3. Regelbasiert oder echte KI?
+
+| Fähigkeit | Art | Quelle |
+| --- | --- | --- |
+| Störungserkennung, Ursachen-Katalog, Reparaturverfahren, Funktionsprüfung, Schleifenschutz | **regelbasiert** (festes Wissen im Code) | `js/incident.js`, `js/ursachen.js` |
+| Lagebild, Befunde, Optionen in Entscheidungsvorlagen, Empfehlungs-Rangfolge, Lernen aus Wirkung | **regelbasiert** | `server/agent-auftrag.mjs`, `js/loesung.js` |
+| Einordnung im Lagebild, Störungs-Einordnung des Agenten, Analyseaufträge (1.12.0), Störungsanalyse der App (2.47) | **echte KI** (Llama 3.3 70B über Workers AI), Ergebnis wird streng geprüft | `kiAgentClient`, `kiZuerst`, `incidentKiAnalyse` |
+| KI-Chat, Entwurfsprüfung, Gedächtnis-Vorschläge | **echte KI** mit Werkzeugen und Absichtsprüfung | `js/assistant.js` |
+| Recherche mit Quellen, Codekorrektur | **Claude** (extern) | Claude-Kanal, geplante Aufgabe |
+
+**Codekorrektur ohne Claude – Stand:** Das Werkzeug `scripts/ki-korrektur.mjs` prüft einen beliebigen Korrekturvorschlag
+(erlaubte Dateien, höchstens 6 Dateien/200 Zeilen, Regressionstest Pflicht, kein Sicherheitsabbau, keine Abläufe,
+Regelwerke, Versionen oder Schalter), wendet ihn auf einem eigenen lokalen Zweig an und führt Syntax-, Datenschutz- und
+gezielte Tests aus. Es überträgt nie (kein push, kein Pull Request, kein Merge). **Nicht aktiv:** Es gibt noch keinen
+Ablauf, der Vorschläge vom eigenen KI-Worker erzeugen lässt. Das bräuchte (a) einen Zugang des KI-Workers für GitHub
+Actions und (b) Schreibrecht für Arbeitszweige – beides neue Berechtigungen, die nur der Gründer erteilen kann.
+Zusätzlich ehrlich: Llama 3.3 70B schreibt für diese Codebasis (45 Skriptdateien, viele Querbezüge) nach heutiger
+Einschätzung keine verlässlichen Korrekturen; der Nutzen läge zunächst bei kleinen, gut eingegrenzten Fehlern.
+
+## 4. Unabhängigkeitstest (isoliert, 16.12.2026)
+
+Ausgeführt ohne Berührung der Produktion – Agent mit SQLite statt D1 und Netz-Attrappe, App im Testbrowser mit
+Attrappen für KI-Worker und Synchronisierung; nur künstliche Daten (Musterstadt, example.invalid).
+
+| Prüfung | Ergebnis | Test |
+| --- | --- | --- |
+| Agent: Claude-Anbindung per Einstellung abgeschaltet → keine Claude-Aufträge, Claude-Kanal 423 | bestanden | `tests/agent-1120.spec.mjs` |
+| Agent: Analyse (Marketingkonzept) vom eigenen KI-Worker erledigt, Eingang „KI-Analyse“, Wissen mit Quelle „ki“ | bestanden | dto. |
+| Agent: Recherche mit Quellen → „nicht ausführbar ohne Claude“ (kontrolliert, keine Schleife) | bestanden | dto. |
+| Agent: Status, Eingang, Auftragsübersicht laufen weiter; Wiedereinschalten wirkt | bestanden | dto. |
+| Agent: `CLAUDE_AUS=1` ohne erreichbaren KI-Worker → trotzdem kein Claude-Auftrag | bestanden | dto. |
+| App: Speicherfehler selbst repariert und per Funktionsprüfung bestätigt, nie an Claude | bestanden | `tests/autonomie-2470.spec.mjs` |
+| App: unwirksame Reparatur höchstens 2×, dann Meldung; kein dritter Versuch | bestanden | dto. |
+| App: unbekannter Fehler vom eigenen KI-Worker analysiert (ohne Unternehmensdaten), Tagesgrenze 3 | bestanden | dto. |
+| App: Claude abgeschaltet → keine Meldung, Postfach-Auftrag gesperrt, Reparatur und KI-Analyse laufen weiter | bestanden | dto. |
+
+**Was ausfällt, wenn Claude abgeschaltet ist:** Recherchen mit Quellen, Codekorrekturen, wöchentliche Instagram-Entwürfe
+und Wochenanalyse der geplanten Aufgabe, Claude-Schritt des Integrationstests, Agent-Verbesserungen.
+**Grenze des Tests:** Er beweist das Verhalten des Codes, nicht das der echten Geräte und Worker. Der echte Agent 1.12.0
+und KI-Worker 1.2.0 sind noch nicht bereitgestellt (Freigabe des Gründers).
+
+## 5. Verbleibende Abhängigkeiten und nächste Schritte (jeweils mit Freigabe)
+
+1. **Wöchentliche Inhalte ohne Claude:** Instagram-Entwürfe und Wochenanalyse durch den eigenen KI-Worker im Agenten
+   (Inhalt aus der freigegebenen Zusammenfassung, Prüfung wie bei Entwürfen). Kostenlos möglich, nicht gebaut.
+2. **KI-Worker 1.2.0 bereitstellen** (Teilbudget des Agenten 2.000 → 4.000 Neurons, Gesamtbudget 8.000 unverändert):
+   sonst reicht das Budget für nur rund 4 Analysen je Tag.
+3. **Codekorrektur-Ablauf** (Vorschlag durch den KI-Worker → `scripts/ki-korrektur.mjs` → Pull Request zur Freigabe):
+   braucht neue Berechtigungen (siehe 3.) und bleibt bis zur Zustimmung des Gründers vorbereitet.
+4. **Recherche mit Quellen** bleibt bei Claude, solange kein kostenloser, zuverlässiger Suchzugang besteht; der Agent
+   nutzt vorhandenes Wissen 30 Tage lang, bevor er erneut fragt.
+5. Andere externe KI-Anbieter: nur Cloudflare Workers AI (Meta Llama 3.3 70B, Rückfall Gemma) im kostenlosen Kontingent.

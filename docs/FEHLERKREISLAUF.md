@@ -59,3 +59,15 @@ Freigaben werden vor jeder einzelnen Aktion neu geprüft; jede Übernahme hat ei
 
 Empfehlung (Einschätzung): A beibehalten; C ist der einzige Weg zu mehr Ausführung ohne Abstriche an der
 Verschlüsselung. Entscheidung liegt beim Gründer.
+
+## 4. Ab 2.47: erst selbst reparieren, dann eigene KI, dann Claude
+
+| Schritt | Umsetzung |
+| --- | --- |
+| Reparaturverfahren | `INC_REPARATUR` in `js/incident.js`: Synchronisierung erneut ausführen, Daten erneut speichern und Speicher prüfen, Kennzahlen erneut abrufen, Agent-Status neu abrufen – nur sichere, ohnehin erlaubte Schritte |
+| Wirkungsprüfung | nach jedem Verfahren die bestehende Funktionsprüfung (`incidentPruefung`); nur bei bestandener Prüfung „behoben“ mit Vermerk „Interne Reparatur …“; ältere Protokolleinträge zählen danach nicht mehr |
+| Schleifenschutz | höchstens 2 Versuche je Störung in 24 h, mindestens 30 Min. Abstand; bei 2× Wiederkehren nach Behebung keine weitere Reparatur derselben Art |
+| KI-Analyse | `incidentKiAnalyse`: eigener KI-Worker, nur technische Angaben (`incSafe`), höchstens 3 je Tag, je Störung einmal je Version und Tag; Ergebnis in Anzeige und Reparaturauftrag („zusammenhang“) |
+| Claude | erst wenn kein Verfahren vorhanden oder beide Versuche ohne Wirkung waren – und nie bei abgeschalteter Claude-Anbindung (`claudeSchalten`, Mehr › Autonomie) |
+
+Tests: `tests/autonomie-2470.spec.mjs`, `tests/stoerung-datenschutz.spec.mjs`. Abhängigkeitsanalyse: `docs/UNABHAENGIGKEIT.md`.

@@ -7,7 +7,9 @@
    - je Störung höchstens eine Meldung in 7 Tagen; nach Rückmeldung von Claude erst wieder, wenn sie danach erneut auftritt
      (frühestens nach 24 h)
    - insgesamt höchstens 3 Meldungen je 7 Tage und eine je 6 Stunden
-   - keine KI-Aufrufe der App; Meldungen enthalten nur technische Angaben (Fehlercode, gekürzte Meldung, Version),
+   - ab 2.47: vorher eigene Reparaturverfahren und KI-Analyse (eigener Worker, kostenloses Kontingent, höchstens 3 je Tag);
+     Claude nur, wenn beides nicht reicht, und nie, wenn der Gründer die Claude-Anbindung abgeschaltet hat
+   - Meldungen enthalten nur technische Angaben (Fehlercode, gekürzte Meldung, Version),
      keine Unternehmensdaten; Fehlermeldungen sind bereits beim Protokollieren bereinigt (redact). */
 const INC_LIM = { persistMs: 30 * 60e3, repeatMs: 7 * 864e5, afterAckMs: 864e5, maxWeek: 3, gapMs: 6 * 3600e3, ruheMs: 30 * 60e3, unbestaetigtMs: 30 * 864e5 };
 const INC_CRIT = /^(storage\.(save|load|corrupt|probe)|migration\.safety|sync\.(merge|intern|selbsttest|groesse)|render|undo\.snapshot|repair\.fehlschlag|lauf\.fehler)$/;
@@ -30,7 +32,13 @@ function incidentScan(now = Date.now()) {
   const out = [];
   const L = (typeof LOG !== "undefined" ? LOG : []).filter((e) => e.level === "error" && now - e.at < 864e5);
   const by = {};
-  for (const e of L) (by[e.code] = by[e.code] || { n: 0, msg: e.msg }), (by[e.code].n += e.n || 1), (by[e.code].msg = e.msg);
+  for (const e of L) {
+    // ab 2.47: Einträge vor einer durch Funktionsprüfung bestätigten internen Reparatur zählen nicht mehr (sonst gälte der
+    // behobene Fehler noch 24 Stunden lang als „anhaltend“); tritt er danach erneut auf, wird er wieder erkannt
+    const rep = INC && INC.items["err:" + e.code] && INC.items["err:" + e.code].repariertAt;
+    if (rep && e.at <= rep) continue;
+    (by[e.code] = by[e.code] || { n: 0, msg: e.msg }), (by[e.code].n += e.n || 1), (by[e.code].msg = e.msg);
+  }
   for (const [code, x] of Object.entries(by)) {
     if (code === "repair.fehlschlag") out.push({ key: "err:" + code, burst: true, title: "Automatische Reparatur mehrfach erfolglos", detail: str(x.msg, 200) });
     else if (INC_CRIT.test(code)) out.push({ key: "err:" + code, burst: x.n >= 2, title: "Fehler „" + code + "“", detail: str(x.msg, 200) + (x.n > 1 ? " (" + x.n + "× in 24 h)" : "") });
@@ -100,10 +108,22 @@ async function incidentUpdate(now = Date.now()) {
       delete st.items[it.key];
     }
   }
+  // ab 2.47: zuerst selbst reparieren (sichere Verfahren, Wirkung per Funktionsprüfung bestätigt, Schleifenschutz),
+  // dann der eigene KI-Worker (Analyse, nur technische Angaben) – Claude erst, wenn beides nachweislich nicht reicht
+  const repariert = [];
+  for (const f of found) {
+    const it = st.items[f.key];
+    if (!it || it.resolvedAt || !(f.burst || it.seen >= 2 || due.includes(it))) continue;
+    const r = await incidentReparieren(it, now).catch((e) => ({ ok: false, wie: "Verfahren abgebrochen: " + str(e && e.message, 80) }));
+    if (r && r.ok) repariert.push(it);
+  }
+  for (let i = due.length - 1; i >= 0; i--) if (due[i].resolvedAt || incidentReparaturOffen(due[i], now)) due.splice(i, 1);
+  const claudeAus = await claudeAbgeschaltet();
+  for (const it of due) await incidentKiAnalyse(it, now).catch(() => null);
   st.sent = (st.sent || []).filter((t) => now - t < 7 * 864e5);
   const room = Math.max(0, INC_LIM.maxWeek - st.sent.length);
   const gapOk = !st.sent.length || now - st.sent.reduce((a, b) => Math.max(a, b), 0) >= INC_LIM.gapMs;
-  const go = gapOk ? due.slice(0, Math.min(1, room)) : [];
+  const go = gapOk && !claudeAus ? due.slice(0, Math.min(1, room)) : [];
   for (const it of go) {
     // ab 2.46: bisherigen Versuch festhalten (Folgeauftrag nennt ihn; derselbe Auftrag wird nie einfach wiederholt)
     if (it.sentAt) (it.versuche = it.versuche || []).push({ id: it.id, at: it.sentAt, stufe: it.ack ? it.ack.stufe || (it.ack.ok ? "korrektur" : "extern") : "ohne Rückmeldung", text: it.ack ? str(it.ack.text, 200) : "" });
@@ -120,7 +140,7 @@ async function incidentUpdate(now = Date.now()) {
     st.sent.push(now);
   }
   await incSave();
-  return { found, sent: go, held: due.length - go.length };
+  return { found, sent: go, held: due.length - go.length, repariert, claudeAus };
 }
 /* Funktionsprüfung je Störungsart (ab 2.27). Liefert, WIE die Behebung bestätigt wurde, oder null, wenn sie nicht
    bestätigt werden kann (dann gilt die Störung nicht als behoben). Nur lesende bzw. ungefährliche Prüfungen; ändert keine
@@ -178,6 +198,7 @@ const incSafe = (t, max = 200) =>
 /* Offene Meldungen für das Postfach (an Claude gesendet, noch ohne Rückmeldung, höchstens 7 Tage alt) */
 async function incidentAlarms(now = Date.now()) {
   const st = await incState();
+  if (await claudeAbgeschaltet()) return []; // ab 2.47: Claude-Anbindung abgeschaltet → keine Meldungen an Claude
   return Object.values(st.items)
     .filter((it) => it.sentAt && !it.ackAt && now - it.sentAt < 7 * 864e5)
     .map((it) => ({ id: it.id, art: it.key.split(":")[0], titel: redact(it.title).slice(0, 120) /* von der App aus dem Fehlercode erzeugt */, details: incSafe(it.detail), seit: new Date(it.first).toISOString(), gemeldet: new Date(it.sentAt).toISOString(), version: APP_VERSION, analyse: incidentAnalyse(it), auftrag: incidentAuftrag(it) }));
@@ -200,7 +221,7 @@ function incidentAuftrag(it) {
     diagnose: incSafe(it.detail, 300),
     erwartet: code === "lauf.fehler" ? "Lauf endet mit einer der acht Ergebnisarten; jeder Schritt läuft ohne Ausnahme." : "Funktion arbeitet ohne Fehlermeldung „" + code + "“.",
     tatsaechlich: redact(it.title).slice(0, 160) /* von der App aus dem Fehlercode erzeugt */,
-    zusammenhang: [a.hinweis || "", andere.length ? "Zeitgleich offen: " + andere.join(", ") : "", it.intern ? "Interne Reparatur bereits versucht: " + it.intern : ""].filter(Boolean),
+    zusammenhang: [a.hinweis || "", andere.length ? "Zeitgleich offen: " + andere.join(", ") : "", it.intern ? "Interne Reparatur bereits versucht: " + it.intern : "", (it.reparaturen || []).length ? "Ausgeführte Reparaturverfahren: " + it.reparaturen.map((v) => (v.ok ? "wirksam" : "ohne Wirkung") + " (" + str(v.wie, 80) + ")").join("; ") : "", it.ki && it.ki.text ? "Analyse des eigenen KI-Workers (ohne Code-Zugriff): " + incSafe(it.ki.text, 400) : ""].filter(Boolean),
     bisherigeVersuche: (it.versuche || []).map((v) => ({ auftrag: v.id, ergebnis: v.stufe, rueckmeldung: incSafe(v.text, 200) })),
     wiederkehrend: !!it.wiederkehrend,
     prioritaet: INC_CRIT.test(code) ? "hoch" : "mittel",
@@ -230,7 +251,11 @@ function incidentStufe(it, now = Date.now()) {
   if (a && a.stufe === "extern") return { k: "extern", t: "🧭 Laut Claude nicht im Code behebbar: " + str(a.text, 160) };
   if (a && a.stufe === "korrektur") return { k: "pruefen", t: APP_VERSION !== (it.versionGemeldet || it.version) ? "🔎 Korrektur veröffentlicht (" + APP_VERSION + ") – Wirkung wird geprüft; behoben erst nach bestandener Funktionsprüfung" : "🔧 Korrektur vorbereitet (Zweig claude/stoerung-" + it.id + ") – wartet auf deine Freigabe der nächsten Version, danach Wirkungsprüfung" };
   if (!a && !it.seen && now - (it.last || 0) >= INC_LIM.ruheMs) return { k: "ruhig", t: "⏸️ seit " + new Date(it.last).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) + " nicht mehr beobachtet – Behebung noch nicht durch eine Funktionsprüfung bestätigt" + (it.sentAt ? " (an Claude gemeldet)" : "") };
+  if (it.sentAt && !it.ackAt && CLAUDE_AUS_CACHE) return { k: "claude_aus", t: "⏸️ An Claude gemeldet, Claude-Anbindung inzwischen abgeschaltet – Analyse durch den eigenen KI-Worker" + (it.ki ? " liegt vor" : " folgt, sobald er erreichbar ist") };
   if (it.sentAt) return { k: "claude", t: "📨 Reparaturauftrag an Claude übergeben am " + new Date(it.sentAt).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) + (it.wiederkehrend ? " (wiederkehrend – Folgeauftrag mit bisherigen Versuchen)" : "") };
+  const rv = it.reparaturen || [];
+  if (rv.length && incidentReparaturOffen(it, now)) return { k: "reparatur", t: "🛠️ Reparaturverfahren „" + INC_REPARATUR[incReparaturKey(it.key)].text + "“ " + rv.length + "× ausgeführt, Wirkung noch nicht bestätigt – nächster Versuch automatisch (höchstens " + INC_REP.max + " in 24 Stunden)" };
+  if (rv.length && incReparaturKey(it.key) && !incidentReparaturOffen(it, now) && !it.sentAt) return { k: CLAUDE_AUS_CACHE ? "claude_aus" : "eskalation", t: (CLAUDE_AUS_CACHE ? "🧭 Reparaturverfahren ohne Wirkung, Claude-Anbindung abgeschaltet – " : "🧭 Reparaturverfahren ohne Wirkung – ") + (it.ki ? "Analyse des eigenen KI-Workers liegt vor; " : "") + (CLAUDE_AUS_CACHE ? "eine Korrektur im Code braucht einen Entwickler oder die wieder eingeschaltete Claude-Anbindung" : "Auftrag an Claude, sobald die Meldegrenze es erlaubt") };
   if (it.intern) return { k: "intern", t: "🛠️ Interne Reparatur: " + it.intern };
   return { k: "beobachtet", t: "👀 Erkannt – wird beobachtet (Auftrag nur, wenn der Fehler anhält)" };
 }
@@ -253,6 +278,9 @@ function incidentZahlen(st = INC) {
     unvollstaendig: L.filter((it) => it.ack && it.ack.stufe === "unvollstaendig").length,
     wiederkehrend: L.filter((it) => it.wiederkehrend).length,
     extern: L.filter((it) => it.ack && it.ack.stufe === "extern").length,
+    reparaturen: L.reduce((n, it) => n + (it.reparaturen || []).length, 0),
+    reparaturenWirksam: L.reduce((n, it) => n + (it.reparaturen || []).filter((v) => v.ok).length, 0),
+    kiAnalysen: L.filter((it) => it.ki && it.ki.text).length,
   };
 }
 /* Baustein B (ab 2.21): Ursachenanalyse aus dem Katalog (js/ursachen.js) – wahrscheinliche Ursachen, Prüfung,
@@ -294,7 +322,7 @@ async function incidentAuto(publish) {
 function incidentHtml(st = INC, now = Date.now()) {
   const L = st ? Object.values(st.items).filter((it) => it.sentAt || it.seen >= 2) : [];
   if (!L.length) return '<p class="mut" id="incList">Keine schweren technischen Störungen erkannt.</p>';
-  return '<div id="incList">' + L.sort((a, b) => b.last - a.last).map((it) => `<div class="card"><b>${esc(it.title)}</b><div class="mut">${esc(it.detail || "")}</div>${incidentAnalyseHtml(it)}<div class="mut inc-stufe">${esc(incidentStufe(it, now).t)}${(it.versuche || []).length ? " · bisherige Versuche: " + it.versuche.length : ""}</div></div>`).join("") + "</div>";
+  return '<div id="incList">' + L.sort((a, b) => b.last - a.last).map((it) => `<div class="card"><b>${esc(it.title)}</b><div class="mut">${esc(it.detail || "")}</div>${incidentAnalyseHtml(it)}${it.ki && it.ki.text ? `<div class="mut inc-ki">Analyse des eigenen KI-Workers: ${esc(it.ki.text)}</div>` : ""}<div class="mut inc-stufe">${esc(incidentStufe(it, now).t)}${(it.versuche || []).length ? " · bisherige Versuche: " + it.versuche.length : ""}</div></div>`).join("") + "</div>";
 }
 function incidentAnalyseHtml(it) {
   const a = incidentAnalyse(it);
@@ -304,6 +332,131 @@ function incidentAnalyseHtml(it) {
 function incidentFinding(add) {
   if (!INC) return;
   const open = Object.values(INC.items).filter((it) => it.sentAt && !it.resolvedAt && (!it.ackAt || (it.ack && !it.ack.ok)));
-  if (open.length) add("sys-inc", "system", 1, "fakt", "Technische Störung an Claude gemeldet", "Du musst nichts tun – Claude analysiert und bereitet eine Korrektur zur Freigabe vor.", open.map((it) => it.title + (it.ackAt ? " – " + (it.ack ? it.ack.text : "") : "")), "more");
+  if (open.length && !CLAUDE_AUS_CACHE) add("sys-inc", "system", 1, "fakt", "Technische Störung an Claude gemeldet", "Du musst nichts tun – Claude analysiert und bereitet eine Korrektur zur Freigabe vor.", open.map((it) => it.title + (it.ackAt ? " – " + (it.ack ? it.ack.text : "") : "")), "more");
+}
+/* ---------- ab 2.47: Unabhängigkeit von Claude ----------
+   Reparaturverfahren: nur sichere, ohnehin erlaubte Schritte (erneut versuchen, erneut speichern, Status neu abrufen) –
+   nie Unternehmensdaten ändern, nichts löschen, keine externen Aktionen. Nach jedem Verfahren prüft die bestehende
+   Funktionsprüfung (incidentPruefung), ob die Ursache tatsächlich weg ist; nur dann gilt die Störung als behoben.
+   Schleifenschutz: höchstens 2 Versuche je Störung in 24 Stunden, mindestens 30 Minuten Abstand; wiederkehrende
+   Störungen (2× nach bestätigter Behebung erneut aufgetreten) werden nicht weiter repariert, sondern analysiert und
+   gemeldet – dieselbe unwirksame Reparatur wird nie endlos wiederholt. */
+const INC_REP = { max: 2, fensterMs: 864e5, abstandMs: 30 * 60e3, wiederkehrendMax: 2 };
+const INC_REPARATUR = {
+  sync: { text: "Synchronisierung sofort erneut ausführen", netz: true, run: async () => (typeof syncOnce === "function" && typeof syncCfg === "function" && (await syncCfg()) ? syncOnce() : null) },
+  storage: { text: "Daten erneut speichern und Gerätespeicher prüfen", run: async () => (typeof save === "function" ? save() : null) },
+  kpi: { text: "Kennzahlen sofort erneut abrufen", netz: true, run: async () => (typeof kpiSync === "function" && typeof kpiCfg === "function" && (await kpiCfg()) ? kpiSync() : null) },
+  agent: { text: "Status des Hintergrund-Agenten neu abrufen", netz: true, run: async () => (typeof agentRefresh === "function" ? agentRefresh() : null) },
+};
+function incReparaturKey(key) {
+  if (key === "sync" || /^err:sync\.(merge|selbsttest)$/.test(key)) return "sync";
+  if (/^err:storage\.(save|probe)$/.test(key)) return "storage";
+  if (key === "kpi") return "kpi";
+  if (key === "agent") return "agent";
+  return null;
+}
+const incRepVersuche = (it, now) => (it.reparaturen || []).filter((v) => now - v.at < INC_REP.fensterMs);
+/* Noch ein Reparaturversuch möglich? (dann wird Claude noch nicht beauftragt) */
+function incidentReparaturOffen(it, now = Date.now()) {
+  if (!incReparaturKey(it.key) || (it.wiederkehrend || 0) >= INC_REP.wiederkehrendMax) return false;
+  if (it.repNichtAnwendbar && now - it.repNichtAnwendbar < INC_REP.fensterMs) return false; // z. B. Synchronisierung nicht eingerichtet
+  return incRepVersuche(it, now).filter((v) => !v.ok).length < INC_REP.max;
+}
+async function incidentReparieren(it, now = Date.now()) {
+  const k = incReparaturKey(it.key);
+  if (!k || !incidentReparaturOffen(it, now)) return null;
+  const V = incRepVersuche(it, now);
+  if (V.length && now - V[V.length - 1].at < INC_REP.abstandMs) return null;
+  const P = INC_REPARATUR[k];
+  if (P.netz && navigator.onLine === false) return null;
+  let r = null,
+    fehler = null;
+  try {
+    r = await P.run();
+  } catch (e) {
+    fehler = str((e && e.message) || "Fehler", 80);
+  }
+  // Verfahren hier nicht anwendbar (z. B. Synchronisierung oder Agent nicht eingerichtet): kein Versuch, keine Wartezeit
+  if (r === null && !fehler) {
+    it.repNichtAnwendbar = now;
+    return null;
+  }
+  // Wirkung prüfen: dieselbe Funktionsprüfung wie für „behoben“ (nicht das bloße Ausbleiben eines Fehlers)
+  const wie = fehler ? null : await incidentPruefung({ ...it, last: Math.min(it.last || now, now) - 1 }, now).catch(() => null);
+  const ok = !!wie && !(r && r.ok === false);
+  const v = { at: now, ok, wie: ok ? wie : fehler || (r && r.error ? str(r.error, 80) : "Funktionsprüfung danach nicht bestanden") };
+  it.reparaturen = (it.reparaturen || []).concat([v]).slice(-6);
+  if (ok) {
+    it.resolvedAt = now;
+    it.repariertAt = now;
+    it.seen = 0;
+    it.bestaetigt = "Interne Reparatur „" + P.text + "“ – " + wie;
+    logEvent("info", "incident.behoben", it.key + ": " + it.bestaetigt);
+  } else logEvent("warn", "incident.reparatur", it.key + ": " + P.text + " – ohne Wirkung (" + v.wie + ")");
+  if (typeof logAction === "function") logAction("incident.reparatur", "auto", ok, P.text + ": " + v.wie);
+  return v;
+}
+/* KI-Analyse vor jeder Meldung an Claude: nur technische Angaben (incSafe), höchstens 3 je Tag, je Störung einmal je
+   Version und Tag; das Ergebnis ist eine Einschätzung (kein Code-Zugriff) und fließt in Anzeige und Reparaturauftrag ein */
+const INC_KI = { maxTag: 3 };
+async function incidentKiAnalyse(it, now = Date.now()) {
+  if (it.ki && it.ki.version === APP_VERSION && now - it.ki.at < 864e5) return it.ki;
+  if (typeof kiReady !== "function" || typeof kiCall !== "function" || !(await kiReady())) return null;
+  const st = await incState();
+  const tag = new Date(now).toISOString().slice(0, 10);
+  if (!st.kiTag || st.kiTag.tag !== tag) st.kiTag = { tag, n: 0 };
+  if (st.kiTag.n >= INC_KI.maxTag) return null;
+  st.kiTag.n++;
+  const a = incidentAnalyse(it) || {};
+  const u = [
+    "Technische Störung in einer Web-App (PWA, nur auf dem Gerät gespeicherte, verschlüsselt synchronisierte Daten).",
+    "Fehlerkennung: " + it.key,
+    "Meldung: " + incSafe(it.title, 160),
+    "Details: " + incSafe(it.detail, 240),
+    "Katalog: " + (a.ursache || "unbekannt") + (a.moeglich ? " – mögliche Ursachen: " + a.moeglich.join("; ") : ""),
+    (it.reparaturen || []).length ? "Bereits ausgeführte Reparaturverfahren: " + it.reparaturen.map((v) => (v.ok ? "wirksam" : "ohne Wirkung") + " – " + incSafe(v.wie, 80)).join("; ") : "",
+    it.wiederkehrend ? "Wiederkehrend: " + it.wiederkehrend + "× nach Behebung erneut aufgetreten" : "",
+    "Gib in höchstens 4 kurzen Sätzen: wahrscheinlichste Ursache, einen sicheren Prüfschritt, ob der Gründer selbst etwas tun kann, und ob eine Code-Korrektur nötig ist. Keine Vermutungen als Fakten, keine Befehle, die Daten löschen.",
+  ].filter(Boolean).join("\n");
+  try {
+    const j = await kiCall("/v1/ki/chat", { messages: [{ role: "system", content: "Du bist der Technik-Analyst der Vivalink Management AI. Du hast keinen Zugriff auf den Code. Antworte auf Deutsch, knapp, ohne Markdown." }, { role: "user", content: u }], laenge: "kurz" }, 20000);
+    const t = str(String((j && j.text) || "").replace(/\s+/g, " ").trim(), 600);
+    if (!t) return null;
+    it.ki = { at: now, version: APP_VERSION, text: t };
+    logAction("incident.ki", "auto", true, it.key);
+    return it.ki;
+  } catch (e) {
+    logEvent("warn", "incident.ki", (e && e.message) || "KI nicht erreichbar");
+    return null;
+  }
+}
+/* Claude-Anbindung abschalten (Gründer): keine Meldungen und keine Aufträge mehr an Claude; die App und der
+   Hintergrund-Agent arbeiten mit eigenen Mitteln weiter. Schränkt nur ein – nie eine neue Berechtigung. */
+let CLAUDE_AUS_CACHE = false;
+async function claudeAbgeschaltet() {
+  const c = (await kvGet("claude-schalter").catch(() => null)) || {};
+  CLAUDE_AUS_CACHE = c.aus === true;
+  return CLAUDE_AUS_CACHE;
+}
+async function claudeSchalten(aus) {
+  await kvPut("claude-schalter", { aus: !!aus, at: Date.now() });
+  CLAUDE_AUS_CACHE = !!aus;
+  // Hintergrund-Agent (ab 1.12.0) übernimmt den Schalter; ältere Agenten ignorieren das Feld
+  let agent = "nicht eingerichtet";
+  if (typeof agentUrl === "function" && agentUrl() && typeof agentCall === "function") {
+    try {
+      const cur = await agentCall("einstellungen");
+      const n = await agentCall("einstellungen", { ver: cur.ver, neu: { ...cur.einstellungen, claudeAus: !!aus } });
+      agent = !!(n && n.einstellungen && n.einstellungen.claudeAus) === !!aus ? "übernommen" : "Agent-Version unterstützt den Schalter noch nicht (ab 1.12.0)";
+    } catch (e) {
+      agent = "nicht erreichbar – wird beim nächsten Umschalten erneut übertragen";
+    }
+  }
+  logAction("claude.schalter", "gruender", true, (aus ? "Claude-Anbindung abgeschaltet" : "Claude-Anbindung eingeschaltet") + " · Agent: " + agent);
+  return { ok: true, aus: !!aus, agent };
+}
+function claudeSchalterHtml() {
+  return `<div class="card" id="claudeSchalter"><div class="row sp" style="flex-wrap:nowrap;margin:0"><b>Claude-Anbindung: ${CLAUDE_AUS_CACHE ? "abgeschaltet" : "an (Übergangslösung)"}</b><button class="s" data-a="auClaude" data-id="${CLAUDE_AUS_CACHE ? "an" : "aus"}">${CLAUDE_AUS_CACHE ? "Einschalten" : "Abschalten"}</button></div><div class="mut">${CLAUDE_AUS_CACHE ? "Keine Meldungen und keine Aufträge an Claude. Störungen repariert die App selbst, soweit sicher möglich; unbekannte Fehler analysiert der eigene KI-Worker. Eine Korrektur im Programmcode ist ohne Claude nicht automatisch möglich." : "Claude wird nur noch genutzt, wenn eigene Reparaturverfahren und der eigene KI-Worker nachweislich nicht reichen. Abschalten ist jederzeit möglich und rückgängig zu machen."}</div></div>`;
 }
 incState().catch(() => {});
+claudeAbgeschaltet().catch(() => {});

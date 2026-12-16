@@ -255,6 +255,8 @@ function taskPackage(T = S) {
   };
 }
 async function taskPublish(api = null) {
+  // ab 2.47: Claude-Anbindung abgeschaltet → keine Aufträge an Claude (Ergebnisse früherer Aufträge können weiter abgeholt werden)
+  if (typeof claudeAbgeschaltet === "function" && (await claudeAbgeschaltet())) return { ok: false, error: "Claude-Anbindung abgeschaltet – kein Auftrag an Claude" };
   const c = await taskCfg();
   if (!c) return { ok: false, error: "Aufgaben-Postfach nicht eingerichtet" };
   const A = api || taskHttp(syncUrl(), c.token);
@@ -417,10 +419,13 @@ async function taskAuto() {
     const f = await act("task.fetch", "auto", () => taskFetch());
     if (f.ok && (f.added || f.analysis || f.proposals)) out.push(f.detail);
     // schwere technische Störung: Auftrag sofort erneuern (mit Meldung), nicht bis zur Wartung warten
+    const aus = typeof claudeAbgeschaltet === "function" && (await claudeAbgeschaltet());
     const inc = typeof incidentAuto === "function" ? await incidentAuto(() => act("task.publish", "auto", () => taskPublish())) : null;
     if (inc) out.push(inc);
     // Rückmeldung von Claude erhalten: Meldung sofort aus dem Auftrag nehmen (keine erneute Bearbeitung)
-    else if (f.ok && f.acked) {
+    else if (aus) {
+      // Claude abgeschaltet: kein Auftrag erneuern (kein abgelehnter Versuch im Protokoll)
+    } else if (f.ok && f.acked) {
       const p = await act("task.publish", "auto", () => taskPublish());
       if (p.ok) out.push("Störungsmeldung von Claude beantwortet");
     }
@@ -480,7 +485,7 @@ async function autonomySheet(extra = "") {
       return K.length ? `<details class="austufe"><summary><b>${esc(LVL[L][0].toUpperCase() + LVL[L].slice(1))}</b> <span class="mut">(${K.length})</span></summary><ul class="austl">${K.map((k) => `<li>${esc(POLICY[k].n)}${activeGrant(k) ? ' <span class="chip">Berechtigung aktiv</span>' : ""}</li>`).join("")}</ul></details>` : "";
     })
     .join("")}</div>
-<h2>Störungsmeldungen an Claude</h2><p class="mut">Schwere, anhaltende technische Störungen meldet die App selbst über das Aufgaben-Postfach. Eine geplante Claude-Aufgabe (im bestehenden Pro-Abo, kein direkter Aufruf) prüft ab 2.44 viermal täglich (7:37, 11:37, 19:37, 22:37 Uhr), analysiert und bereitet eine Korrektur auf einem eigenen Zweig vor (nie veröffentlichen ohne deine Freigabe). Höchstens 3 Meldungen pro Woche.</p>${typeof incidentHtml === "function" ? (await incState(), incidentHtml()) : ""}
+<h2>Störungen</h2>${typeof claudeSchalterHtml === "function" ? (await claudeAbgeschaltet(), claudeSchalterHtml()) : ""}<p class="mut">Ab 2.47 repariert die App anhaltende Störungen zuerst selbst (sichere Verfahren, Wirkung durch Funktionsprüfung bestätigt, höchstens 2 Versuche je Störung in 24 Stunden) und lässt unbekannte Fehler vom eigenen KI-Worker analysieren. Erst wenn das nachweislich nicht reicht, meldet sie die Störung über das Aufgaben-Postfach an Claude. Eine geplante Claude-Aufgabe (im bestehenden Pro-Abo, kein direkter Aufruf) prüft ab 2.44 viermal täglich (7:37, 11:37, 19:37, 22:37 Uhr), analysiert und bereitet eine Korrektur auf einem eigenen Zweig vor (nie veröffentlichen ohne deine Freigabe). Höchstens 3 Meldungen pro Woche.</p>${typeof incidentHtml === "function" ? (await incState(), incidentHtml()) : ""}
 <h2>Geplante KI-Aufgaben</h2>${tc && syncUrl() ? automationsHtml(await automationStatus()) : ""}<div class="card">${
     !syncUrl()
       ? '<div class="mut">Vorbereitet. Braucht den Synchronisierungs-Server (Entscheidung offen). Bis dahin: Monatsplan in Insta per „Auftrag kopieren“.</div>'
@@ -539,6 +544,13 @@ async function autonomyAction(a, id) {
       $("#auTk").select();
       return toast("Markiert. Bitte manuell kopieren.");
     }
+  }
+  if (a === "auClaude") {
+    const aus = id === "aus";
+    const r = await act("claude.schalter", "gruender", () => claudeSchalten(aus));
+    if (!r || !r.ok) return toast((r && r.error) || "Nicht umgeschaltet");
+    toast((aus ? "Claude-Anbindung abgeschaltet" : "Claude-Anbindung eingeschaltet") + " · Hintergrund-Agent: " + r.agent);
+    return autonomySheet();
   }
   if (a === "auTaskOut") {
     const r = await act("task.publish", "auto", () => taskPublish());

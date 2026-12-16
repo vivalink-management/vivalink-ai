@@ -533,3 +533,33 @@ Testaufträge werden getrennt gezählt (`test_…`). Der Geschäftserfolg steht 
   Erfolgszähler `ki:agentOk:<tag>`; die App zeigt beides (`#agKiHeute`).
 - **App-Aufträge:** `app_holen` liefert zusätzlich `created`. Die App führt Aufträge, die älter als 7 Tage sind, nicht
   blind aus (siehe `docs/FEHLERKREISLAUF.md` §3).
+
+## 8g. Ab Agent 1.12.0 (App 2.47.0): eigener KI-Worker zuerst, Claude-Anbindung abschaltbar
+
+- **KI zuerst (`kiZuerst`):** Für die Analysearten `KI_ANALYSE_ARTEN` (Marketingkonzept, Maßnahmen-Review,
+  Nutzergewinnung, Besucher-, Conversion-, Störungsanalyse, Wiederkehrendes) fragt der Agent zuerst den eigenen
+  KI-Worker. Reihenfolge je Schritt:
+  1. frisches Wissen wiederverwenden
+  2. KI-Worker
+  3. laufenden Claude-Auftrag mitnutzen
+  4. neuer Claude-Auftrag
+- **Prüfung der KI-Antwort:** Die Antwort muss JSON sein und dieselbe Prüfung wie ein Claude-Ergebnis bestehen
+  (`claudeErgebnisPruefen`). Quellen werden immer verworfen, weil das Modell keinen Internetzugang hat.
+- **Ablage:** Eingang „KI-Analyse: …“ (`auftrag:k:<art>:<schlüssel>`), Wissen mit `quelle: "ki"`. Die
+  Entscheidungsvorlage kennzeichnet sie als „Analyse des eigenen KI-Workers“.
+- **Bleibt bei Claude** (`NUR_MIT_QUELLEN`): Recherchen mit belegten Quellen (Startregion, Meetup-Ort, Wettbewerb),
+  dazu Integrationstest und Agent-Verbesserung.
+- **Claude-Anbindung abschalten:** Einstellung `claudeAus` (von der App übertragen) oder Variable `CLAUDE_AUS=1`.
+  - Keine neuen Claude-Aufträge; Routen `/v1/agent/claude/*` antworten 423 (nach dem Not-Aus-Check).
+  - Ein Schritt, der nur mit Claude geht, endet als „nicht ausführbar ohne Claude: <Grund>“ (Zähler
+    `ohneClaudeNichtMoeglich`).
+  - Kopplung, Status, Eingang und alle anderen Aufgaben laufen weiter.
+  - Abschalten schränkt nur ein; das Feld wird nur gespeichert, wenn es an ist (Rückweg 1.11.0 unverändert).
+- **Grenzen:**
+  - `GRENZEN.kiJeTag` 6 → 12. Die harte Grenze bleibt das Teilbudget des KI-Workers (429 „budget“, kostenlos).
+  - KI-Worker 1.2.0 hebt das Teilbudget auf 4.000 Neurons; Bereitstellung nur über den geschützten Ablauf durch den
+    Gründer.
+- **Zähler:** `kiStattClaude`, `kiGenutzt`, `ohneClaudeNichtMoeglich`.
+- **Tests:** `tests/agent-1120.spec.mjs` (isolierter Unabhängigkeitstest).
+- **Rückweg:** Version 1.11.0 (`b1bf70be`). Die neuen Wissenseinträge mit `quelle: "ki"` liest 1.11.0 als gewöhnliches
+  Wissen. Das Feld `claudeAus` ignoriert 1.11.0.

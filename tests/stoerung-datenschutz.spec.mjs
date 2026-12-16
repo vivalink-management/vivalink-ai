@@ -29,7 +29,9 @@ test("Störungsmeldung an Claude: nur technische Angaben – keine Namen, Kontak
       `Anfrage fehlgeschlagen ${G[6]} Authorization: ${G[8]} Schlüssel ${G[5]}`,
       `Wert „${G[7]}“ abgelehnt`,
     ];
-    for (const m of msgs) for (let i = 0; i < 2; i++) logEvent("error", "storage.save", m);
+    // ab 2.47: „storage.save“ repariert die App zuerst selbst (erneut speichern + Funktionsprüfung) und meldet ihn dann gar
+    // nicht mehr an Claude – für die Datenschutzprüfung daher ein Speicherfehler ohne sicheres Reparaturverfahren
+    for (const m of msgs) for (let i = 0; i < 2; i++) logEvent("error", "storage.load", m);
     for (const m of msgs) for (let i = 0; i < 3; i++) logEvent("error", "js.error", m);
     const now = Date.now();
     INC = { items: {}, sent: [] };
@@ -41,7 +43,7 @@ test("Störungsmeldung an Claude: nur technische Angaben – keine Namen, Kontak
   for (const x of GEHEIM) expect(r.json, x).not.toContain(x);
   for (const teil of ["Erika", "Beispielkundin", "example.org", "0142", "3704", "sk_test", "eyJ", "48210", "token="]) expect(r.json, teil).not.toContain(teil);
   // technische Angaben bleiben erhalten (Fehlerart, Fundstelle, Version)
-  expect(r.alarme[0].titel).toContain("storage.save"); // Fehlercode bleibt
+  expect(r.alarme[0].titel).toContain("storage.load"); // Fehlercode bleibt
   expect(r.alarme[0].details).toContain("abgelehnt"); // Meldung ohne Inhalte bleibt lesbar
   expect(r.alarme[0].version).toMatch(/^\d+\.\d+\.\d+$/);
   // nur erlaubte Felder
@@ -52,9 +54,16 @@ test("Störungsmeldung an Claude: nur technische Angaben – keine Namen, Kontak
   expect(g.errors).toEqual([]);
 });
 
-test("Störungsmeldungen verursachen keine Kosten: keine KI-Aufrufe, höchstens 3 je Woche, nur das vorhandene Postfach", async ({ page }) => {
+test("Störungsmeldungen verursachen keine Kosten: höchstens 3 je Woche, nur das vorhandene Postfach; KI-Analyse (ab 2.47) nur über den eigenen kostenlosen KI-Worker, höchstens 3 je Tag", async ({ page }) => {
   await open(page);
-  const src = await page.evaluate(() => [incidentUpdate, incidentAuto, incidentAlarms, incidentAnalyse, incidentPruefung].map((f) => f.toString()).join("\n"));
+  const src = await page.evaluate(() => [incidentUpdate, incidentAuto, incidentAlarms, incidentAnalyse, incidentPruefung, incidentReparieren].map((f) => f.toString()).join("\n"));
   expect(src).not.toMatch(/kiCall|\/v1\/ki|fetch\(/);
   expect(await page.evaluate(() => INC_LIM.maxWeek)).toBe(3);
+  // ab 2.47 (Auftrag des Gründers: unbekannte Fehler zuerst durch den eigenen KI-Worker analysieren): genau eine Stelle ruft
+  // die KI, nur über den vorhandenen Zugang (kiCall → eigener Worker im kostenlosen Kontingent), mit Tagesgrenze, ohne fetch
+  const ki = await page.evaluate(() => ({ src: incidentKiAnalyse.toString(), max: INC_KI.maxTag }));
+  expect(ki.max).toBe(3);
+  expect(ki.src).toMatch(/kiCall\("\/v1\/ki\/chat"/);
+  expect(ki.src).not.toMatch(/fetch\(/);
+  expect(ki.src).toMatch(/incSafe\(it\.title/);
 });
