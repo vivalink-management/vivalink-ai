@@ -23,6 +23,26 @@ Stand: 16.12.2026 · **In Vorbereitung (nicht veröffentlicht): App 2.48.0, Agen
   - **Wartung:** checkout@v5, setup-node@v5, upload-artifact@v6; Warnung im Bereitstellungsablauf 30 Tage vor Token-Ablauf.
   - **Schutzregel Forms:** Zusammenfassung lehnt Felder wie `formsAnmeldungen`, `interessenten`, `kunden` ab (Test in `tests/agent-auftrag.spec.mjs`).
   - **Freigaben unverändert:** `kat.fristen`, `kat.wissen`, `kat.entwuerfe` bis 14.01.2027; `kat.widerspruch` aus. Web Push aus.
+  - **Stand der Abgabe:**
+    - PR #74 offen, nicht zusammengeführt.
+    - VL Test 2.48.0 = `0bc4087` (Symbole unverändert).
+    - `npm run test:local`: 1928 bestanden, 0 fehlgeschlagen.
+  - **CI-Befunde behoben:**
+    - Der isolierte Testlauf des Korrekturwerkzeugs startete in Actions nicht, weil der Port des laufenden Testservers belegt war. Lokal hätte er den fremden Server mitbenutzt.
+    - Jetzt `PW_EIGENER_SERVER`: Ein belegter Port wird als „nicht ausgeführt“ gemeldet; der Kreislauf endet ohne weitere KI-Aufrufe.
+    - Ein WebKit-Update-Test lud während der ersten Service-Worker-Installation neu und blieb in „installing“ stehen. Jetzt wartet der Test vorher.
+  - **Erwartet rot bis zur Bereitstellung:**
+    - Live-Prüfung Agent (live 1.12.0 ≠ 1.13.0)
+    - Live-Prüfung Veröffentlichung (Pages 2.47.0 ≠ 2.48.0)
+  - **Zielbewertung 16.12.2026** (gleiche Skala; belegt = in Produktion beobachtet, erwartet = nach Freigaben):
+
+    | Ziel | Belegt | Erwartet |
+    | --- | --- | --- |
+    | 1 | 93 % | 93 % |
+    | 2 | 73 % | 78 % |
+    | 3 | 32 % | 36 % |
+
+    Neue Fähigkeiten sind nicht aktiviert, darum steigt der belegte Wert nicht.
   - **Offene Freigaben des Gründers:**
     - Merge der PR
     - Agent 1.13.0 bereitstellen
