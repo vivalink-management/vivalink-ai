@@ -99,7 +99,7 @@ export function aufraeumen(root, dir, zweig, { zweigBehalten = false } = {}) {
 }
 
 /* Der Kreislauf. ki: async (messages) => {ok, text, neurons}; uhr für Tests ersetzbar. */
-export async function reparieren({ root, stoerung, ki, probe = false, uhr = () => Date.now(), testsAusfuehren = true, grenzen = GRENZEN }) {
+export async function reparieren({ root, stoerung, ki, probe = false, uhr = () => Date.now(), testsAusfuehren = true, grenzen = GRENZEN, pwConfig }) {
   const t0 = uhr();
   const B = { version: 1, start: new Date(t0).toISOString(), ergebnis: null, versuche: [], kiAufrufe: 0, neurons: 0, grenzen };
   const fertig = (ergebnis, extra = {}) => Object.assign(B, { ergebnis, dauerSek: Math.round((uhr() - t0) / 1000) }, extra);
@@ -149,11 +149,16 @@ export async function reparieren({ root, stoerung, ki, probe = false, uhr = () =
         break;
       }
       const tests = [...new Set([...ant.tests, ...a.tests])].filter((t) => existsSync(join(wt.dir, t)) || /^tests\//.test(t)).slice(0, 5);
-      const r = anwendenIn(wt.dir, ant.diff, testsAusfuehren ? tests : [], { testZeitMs: grenzen.testZeitMs, diffDatei: join(tmpdir(), "ki-vorschlag-" + a.stoerung.id + "-" + v + ".diff") });
+      const r = anwendenIn(wt.dir, ant.diff, testsAusfuehren ? tests : [], { testZeitMs: grenzen.testZeitMs, diffDatei: join(tmpdir(), "ki-vorschlag-" + a.stoerung.id + "-" + v + ".diff"), pwConfig });
       const risiko = r.pruefung && r.pruefung.ok ? risikoBewerten(r.pruefung, a._karte) : null;
       B.versuche.push({ nr: v, ok: r.ok, ursache: ant.ursache, wahrscheinlichkeit: ant.wahrscheinlichkeit, schritte: r.schritte, tests: r.tests, risiko, grund: r.ok ? null : (r.schritte.find((s) => !s[1]) || ["?"])[0] });
       if (r.ok) {
         erfolg = { ant, r, risiko, tests };
+        break;
+      }
+      // Tests konnten gar nicht laufen (Testserver-Port belegt): kein Urteil über den Vorschlag, keine weiteren KI-Aufrufe
+      if ((r.tests || []).some((t) => t.portBelegt)) {
+        B.testsNichtAusfuehrbar = true;
         break;
       }
       vorher = { grund: (r.schritte.find((s) => !s[1]) || ["unbekannt", false, ""]).slice(0, 3).join(": "), ausgabe: r.ausgabe };
@@ -161,7 +166,7 @@ export async function reparieren({ root, stoerung, ki, probe = false, uhr = () =
     }
     if (!erfolg) {
       aufraeumen(root, wt.dir, zweig);
-      return fertig(B.unsicher ? "unsicher" : "fehlgeschlagen", { zweig: null });
+      return fertig(B.testsNichtAusfuehrbar ? "tests_nicht_ausfuehrbar" : B.unsicher ? "unsicher" : "fehlgeschlagen", { zweig: null });
     }
     // Commit auf dem Zweig (nur im isolierten Verzeichnis; übertragen wird im Ablauf als Entwurfs-Pull-Request)
     sh("git", ["add", "-A"], { cwd: wt.dir });

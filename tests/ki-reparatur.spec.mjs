@@ -2,6 +2,9 @@
 // isolierten Arbeitsverzeichnissen (git worktree). Das Hauptverzeichnis bleibt unverändert; nichts wird übertragen.
 import { test, expect } from "@playwright/test";
 import { execFileSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 import { analysieren, schwaerzen, stoerungLesen, komponentenKarte, kiAntwortLesen, risikoBewerten, KONTEXT } from "../scripts/ki-analyse.mjs";
 import { reparieren, GRENZEN, prText } from "../scripts/ki-reparatur.mjs";
 import { pruefeVorschlag } from "../scripts/ki-korrektur.mjs";
@@ -172,6 +175,33 @@ test("2.48 Datenminimierung: an den KI-Worker gehen nur geschwärzte Ausschnitte
   expect(prText({ stoerung: stoer(id), analyse: { kandidaten: [] }, versuche: [], kiAufrufe: 1, grenzen: GRENZEN }, { ant: { ursache: "x " + MAIL, wahrscheinlichkeit: 0.5 }, risiko: null })).not.toContain("firma.de");
 });
 
+/* Minimale Playwright-Konfiguration für die Probe-Tests (ohne Webserver), außerhalb des Repositorys */
+const probeKonfig = () => {
+  const f = join(mkdtempSync(join(tmpdir(), "ki-probe-cfg-")), "probe.config.mjs");
+  writeFileSync(f, 'export default { testDir: process.cwd() + "/tests", retries: 0, projects: [{ name: "node", testMatch: /ki-probe-.*\\.spec\\.mjs$/ }, { name: "chromium-iphone", testMatch: /^$/ }] };\n');
+  return f;
+};
+
+test("2.48 Isolierte Tests nutzen nie einen fremden Testserver: Port belegt → ehrlich als „nicht ausgeführt“ gemeldet, kein Urteil über den Vorschlag", async () => {
+  test.setTimeout(240_000);
+  const id = "port-" + Date.now().toString(36);
+  const datei = "tests/ki-probe-" + id + ".spec.mjs";
+  const diff = `--- /dev/null\n+++ b/${datei}\n@@ -0,0 +1,2 @@\n+import { test, expect } from "@playwright/test";\n+test("ki-probe", () => expect(1 + 1).toBe(2));\n`;
+  const { ki } = attrappe([{ ok: true, text: antwort(diff, { tests: [datei] }) }, { ok: true, text: antwort(diff, { tests: [datei] }) }, { ok: true, text: antwort(diff, { tests: [datei] }) }]);
+  // Während dieses Testlaufs liefert der Testserver auf Port 4173 das Hauptverzeichnis aus – er darf nicht mitbenutzt werden
+  expect((await fetch("http://127.0.0.1:4173/index.html")).ok).toBe(true);
+  try {
+    const B = await reparieren({ root, stoerung: stoer(id), ki });
+    const t = B.versuche[0].tests[0];
+    expect(t.ok).toBe(false);
+    expect(t.portBelegt).toBe(true);
+    expect(B.versuche[0].schritte.map((x) => x[2]).join(" ")).toMatch(/Testserver-Port belegt.*kein Urteil über den Vorschlag/);
+    expect(B.ergebnis).not.toBe("korrektur_bereit");
+  } finally {
+    aufraeumen(id);
+  }
+});
+
 test("2.48 Echte Tests im isolierten Verzeichnis: fehlschlagender Test → KI erhält die Testausgabe → überarbeiteter Vorschlag besteht", async () => {
   test.setTimeout(240_000);
   const id = "echt-" + Date.now().toString(36);
@@ -179,7 +209,9 @@ test("2.48 Echte Tests im isolierten Verzeichnis: fehlschlagender Test → KI er
   const testDiff = (erwartet) => `--- /dev/null\n+++ b/${datei}\n@@ -0,0 +1,2 @@\n+import { test, expect } from "@playwright/test";\n+test("ki-probe", () => expect(1 + 1).toBe(${erwartet}));\n`;
   const { ki, gesendet } = attrappe([{ ok: true, text: antwort(testDiff(3), { tests: [datei] }) }, { ok: true, text: antwort(testDiff(2), { tests: [datei] }) }]);
   try {
-    const B = await reparieren({ root, stoerung: stoer(id), ki });
+    // Der Testserver dieses Testlaufs belegt Port 4173. Die Probe ist ein reiner Node-Test: eigene, minimale
+    // Konfiguration ohne Webserver (im Korrekturablauf läuft kein zweiter Testlauf, dort gilt die normale Konfiguration).
+    const B = await reparieren({ root, stoerung: stoer(id), ki, pwConfig: probeKonfig() });
     expect(B.versuche[0].ok).toBe(false);
     expect(B.versuche[0].tests[0].ok).toBe(false);
     expect(B.versuche[0].tests[0].zahlen).toMatch(/1 failed/);

@@ -11,7 +11,7 @@ import { pruefeOidc } from "./oidc.mjs";
 import { messen, einmalig } from "./agent-messung.mjs";
 
 export const TECHNIK = Object.freeze({ max: 20, meldungenJeTag: 5, versuche: 2, inArbeitMs: 2 * 3600e3, ttlMs: 30 * 864e5, aud: "vivalink-agent" });
-export const TECHNIK_ERGEBNISSE = Object.freeze(["korrektur_bereit", "fehlgeschlagen", "unsicher", "keine_kandidaten", "ungueltig", "abgebrochen", "probe"]);
+export const TECHNIK_ERGEBNISSE = Object.freeze(["korrektur_bereit", "fehlgeschlagen", "unsicher", "keine_kandidaten", "ungueltig", "abgebrochen", "tests_nicht_ausfuehrbar", "probe"]);
 const str = (s, n) => String(s == null ? "" : s).slice(0, n);
 const tag = (t) => new Date(t).toISOString().slice(0, 10);
 const LINK_RE = /^https:\/\/github\.com\/vivalink-management\/vivalink-ai\/(pull\/\d{1,7}|compare\/main\.\.\.ki\/korrektur-[a-z0-9-]{3,40}|actions\/runs\/\d{1,15})$/;

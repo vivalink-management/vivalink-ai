@@ -23,7 +23,7 @@ export default defineConfig({
   retries: 0,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : [["list"]],
   use: { baseURL: "http://127.0.0.1:4173", trace: "off", serviceWorkers: "block" },
-  webServer: { command: "node tests/server.mjs", url: "http://127.0.0.1:4173/index.html", reuseExistingServer: !process.env.CI },
+  webServer: { command: "node tests/server.mjs", url: "http://127.0.0.1:4173/index.html", reuseExistingServer: !process.env.CI && !process.env.PW_EIGENER_SERVER }, // PW_EIGENER_SERVER: nie einen fremden Server mitbenutzen (isolierte Korrekturtests, scripts/ki-korrektur.mjs)
   projects: [
     { name: "node", testMatch: NUR_NODE, use: { browserName: "chromium" } },
     { name: "chromium-desktop", testIgnore: NUR_NODE, use: { browserName: "chromium" } },

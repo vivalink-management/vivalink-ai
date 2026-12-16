@@ -184,7 +184,7 @@ test("Vorgeschlagener Code läuft ohne Zugänge des Ablaufs (Token, OIDC-Abruf, 
   expect(e).toEqual({ PATH: "/bin", CI: "true" });
   for (const k of ["GITHUB_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_URL", "ACTIONS_ID_TOKEN_REQUEST_TOKEN", "ACTIONS_RUNTIME_TOKEN"]) expect(OHNE_ZUGANG).toContain(k);
   const k = readFileSync(new URL("../scripts/ki-korrektur.mjs", import.meta.url), "utf8");
-  expect(k).toMatch(/"--reporter=line"\], \{ cwd, env, timeout: testZeitMs \}/);
+  expect(k).toMatch(/"--reporter=line"\], \{ cwd, env: \{ \.\.\.env, PW_EIGENER_SERVER: "1" \}, timeout: testZeitMs \}/);
 });
 
 test("Wartung: Erinnerung, wenn das KI-Bereitstellungstoken in ≤ 30 Tagen abläuft – ohne etwas zu verlängern", async () => {

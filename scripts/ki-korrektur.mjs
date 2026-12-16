@@ -123,7 +123,10 @@ export function umgebungOhneZugang(env = process.env) {
 /* ab 2.48: Anwenden in einem ISOLIERTEN Arbeitsverzeichnis (git worktree), für den begrenzten Korrekturkreislauf
    (scripts/ki-reparatur.mjs). Das Hauptverzeichnis bleibt unberührt; ein gescheiterter Versuch wird nur im isolierten
    Verzeichnis zurückgesetzt. Überträgt nichts. */
-export function anwendenIn(cwd, diffText, tests = [], { testZeitMs = 12 * 60e3, diffDatei } = {}) {
+/* Tests im isolierten Verzeichnis dürfen nie einen bereits laufenden Testserver mitbenutzen: Er könnte das
+   Hauptverzeichnis ausliefern, dann würde ungeänderter Code geprüft (PW_EIGENER_SERVER). Ist der Port belegt, wird das
+   ausdrücklich als Grund genannt statt als Testfehler des Vorschlags. pwConfig nur für Tests des Werkzeugs selbst. */
+export function anwendenIn(cwd, diffText, tests = [], { testZeitMs = 12 * 60e3, diffDatei, pwConfig } = {}) {
   const S = [];
   const schritt = (n, ok, d = "") => (S.push([n, ok, d]), ok);
   const p = pruefeVorschlag(diffText);
@@ -142,10 +145,11 @@ export function anwendenIn(cwd, diffText, tests = [], { testZeitMs = 12 * 60e3, 
   let ausgabe = (syn.ok ? "" : syn.out) + (sen.ok ? "" : sen.out);
   const ergebnisse = [];
   if (tests.length && syn.ok && sen.ok) {
-    const t = sh("npx", ["playwright", "test", ...tests, "--project=node", "--project=chromium-iphone", "--reporter=line"], { cwd, env, timeout: testZeitMs });
+    const t = sh("npx", ["playwright", "test", ...tests, ...(pwConfig ? ["--config", pwConfig] : []), "--project=node", "--project=chromium-iphone", "--reporter=line"], { cwd, env: { ...env, PW_EIGENER_SERVER: "1" }, timeout: testZeitMs });
     const zahlen = (t.out.match(/\d+ (passed|failed|flaky|skipped)[^\n]*/g) || []).join(", ");
-    schritt("Tests " + tests.join(", "), t.ok, zahlen || (t.ok ? "bestanden" : "fehlgeschlagen oder Zeitgrenze"));
-    ergebnisse.push({ tests, ok: t.ok, zahlen });
+    const portBelegt = !t.ok && /is already used/.test(t.out);
+    schritt("Tests " + tests.join(", "), t.ok, zahlen || (portBelegt ? "nicht ausgeführt: Testserver-Port belegt (anderer Testlauf aktiv) – kein Urteil über den Vorschlag" : t.ok ? "bestanden" : "fehlgeschlagen oder Zeitgrenze"));
+    ergebnisse.push({ tests, ok: t.ok, zahlen, ...(portBelegt ? { portBelegt: true } : {}) });
     if (!t.ok) ausgabe += testAusgabeKern(t.out);
   }
   return { ok: S.every((x) => x[1]), schritte: S, pruefung: p, tests: ergebnisse, ausgabe: ausgabe.slice(-6000) };
