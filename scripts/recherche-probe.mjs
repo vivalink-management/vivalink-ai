@@ -33,9 +33,9 @@ export function plausibel(profil, wirtschaft, jetzt = new Date()) {
   const inf = wirtschaft.befunde.find((b) => /Inflation|HVPI/i.test(b.text));
   const zins = wirtschaft.befunde.find((b) => /Einlage|Zins/i.test(b.text));
   const wert = (b) => parseFloat(String(b.text).split(":").pop().replace(/\(.*$/, "").replace(",", "."));
-  P.push(["EZB: Inflation Deutschland mit Zeitraum (−2 … 15 %)", !!inf && !!inf.stand && wert(inf) > -2 && wert(inf) < 15, inf ? inf.text : "fehlt"]);
-  P.push(["EZB: Einlagezins mit Zeitraum (−1 … 10 %)", !!zins && !!zins.stand && wert(zins) > -1 && wert(zins) < 10, zins ? zins.text : "fehlt"]);
-  P.push(["EZB: Zeitraum höchstens 3 Monate alt", !!(inf && inf.stand && Date.parse(inf.stand.length === 7 ? inf.stand + "-01" : inf.stand) > jetzt.getTime() - 100 * 864e5), inf ? inf.stand : "–"]);
+  P.push(["Eurostat: Inflation Deutschland (HVPI) mit Zeitraum (−2 … 15 %), als Fakt gekennzeichnet", !!inf && !!inf.stand && inf.kategorie === "fakt" && wert(inf) > -2 && wert(inf) < 15, inf ? inf.text : "fehlt"]);
+  P.push(["EZB: Einlagezins mit Zeitraum (−1 … 10 %), als Fakt gekennzeichnet", !!zins && !!zins.stand && zins.kategorie === "fakt" && wert(zins) > -1 && wert(zins) < 10, zins ? zins.text : "fehlt"]);
+  P.push(["Inflation: Zeitraum höchstens 3 Monate alt", !!(inf && inf.stand && Date.parse(inf.stand.length === 7 ? inf.stand + "-01" : inf.stand) > jetzt.getTime() - 100 * 864e5), inf ? inf.stand : "–"]);
   P.push(["Jeder Befund gekennzeichnet (fakt/annahme/prognose/nicht_ueberpruefbar)", [...profil.befunde, ...wirtschaft.befunde].every((b) => ["fakt", "annahme", "prognose", "nicht_ueberpruefbar"].includes(b.kategorie)), ""]);
   P.push(["Jede Tatsache mit Stand oder überprüfbarer Abrufadresse", [...profil.befunde, ...wirtschaft.befunde].filter((b) => b.kategorie === "fakt").every((b) => b.stand || b.url), ""]);
   P.push(["Keine verdächtigen Fremdtexte (Injektionsschutz)", !profil.verdaechtig, String(profil.verdaechtig || 0)]);
@@ -97,7 +97,7 @@ if (istCli) {
     for (const [z, i] of idx) if (j.value[String(i)] != null) return z + " = " + j.value[String(i)] + " (aktualisiert " + j.updated + ")";
     return "keine Werte";
   };
-  if (P.some(([n2, ok]) => /EZB: Zeitraum/.test(n2) && !ok)) {
+  if (P.some(([n2, ok]) => /Inflation: Zeitraum/.test(n2) && !ok)) {
     diag.push("Inflation (Ersatzkandidaten):");
     await kandidat("EZB ICP Euroraum", "https://data-api.ecb.europa.eu/service/data/ICP/M.U2.N.000000.4.ANR?format=jsondata&lastNObservations=1", ecbLetzte);
     await kandidat("Eurostat prc_hicp_manr DE CP00", "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/prc_hicp_manr?format=JSON&lang=DE&geo=DE&coicop=CP00&lastTimePeriod=1", esLetzte);

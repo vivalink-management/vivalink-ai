@@ -20,12 +20,13 @@ export const RECHERCHE_UA = "vivalink-management-agent/1.13 (+https://github.com
 // 16.12.2026 brach dort nach 9 s ab (Wikidata 1,6 s, Eurostat 3,5 s, EZB 7,7 s) → eigene, längere Grenze
 export const RECHERCHE_GRENZEN = Object.freeze({ abrufeJeTag: 40, jeQuelleJeTag: 15, zeitMs: 12000, zeitMsOsm: 30000, maxBytes: 400000, textMax: 120 });
 
-/* Quellenkatalog: geprüft am 16.12.2026 anhand der öffentlichen Dokumentation; aus der Entwicklungsumgebung NICHT live
-   erreichbar (Netzwerkregeln) – die Abfragen sind daher nur mit nachgebildeten Antworten getestet. */
+/* Quellenkatalog: geprüft am 16.12.2026 anhand der öffentlichen Dokumentation und live mit der Recherche-Probe
+   (.github/workflows/recherche-probe.yml, ohne Rechte): Wikidata, Eurostat und EZB-Zins aktuell; EZB-HVPI eingestellt
+   (→ Eurostat); overpass-api.de zeitweise überlastet (502/Zeitgrenze) – Ausfall wird als Fehler gemeldet, nie geschätzt. */
 export const QUELLEN = Object.freeze({
   wikidata: { host: "query.wikidata.org", name: "Wikidata (offene Wissensdatenbank, SPARQL)", art: "strukturiert, gemeinschaftlich gepflegt", kostenlos: true, verfuegbar: true, lizenz: "CC0", hinweis: "Werte mit Stichtag; Herkunft je Wert nicht immer belegt" },
-  eurostat: { host: "ec.europa.eu", name: "Eurostat (Statistisches Amt der EU)", art: "amtliche Statistik", kostenlos: true, verfuegbar: true, lizenz: "CC BY 4.0", hinweis: "Regionen über NUTS-Kennung" },
-  ezb: { host: "data-api.ecb.europa.eu", name: "Europäische Zentralbank – Datenportal", art: "amtliche Statistik", kostenlos: true, verfuegbar: true, lizenz: "frei mit Quellenangabe", hinweis: "Zinsen, Inflation (HVPI)" },
+  eurostat: { host: "ec.europa.eu", name: "Eurostat (Statistisches Amt der EU)", art: "amtliche Statistik", kostenlos: true, verfuegbar: true, lizenz: "CC BY 4.0", hinweis: "Regionen über NUTS-Kennung; Inflation (HVPI, ab 2026 nach ECOICOP 2)" },
+  ezb: { host: "data-api.ecb.europa.eu", name: "Europäische Zentralbank – Datenportal", art: "amtliche Statistik", kostenlos: true, verfuegbar: true, lizenz: "frei mit Quellenangabe", hinweis: "Leitzinsen; HVPI-Reihen Deutschland enden dort bei 2025-12 (Probe 16.12.2026) → Inflation über Eurostat" },
   osm: { host: "overpass-api.de", name: "OpenStreetMap (Overpass-API)", art: "gemeinschaftliche Kartendaten", kostenlos: true, verfuegbar: true, lizenz: "ODbL", hinweis: "Vollständigkeit unbekannt → Zählungen sind Annahmen; faire Nutzung beachten" },
   destatis: { host: null, name: "Destatis GENESIS-Online", art: "amtliche Statistik", kostenlos: true, verfuegbar: false, hinweis: "nicht verfügbar: Abruf über die Schnittstelle nur mit eigenem Benutzerkonto (Zugangsdaten nötig → Freigabe des Gründers)" },
   regionalstatistik: { host: null, name: "Regionaldatenbank Deutschland", art: "amtliche Statistik", kostenlos: true, verfuegbar: false, hinweis: "nicht verfügbar: Schnittstelle nur mit Benutzerkonto" },
@@ -46,8 +47,6 @@ export const OSM_KATEGORIEN = Object.freeze({
 });
 /* EZB-Reihen: nur diese */
 export const EZB_REIHEN = Object.freeze({
-  inflation_de: { pfad: "ICP/M.DE.N.000000.4.ANR", titel: "Inflationsrate Deutschland (HVPI, Veränderung zum Vorjahresmonat, %)" },
-  inflation_euroraum: { pfad: "ICP/M.U2.N.000000.4.ANR", titel: "Inflationsrate Euroraum (HVPI, %)" },
   leitzins_einlage: { pfad: "FM/D.U2.EUR.4F.KR.DFR.LEV", titel: "EZB-Einlagezins (%)" },
 });
 
@@ -167,6 +166,20 @@ export function eurostatLesen(j) {
   }
   return null;
 }
+/* Inflation: Eurostat HVPI nach ECOICOP 2 (prc_hicp_minr, Veränderung zum Vorjahresmonat). Die bisherigen Reihen
+   (Eurostat prc_hicp_manr, EZB ICP) werden seit der Umstellung nicht mehr fortgeschrieben (letzter Wert 2025-12). */
+export const INFLATION_REIHE = Object.freeze({
+  url: "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/prc_hicp_minr?format=JSON&lang=DE&geo=DE&coicop18=TOTAL&unit=RCH_A&lastTimePeriod=1",
+  titel: "Inflationsrate Deutschland (HVPI, Veränderung zum Vorjahresmonat, %)",
+});
+/* Monats- oder Tageswerte älter als ~3 Monate gelten nicht als aktuelle Tatsache */
+export const AKTUELL_TAGE = 100;
+export function veraltet(zeitraum, now = Date.now()) {
+  const z = String(zeitraum || "");
+  if (!/^\d{4}-\d{2}/.test(z)) return false;
+  const t = Date.parse(z.length === 7 ? z + "-01" : z.slice(0, 10));
+  return Number.isFinite(t) && t < now - AKTUELL_TAGE * 864e5;
+}
 export function ezbUrl(reihe) {
   const r = EZB_REIHEN[reihe];
   return r ? "https://data-api.ecb.europa.eu/service/data/" + r.pfad + "?format=jsondata&lastNObservations=1" : null;
@@ -244,14 +257,27 @@ export async function ortsprofil(name, { fetchFn, zaehler, now = Date.now(), kat
 
 export async function wirtschaftslage({ fetchFn, zaehler, now = Date.now() } = {}) {
   const P = { befunde: [], quellen: [], fehler: [] };
-  for (const reihe of ["inflation_de", "leitzins_einlage"]) {
+  const merken = (titel, v, quelle, url) => {
+    const alt = veraltet(v.zeitraum, now);
+    P.befunde.push({
+      kategorie: v.zeitraum && !alt ? "fakt" : "nicht_ueberpruefbar",
+      text: titel + ": " + v.wert.toLocaleString("de-DE") + (v.zeitraum ? " (" + v.zeitraum + (alt ? ", veraltet – kein aktueller Wert verfügbar" : "") + ")" : ""),
+      quelle,
+      url,
+      stand: v.zeitraum,
+    });
+    P.quellen.push({ quelle: QUELLEN[quelle].name, url, lizenz: QUELLEN[quelle].lizenz });
+  };
+  const i = await abrufen("eurostat", INFLATION_REIHE.url, { fetchFn, zaehler, now });
+  const iv = i.ok ? eurostatLesen(i.j) : null;
+  if (iv) merken(INFLATION_REIHE.titel, iv, "eurostat", INFLATION_REIHE.url);
+  else P.fehler.push("Eurostat (Inflation): " + (i.grund || "unlesbar"));
+  for (const reihe of ["leitzins_einlage"]) {
     const u = ezbUrl(reihe);
     const r = await abrufen("ezb", u, { fetchFn, zaehler, now });
     const v = r.ok ? ezbLesen(r.j) : null;
-    if (v) {
-      P.befunde.push({ kategorie: v.zeitraum ? "fakt" : "nicht_ueberpruefbar", text: EZB_REIHEN[reihe].titel + ": " + v.wert.toLocaleString("de-DE") + (v.zeitraum ? " (" + v.zeitraum + ")" : ""), quelle: "ezb", url: u, stand: v.zeitraum });
-      P.quellen.push({ quelle: QUELLEN.ezb.name, url: u, lizenz: QUELLEN.ezb.lizenz });
-    } else P.fehler.push("EZB: " + (r.grund || "unlesbar"));
+    if (v) merken(EZB_REIHEN[reihe].titel, v, "ezb", u);
+    else P.fehler.push("EZB: " + (r.grund || "unlesbar"));
   }
   return { ...P, ok: P.befunde.length > 0 };
 }

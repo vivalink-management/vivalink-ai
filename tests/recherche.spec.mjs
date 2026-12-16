@@ -9,6 +9,7 @@ const json = (j, status = 200, ct = "application/json") => ({ ok: status < 300, 
 const WIKI = { results: { bindings: [{ ort: { value: "http://www.wikidata.org/entity/Q1000" }, einw: { value: "52000" }, stand: { value: "2023-12-31T00:00:00Z" }, flaeche: { value: "104.5" }, koord: { value: "Point(9.1 48.5)" }, nuts: { value: "DE111" } }] } };
 const EURO = { updated: "2026-03-01", value: { 0: 300000, 1: 301500 }, dimension: { time: { category: { index: { 2023: 0, 2024: 1 } } } } };
 const OVER = (n) => ({ elements: [{ type: "count", tags: { total: String(n) } }] });
+const HVPI = { updated: "2026-12-01", value: { 0: 2.1 }, dimension: { time: { category: { index: { "2026-11": 0 } } } } };
 const EZB = { dataSets: [{ series: { "0:0:0:0:0:0": { observations: { 0: [2.1] } } } }], structure: { dimensions: { observation: [{ values: [{ id: "2026-11" }] }] } } };
 function netz(map = {}) {
   const aufrufe = [];
@@ -19,7 +20,7 @@ function netz(map = {}) {
       const h = new URL(url).hostname;
       if (map[h]) return map[h](url, o);
       if (h === "query.wikidata.org") return json(WIKI);
-      if (h === "ec.europa.eu") return json(EURO);
+      if (h === "ec.europa.eu") return json(/prc_hicp_minr/.test(url) ? HVPI : EURO);
       if (h === "overpass-api.de") return json(OVER(12));
       if (h === "data-api.ecb.europa.eu") return json(EZB);
       throw new Error("unerwarteter Host " + h);
@@ -117,10 +118,22 @@ test("Prompt-Injektion: fremde Texte werden gekürzt, entschärft oder verworfen
   expect(d).not.toMatch(/Ignoriere/);
 });
 
-test("Wirtschaftslage (EZB) und Prognose sind als Fakt bzw. Prognose mit Methode gekennzeichnet", async () => {
-  const w = await wirtschaftslage({ fetchFn: netz().fetchFn, now: NOW });
-  expect(w.befunde[0]).toMatchObject({ kategorie: "fakt", stand: "2026-11" });
+test("Wirtschaftslage (Eurostat-HVPI, EZB-Zins) und Prognose sind als Fakt bzw. Prognose mit Methode gekennzeichnet", async () => {
+  const n = netz();
+  const w = await wirtschaftslage({ fetchFn: n.fetchFn, now: NOW });
+  expect(w.befunde[0]).toMatchObject({ kategorie: "fakt", stand: "2026-11", quelle: "eurostat" });
   expect(w.befunde[0].text).toMatch(/Inflationsrate Deutschland.*2,1 \(2026-11\)/);
+  expect(w.befunde[0].url).toMatch(/prc_hicp_minr\?.*geo=DE&coicop18=TOTAL&unit=RCH_A/);
+  expect(w.befunde[1]).toMatchObject({ kategorie: "fakt", quelle: "ezb", stand: "2026-11" });
+  expect(n.aufrufe.map((a) => new URL(a.url).hostname)).toEqual(["ec.europa.eu", "data-api.ecb.europa.eu"]);
+  // Quelle liefert nur noch alte Werte (z. B. eingestellte Reihe) → nie als aktuelle Tatsache, sondern als veraltet gekennzeichnet
+  const alt = netz({ "ec.europa.eu": () => json({ ...HVPI, dimension: { time: { category: { index: { "2025-12": 0 } } } } }) });
+  const wa = await wirtschaftslage({ fetchFn: alt.fetchFn, now: NOW });
+  expect(wa.befunde[0]).toMatchObject({ kategorie: "nicht_ueberpruefbar", stand: "2025-12" });
+  expect(wa.befunde[0].text).toMatch(/veraltet – kein aktueller Wert verfügbar/);
+  const { plausibel } = await import("../scripts/recherche-probe.mjs");
+  const pa = plausibel({ befunde: [] }, wa, new Date(NOW));
+  expect(pa.filter((x) => !x[1]).map((x) => x[0]).join(" | ")).toMatch(/Inflation Deutschland \(HVPI\).*als Fakt gekennzeichnet.*\| Inflation: Zeitraum höchstens 3 Monate alt/);
   const f = fortschreibung({ jahr: 2023, wert: 300000 }, { jahr: 2024, wert: 301500 });
   expect(f).toMatchObject({ kategorie: "prognose", wert: 303000 });
   expect(f.text).toMatch(/Lineare Fortschreibung.*Unsicherheit hoch/);
@@ -138,14 +151,14 @@ test("Recherche-Probe: Ablauf ohne Rechte und ohne Token, nur neutraler Referenz
   const { plausibel } = await import("../scripts/recherche-probe.mjs");
   const { RECHERCHE_UA } = await import("../server/recherche.mjs");
   expect(RECHERCHE_UA).toMatch(/\+https:\/\/github\.com\/vivalink-management\/vivalink-ai/); // Kontaktangabe (Wikimedia-Richtlinie)
-  const n = netz({ "query.wikidata.org": () => json(WIKI, 200, "application/sparql-results+json"), "ec.europa.eu": () => json(EURO), "overpass-api.de": () => json(OVER(12)), "data-api.ecb.europa.eu": () => json(EZB) });
+  const n = netz({ "query.wikidata.org": () => json(WIKI, 200, "application/sparql-results+json"), "ec.europa.eu": (u) => json(/prc_hicp_minr/.test(u) ? HVPI : EURO), "overpass-api.de": () => json(OVER(12)), "data-api.ecb.europa.eu": () => json(EZB) });
   const p = await ortsprofil("Musterstadt", { fetchFn: n.fetchFn, now: NOW, kategorien: ["cafe", "gemeinschaftszentrum"] });
   const w = await wirtschaftslage({ fetchFn: n.fetchFn, now: NOW });
   const P = plausibel(p, w, new Date(NOW));
   expect(P.filter((x) => !x[1])).toEqual([]);
   // fünf Jahre später: Stichtage veraltet → Probe schlägt an
   const spaeter = plausibel(p, w, new Date(Date.parse("2031-12-16T00:00:00Z")));
-  expect(spaeter.filter((x) => !x[1]).map((x) => x[0]).join(" | ")).toMatch(/Stichtag höchstens 6 Jahre|Eurostat: Stand höchstens 4 Jahre|EZB: Zeitraum höchstens 3 Monate/);
+  expect(spaeter.filter((x) => !x[1]).map((x) => x[0]).join(" | ")).toMatch(/Stichtag höchstens 6 Jahre|Eurostat: Stand höchstens 4 Jahre|Inflation: Zeitraum höchstens 3 Monate/);
   // Quelle fällt aus → fehlt
   const n2 = netz({ "query.wikidata.org": () => json({}, 503) });
   const leer = plausibel(await ortsprofil("Musterstadt", { fetchFn: n2.fetchFn, now: NOW }), { befunde: [] }, new Date(NOW));
