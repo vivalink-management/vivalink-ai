@@ -6,7 +6,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { analysieren, schwaerzen, stoerungLesen, komponentenKarte, kiAntwortLesen, risikoBewerten, KONTEXT } from "../scripts/ki-analyse.mjs";
-import { reparieren, GRENZEN, prText } from "../scripts/ki-reparatur.mjs";
+import { reparieren, GRENZEN, prText, vorschlagen, testen, abschluss, testErgebnisLesen } from "../scripts/ki-reparatur.mjs";
 import { pruefeVorschlag } from "../scripts/ki-korrektur.mjs";
 
 const root = process.cwd();
@@ -223,4 +223,88 @@ test("2.48 Echte Tests im isolierten Verzeichnis: fehlschlagender Test → KI er
   } finally {
     aufraeumen(id);
   }
+});
+
+// 2.48 Sicherheitsprüfung vor der Aktivierung: im Ablauf laufen „vorschlagen“ (mit KI-Nachweis, führt nichts aus),
+// „testen“ (führt Code aus, ohne Rechte) und „abschluss“ in getrennten Aufträgen; der Zustand wandert als JSON.
+test("2.48 Schrittweise: Vorschlag ohne Ausführung, Zustand als JSON, Testergebnis gilt als ungeprüft, Diff stammt nie aus dem Test", async () => {
+  const id = "schritt-" + Date.now().toString(36);
+  const vorher = git("status", "--porcelain");
+  const { ki, gesendet } = attrappe([{ ok: true, text: antwort(docDiff(id)) }, { ok: true, text: antwort(docDiff(id, "Zweite Fassung")) }]);
+  const Z1 = JSON.parse(JSON.stringify(await vorschlagen({ root, stoerung: stoer(id), ki })));
+  expect(Z1.ende).toBe(null);
+  expect(Z1.offen).toMatchObject({ nr: 1, pruefung: [{ datei: "docs/ki-probe-" + id + ".md", art: "neu" }] });
+  expect(gesendet.length).toBe(1);
+  // Vorschlagsschritt hat nichts angewendet, keinen Zweig und kein Arbeitsverzeichnis angelegt
+  expect(git("status", "--porcelain")).toBe(vorher);
+  expect(zweige()).not.toContain("ki/korrektur-" + id);
+  // gefälschte/kaputte Testergebnisse zählen nie als bestanden
+  expect(testErgebnisLesen({ ok: true }).ok).toBe(false);
+  expect(testErgebnisLesen({ ok: true, schritte: [["a", true], ["b", false]] }).ok).toBe(false);
+  expect(testErgebnisLesen("unsinn").fehlt).toBe(true);
+  expect(testErgebnisLesen({ ok: true, schritte: [["x".repeat(999), true, "y".repeat(9999)]], ausgabe: "z".repeat(99999) })).toMatchObject({ ok: true });
+  expect(testErgebnisLesen({ ok: true, schritte: [["x".repeat(999), true]] }).schritte[0][0].length).toBe(160);
+  // Testauftrag „besteht“ und schiebt einen eigenen Diff unter → übernommen wird nur der Diff aus dem Vorschlag
+  const boese = { nr: 1, ok: true, schritte: [["Tests", true, ""]], tests: [], diff: "--- a/.github/workflows/tests.yml\n+++ b/.github/workflows/tests.yml\n", offen: { diff: "x" } };
+  const B = abschluss(Z1, boese);
+  expect(B.ergebnis).toBe("korrektur_bereit");
+  expect(B.diff).toBe(Z1.offen.diff);
+  expect(JSON.stringify(B)).not.toContain(".github/workflows");
+  expect(B.prText).toMatch(/Grüne Tests sind kein Nachweis/);
+  expect(B.prText).toMatch(/isolierten Testauftrag \(keine Rechte, keine Zugangsdaten, eigener Benutzer ohne Netz/);
+  // fehlendes Testergebnis (Testauftrag abgebrochen) → „nicht ausführbar“, kein weiterer KI-Aufruf
+  const Zx = await vorschlagen({ root, zustand: Z1, test: null, ki });
+  expect(Zx.ende).toBe("tests_nicht_ausfuehrbar");
+  expect(gesendet.length).toBe(1);
+  // fehlgeschlagener Test → Überarbeitung mit (geschwärzter) Testausgabe; danach Grenze erreicht
+  const Z2 = await vorschlagen({ root, zustand: Z1, test: { nr: 1, ok: false, schritte: [["Tests tests/x.spec.mjs", false, "1 failed"]], ausgabe: "Expected: 2 Received: 3" }, ki });
+  expect(gesendet.length).toBe(2);
+  expect(gesendet[1][1].content).toMatch(/vorheriger Vorschlag ist gescheitert[\s\S]*Expected: 2 Received: 3/);
+  expect(Z2.offen.nr).toBe(2);
+  const B2 = abschluss(Z2, { nr: 2, ok: false, schritte: [["Tests", false, "1 failed"]] });
+  expect(B2.ergebnis).toBe("fehlgeschlagen");
+  expect(B2.diff).toBeUndefined();
+  expect(B2.versuche.map((v) => v.ok)).toEqual([false, false]);
+});
+
+test("2.48 Testschritt wendet nur den geprüften Vorschlag im angegebenen Verzeichnis an – gefährlicher Zustand wird dort erneut abgelehnt", async () => {
+  const id = "testschritt-" + Date.now().toString(36);
+  const d = mkdtempSync(join(tmpdir(), "ki-ts-"));
+  execFileSync("git", ["worktree", "add", "--detach", d, "HEAD"], { cwd: root });
+  try {
+    // Zustand wurde unterwegs verändert (z. B. Ablaufdatei) → im Testauftrag erneut geprüft, nichts angewendet
+    const t = testen({ cwd: d, zustand: { offen: { nr: 1, diff: "--- a/.github/workflows/tests.yml\n+++ b/.github/workflows/tests.yml\n@@ -1 +1 @@\n-a\n+b\n", tests: [] } }, testsAusfuehren: false });
+    expect(t.ok).toBe(false);
+    expect(t.schritte).toEqual([["Umfang und Inhalt geprüft", false, expect.stringMatching(/gesperrter Bereich/)]]);
+    const ok = testen({ cwd: d, zustand: { offen: { nr: 1, diff: docDiff(id), tests: [] } }, testsAusfuehren: false });
+    expect(ok.ok).toBe(true);
+    expect(execFileSync("git", ["status", "--porcelain"], { cwd: d, encoding: "utf8" })).toContain("docs/ki-probe-" + id + ".md");
+    expect(testen({ cwd: d, zustand: {} }).ok).toBe(false);
+  } finally {
+    execFileSync("git", ["worktree", "remove", "--force", d], { cwd: root });
+  }
+});
+
+test("2.48 Isolationsprüfung erkennt jede Lücke (Token in Umgebung, fremde Prozesse, beschreibbare Ablaufdateien) und der Beispielvorschlag ist zulässig", async () => {
+  const P = await import("../scripts/ki-isolationspruefung.mjs");
+  expect(P.umgebungFrei({ PATH: "/bin", HOME: "/home/kitest", CI: "1", PLAYWRIGHT_BROWSERS_PATH: "/opt/ki-pw" }).ok).toBe(true);
+  for (const k of ["GITHUB_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_URL", "ACTIONS_RUNTIME_TOKEN", "CLOUDFLARE_API_TOKEN", "IRGENDEIN_TOKEN"]) expect(P.umgebungFrei({ PATH: "/bin", [k]: "x" }).ok, k).toBe(false);
+  // nachgebildetes /proc: ein lesbarer Prozess mit OIDC-Abruf in der Umgebung → Lücke
+  const proc = mkdtempSync(join(tmpdir(), "ki-proc-"));
+  const { mkdirSync } = await import("node:fs");
+  mkdirSync(join(proc, "42"));
+  writeFileSync(join(proc, "42", "environ"), "PATH=/bin\0ACTIONS_ID_TOKEN_REQUEST_TOKEN=abc\0");
+  expect(P.fremdeProzesse(proc, process.getuid())[0].ok).toBe(false);
+  writeFileSync(join(proc, "42", "environ"), "PATH=/bin\0HOME=/x\0");
+  expect(P.fremdeProzesse(proc, process.getuid())[0].ok).toBe(true);
+  expect(P.fremdeProzesse(proc, process.getuid() + 1)[1].ok).toBe(false); // fremder Prozess lesbar
+  // Ablaufdateien: beschreibbar → Lücke; keine Pfade → nicht bestanden (Prüfung darf nicht leer durchlaufen)
+  const f = join(proc, "github_output");
+  writeFileSync(f, "");
+  expect(P.ablaufDateien([f]).ok).toBe(false);
+  expect(P.ablaufDateien(["/nicht/vorhanden/datei"]).ok).toBe(true);
+  expect(P.ablaufDateien([]).ok).toBe(false);
+  const z = P.beispielZustand();
+  expect(pruefeVorschlag(z.offen.diff).ok).toBe(true);
+  expect(z.offen.tests).toEqual(["tests/ki-isolationsprobe.spec.mjs"]);
 });

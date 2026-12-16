@@ -4,18 +4,18 @@
    Schritte (alle mit geringsten Rechten, alle begrenzt):
    1. tageslimit  – zählt die Läufe dieses Ablaufs heute (GitHub-API, nur lesen); mehr als GRENZEN.laeufeJeTag → Ende.
    2. stoerung    – Eingabe (manueller Start) oder nächste technische Störung vom Agenten (GitHub-OIDC, kein Schlüssel).
-   3. (Kreislauf: scripts/ki-reparatur.mjs)
-   4. abgeben     – Zweig ki/korrektur-<id> übertragen (NIE main), Entwurfs-Pull-Request anlegen, Tests auf dem Zweig
+   3. (Kreislauf: scripts/ki-reparatur.mjs vorschlagen/testen – getrennte Aufträge, siehe dort)
+   4. abgeben     – letzten Stand auswerten (abschluss), den Diff aus dem VORSCHLAGSAUFTRAG erneut vollständig prüfen
+                    und nur mit git apply einspielen (nichts ausführen), Zweig ki/korrektur-<id> übertragen (NIE main),
+                    Entwurfs-Pull-Request anlegen, Tests auf dem Zweig
                     starten (workflow_dispatch – Pull Requests des Ablaufs lösen sonst keine Prüfungen aus), Ergebnis an
                     den Agenten melden. Kein Zusammenführen, keine Genehmigung, keine Veröffentlichung.
    Zugang: GITHUB_TOKEN des Ablaufs (contents/pull-requests/actions: write, nur dieses Repository, endet mit dem Lauf),
    GitHub-OIDC für KI-Worker und Agent. Es gibt keine gespeicherten Zugangsdaten. */
-import { readFileSync, writeFileSync, appendFileSync, mkdtempSync } from "node:fs";
-import { join } from "node:path";
-import { tmpdir } from "node:os";
-import { GRENZEN, githubOidc } from "./ki-reparatur.mjs";
+import { readFileSync, writeFileSync, appendFileSync } from "node:fs";
+import { GRENZEN, githubOidc, abschluss } from "./ki-reparatur.mjs";
 import { schwaerzen } from "./ki-analyse.mjs";
-import { sh } from "./ki-korrektur.mjs";
+import { sh, vorschlagEinspielen } from "./ki-korrektur.mjs";
 
 export const ZWEIG_RE = /^ki\/korrektur-[a-z0-9-]{3,40}$/;
 export const AGENT_AUD = "vivalink-agent";
@@ -70,13 +70,11 @@ export async function stoerungHolen({ env = process.env, fetchFn = fetch, oidc =
   return { ok: true, quelle: "agent", stoerung: j.stoerung, auftrag: j.id || null };
 }
 
-/* 4. Abgeben: Zweig, Entwurfs-PR, Tests, Meldung */
-function patchDatei(text) {
-  const f = join(mkdtempSync(join(tmpdir(), "ki-patch-")), "korrektur.patch");
-  writeFileSync(f, text);
-  return f;
-}
-export async function abgeben({ bericht, env = process.env, fetchFn = fetch, git = (a) => sh("git", a), oidc = githubOidc(AGENT_AUD, { env, fetchFn }), auftrag = null } = {}) {
+/* 4. Abgeben: Zweig, Entwurfs-PR, Tests, Meldung.
+   Der Diff kommt aus dem vertrauenswürdigen Vorschlagsauftrag (dort lief kein vorgeschlagener Code), NIE aus dem
+   Testauftrag. Er wird hier unabhängig erneut geprüft (gesperrte Bereiche, Inhalte, Gegenprüfung durch git) und nur mit
+   git apply eingespielt. Eingespielt und übertragen werden genau die geprüften Dateien. */
+export async function abgeben({ bericht, env = process.env, fetchFn = fetch, git = (a) => sh("git", a), cwd = process.cwd(), oidc = githubOidc(AGENT_AUD, { env, fetchFn }), auftrag = null } = {}) {
   const A = { zweig: null, pr: null, vergleich: null, tests: null, gemeldet: false, schritte: [] };
   const api = gh(env, fetchFn);
   if (bericht.ergebnis === "korrektur_bereit") {
@@ -86,16 +84,34 @@ export async function abgeben({ bericht, env = process.env, fetchFn = fetch, git
       A.schritte.push(["Zweigname", false]);
       return A;
     }
-    // Der Patch stammt aus dem Auftrag ohne Schreibrecht; hier wird er nur angewendet, nie ausgeführt.
-    if (typeof bericht.patch !== "string" || !bericht.patch.startsWith("From ")) {
-      A.schritte.push(["Patch vorhanden", false]);
+    if (typeof bericht.diff !== "string" || !bericht.diff) {
+      A.schritte.push(["Vorschlag vorhanden", false]);
       return A;
     }
-    const pf = patchDatei(bericht.patch);
+    const sauber = git(["status", "--porcelain"]);
+    if (!sauber.ok || sauber.out.trim()) {
+      A.schritte.push(["Arbeitsverzeichnis sauber", false]);
+      return A;
+    }
     const b = git(["checkout", "-q", "-b", z]);
-    const am = b.ok && git(["-c", "user.name=vivalink-ki-korrektur", "-c", "user.email=ki-korrektur@users.noreply.github.com", "am", "-q", "--keep-cr", pf]);
-    A.schritte.push(["Patch auf neuem Zweig angewendet", !!(am && am.ok)]);
-    if (!am || !am.ok) return A;
+    if (!b.ok) {
+      A.schritte.push(["Zweig angelegt", false]);
+      return A;
+    }
+    const e = vorschlagEinspielen(cwd, bericht.diff);
+    A.schritte.push(["Vorschlag erneut geprüft und eingespielt (ohne Ausführung)", e.ok, e.ok ? "" : (e.schritte.find((x) => !x[1]) || ["", false, ""]).slice(0, 3).join(": ").slice(0, 300)]);
+    if (!e.ok) return A;
+    const dateien = e.pruefung.dateien.map((d) => d.datei);
+    git(["add", "--", ...dateien]);
+    const st = git(["status", "--porcelain"]);
+    const geaendert = st.ok ? st.out.split("\n").filter((x) => x.trim()).map((x) => x.slice(3).trim()) : null;
+    const genau = !!geaendert && geaendert.length === dateien.length && geaendert.every((d) => dateien.includes(d));
+    A.schritte.push(["genau die geprüften Dateien geändert", genau]);
+    if (!genau) return A;
+    const msg = String(bericht.commitNachricht || "KI-Korrektur").slice(0, 2000);
+    const c = git(["-c", "user.name=vivalink-ki-korrektur", "-c", "user.email=ki-korrektur@users.noreply.github.com", "commit", "-q", "-m", msg]);
+    A.schritte.push(["Commit", c.ok]);
+    if (!c.ok) return A;
     const p = git(["push", "origin", "refs/heads/" + z + ":refs/heads/" + z]);
     A.schritte.push(["Zweig übertragen", p.ok]);
     if (!p.ok) return A;
@@ -175,28 +191,47 @@ if (istCli) {
     out("weiter", "1");
     out("auftrag", String(r.auftrag || "").replace(/[^\w-]/g, "").slice(0, 60));
     console.log("Störung: " + JSON.stringify({ id: r.stoerung.id, fehlerkennung: r.stoerung.fehlerkennung, quelle: r.quelle }));
-  } else if (schritt === "uebergabe") {
-    // Ausgabe des lesenden Auftrags: Bericht (mit Patch) als base64 für den schreibenden Auftrag; höchstens 600 kB
-    let b = null;
-    try {
-      b = JSON.parse(readFileSync("ki-korrektur-bericht.json", "utf8"));
-    } catch {
-      b = null;
+  } else if (schritt === "zustand") {
+    // Zustand des Vorschlagsauftrags als Ausgabe: base64, höchstens 300 kB; dazu Steuerwerte für die nächsten Aufträge
+    const Z = JSON.parse(readFileSync(process.argv[3], "utf8"));
+    if (Z.analyse) delete Z.analyse.abhaengigkeiten; // bleibt im Protokoll dieses Auftrags
+    const t = Buffer.from(JSON.stringify(Z)).toString("base64");
+    if (t.length > 300000) {
+      console.error("Zustand zu groß");
+      process.exit(1);
     }
-    if (b) {
-      delete b.analyse; // Ausschnittsangaben bleiben im Protokoll des lesenden Auftrags
-      const t = Buffer.from(JSON.stringify(b)).toString("base64");
-      if (t.length < 600000) out("bericht", t);
-      else out("bericht", Buffer.from(JSON.stringify({ ergebnis: "abgebrochen", fehler: ["Bericht zu groß"], stoerung: b.stoerung, versuche: [] })).toString("base64"));
-    }
+    out("zustand", t);
+    out("testen", Z.offen && !Z.ende ? "1" : "0");
+    out("ende", Z.ende ? "1" : "0");
+  } else if (schritt === "eingabe") {
+    // base64-Eingabe (Umgebungsvariable) → Datei; leere Eingabe → keine Datei
+    const v = env[process.argv[3]] || "";
+    if (v) writeFileSync(process.argv[4], Buffer.from(v, "base64").toString("utf8"));
   } else if (schritt === "abgeben") {
-    const bericht = env.KK_BERICHT ? JSON.parse(Buffer.from(env.KK_BERICHT, "base64").toString("utf8")) : JSON.parse(readFileSync("ki-korrektur-bericht.json", "utf8"));
+    // Letzter Zustand: aus dem 2. Vorschlagsauftrag, sonst aus dem 1.; dazu das Testergebnis des zugehörigen Testauftrags
+    const b64 = (k) => (env[k] ? Buffer.from(env[k], "base64").toString("utf8") : "");
+    const json = (t) => {
+      try {
+        return t ? JSON.parse(t) : null;
+      } catch {
+        return null;
+      }
+    };
+    const z2 = json(b64("KK_Z2")),
+      z1 = json(b64("KK_Z1"));
+    const Z = z2 || z1;
+    if (!Z) {
+      console.error("kein Zustand aus dem Vorschlagsauftrag");
+      process.exit(1);
+    }
+    const bericht = abschluss(Z, json(b64(z2 ? "KK_T2" : "KK_T1")));
+    delete bericht.analyse;
     const A = await abgeben({ bericht, auftrag: env.KK_AUFTRAG || null });
     const s = zusammenfassung(bericht, A);
     if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, s + "\n");
     console.log(s);
   } else {
-    console.log("Aufruf: node scripts/ki-korrektur-ablauf.mjs tageslimit|stoerung|uebergabe|abgeben");
+    console.log("Aufruf: node scripts/ki-korrektur-ablauf.mjs tageslimit|stoerung|zustand <datei>|eingabe <VAR> <datei>|abgeben");
     process.exit(2);
   }
 }

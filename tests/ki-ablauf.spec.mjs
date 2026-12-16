@@ -2,7 +2,7 @@
 // Prüft geringste Rechte, Schalter, Trennung „Code ausführen“ (nur lesen) ↔ „schreiben“ (kein fremder Code), dass nie auf
 // main geschrieben, nichts zusammengeführt oder genehmigt wird – mit nachgebildeter GitHub-API, ohne Netz.
 import { test, expect } from "@playwright/test";
-import { readFileSync, readdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { readFileSync, readdirSync, mkdtempSync, writeFileSync, rmSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
@@ -27,30 +27,63 @@ function api(antworten = {}) {
   };
 }
 
-test("Ablauf: oben keine Rechte; Probe nur lesen; Code-Auftrag nur lesen + Nachweis; Schreib-Auftrag führt keinen vorgeschlagenen Code aus", () => {
+/* Aufträge des Ablaufs als Textblöcke (ohne YAML-Bibliothek): je „  name:“ unter „jobs:“ */
+function auftraege() {
+  const t = wf.slice(wf.indexOf("\njobs:\n") + 7);
+  const J = {};
+  const re = /^  ([a-z0-9_-]+):\n/gm;
+  const pos = [];
+  let m;
+  while ((m = re.exec(t))) pos.push([m[1], m.index]);
+  pos.forEach(([n, i], k) => (J[n] = t.slice(i, k + 1 < pos.length ? pos[k + 1][1] : undefined)));
+  return J;
+}
+
+test("Ablauf: technische Trennung – generierter Code nur in Aufträgen ohne jedes Recht, als eigener Benutzer ohne Netz; KI-Nachweis und Schreibrecht nie im selben Auftrag wie fremder Code", () => {
   expect(wf).toMatch(/^permissions: \{\}$/m);
-  const job = (n) => wf.slice(wf.indexOf("\n  " + n + ":\n"), wf.indexOf("\n  " + ({ probe: "korrektur", korrektur: "abgeben", abgeben: "§§" }[n]) + ":\n") > 0 ? wf.indexOf("\n  " + ({ probe: "korrektur", korrektur: "abgeben" }[n]) + ":\n", wf.indexOf("\n  " + n + ":\n") + 3) : undefined);
-  const probe = job("probe"),
-    korr = job("korrektur"),
-    ab = job("abgeben");
-  expect(probe).toMatch(/permissions:\n\s+contents: read\n/);
-  expect(probe).not.toMatch(/id-token|write/);
-  expect(probe).toMatch(/persist-credentials: false/);
-  // Auftrag 1: führt vorgeschlagenen Code aus → kein Schreibrecht, keine gespeicherte Git-Anmeldung
-  expect(korr).toMatch(/contents: read/);
-  expect(korr).not.toMatch(/contents: write|pull-requests: write|actions: write/);
-  expect(korr).toMatch(/persist-credentials: false/);
-  expect(korr).toMatch(/vars\.KI_KORREKTUR == '1'/);
-  expect(korr).toMatch(/github\.ref == 'refs\/heads\/main'/);
-  expect(korr).toMatch(/schedule' && vars\.KI_KORREKTUR_AUTO == '1'/);
-  // Auftrag 2: schreibt, ruft aber nur das Abgabe-Skript auf (kein npm ci, keine Tests, kein Playwright)
-  expect(ab).toMatch(/contents: write/);
-  expect(ab).not.toMatch(/npm ci|playwright|ki-reparatur|npm test|npx /);
-  expect(ab).toMatch(/run: node scripts\/ki-korrektur-ablauf\.mjs abgeben\s*$/);
+  const J = auftraege();
+  expect(Object.keys(J)).toEqual(["probe", "sicherheitspruefung", "vorschlag1", "test1", "vorschlag2", "test2", "abgeben"]);
+  // Probe: nur lesen
+  expect(J.probe).toMatch(/permissions:\n\s+contents: read\n/);
+  expect(J.probe).not.toMatch(/id-token|write/);
+  // Alle Aufträge, die vorgeschlagenen Code ausführen (ki-reparatur.mjs testen): kein Recht, kein Token, kein checkout,
+  // vorher die isolierte Umgebung, Ausführung nur als kitest mit leerer Umgebung
+  const fremd = Object.entries(J).filter(([, t]) => /ki-reparatur\.mjs testen/.test(t));
+  expect(fremd.map(([n]) => n)).toEqual(["sicherheitspruefung", "test1", "test2"]);
+  for (const [n, t] of fremd) {
+    expect(t, n).toMatch(/\n    permissions: \{\}\n/);
+    expect(t, n).not.toMatch(/id-token|github\.token|GITHUB_TOKEN: \$|secrets\.|actions\/checkout|cache:/);
+    expect(t, n).toMatch(/Anonymer Klon[\s\S]*credential\.helper=/);
+    expect(t.indexOf("bash scripts/ki-testumgebung.sh"), n).toBeGreaterThan(0);
+    expect(t.indexOf("bash scripts/ki-testumgebung.sh"), n).toBeLessThan(t.indexOf("ki-reparatur.mjs testen"));
+    const aufrufe = t.match(/[^\n]*\n[^\n]*node scripts\/ki-reparatur\.mjs testen/g);
+    for (const z of aufrufe) expect(z, n).toMatch(/sudo -u kitest -H -- env -i PATH="\$NODEBIN:\/usr\/bin:\/bin" HOME=\/home\/kitest/);
+  }
+  // Aufträge mit KI-Nachweis oder Schreibrecht führen keinen vorgeschlagenen Code aus und installieren nichts
+  for (const n of ["vorschlag1", "vorschlag2", "abgeben"]) {
+    expect(J[n], n).toMatch(/id-token: write/);
+    expect(J[n], n).not.toMatch(/ki-reparatur\.mjs testen|npm ci|npm test|npx |playwright|ki-testumgebung|sudo /);
+  }
+  expect(J.vorschlag1).not.toMatch(/contents: write|pull-requests: write|actions: write/);
+  expect(J.vorschlag2).not.toMatch(/contents: write|pull-requests: write|actions: write|actions: read/);
+  expect(J.vorschlag1).toMatch(/persist-credentials: false/);
+  expect(J.vorschlag2).toMatch(/persist-credentials: false/);
+  // Schalter
+  expect(J.vorschlag1).toMatch(/vars\.KI_KORREKTUR == '1'/);
+  expect(J.vorschlag1).toMatch(/github\.ref == 'refs\/heads\/main'/);
+  expect(J.vorschlag1).toMatch(/schedule' && vars\.KI_KORREKTUR_AUTO == '1'/);
+  // Bei Pull Requests läuft nur die Sicherheitsprüfung (keine KI, kein Schreiben)
+  expect(J.sicherheitspruefung).toMatch(/if: github\.event_name == 'pull_request' \|\|/);
+  expect(J.sicherheitspruefung).toMatch(/ki-isolationspruefung\.mjs --dateien "\$GITHUB_OUTPUT,\$GITHUB_ENV,\$GITHUB_PATH,\$GITHUB_STEP_SUMMARY"/);
+  expect(J.sicherheitspruefung).toMatch(/test -z "\$\{ACTIONS_ID_TOKEN_REQUEST_URL:-\}"/);
+  // Abgeben: schreibt, nimmt den Diff nur aus den Vorschlagsaufträgen (Testergebnis nur als Auswahl), ruft nur das Skript
+  expect(J.abgeben).toMatch(/contents: write/);
+  expect(J.abgeben).toMatch(/run: node scripts\/ki-korrektur-ablauf\.mjs abgeben\s*$/);
+  // jeder Auftrag hat eine Zeitgrenze
+  for (const [n, t] of Object.entries(J)) expect(t, n).toMatch(/timeout-minutes: \d+/);
   // keine Geheimnisse, kein Environment-Zugang, keine Ausdrücke aus Eingaben direkt in Befehlen (Skriptinjektion)
   expect(wf).not.toMatch(/secrets\./);
   expect(wf).not.toMatch(/environment:/);
-  // Befehlszeilen (run: … und eingerückte Fortsetzungen von „run: |“) – Eingaben dürfen nur über env hinein
   const befehle = [];
   let block = -1;
   for (const l of wf.split("\n")) {
@@ -63,12 +96,20 @@ test("Ablauf: oben keine Rechte; Probe nur lesen; Code-Auftrag nur lesen + Nachw
       if (/\|\s*$/.test(m[3])) block = m[1].length + (m[2] ? 2 : 0);
     }
   }
-  expect(befehle.length).toBeGreaterThan(8);
-  for (const z of befehle) expect(z).not.toMatch(/\$\{\{\s*(inputs|github\.event|needs|steps)/);
+  expect(befehle.length).toBeGreaterThan(20);
+  for (const z of befehle) expect(z).not.toMatch(/\$\{\{/);
   // nie zusammenführen, genehmigen, auf main schieben, Regeln ändern
   expect(wf + readFileSync(new URL("../scripts/ki-korrektur-ablauf.mjs", import.meta.url), "utf8")).not.toMatch(/\/merge\b|\/reviews|APPROVE|push origin main|:refs\/heads\/main|branches\/main\/protection|\/rulesets/);
   expect(wf).toMatch(/cancel-in-progress: false/);
-  expect(wf).toMatch(/timeout-minutes: 40/);
+  // Die isolierte Umgebung: Benutzer ohne Gruppen/sudo, Netz nach außen und Namensauflösung gesperrt, runner-Heim abgeschottet
+  const u = readFileSync(new URL("../scripts/ki-testumgebung.sh", import.meta.url), "utf8");
+  expect(u).toMatch(/useradd [^\n]*--shell \/usr\/sbin\/nologin --user-group kitest/);
+  expect(u).toMatch(/--uid-owner kitest ! -o lo -j REJECT/);
+  expect(u).toMatch(/--uid-owner kitest -p udp --dport 53 -j REJECT/);
+  expect(u).toMatch(/sudo chmod 700 "\$HOME"/);
+  expect(u).toMatch(/test "\$\(id -Gn kitest\)" = "kitest"/);
+  expect(u).toMatch(/sudo -l -U kitest 2>&1 \| grep -q "not allowed"/);
+  expect(u.indexOf("npm ci")).toBeLessThan(u.indexOf("useradd"));
 });
 
 test("Wartung: alle Abläufe nutzen aktuelle Bausteine (Node 24) – checkout@v5, setup-node@v5, upload-artifact@v6", () => {
@@ -109,24 +150,21 @@ test("OIDC-Abruf im Ablauf: Empfänger wird mitgegeben; ohne id-token-Recht kein
   expect(await githubOidc("vivalink-ki", { env: {}, fetchFn: a.fetchFn })()).toBe(null);
 });
 
-test("Abgeben: Patch auf neuem Zweig ki/korrektur-*, Entwurfs-PR gegen main, Tests per workflow_dispatch, Meldung – nie main", async () => {
-  // echtes Git in einem leeren Übungs-Repository (kein Netz): „origin“ ist ein lokales Bare-Repository
+/* Übungs-Repository mit lokalem „origin“ (kein Netz) */
+function uebungsRepo() {
   const d = mkdtempSync(join(tmpdir(), "ki-ablauf-"));
   const g = (cwd, ...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "init.defaultBranch=main", ...a], { cwd, encoding: "utf8" });
   g(d, "init", "-q", "--bare", "origin.git");
   g(d, "init", "-q", "w");
   const w = join(d, "w");
-  writeFileSync(join(w, "a.js"), "let a = 1;\n");
+  mkdirSync(join(w, "docs"));
+  mkdirSync(join(w, ".github"));
+  writeFileSync(join(w, "docs/a.md"), "eins\n");
+  writeFileSync(join(w, ".github/x.yml"), "a: 1\n");
   g(w, "add", "-A");
   g(w, "commit", "-q", "-m", "basis");
   g(w, "remote", "add", "origin", join(d, "origin.git"));
   g(w, "push", "-q", "origin", "main");
-  g(w, "checkout", "-q", "-b", "tmp");
-  writeFileSync(join(w, "a.js"), "let a = 2;\n");
-  g(w, "commit", "-q", "-am", "KI-Korrektur s-1");
-  const patch = g(w, "format-patch", "-1", "--stdout", "HEAD");
-  g(w, "checkout", "-q", "main");
-  g(w, "branch", "-q", "-D", "tmp");
   const git = (args) => {
     try {
       return { ok: true, out: g(w, ...args) };
@@ -134,49 +172,78 @@ test("Abgeben: Patch auf neuem Zweig ki/korrektur-*, Entwurfs-PR gegen main, Tes
       return { ok: false, out: String(e.stderr || e) };
     }
   };
+  return { d, w, g, git };
+}
+const docAenderung = "--- a/docs/a.md\n+++ b/docs/a.md\n@@ -1 +1 @@\n-eins\n+zwei\n";
+
+test("Abgeben: Diff aus dem Vorschlagsauftrag wird erneut geprüft, nur per git apply eingespielt, Zweig ki/korrektur-*, Entwurfs-PR, Tests, Meldung – nie main", async () => {
+  const { d, w, g, git } = uebungsRepo();
   const a = api({ "POST https://api.github.com/repos/vivalink-management/vivalink-ai/pulls": { status: 201, j: { number: 99, html_url: "https://github.com/x/pull/99" } }, "/actions/workflows/tests.yml/dispatches": { status: 204, j: null }, "/technik/ergebnis": { status: 200, j: { ok: true } } });
-  const bericht = { ergebnis: "korrektur_bereit", zweig: "ki/korrektur-s-1", ursache: "Zahl falsch", prText: "## Vorschlag", patch, stoerung: { id: "s-1", fehlerkennung: "x" }, kiAufrufe: 2, neurons: 900, versuche: [{ nr: 1, ok: true }] };
-  const A = await abgeben({ bericht, env: ENV, fetchFn: a.fetchFn, git, oidc: async () => "n", auftrag: "t1" });
+  const bericht = { ergebnis: "korrektur_bereit", zweig: "ki/korrektur-s-1", ursache: "Zahl falsch", prText: "## Vorschlag", diff: docAenderung, commitNachricht: "KI-Korrektur s-1", stoerung: { id: "s-1", fehlerkennung: "x" }, kiAufrufe: 2, neurons: 900, versuche: [{ nr: 1, ok: true }] };
+  const A = await abgeben({ bericht, env: ENV, fetchFn: a.fetchFn, git, cwd: w, oidc: async () => "n", auftrag: "t1" });
   expect(A.schritte.every((s) => s[1])).toBe(true);
+  expect(A.schritte.map((s) => s[0])).toContain("Vorschlag erneut geprüft und eingespielt (ohne Ausführung)");
+  expect(A.schritte.map((s) => s[0])).toContain("genau die geprüften Dateien geändert");
   expect(A.pr).toEqual({ nummer: 99, url: "https://github.com/x/pull/99" });
-  // Zweig liegt im „origin“, main unverändert
-  expect(g(d + "/origin.git", "show", "ki/korrektur-s-1:a.js")).toBe("let a = 2;\n");
-  expect(g(d + "/origin.git", "show", "main:a.js")).toBe("let a = 1;\n");
+  expect(g(d + "/origin.git", "show", "ki/korrektur-s-1:docs/a.md")).toBe("zwei\n");
+  expect(g(d + "/origin.git", "show", "main:docs/a.md")).toBe("eins\n");
+  expect(g(d + "/origin.git", "log", "-1", "--format=%an %s", "ki/korrektur-s-1")).toBe("vivalink-ki-korrektur KI-Korrektur s-1\n");
   const pr = a.aufrufe.find((x) => x.url.endsWith("/pulls"));
   expect(pr.body).toMatchObject({ head: "ki/korrektur-s-1", base: "main", draft: true });
   expect(a.aufrufe.find((x) => x.url.includes("dispatches")).body).toEqual({ ref: "ki/korrektur-s-1" });
   const m = a.aufrufe.find((x) => x.url.includes("technik/ergebnis"));
   expect(m.body).toMatchObject({ id: "t1", ergebnis: "korrektur_bereit", pr: "https://github.com/x/pull/99", kiAufrufe: 2, neurons: 900 });
-  expect(JSON.stringify(m.body)).not.toContain("let a"); // keine Codeausschnitte an den Agenten
+  expect(JSON.stringify(m.body)).not.toContain("zwei"); // keine Codeausschnitte an den Agenten
   expect(a.aufrufe.some((x) => /merge|reviews/.test(x.url))).toBe(false);
   expect(zusammenfassung(bericht, A)).toContain("nur Entwurf");
   rmSync(d, { recursive: true, force: true });
 });
 
-test("Abgeben: falscher Zweigname oder fehlender Patch → nichts übertragen; PR-Recht fehlt → Vergleichslink; Fehlschlag wird nur gemeldet", async () => {
-  for (const z of ["main", "ki/korrektur-../main", "feature/x", "ki/korrektur-A"]) {
+test("Abgeben: gefährlicher Diff (Ablaufdatei, Löschung) wird auch hier abgelehnt; schmutziges Verzeichnis, falscher Zweigname, fehlender Vorschlag → nichts übertragen", async () => {
+  const { d, w, g, git } = uebungsRepo();
+  for (const diff of ["--- a/.github/x.yml\n+++ b/.github/x.yml\n@@ -1 +1 @@\n-a: 1\n+a: 2\n", "--- a/docs/a.md\n+++ /dev/null\n@@ -1 +0,0 @@\n-eins\n", "--- a/docs/a.md\n+++ b/docs/a.md\n@@ -1 +1 @@\n-eins\n+zwei\n--- a/.github/x.yml\n+++ b/docs/a.md\n@@ -1 +1 @@\n-a: 1\n+a: 2\n"]) {
+    git(["checkout", "-q", "main"]);
+    git(["branch", "-q", "-D", "ki/korrektur-s-9"]);
     const a = api();
+    const A = await abgeben({ bericht: { ergebnis: "korrektur_bereit", zweig: "ki/korrektur-s-9", diff, stoerung: { id: "s" } }, env: { ...ENV, AGENT_URL: "" }, fetchFn: a.fetchFn, git, cwd: w });
+    expect(A.zweig).toBe(null);
+    expect(A.schritte.at(-1)[1]).toBe(false);
+    expect(a.aufrufe).toEqual([]);
+    expect(g(w, "status", "--porcelain")).toBe("");
+  }
+  expect(g(d + "/origin.git", "branch", "--list")).toBe("* main\n");
+  // schmutziges Arbeitsverzeichnis (z. B. eingeschleuste Datei) → abgebrochen
+  git(["checkout", "-q", "main"]);
+  writeFileSync(join(w, "docs/fremd.md"), "x\n");
+  let A = await abgeben({ bericht: { ergebnis: "korrektur_bereit", zweig: "ki/korrektur-s-8", diff: docAenderung, stoerung: { id: "s" } }, env: { ...ENV, AGENT_URL: "" }, fetchFn: api().fetchFn, git, cwd: w });
+  expect(A.schritte).toEqual([["Arbeitsverzeichnis sauber", false]]);
+  rmSync(join(w, "docs/fremd.md"));
+  for (const z of ["main", "ki/korrektur-../main", "feature/x", "ki/korrektur-A"]) {
     const pushes = [];
-    const A = await abgeben({ bericht: { ergebnis: "korrektur_bereit", zweig: z, patch: "From x", stoerung: { id: "s" } }, env: { ...ENV, AGENT_URL: "" }, fetchFn: a.fetchFn, git: (x) => (pushes.push(x), { ok: true }) });
+    A = await abgeben({ bericht: { ergebnis: "korrektur_bereit", zweig: z, diff: docAenderung, stoerung: { id: "s" } }, env: { ...ENV, AGENT_URL: "" }, fetchFn: api().fetchFn, git: (x) => (pushes.push(x), { ok: true, out: "" }) });
     expect(pushes).toEqual([]);
     expect(A.zweig).toBe(null);
     expect(ZWEIG_RE.test(z)).toBe(false);
   }
-  let a = api();
-  let A = await abgeben({ bericht: { ergebnis: "korrektur_bereit", zweig: "ki/korrektur-s-2", stoerung: { id: "s" } }, env: { ...ENV, AGENT_URL: "" }, fetchFn: a.fetchFn, git: () => ({ ok: true }) });
-  expect(A.schritte).toEqual([["Patch vorhanden", false]]);
-  a = api({ "/pulls": { status: 403, j: { message: "GitHub Actions is not permitted to create or approve pull requests." } }, dispatches: { status: 204, j: null } });
-  A = await abgeben({ bericht: { ergebnis: "korrektur_bereit", zweig: "ki/korrektur-s-3", patch: "From abc\n", prText: "x", stoerung: { id: "s", fehlerkennung: "x" } }, env: { ...ENV, AGENT_URL: "" }, fetchFn: a.fetchFn, git: () => ({ ok: true }) });
+  A = await abgeben({ bericht: { ergebnis: "korrektur_bereit", zweig: "ki/korrektur-s-2", patch: "From x", stoerung: { id: "s" } }, env: { ...ENV, AGENT_URL: "" }, fetchFn: api().fetchFn, git: () => ({ ok: true, out: "" }) });
+  expect(A.schritte).toEqual([["Vorschlag vorhanden", false]]); // ein Patch aus dem Testauftrag wird nicht mehr angenommen
+  rmSync(d, { recursive: true, force: true });
+});
+
+test("Abgeben: PR-Recht fehlt → Vergleichslink; Fehlschlag wird nur gemeldet", async () => {
+  const { d, w, git } = uebungsRepo();
+  let a = api({ "/pulls": { status: 403, j: { message: "GitHub Actions is not permitted to create or approve pull requests." } }, dispatches: { status: 204, j: null } });
+  let A = await abgeben({ bericht: { ergebnis: "korrektur_bereit", zweig: "ki/korrektur-s-3", diff: docAenderung, prText: "x", stoerung: { id: "s", fehlerkennung: "x" } }, env: { ...ENV, AGENT_URL: "" }, fetchFn: a.fetchFn, git, cwd: w });
   expect(A.pr).toBe(null);
   expect(A.vergleich).toBe("https://github.com/vivalink-management/vivalink-ai/compare/main...ki/korrektur-s-3");
   expect(A.schritte.find((s) => s[0] === "Entwurfs-Pull-Request")[2]).toMatch(/Einstellung/);
-  // fehlgeschlagen: kein Git, keine PR, nur Meldung
   a = api({ "/technik/ergebnis": { status: 200, j: { ok: true } } });
   const gits = [];
   A = await abgeben({ bericht: { ergebnis: "fehlgeschlagen", stoerung: { id: "s" }, versuche: [] }, env: ENV, fetchFn: a.fetchFn, git: (x) => (gits.push(x), { ok: true }), oidc: async () => "n" });
   expect(gits).toEqual([]);
   expect(a.aufrufe.map((x) => x.url)).toEqual([ENV.AGENT_URL + "/v1/agent/technik/ergebnis"]);
   expect(A.gemeldet).toBe(true);
+  rmSync(d, { recursive: true, force: true });
 });
 
 test("Vorgeschlagener Code läuft ohne Zugänge des Ablaufs (Token, OIDC-Abruf, Laufzeit-Token entfernt)", () => {
@@ -185,6 +252,7 @@ test("Vorgeschlagener Code läuft ohne Zugänge des Ablaufs (Token, OIDC-Abruf, 
   for (const k of ["GITHUB_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_URL", "ACTIONS_ID_TOKEN_REQUEST_TOKEN", "ACTIONS_RUNTIME_TOKEN"]) expect(OHNE_ZUGANG).toContain(k);
   const k = readFileSync(new URL("../scripts/ki-korrektur.mjs", import.meta.url), "utf8");
   expect(k).toMatch(/"--reporter=line"\], \{ cwd, env: \{ \.\.\.env, PW_EIGENER_SERVER: "1" \}, timeout: testZeitMs \}/);
+  // ab 2.48 zusätzlich: im Ablauf läuft der Code als eigener Benutzer mit leerer Umgebung (siehe Test „technische Trennung“)
 });
 
 test("Wartung: Erinnerung, wenn das KI-Bereitstellungstoken in ≤ 30 Tagen abläuft – ohne etwas zu verlängern", async () => {

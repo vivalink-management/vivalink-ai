@@ -5,9 +5,16 @@
 Alles Neue ist standardmäßig **aus** und wird erst mit ausdrücklicher Freigabe des Gründers wirksam. Keine neuen Kosten.
 
 - **Geschützter Korrekturablauf in GitHub Actions** (`.github/workflows/ki-korrektur.yml`):
-  - Analyse → Korrektur → isolierte Anwendung → Tests → Bewertung → höchstens 2 Überarbeitungen → Entwurfs-Pull-Request.
-  - Zwei Aufgaben: `korrektur` führt KI-erzeugten Code nur mit Leserechten aus (Unterprozesse ohne Zugangsdaten);
-    `abgeben` schreibt, führt aber keinen erzeugten Code aus und pusht nur Zweige `ki/korrektur-*`.
+  - Analyse → Korrektur → isolierte Anwendung → Tests → Bewertung → höchstens 1 Überarbeitung → Entwurfs-Pull-Request.
+  - **Sicherheitsprüfung vor der Aktivierung (nachgeschärft):** KI-erzeugter Code läuft nur noch in eigenen Testaufträgen
+    ohne jedes Recht (`permissions: {}`), ohne OIDC-Nachweis und Token. Er läuft als Benutzer `kitest` ohne `sudo`,
+    ohne Gruppen und ohne Netz nach außen.
+    KI-Aufrufe (`vorschlag1/2`) und Schreiben (`abgeben`) führen keinen erzeugten Code aus. `abgeben` nimmt den Diff aus
+    dem Vorschlagsauftrag und prüft ihn erneut. Die Isolationsprüfung läuft bei jedem Pull Request, der den Ablauf ändert.
+  - Strengerer Diff-Leser: Löschen, Umbenennen, Rechte, Binärdaten und abweichende Pfade werden abgelehnt. Bestehende Tests
+    dürfen nur ergänzt werden. Sicherheitsmechanismen, Prüfverfahren, Abläufe und Berechtigungsregeln sind gesperrt.
+    Angewendet wird nur eine kanonische Fassung.
+  - `abgeben` pusht nur Zweige `ki/korrektur-*`.
   - Kein Push auf `main`, kein Merge, keine Genehmigung, keine Änderung an Regelwerk oder Berechtigungen.
   - Erforderliche Prüfungen werden auf dem Zweig ausdrücklich gestartet (`tests.yml` per `workflow_dispatch`).
   - Harte Grenzen: höchstens 3 Läufe je Tag, 40 Minuten je Lauf, 6 KI-Aufrufe und 2400 Neuronen je Tag.

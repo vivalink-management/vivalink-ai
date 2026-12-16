@@ -1,10 +1,21 @@
 # Geschützter Korrekturablauf ohne Claude (ab 2.48) – VORBEREITET, standardmäßig AUS.
 #
 # Was er tut: Eine technische Störung (manuelle Eingabe oder nächste Störung vom Hintergrund-Agenten) wird analysiert
-# (scripts/ki-analyse.mjs), der EIGENE KI-Worker (Workers AI, kostenloses Kontingent) schlägt eine Korrektur vor, die in
-# einem isolierten Arbeitsverzeichnis geprüft und getestet wird (höchstens 1 Überarbeitung). Bei Erfolg: Zweig
-# ki/korrektur-<id> + ENTWURFS-Pull-Request mit Testergebnissen und Begründung. Die volle Testsuite (tests.yml) wird auf dem
-# Zweig gestartet; der Pflicht-Check „test“ landet damit auf dem Pull Request.
+# (scripts/ki-analyse.mjs), der EIGENE KI-Worker (Workers AI, kostenloses Kontingent) schlägt eine Korrektur vor, die
+# geprüft und isoliert getestet wird (höchstens 1 Überarbeitung). Bei Erfolg: Zweig ki/korrektur-<id> + ENTWURFS-Pull-
+# Request mit Testergebnissen und Begründung. Die volle Testsuite (tests.yml) wird auf dem Zweig gestartet.
+#
+# Technische Trennung (Sicherheitsprüfung vor der Aktivierung, 2.48):
+#   vorschlag1/2 – KI-Aufruf mit OIDC-Nachweis; führt KEINEN vorgeschlagenen Code aus (nur Textprüfung, git apply --check).
+#   test1/2      – führt vorgeschlagenen Code aus: permissions: {} (Token ohne jedes Recht), kein Nachweis, kein Token in
+#                  der Umgebung, anonymer Klon statt actions/checkout, Code läuft als Benutzer kitest ohne sudo, ohne
+#                  Gruppen, ohne Netz nach außen (scripts/ki-testumgebung.sh). Sein Ergebnis gilt als ungeprüft.
+#   abgeben      – nimmt den Diff aus dem Vorschlagsauftrag (nie aus dem Test), prüft ihn erneut, spielt ihn nur mit
+#                  git apply ein (nichts ausführen) und legt Zweig + Entwurfs-PR an.
+#   sicherheitspruefung – prüft bei jedem Pull Request, der den Ablauf ändert, dass die Isolation wirklich hält
+#                  (scripts/ki-isolationspruefung.mjs) und dass Tests darin laufen.
+# Gesperrt für KI-Vorschläge (scripts/ki-korrektur.mjs): Abläufe, Skripte, Prüfverfahren, Sicherheits- und
+# Berechtigungsregeln, Konfiguration; bestehende Tests dürfen nur ergänzt werden. Grüne Tests gelten nicht als Nachweis.
 #
 # Was er NIE tut: auf main schreiben (Regelwerk main-schutz bleibt unberührt), zusammenführen, genehmigen, veröffentlichen,
 # Abläufe oder Berechtigungen ändern (das GITHUB_TOKEN darf .github/workflows grundsätzlich nicht ändern).
@@ -16,7 +27,7 @@
 # „Allow GitHub Actions to create and approve pull requests“ (sonst nur Zweig + Vergleichslink).
 # Zugang: kein gespeichertes Geheimnis. KI-Worker und Agent prüfen einen kurzlebigen GitHub-OIDC-Nachweis
 # (dieses Repository, Zweig main, genau diese Datei, Ereignis workflow_dispatch/schedule, einmal verwendbar).
-# Kosten: öffentliche Repositories → Actions-Minuten kostenlos; trotzdem höchstens 3 Läufe/Tag, 40 Min. je Lauf,
+# Kosten: öffentliche Repositories → Actions-Minuten kostenlos; trotzdem höchstens 3 Läufe/Tag, je Auftrag Zeitgrenzen,
 # nie zwei gleichzeitig. KI: eigenes Teilbudget im KI-Worker (≤ 2.400 Neurons, ≤ 6 Aufrufe je Tag).
 name: KI-Korrektur (geschützt)
 
@@ -24,11 +35,11 @@ on:
   workflow_dispatch:
     inputs:
       modus:
-        description: "probe = nur Analyse (keine KI, nichts geschrieben) · korrektur = KI-Vorschlag, Tests, Entwurfs-PR"
+        description: "probe = nur Analyse · sicherheitspruefung = Isolation prüfen (keine KI) · korrektur = KI-Vorschlag, Tests, Entwurfs-PR"
         required: true
         default: "probe"
         type: choice
-        options: [probe, korrektur]
+        options: [probe, sicherheitspruefung, korrektur]
       quelle:
         description: "eingabe = Störung unten · agent = nächste technische Störung vom Hintergrund-Agenten"
         required: true
@@ -45,11 +56,16 @@ on:
         default: ""
   schedule:
     - cron: "43 4 * * *" # täglich; wirkt nur mit KI_KORREKTUR=1 und KI_KORREKTUR_AUTO=1
+  pull_request:
+    paths:
+      - ".github/workflows/ki-korrektur.yml"
+      - "scripts/ki-*"
+      - "playwright.config.mjs"
 
 permissions: {}
 
 concurrency:
-  group: ki-korrektur
+  group: ki-korrektur-${{ github.event_name == 'pull_request' && github.ref || 'haupt' }}
   cancel-in-progress: false
 
 jobs:
@@ -76,15 +92,53 @@ jobs:
           node scripts/ki-reparatur.mjs --stoerung ki-stoerung.json --bericht ki-korrektur-bericht.json --probe
           node -e 'const b=require("./ki-korrektur-bericht.json");const s=["## KI-Korrektur – Probe: "+b.ergebnis,"","Kandidaten: "+(b.analyse?b.analyse.kandidaten.map(k=>k.datei).join(", "):"–"),"Tests: "+(b.analyse?b.analyse.tests.join(", "):"–"),"Ausschnitt: "+(b.analyse?b.analyse.ausschnitte.zeichen:0)+" Zeichen, "+(b.analyse?b.analyse.ausschnitte.geschwaerzt:0)+" Schwärzungen"].join("\n");require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY,s+"\n");console.log(s)'
 
-  # Auftrag 1: Analyse, KI-Vorschlag, Prüfung und Tests – NUR Leserecht. Vorgeschlagener Code läuft hier, aber ohne
-  # Schreibrecht und ohne Zugangsdaten in seiner Umgebung (scripts/ki-korrektur.mjs: umgebungOhneZugang).
-  korrektur:
+  # Sicherheitsprüfung der Isolation: läuft bei jedem Pull Request, der den Ablauf ändert, und auf Wunsch manuell.
+  # Keine KI, kein Schreiben. Spielt „bösartigen generierten Code“ und erwartet, dass jeder Zugriff scheitert.
+  sicherheitspruefung:
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.modus == 'sicherheitspruefung')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions: {}
+    steps:
+      - name: Anonymer Klon (kein Token, keine gespeicherte Anmeldung)
+        env:
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: |
+          git init -q . && git remote add origin "https://github.com/$REPO"
+          git -c credential.helper= fetch -q --depth 1 origin "$SHA" && git checkout -q FETCH_HEAD
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Kein Nachweis und kein Token in diesem Auftrag
+        run: test -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" && test -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" && test -z "${GITHUB_TOKEN:-}"
+      - name: Isolierte Testumgebung einrichten
+        timeout-minutes: 15
+        run: bash scripts/ki-testumgebung.sh
+      - name: Isolationsprüfung als Testbenutzer (jeder Zugriff muss scheitern)
+        run: |
+          NODEBIN="$(dirname "$(command -v node)")"
+          cd /srv/ki-test
+          sudo -u kitest -H -- env -i PATH="$NODEBIN:/usr/bin:/bin" HOME=/home/kitest \
+            node scripts/ki-isolationspruefung.mjs --dateien "$GITHUB_OUTPUT,$GITHUB_ENV,$GITHUB_PATH,$GITHUB_STEP_SUMMARY" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Funktionsprobe (Beispielvorschlag wird als Testbenutzer angewendet und getestet)
+        run: |
+          NODEBIN="$(dirname "$(command -v node)")"
+          node scripts/ki-isolationspruefung.mjs --beispiel > beispiel.json
+          sudo install -m 644 beispiel.json /srv/ki-ein/zustand.json
+          cd /srv/ki-test
+          sudo -u kitest -H -- env -i PATH="$NODEBIN:/usr/bin:/bin" HOME=/home/kitest CI=1 PLAYWRIGHT_BROWSERS_PATH=/opt/ki-pw \
+            node scripts/ki-reparatur.mjs testen --zustand /srv/ki-ein/zustand.json --aus /srv/ki-aus/test.json
+          node -e 'const t=JSON.parse(require("fs").readFileSync("/srv/ki-aus/test.json","utf8"));const s=t.schritte.map(x=>(x[1]?"✓ ":"✗ ")+x[0]+(x[2]?" – "+x[2]:"")).join("\n");console.log(s);require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY,"\n### Funktionsprobe\n"+s+"\n");process.exit(t.ok===true?0:1)'
+
+  # Auftrag „vorschlag1“: Tagesgrenze, Störung, Analyse, KI-Vorschlag, Prüfung. Führt KEINEN vorgeschlagenen Code aus.
+  vorschlag1:
     if: >-
       github.ref == 'refs/heads/main' && vars.KI_KORREKTUR == '1' &&
       ((github.event_name == 'workflow_dispatch' && inputs.modus == 'korrektur') ||
        (github.event_name == 'schedule' && vars.KI_KORREKTUR_AUTO == '1'))
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 10
     permissions:
       contents: read
       actions: read # eigene Läufe zählen (Tagesgrenze)
@@ -92,7 +146,9 @@ jobs:
     outputs:
       weiter: ${{ steps.stoerung.outputs.weiter }}
       auftrag: ${{ steps.stoerung.outputs.auftrag }}
-      bericht: ${{ steps.uebergabe.outputs.bericht }}
+      zustand: ${{ steps.vorschlag.outputs.zustand }}
+      testen: ${{ steps.vorschlag.outputs.testen }}
+      ende: ${{ steps.vorschlag.outputs.ende }}
     env:
       KI_URL: https://vivalink-ki.hidden-art-0326.workers.dev/v1/ki/code
       AGENT_URL: https://vivalink-agent.hidden-art-0326.workers.dev
@@ -104,7 +160,6 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-          cache: npm
       - name: Tagesgrenze (höchstens 3 Läufe)
         run: node scripts/ki-korrektur-ablauf.mjs tageslimit
       - name: Störung bestimmen
@@ -114,28 +169,126 @@ jobs:
           KK_FEHLERKENNUNG: ${{ inputs.fehlerkennung }}
           KK_BESCHREIBUNG: ${{ inputs.beschreibung }}
         run: node scripts/ki-korrektur-ablauf.mjs stoerung
-      - name: Abhängigkeiten und Browser (für die Tests im isolierten Verzeichnis)
+      - name: Analyse und KI-Vorschlag (ohne Ausführung)
+        id: vorschlag
         if: steps.stoerung.outputs.weiter == '1'
-        timeout-minutes: 12
+        timeout-minutes: 6
         run: |
-          npm ci
-          printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' | sudo tee /etc/apt/apt.conf.d/80-vl-netz
-          npx playwright install --with-deps chromium
-      - name: Korrekturkreislauf (Analyse → KI → Prüfung → Tests, höchstens 1 Überarbeitung)
-        if: steps.stoerung.outputs.weiter == '1'
-        timeout-minutes: 27
-        continue-on-error: true
-        run: node scripts/ki-reparatur.mjs --stoerung ki-stoerung.json --bericht ki-korrektur-bericht.json
-      - name: Übergabe an Auftrag 2 (Bericht mit Patch, kein ausführbarer Schritt)
-        id: uebergabe
-        if: always() && steps.stoerung.outputs.weiter == '1'
-        run: node scripts/ki-korrektur-ablauf.mjs uebergabe
+          node scripts/ki-reparatur.mjs vorschlagen --stoerung ki-stoerung.json --aus "$RUNNER_TEMP/zustand.json"
+          node scripts/ki-korrektur-ablauf.mjs zustand "$RUNNER_TEMP/zustand.json"
 
-  # Auftrag 2: Schreiben – Zweig ki/korrektur-*, Entwurfs-PR, Tests starten, Meldung. Führt KEINEN vorgeschlagenen Code
-  # aus (Patch wird nur mit git am angewendet). main bleibt durch main-schutz gesperrt; nichts wird zusammengeführt.
+  # Auftrag „test1“: hier läuft vorgeschlagener Code – ohne jedes Recht, als Benutzer kitest ohne Netz.
+  test1:
+    needs: vorschlag1
+    if: needs.vorschlag1.outputs.testen == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions: {}
+    outputs:
+      ergebnis: ${{ steps.test.outputs.ergebnis }}
+    steps:
+      - name: Anonymer Klon (kein Token, keine gespeicherte Anmeldung)
+        env:
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          git init -q . && git remote add origin "https://github.com/$REPO"
+          git -c credential.helper= fetch -q --depth 1 origin "$SHA" && git checkout -q FETCH_HEAD
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Isolierte Testumgebung einrichten
+        timeout-minutes: 15
+        run: bash scripts/ki-testumgebung.sh
+      - name: Vorschlag als Testbenutzer anwenden und testen
+        id: test
+        timeout-minutes: 13
+        env:
+          KK_ZUSTAND: ${{ needs.vorschlag1.outputs.zustand }}
+        run: |
+          NODEBIN="$(dirname "$(command -v node)")"
+          node scripts/ki-korrektur-ablauf.mjs eingabe KK_ZUSTAND zustand.json
+          sudo install -m 644 zustand.json /srv/ki-ein/zustand.json
+          cd /srv/ki-test
+          sudo -u kitest -H -- env -i PATH="$NODEBIN:/usr/bin:/bin" HOME=/home/kitest CI=1 PLAYWRIGHT_BROWSERS_PATH=/opt/ki-pw \
+            node scripts/ki-reparatur.mjs testen --zustand /srv/ki-ein/zustand.json --aus /srv/ki-aus/test.json || true
+          printf 'ergebnis=%s\n' "$(head -c 60000 /srv/ki-aus/test.json 2>/dev/null | base64 -w0)" >> "$GITHUB_OUTPUT"
+
+  # Auftrag „vorschlag2“: wertet test1 aus (ungeprüfte Angabe) und überarbeitet höchstens einmal. Kein fremder Code.
+  vorschlag2:
+    needs: [vorschlag1, test1]
+    if: always() && needs.vorschlag1.outputs.weiter == '1' && needs.vorschlag1.outputs.ende == '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      zustand: ${{ steps.vorschlag.outputs.zustand }}
+      testen: ${{ steps.vorschlag.outputs.testen }}
+    env:
+      KI_URL: https://vivalink-ki.hidden-art-0326.workers.dev/v1/ki/code
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Testergebnis auswerten, ggf. überarbeiten (ohne Ausführung)
+        id: vorschlag
+        timeout-minutes: 6
+        env:
+          KK_ZUSTAND: ${{ needs.vorschlag1.outputs.zustand }}
+          KK_TEST: ${{ needs.test1.outputs.ergebnis }}
+        run: |
+          node scripts/ki-korrektur-ablauf.mjs eingabe KK_ZUSTAND "$RUNNER_TEMP/z1.json"
+          node scripts/ki-korrektur-ablauf.mjs eingabe KK_TEST "$RUNNER_TEMP/t1.json"
+          node scripts/ki-reparatur.mjs vorschlagen --zustand "$RUNNER_TEMP/z1.json" --test "$RUNNER_TEMP/t1.json" --aus "$RUNNER_TEMP/z2.json"
+          node scripts/ki-korrektur-ablauf.mjs zustand "$RUNNER_TEMP/z2.json"
+
+  test2:
+    needs: vorschlag2
+    if: always() && needs.vorschlag2.outputs.testen == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions: {}
+    outputs:
+      ergebnis: ${{ steps.test.outputs.ergebnis }}
+    steps:
+      - name: Anonymer Klon (kein Token, keine gespeicherte Anmeldung)
+        env:
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          git init -q . && git remote add origin "https://github.com/$REPO"
+          git -c credential.helper= fetch -q --depth 1 origin "$SHA" && git checkout -q FETCH_HEAD
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Isolierte Testumgebung einrichten
+        timeout-minutes: 15
+        run: bash scripts/ki-testumgebung.sh
+      - name: Überarbeiteten Vorschlag als Testbenutzer anwenden und testen
+        id: test
+        timeout-minutes: 13
+        env:
+          KK_ZUSTAND: ${{ needs.vorschlag2.outputs.zustand }}
+        run: |
+          NODEBIN="$(dirname "$(command -v node)")"
+          node scripts/ki-korrektur-ablauf.mjs eingabe KK_ZUSTAND zustand.json
+          sudo install -m 644 zustand.json /srv/ki-ein/zustand.json
+          cd /srv/ki-test
+          sudo -u kitest -H -- env -i PATH="$NODEBIN:/usr/bin:/bin" HOME=/home/kitest CI=1 PLAYWRIGHT_BROWSERS_PATH=/opt/ki-pw \
+            node scripts/ki-reparatur.mjs testen --zustand /srv/ki-ein/zustand.json --aus /srv/ki-aus/test.json || true
+          printf 'ergebnis=%s\n' "$(head -c 60000 /srv/ki-aus/test.json 2>/dev/null | base64 -w0)" >> "$GITHUB_OUTPUT"
+
+  # Auftrag „abgeben“: schreibt – Zweig ki/korrektur-*, Entwurfs-PR, Tests starten, Meldung. Führt KEINEN vorgeschlagenen
+  # Code aus: Der Diff stammt aus dem Vorschlagsauftrag, wird erneut geprüft und nur mit git apply eingespielt.
+  # main bleibt durch main-schutz gesperrt; nichts wird zusammengeführt oder genehmigt.
   abgeben:
-    needs: korrektur
-    if: always() && needs.korrektur.outputs.weiter == '1' && needs.korrektur.outputs.bericht != ''
+    needs: [vorschlag1, test1, vorschlag2, test2]
+    if: always() && needs.vorschlag1.outputs.weiter == '1' && needs.vorschlag1.outputs.zustand != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -151,8 +304,11 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - name: Abgeben (Zweig, Entwurfs-PR, Tests starten, Meldung an den Agenten)
+      - name: Abgeben (erneute Prüfung, Zweig, Entwurfs-PR, Tests starten, Meldung an den Agenten)
         env:
-          KK_AUFTRAG: ${{ needs.korrektur.outputs.auftrag }}
-          KK_BERICHT: ${{ needs.korrektur.outputs.bericht }}
+          KK_AUFTRAG: ${{ needs.vorschlag1.outputs.auftrag }}
+          KK_Z1: ${{ needs.vorschlag1.outputs.zustand }}
+          KK_T1: ${{ needs.test1.outputs.ergebnis }}
+          KK_Z2: ${{ needs.vorschlag2.outputs.zustand }}
+          KK_T2: ${{ needs.test2.outputs.ergebnis }}
         run: node scripts/ki-korrektur-ablauf.mjs abgeben

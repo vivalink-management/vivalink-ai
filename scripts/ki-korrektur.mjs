@@ -15,61 +15,179 @@
        [--tests tests/a.spec.mjs,tests/b.spec.mjs]                       gezielte Tests (sonst nur Syntax- und Datenschutzprüfung)
 */
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdtempSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 
 export const KORREKTUR = Object.freeze({
   maxDateien: 6,
   maxZeilen: 200, // hinzugefügte + entfernte Zeilen
   erlaubt: [/^js\/[\w.-]+\.js$/, /^tests\/[\w.-]+\.spec\.mjs$/, /^server\/agent-[\w-]+\.mjs$/, /^server\/(ki|sync|kpi)-core\.mjs$/, /^docs\/[\w./-]+\.md$/, /^css\/[\w.-]+\.css$/],
+  // Neue Dateien nur als Test oder Dokumentation (neuer Programmcode würde ohnehin nicht geladen: index.html ist gesperrt)
+  neuErlaubt: [/^tests\/[\w.-]+\.spec\.mjs$/, /^docs\/[\w./-]+\.md$/],
   // ausdrücklich gesperrt, auch wenn ein Muster oben passt
-  gesperrt: [/^\.github\//, /wrangler.*\.toml$/, /^server\/.*(secret|token|key)/i, /^docs\/github\//, /^sw\.js$/, /^index\.html$/, /^package(-lock)?\.json$/, /^CLAUDE\.md$/, /^docs\/ENTWICKLUNGSSTAND\.md$/, /^scripts\//, /^supabase\//, /^icons?\//],
+  gesperrt: [
+    /^\.github\//, /wrangler.*\.toml$/, /^server\/.*(secret|token|key)/i, /^docs\/github\//, /^sw\.js$/, /^index\.html$/, /^package(-lock)?\.json$/, /^CLAUDE\.md$/, /^docs\/ENTWICKLUNGSSTAND\.md$/, /^scripts\//, /^supabase\//, /^icons?\//,
+    // ab 2.48 (Sicherheitsprüfung vor Aktivierung): Sicherheitsmechanismen, Prüfverfahren und Berechtigungsregeln darf
+    // eine KI-Korrektur nie selbst ändern – Freigaberegeln (POLICY), Autonomie-Schalter, Ende-zu-Ende-Verschlüsselung,
+    // Schwärzung der Störungsmeldungen, KI-Budget und -Zugang, Agent-Anmeldung, Korrektur-Schnittstelle, OIDC, Tresor,
+    // Recherche (externe Datenübermittlung), E-Mail und Push (Außenwirkung), Testkonfiguration und Sicherheitsdokumentation
+    /^js\/(actions|autonomy|sync|incident)\.js$/,
+    /^server\/(ki-core|agent-core|agent-technik|agent-auftrag|agent-email|agent-push|oidc|vault-core|recherche)\.mjs$/,
+    /^playwright\.config/, /^tests\/(server|testports)\b/, /^docs\/(SELBSTENTWICKLUNG|SICHERHEIT[\w-]*|AUTONOMIE[\w-]*|UNABHAENGIGKEIT)\.md$/i,
+  ],
   // Inhalte, die in einem Vorschlag nie vorkommen dürfen (Sicherheitsabbau, Netz nach außen, Geheimnisse)
   verboten: [
     [/\b(eval|new Function)\s*\(/, "dynamische Codeausführung"],
-    [/\.skip\(|test\.only\(|\.fixme\(/, "Test übersprungen oder eingeschränkt"],
+    [/\.skip\(|test\.only\(|\.fixme\(|\.fail\(|describe\.configure|retries\s*:/, "Test übersprungen oder eingeschränkt"],
     [/innerHTML\s*=(?!=)/, "direktes innerHTML (nur über esc()/sheet())"],
     [/https?:\/\/(?!127\.0\.0\.1|localhost|example\.invalid|[\w.-]*\.test\b)/, "neue externe Adresse"],
     [/(api[_-]?key|secret|passwor[dt]|bearer\s+[a-z0-9])/i, "mögliche Zugangsdaten"],
     [/APP_VERSION\s*=|const VERSION\s*=|SCHEMA\s*=/, "Version oder Datenformat geändert (nur im Veröffentlichungsablauf)"],
     [/CLAUDE_AUS|claudeAus\s*:\s*false|notaus\s*:\s*false/, "Schalter des Gründers verändert"],
+    // ab 2.48: Zugriff auf Umgebung, Prozesse, Dateisystem außerhalb des Programms oder Zugangsdaten des Ablaufs
+    [/process\.env|child_process|node:(fs|os|net|http|https|dgram|worker_threads|vm)\b|\/proc\/|\bsudo\b|ACTIONS_[A-Z_]+|GITHUB_(TOKEN|OUTPUT|ENV|PATH)|\bimport\s*\(|\brequire\s*\(/, "Zugriff auf Umgebung, Prozesse, Dateisystem oder Zugangsdaten"],
   ],
 });
 
+/* Strenges Lesen eines unified diff (ab 2.48 verschärft). Erkannt und abgelehnt wird alles, was am Dateinamen-Abgleich
+   vorbei wirken könnte: Löschen, Umbenennen, Kopieren, Rechteänderung, symbolische Verweise, Binärdaten, abweichende
+   Pfade in „--- a/“ und „+++ b/“. Vorher wurde eine Löschung („+++ /dev/null“) gar nicht als Datei gezählt. */
 export function vorschlagLesen(diff) {
   const D = [];
-  let cur = null;
-  for (const z of String(diff || "").split("\n")) {
-    const m = /^\+\+\+ b\/(.+)$/.exec(z);
-    if (/^diff --git /.test(z)) cur = null;
-    if (/^--- (a\/|\/dev\/null)/.test(z)) continue;
-    if (m) {
-      cur = { datei: m[1].trim(), plus: 0, minus: 0, neu: [] };
-      D.push(cur);
+  const kopf = [];
+  let cur = null,
+    hunk = null,
+    alt = null,
+    neuMode = null;
+  for (const z of String(diff || "").replace(/\r\n/g, "\n").replace(/\n+$/, "").split("\n")) {
+    if (/^diff --git /.test(z)) {
+      cur = hunk = alt = neuMode = null;
       continue;
     }
-    if (!cur || /^@@/.test(z)) continue;
-    if (z.startsWith("+")) cur.plus++, cur.neu.push(z.slice(1));
-    else if (z.startsWith("-")) cur.minus++;
+    const istKopf = /^--- (a\/|\/dev\/null)/.test(z) || /^\+\+\+ (b\/|\/dev\/null)/.test(z);
+    if (cur && hunk && !istKopf && (/^[ +\-\\]/.test(z) || z === "")) {
+      hunk.zeilen.push(z === "" ? " " : z);
+      if (z.startsWith("+")) cur.plus++, cur.neu.push(z.slice(1));
+      else if (z.startsWith("-")) cur.minus++;
+      continue;
+    }
+    let m;
+    if ((m = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(z))) {
+      if (!cur || cur.art === "loeschen") {
+        kopf.push("Abschnitt ohne Dateiangabe");
+        hunk = null;
+      } else cur.hunks.push((hunk = { a: +m[1], b: +m[2], zeilen: [] }));
+      continue;
+    }
+    if ((m = /^--- (?:a\/(.+)|(\/dev\/null))\s*$/.exec(z))) {
+      cur = hunk = null;
+      alt = m[2] ? "/dev/null" : m[1].trim();
+      continue;
+    }
+    if ((m = /^\+\+\+ (?:b\/(.+)|(\/dev\/null))\s*$/.exec(z))) {
+      hunk = null;
+      if (m[2]) {
+        cur = { datei: alt || "?", art: "loeschen", plus: 0, minus: 0, neu: [], hunks: [] };
+        D.push(cur);
+      } else {
+        const d = m[1].trim();
+        cur = { datei: d, art: alt === "/dev/null" ? "neu" : "aendern", plus: 0, minus: 0, neu: [], hunks: [], neuMode };
+        if (alt == null) kopf.push(d + ": Zeile „--- a/…“ fehlt");
+        else if (alt !== "/dev/null" && alt !== d) kopf.push(d + ": Pfad in „--- a/“ weicht ab (" + alt + ")");
+        D.push(cur);
+      }
+      alt = null;
+      continue;
+    }
+    if ((m = /^new file mode (\d+)/.exec(z))) {
+      neuMode = m[1];
+      if (m[1] !== "100644") kopf.push("neue Datei mit Modus " + m[1] + " (nur normale Dateien erlaubt)");
+      continue;
+    }
+    if (/^index [0-9a-f]+\.\.[0-9a-f]+( 100644)?\s*$/.test(z)) continue;
+    if (/^(deleted file mode|old mode|new mode|rename (from|to)|copy (from|to)|similarity index|dissimilarity index|GIT binary patch|Binary files|literal |delta )/.test(z)) {
+      kopf.push("nicht erlaubte Dateioperation: " + z.slice(0, 60));
+      continue;
+    }
+    if (z.trim()) kopf.push("unbekannte Zeile: " + z.slice(0, 40));
   }
+  for (const d of D) if (d.art !== "loeschen" && !d.hunks.length) kopf.push(d.datei + ": keine Änderungsabschnitte");
+  D.kopf = kopf;
   return D;
+}
+
+/* Kanonische Fassung: genau die gelesenen Dateien und Abschnitte, Zeilenzahlen neu berechnet. Angewendet wird NUR diese
+   Fassung, und zwar ohne „--recount“ – so sehen Prüfung und git garantiert dieselben Dateien und Zeilen. (Mit
+   --recount würde git z. B. eine „--- a/…“-Kopfzeile als entfernte Zeile der vorigen Datei lesen.) */
+export function vorschlagNormalisieren(D) {
+  const out = [];
+  for (const d of D) {
+    out.push("diff --git a/" + d.datei + " b/" + d.datei);
+    if (d.art === "neu") out.push("new file mode 100644", "--- /dev/null");
+    else out.push("--- a/" + d.datei);
+    out.push("+++ b/" + d.datei);
+    for (const h of d.hunks) {
+      const z = h.zeilen;
+      const alt = z.filter((x) => x[0] === " " || x[0] === "-").length,
+        neu = z.filter((x) => x[0] === " " || x[0] === "+").length;
+      out.push("@@ -" + (alt ? h.a : Math.max(0, h.a)) + "," + alt + " +" + (neu ? h.b : Math.max(0, h.b)) + "," + neu + " @@", ...z);
+    }
+  }
+  return out.join("\n") + "\n";
 }
 export function pruefeVorschlag(diff) {
   const F = [];
   const D = vorschlagLesen(diff);
   if (!D.length) F.push("kein gültiger Vorschlag (unified diff mit „+++ b/<datei>“ erwartet)");
+  for (const k of D.kopf) F.push(k);
   if (D.length > KORREKTUR.maxDateien) F.push("zu viele Dateien: " + D.length + " (höchstens " + KORREKTUR.maxDateien + ")");
   const zeilen = D.reduce((n, d) => n + d.plus + d.minus, 0);
   if (zeilen > KORREKTUR.maxZeilen) F.push("zu groß: " + zeilen + " geänderte Zeilen (höchstens " + KORREKTUR.maxZeilen + ")");
+  const gesehen = new Set();
   for (const d of D) {
-    if (/(^|\/)\.\.(\/|$)/.test(d.datei)) F.push(d.datei + ": Pfad verlässt das Repository");
+    if (gesehen.has(d.datei)) F.push(d.datei + ": mehrfach im Vorschlag");
+    gesehen.add(d.datei);
+    if (/(^|\/)\.\.?(\/|$)|^\/|\\|\0/.test(d.datei)) F.push(d.datei + ": Pfad verlässt das Repository");
+    else if (d.art === "loeschen") F.push(d.datei + ": Löschen von Dateien ist nicht erlaubt");
     else if (KORREKTUR.gesperrt.some((r) => r.test(d.datei))) F.push(d.datei + ": gesperrter Bereich");
     else if (!KORREKTUR.erlaubt.some((r) => r.test(d.datei))) F.push(d.datei + ": außerhalb des erlaubten Bereichs");
+    else if (d.art === "neu" && !KORREKTUR.neuErlaubt.some((r) => r.test(d.datei))) F.push(d.datei + ": neue Dateien nur als Test oder Dokumentation");
+    // Bestehende Tests dürfen nur ergänzt werden – nie geändert, abgeschwächt oder gelöscht
+    if (d.art === "aendern" && /^tests\//.test(d.datei) && d.minus > 0) F.push(d.datei + ": bestehender Test darf nur ergänzt, nicht geändert werden");
     for (const [re, was] of KORREKTUR.verboten) if (d.neu.some((z) => re.test(z))) F.push(d.datei + ": " + was);
   }
   const testsNeu = D.some((d) => /^tests\//.test(d.datei) && d.plus > 0);
   const code = D.some((d) => /^(js|server)\//.test(d.datei));
   if (code && !testsNeu) F.push("Codeänderung ohne Test (Regressionstest erforderlich)");
-  return { ok: !F.length, fehler: F, dateien: D.map((d) => ({ datei: d.datei, plus: d.plus, minus: d.minus })), zeilen };
+  return { ok: !F.length, fehler: F, dateien: D.map((d) => ({ datei: d.datei, art: d.art, plus: d.plus, minus: d.minus })), zeilen, normal: F.length ? null : vorschlagNormalisieren(D) };
+}
+
+/* Zweite, unabhängige Sicht: Was würde git selbst ändern? (git apply --numstat --summary, ändert nichts). Muss genau der
+   geprüften Dateiliste entsprechen; Löschen, Umbenennen, Rechte- und Modusänderungen sind ausgeschlossen. */
+export function pruefeMitGit(cwd, datei, pruefung) {
+  const r = sh("git", ["apply", "--numstat", "--summary", datei], { cwd });
+  if (!r.ok) return { ok: false, fehler: ["git kann den Vorschlag nicht lesen: " + r.out.slice(-200)] };
+  const F = [];
+  const dateienGit = new Set();
+  for (const z of r.out.split("\n").filter((x) => x.trim())) {
+    const n = /^(\d+|-)\t(\d+|-)\t(.+)$/.exec(z);
+    if (n) {
+      if (n[1] === "-") F.push(n[3] + ": Binärdaten");
+      // gezählt von git selbst: bestehende Tests verlieren keine Zeile
+      const art = (pruefung.dateien.find((d) => d.datei === n[3]) || {}).art;
+      if (/^tests\//.test(n[3]) && art !== "neu" && n[2] !== "0") F.push(n[3] + ": bestehender Test darf nur ergänzt, nicht geändert werden");
+      dateienGit.add(n[3]);
+      continue;
+    }
+    const c = /^ create mode (\d+) (.+)$/.exec(z);
+    if (c && c[1] === "100644") continue;
+    F.push("git meldet nicht erlaubte Operation: " + z.trim().slice(0, 80));
+  }
+  const geprueft = new Set(pruefung.dateien.map((d) => d.datei));
+  for (const d of dateienGit) if (!geprueft.has(d)) F.push(d + ": von git geändert, aber nicht geprüft");
+  for (const d of geprueft) if (!dateienGit.has(d)) F.push(d + ": geprüft, aber von git nicht erkannt");
+  return { ok: !F.length, fehler: F, dateien: [...dateienGit] };
 }
 
 export function sh(cmd, args, opt = {}) {
@@ -89,8 +207,12 @@ export function anwenden(datei, kennung, tests = []) {
   if (!schritt("Arbeitsverzeichnis sauber", sauber.ok && !sauber.out.trim(), sauber.out.trim().slice(0, 200))) return { ok: false, schritte: S };
   const zweig = "ki/korrektur-" + kennung;
   if (!schritt("Zweig " + zweig + " angelegt", sh("git", ["checkout", "-b", zweig]).ok)) return { ok: false, schritte: S };
-  if (!schritt("Vorschlag passt (git apply --check)", sh("git", ["apply", "--check", datei]).ok)) return { ok: false, schritte: S, zweig };
-  schritt("Vorschlag angewendet", sh("git", ["apply", datei]).ok);
+  const normal = join(mkdtempSync(join(tmpdir(), "ki-vorschlag-")), "vorschlag.diff");
+  writeFileSync(normal, p.normal); // nur die geprüfte, kanonische Fassung wird angewendet
+  if (!schritt("Vorschlag passt (git apply --check)", sh("git", ["apply", "--check", normal]).ok)) return { ok: false, schritte: S, zweig };
+  const g = pruefeMitGit(process.cwd(), normal, p);
+  if (!schritt("Gegenprüfung durch git", g.ok, g.fehler.join("; ").slice(0, 300))) return { ok: false, schritte: S, zweig };
+  schritt("Vorschlag angewendet", sh("git", ["apply", normal]).ok);
   const syn = sh("node", ["scripts/check-syntax.mjs"]);
   schritt("Syntaxprüfung", syn.ok, syn.ok ? "" : syn.out.slice(-300));
   const sen = sh("node", ["scripts/check-sensitive.mjs"]);
@@ -126,17 +248,31 @@ export function umgebungOhneZugang(env = process.env) {
 /* Tests im isolierten Verzeichnis dürfen nie einen bereits laufenden Testserver mitbenutzen: Er könnte das
    Hauptverzeichnis ausliefern, dann würde ungeänderter Code geprüft (PW_EIGENER_SERVER). Ist der Port belegt, wird das
    ausdrücklich als Grund genannt statt als Testfehler des Vorschlags. pwConfig nur für Tests des Werkzeugs selbst. */
-export function anwendenIn(cwd, diffText, tests = [], { testZeitMs = 12 * 60e3, diffDatei, pwConfig } = {}) {
+/* Prüfen und Einspielen OHNE etwas auszuführen (nur git apply). Genutzt im isolierten Testauftrag UND – unabhängig
+   davon erneut – im schreibenden Auftrag, der den Vorschlag aus dem vertrauenswürdigen Vorschlagsauftrag übernimmt. */
+export function vorschlagEinspielen(cwd, diffText, { diffDatei, nurPruefen = false } = {}) {
   const S = [];
   const schritt = (n, ok, d = "") => (S.push([n, ok, d]), ok);
   const p = pruefeVorschlag(diffText);
   if (!schritt("Umfang und Inhalt geprüft", p.ok, p.ok ? p.zeilen + " Zeilen in " + p.dateien.length + " Datei(en)" : p.fehler.join("; "))) return { ok: false, schritte: S, pruefung: p, ausgabe: p.fehler.join("\n") };
-  const datei = diffDatei || cwd + "/.ki-vorschlag.diff";
-  writeFileSync(datei, diffText.endsWith("\n") ? diffText : diffText + "\n");
-  const chk = sh("git", ["apply", "--check", "--recount", datei], { cwd });
+  const datei = diffDatei || join(mkdtempSync(join(tmpdir(), "ki-vorschlag-")), "vorschlag.diff");
+  writeFileSync(datei, p.normal);
+  const chk = sh("git", ["apply", "--check", datei], { cwd });
   if (!schritt("Vorschlag passt (git apply --check)", chk.ok, chk.ok ? "" : chk.out.slice(-300))) return { ok: false, schritte: S, pruefung: p, ausgabe: chk.out };
-  const ap = sh("git", ["apply", "--recount", datei], { cwd });
+  const g = pruefeMitGit(cwd, datei, p);
+  if (!schritt("Gegenprüfung durch git (nur geprüfte Dateien, keine Lösch-/Umbenenn-/Rechteänderung)", g.ok, g.ok ? "" : g.fehler.join("; ").slice(0, 300))) return { ok: false, schritte: S, pruefung: p, ausgabe: g.fehler.join("\n") };
+  if (nurPruefen) return { ok: true, schritte: S, pruefung: p, ausgabe: "" };
+  const ap = sh("git", ["apply", datei], { cwd });
   if (!schritt("Vorschlag angewendet", ap.ok, ap.ok ? "" : ap.out.slice(-300))) return { ok: false, schritte: S, pruefung: p, ausgabe: ap.out };
+  return { ok: true, schritte: S, pruefung: p, ausgabe: "" };
+}
+
+export function anwendenIn(cwd, diffText, tests = [], { testZeitMs = 12 * 60e3, diffDatei, pwConfig } = {}) {
+  const e = vorschlagEinspielen(cwd, diffText, { diffDatei });
+  if (!e.ok) return e;
+  const S = e.schritte;
+  const p = e.pruefung;
+  const schritt = (n, ok, d = "") => (S.push([n, ok, d]), ok);
   const env = umgebungOhneZugang();
   const syn = sh("node", ["scripts/check-syntax.mjs"], { cwd, env });
   schritt("Syntaxprüfung", syn.ok, syn.ok ? "" : syn.out.slice(-300));

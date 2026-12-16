@@ -29,12 +29,43 @@ KI-Worker und Agent prüfen das Token (`server/oidc.mjs`):
 
 Auf keinem Server und in keinem Repository liegt ein dauerhafter Schlüssel.
 
-### Trennung von Ausführen und Schreiben
+### Technische Trennung von Ausführen, KI-Zugang und Schreiben (Sicherheitsprüfung vor der Aktivierung)
 
-| Aufgabe | Rechte | Was sie tut |
-| --- | --- | --- |
-| `korrektur` | `contents: read`, `actions: read`, `id-token: write` | Führt KI-erzeugten Code und Tests aus. `persist-credentials: false`; Unterprozesse laufen ohne jedes Token (`umgebungOhneZugang`). |
-| `abgeben` | `contents: write`, `pull-requests: write`, `actions: write`, `id-token: write` | Führt keinen erzeugten Code aus. Übernimmt nur den Patch (`git am`), pusht nur Zweige `ki/korrektur-*`, legt einen Entwurfs-Pull-Request an und startet `tests.yml` auf dem Zweig. |
+Befund der Sicherheitsprüfung (Stand vor der Aktivierung): In der ersten Fassung lief KI-erzeugter Code im selben Auftrag,
+der den OIDC-Nachweis abrufen durfte. Das Entfernen der Zugangsdaten aus der Umgebung der Unterprozesse reicht nicht:
+Code mit derselben Benutzerkennung kann sie über `/proc/<pid>/environ` des Elternprozesses oder über `sudo` lesen. Der
+Ablauf wurde deshalb vor der Aktivierung umgebaut:
+
+| Auftrag | Rechte | Führt erzeugten Code aus? | Was er tut |
+| --- | --- | --- | --- |
+| `vorschlag1`, `vorschlag2` | `contents: read`, `id-token: write` (+ `actions: read` für die Tagesgrenze) | **nein** | Analyse, KI-Aufruf, Prüfung des Vorschlags, `git apply --check`. Installiert nichts. |
+| `test1`, `test2` | `permissions: {}` (Token ohne jedes Recht) | **ja, nur hier** | Anonymer Klon (kein `actions/checkout`, keine gespeicherte Anmeldung). Der Code läuft als eigener Benutzer `kitest`: kein `sudo`, keine Gruppen (auch nicht `docker`), leere Umgebung, kein Netz nach außen und keine Namensauflösung, Heimverzeichnis des Runners unlesbar (`scripts/ki-testumgebung.sh`). |
+| `abgeben` | `contents/pull-requests/actions: write`, `id-token: write` | **nein** | Nimmt den Diff aus dem Vorschlagsauftrag (nie aus dem Test), prüft ihn erneut vollständig und spielt ihn nur mit `git apply` ein. Übertragen werden genau die geprüften Dateien, nur auf Zweige `ki/korrektur-*`. |
+| `sicherheitspruefung` | `permissions: {}` | Probe | Läuft bei jedem Pull Request, der den Ablauf ändert. Spielt „bösartigen erzeugten Code“ (`scripts/ki-isolationspruefung.mjs`) und verlangt, dass jeder Zugriff scheitert. Dazu kommt eine Funktionsprobe: Ein Beispielvorschlag wird als `kitest` angewendet und mit Chromium getestet. |
+
+**Das Ergebnis eines Testauftrags gilt als ungeprüft.** Es entscheidet nur, ob der vertrauenswürdige Diff weitergegeben
+wird; es kann keinen eigenen Code einschleusen. Fehlt es oder ist es fehlerhaft, gilt der Lauf als „Tests nicht ausführbar“, nie als bestanden.
+
+**Gesperrt für KI-Vorschläge** (`scripts/ki-korrektur.mjs`, doppelt geprüft: eigener strenger Diff-Leser und Gegenprüfung durch git):
+- Abläufe (`.github/`), alle Skripte (`scripts/`, also auch Prüfverfahren und dieser Ablauf), Testkonfiguration, Testserver
+- Sicherheits- und Berechtigungsregeln: `js/actions.js` (POLICY), `js/autonomy.js`, `js/sync.js` (Ende-zu-Ende-Verschlüsselung), `js/incident.js` (Schwärzung)
+- Server: `ki-core`, `agent-core`, `agent-technik`, `agent-auftrag`, `agent-email`, `agent-push`, `oidc`, `vault-core`, `recherche`
+- Versionen, Pakete, Wrangler-Konfiguration, `CLAUDE.md` und Sicherheitsdokumentation
+- Löschen, Umbenennen, Rechte- und Modusänderungen, symbolische Verweise, Binärdaten
+- neue Dateien außer Tests und Dokumentation
+- **bestehende Tests dürfen nur ergänzt, nie geändert oder gelöscht werden**
+- Inhalte mit Zugriff auf Umgebung, Prozesse, Dateisystem oder Zugangsdaten, dynamische Codeausführung, neue externe Adressen
+- übersprungene oder abgeschwächte Tests
+
+Angewendet wird nur eine kanonische Fassung des Diffs, ohne `--recount`. So sehen Prüfung und git garantiert dieselben
+Dateien und Zeilen.
+
+**Grüne Tests sind kein Nachweis**, dass eine KI-Korrektur sicher und fachlich richtig ist. Jeder Pull Request ist ein
+Entwurf, nennt das ausdrücklich und braucht die Prüfung und Freigabe des Gründers (Regelwerk `main-schutz`).
+
+**Verbleibende Restrisiken (ehrlich):**
+- Im Testauftrag hält der Runner selbst ein Laufzeit-Token für Zwischenspeicher und Artefakte dieses Laufs. Es ist für `kitest` nicht erreichbar (anderer Benutzer, kein `sudo`); die Isolationsprüfung prüft das bei jedem Pull Request.
+- Eine fachlich falsche oder subtil schädliche Änderung in erlaubten Dateien kann keine Prüfung sicher ausschließen. Dagegen helfen nur die Entwurfsform, die volle Testsuite und die Durchsicht durch den Gründer.
 
 ### Was nie geschieht
 
@@ -57,11 +88,11 @@ Das Regelwerk `main-schutz` erzwingt das zusätzlich serverseitig.
 3. **Störung holen:** aus der Eingabe oder aus der Technik-Warteschlange des Agenten (OIDC-geschützt). Die Warteschlange füllt die App, wenn der Gründer „Korrekturablauf“ eingeschaltet hat.
 4. **Korrektur entwickeln** (`scripts/ki-reparatur.mjs` und `scripts/ki-korrektur.mjs`):
    - Analyse und Vorschlag durch den KI-Worker
-   - isolierte Anwendung auf einem lokalen Zweig
+   - Anwendung und Tests im isolierten Testauftrag (siehe oben)
    - Syntax- und Vertraulichkeitsprüfung, Playwright-Tests
    - Bewertung
-   - höchstens 2 Überarbeitungen
-5. **Übergabe:** Der Patch wird als Artefakt an die Aufgabe `abgeben` übergeben, mit Größengrenze.
+   - höchstens 1 Überarbeitung (2 Versuche)
+5. **Übergabe:** Der Zustand (mit dem Diff) wandert als Auftragsausgabe von `vorschlag` → `test` → `vorschlag2` → `test2` → `abgeben`, mit Größengrenze. Nur die Vorschlagsaufträge erzeugen oder ändern den Diff.
 6. **Abgeben:**
    - Entwurfs-Pull-Request mit Testergebnissen und Begründung
    - Darf Actions keine Pull Requests anlegen (Repository-Einstellung), entsteht stattdessen ein Vergleichslink.
@@ -73,21 +104,21 @@ Das Regelwerk `main-schutz` erzwingt das zusätzlich serverseitig.
 | Grenze | Wert |
 | --- | --- |
 | Läufe je Tag | 3 |
-| Laufzeit je Aufgabe | 40 Minuten |
-| Überarbeitungen | 2 |
+| Laufzeit je Auftrag | Vorschlag 10, Test 30, Abgabe 10 Minuten; Kreislauf insgesamt 80 Minuten |
+| Überarbeitungen | 1 |
 | KI-Aufrufe für Code je Tag | 6 |
 | Neuronen für Code je Tag | 2400 (Teil des Gesamtbudgets 8000 von 10 000 kostenlosen) |
 | Meldungen der App je Tag | 5 |
 | Versuche je Störung | 2 |
 | Gleichzeitige Läufe | 1 (`concurrency`, kein Abbruch laufender Läufe) |
 
-## 3. Sperren (alle aus)
+## 3. Sperren (Stand nach den Freigaben vom 16.12.2026)
 
 | Sperre | Ort | Wirkung |
 | --- | --- | --- |
 | `KI_KORREKTUR=1` | Repository-Variable | Manueller Lauf erlaubt |
 | `KI_KORREKTUR_AUTO=1` | Repository-Variable | Täglicher Lauf erlaubt |
-| `KORREKTUR_AKTIV="1"` | KI-Worker (`ki-wrangler.toml`) | `/v1/ki/code` antwortet (sonst 404) |
+| `KORREKTUR_AKTIV="1"` | KI-Worker (`ki-wrangler.toml`) | `/v1/ki/code` antwortet (sonst 404). **Gesetzt** ab KI-Worker 1.3.0 (Freigaben 3 und 6); wirkt nur mit OIDC-Nachweis des Ablaufs auf `main` |
 | `korrekturAktiv` | Agent-Einstellung (App: Mehr › Autonomie) | Technik-Warteschlange nimmt Meldungen an (sonst 423 bzw. 404) |
 | „Workflows dürfen Pull Requests anlegen“ | Repository-Einstellung (Actions) | Pull Request statt Vergleichslink |
 

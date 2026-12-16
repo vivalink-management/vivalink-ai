@@ -139,8 +139,11 @@ test("KI /v1/ki/code: ohne Freigabe (KORREKTUR_AKTIV) 404 – auch mit gültigem
   const st = JSON.parse((await handleKi({ method: "GET", path: "/v1/ki/status" }, { ai, store })).body);
   expect(st).toMatchObject({ version: KI_VERSION, korrektur: false });
   expect(KI_VERSION).toBe("1.3.0");
-  // ausgelieferte Einstellung: aus
-  expect(readFileSync(new URL("../server/ki-wrangler.toml", import.meta.url), "utf8")).toMatch(/^KORREKTUR_AKTIV = "0"$/m);
+  // ausgelieferte Einstellung: seit der Freigabe vom 16.12.2026 an – weiterhin nur mit OIDC-Nachweis des Ablaufs auf main
+  // (Tests oben) und nur, wenn der Ablauf durch KI_KORREKTUR=1 überhaupt startet (tests/ki-ablauf.spec.mjs)
+  const toml = readFileSync(new URL("../server/ki-wrangler.toml", import.meta.url), "utf8");
+  expect(toml).toMatch(/^KORREKTUR_AKTIV = "1"$/m);
+  expect(toml).toMatch(/Freigabe des Gründers vom 16\.12\.2026/);
 });
 
 test("KI /v1/ki/code: mit Freigabe und gültigem Nachweis → Antwort; Teilbudget, Tagesgrenze und Gesamtbudget werden gebucht", async () => {
