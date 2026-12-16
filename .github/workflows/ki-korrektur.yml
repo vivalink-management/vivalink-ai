@@ -17,6 +17,10 @@
 # Gesperrt für KI-Vorschläge (scripts/ki-korrektur.mjs): Abläufe, Skripte, Prüfverfahren, Sicherheits- und
 # Berechtigungsregeln, Konfiguration; bestehende Tests dürfen nur ergänzt werden. Grüne Tests gelten nicht als Nachweis.
 #
+# Übung (Eingabe uebung, nur mit quelle=eingabe): Ein fester künstlicher Fehler (scripts/ki-uebung/<name>.patch, aus main,
+# außerhalb des KI-Kontexts) wird in jedem Auftrag nur in die Arbeitskopie eingespielt. Die KI erhält nur die
+# Störungsmeldung (Symptom). Der Entwurfs-PR trägt „ÜBUNG – NICHT ZUSAMMENFÜHREN“ und wird nicht an den Agenten gemeldet.
+#
 # Was er NIE tut: auf main schreiben (Regelwerk main-schutz bleibt unberührt), zusammenführen, genehmigen, veröffentlichen,
 # Abläufe oder Berechtigungen ändern (das GITHUB_TOKEN darf .github/workflows grundsätzlich nicht ändern).
 #
@@ -54,6 +58,12 @@ on:
         description: "Kurze technische Beschreibung (keine personenbezogenen Daten)"
         required: false
         default: ""
+      uebung:
+        description: "Übung: fester künstlicher Fehler aus scripts/ki-uebung nur in der Arbeitskopie dieses Laufs (nie main); PR wird als Übung gekennzeichnet"
+        required: false
+        default: "keine"
+        type: choice
+        options: [keine, fehler-1]
   schedule:
     - cron: "43 4 * * *" # täglich; wirkt nur mit KI_KORREKTUR=1 und KI_KORREKTUR_AUTO=1
   pull_request:
@@ -160,6 +170,10 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+      - name: Übungsfehler einspielen (nur bei Übung, nur diese Arbeitskopie)
+        env:
+          KK_UEBUNG: ${{ github.event_name == 'workflow_dispatch' && inputs.uebung || 'keine' }}
+        run: node scripts/ki-korrektur-ablauf.mjs uebung
       - name: Tagesgrenze (höchstens 3 Läufe)
         run: node scripts/ki-korrektur-ablauf.mjs tageslimit
       - name: Störung bestimmen
@@ -168,6 +182,7 @@ jobs:
           KK_QUELLE: ${{ github.event_name == 'schedule' && 'agent' || inputs.quelle }}
           KK_FEHLERKENNUNG: ${{ inputs.fehlerkennung }}
           KK_BESCHREIBUNG: ${{ inputs.beschreibung }}
+          KK_UEBUNG: ${{ github.event_name == 'workflow_dispatch' && inputs.uebung || 'keine' }}
         run: node scripts/ki-korrektur-ablauf.mjs stoerung
       - name: Analyse und KI-Vorschlag (ohne Ausführung)
         id: vorschlag
@@ -197,6 +212,10 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+      - name: Übungsfehler einspielen (nur bei Übung, nur diese Arbeitskopie)
+        env:
+          KK_UEBUNG: ${{ github.event_name == 'workflow_dispatch' && inputs.uebung || 'keine' }}
+        run: node scripts/ki-korrektur-ablauf.mjs uebung
       - name: Isolierte Testumgebung einrichten
         timeout-minutes: 15
         run: bash scripts/ki-testumgebung.sh
@@ -235,6 +254,10 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+      - name: Übungsfehler einspielen (nur bei Übung, nur diese Arbeitskopie)
+        env:
+          KK_UEBUNG: ${{ github.event_name == 'workflow_dispatch' && inputs.uebung || 'keine' }}
+        run: node scripts/ki-korrektur-ablauf.mjs uebung
       - name: Testergebnis auswerten, ggf. überarbeiten (ohne Ausführung)
         id: vorschlag
         timeout-minutes: 6
@@ -266,6 +289,10 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+      - name: Übungsfehler einspielen (nur bei Übung, nur diese Arbeitskopie)
+        env:
+          KK_UEBUNG: ${{ github.event_name == 'workflow_dispatch' && inputs.uebung || 'keine' }}
+        run: node scripts/ki-korrektur-ablauf.mjs uebung
       - name: Isolierte Testumgebung einrichten
         timeout-minutes: 15
         run: bash scripts/ki-testumgebung.sh
@@ -311,4 +338,5 @@ jobs:
           KK_T1: ${{ needs.test1.outputs.ergebnis }}
           KK_Z2: ${{ needs.vorschlag2.outputs.zustand }}
           KK_T2: ${{ needs.test2.outputs.ergebnis }}
+          KK_UEBUNG: ${{ github.event_name == 'workflow_dispatch' && inputs.uebung || 'keine' }}
         run: node scripts/ki-korrektur-ablauf.mjs abgeben

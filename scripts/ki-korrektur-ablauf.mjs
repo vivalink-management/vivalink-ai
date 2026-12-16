@@ -12,14 +12,58 @@
                     den Agenten melden. Kein Zusammenführen, keine Genehmigung, keine Veröffentlichung.
    Zugang: GITHUB_TOKEN des Ablaufs (contents/pull-requests/actions: write, nur dieses Repository, endet mit dem Lauf),
    GitHub-OIDC für KI-Worker und Agent. Es gibt keine gespeicherten Zugangsdaten. */
-import { readFileSync, writeFileSync, appendFileSync } from "node:fs";
+import { readFileSync, writeFileSync, appendFileSync, existsSync, rmSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 import { GRENZEN, githubOidc, abschluss } from "./ki-reparatur.mjs";
 import { schwaerzen } from "./ki-analyse.mjs";
-import { sh, vorschlagEinspielen } from "./ki-korrektur.mjs";
+import { sh, vorschlagEinspielen, vorschlagLesen, KORREKTUR } from "./ki-korrektur.mjs";
 
 export const ZWEIG_RE = /^ki\/korrektur-[a-z0-9-]{3,40}$/;
 export const AGENT_AUD = "vivalink-agent";
 const API = "https://api.github.com";
+
+/* Übungsmodus (erster eigener Korrekturversuch, Freigabe 16.12.2026): Ein fester, künstlicher Fehler aus
+   scripts/ki-uebung/<name>.patch wird NUR in die Arbeitskopie dieses Laufs eingespielt (nie in main). Die KI sieht nur
+   die Störungsmeldung (Symptom) und die Codeausschnitte – scripts/ liegt außerhalb ihres Kontexts, die Patch-Datei
+   (und damit die Lösung) bekommt sie nie. Der Entwurfs-PR enthält Übungsfehler + KI-Korrektur als zwei Commits und
+   ist als Übung gekennzeichnet; er wird nicht zusammengeführt und nicht als echte Korrektur gezählt. */
+export const UEBUNG_RE = /^fehler-[0-9]{1,2}$/;
+const UEBUNG_DIR = join(dirname(fileURLToPath(import.meta.url)), "ki-uebung");
+export function uebungLaden(name, { dir = UEBUNG_DIR } = {}) {
+  const n = String(name || "");
+  if (!n || n === "keine") return { ok: true, keine: true };
+  if (!UEBUNG_RE.test(n)) return { ok: false, grund: "Übungsname ungültig" };
+  const pf = join(dir, n + ".patch"),
+    jf = join(dir, n + ".json");
+  if (!existsSync(pf) || !existsSync(jf)) return { ok: false, grund: "Übung nicht vorhanden" };
+  const patch = readFileSync(pf, "utf8");
+  let st;
+  try {
+    st = JSON.parse(readFileSync(jf, "utf8"));
+  } catch {
+    return { ok: false, grund: "Übungsbeschreibung unlesbar" };
+  }
+  const D = vorschlagLesen(patch);
+  // Der Übungsfehler selbst muss eine kleine Änderung an einer KI-änderbaren Programmdatei sein (keine Abläufe, Tests, Skripte)
+  const d = D[0];
+  const ok = !D.kopf.length && D.length === 1 && d.art === "aendern" && /^js\/[\w.-]+\.js$/.test(d.datei) && !KORREKTUR.gesperrt.some((r) => r.test(d.datei)) && d.plus <= 5 && d.minus <= 5;
+  if (!ok) return { ok: false, grund: "Übungsfehler außerhalb der Grenzen" };
+  return { ok: true, name: n, patch, datei: d.datei, stoerung: { titel: st.titel, fehlerkennung: st.fehlerkennung, komponente: st.komponente, beschreibung: st.beschreibung, erwartet: st.erwartet, tatsaechlich: st.tatsaechlich } };
+}
+/* Übungsfehler in die Arbeitskopie einspielen (nur git apply, genau die eine Datei) */
+export function uebungEinspielen(cwd, U, git = (a) => sh("git", a, { cwd })) {
+  if (!U || U.keine) return { ok: true, keine: true };
+  const f = join(cwd, ".ki-uebung.patch");
+  writeFileSync(f, U.patch);
+  const c = git(["apply", "--check", f]);
+  const a = c.ok ? git(["apply", f]) : c;
+  rmSync(f, { force: true });
+  if (!a.ok) return { ok: false, grund: "Übungsfehler lässt sich nicht einspielen" };
+  const st = git(["status", "--porcelain"]);
+  const geaendert = st.ok ? st.out.split("\n").filter((x) => x.trim()).map((x) => x.slice(3).trim()) : [];
+  return geaendert.length === 1 && geaendert[0] === U.datei ? { ok: true } : { ok: false, grund: "unerwartete Änderungen nach dem Einspielen" };
+}
 
 function gh(env, fetchFn) {
   const repo = env.GITHUB_REPOSITORY;
@@ -50,6 +94,12 @@ export async function tageslimit({ env = process.env, fetchFn = fetch, jetzt = D
 
 /* 2. Störung bestimmen */
 export async function stoerungHolen({ env = process.env, fetchFn = fetch, oidc = githubOidc(AGENT_AUD, { env, fetchFn }) } = {}) {
+  if (env.KK_UEBUNG && env.KK_UEBUNG !== "keine") {
+    if (env.KK_QUELLE === "agent") return { ok: false, grund: "Übung nur mit quelle=eingabe" };
+    const U = uebungLaden(env.KK_UEBUNG);
+    if (!U.ok) return { ok: false, grund: U.grund };
+    return { ok: true, quelle: "uebung", uebung: U.name, stoerung: { id: "uebung-" + U.name + "-" + String(env.GITHUB_RUN_ID || "0").slice(-8), ...U.stoerung } };
+  }
   if (env.KK_QUELLE !== "agent") {
     const id = String(env.KK_FEHLERKENNUNG || "").toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/^-+|-+$/g, "").slice(0, 24);
     return { ok: true, quelle: "eingabe", stoerung: { id: (id || "eingabe") + "-" + String(env.GITHUB_RUN_ID || "0").slice(-8), fehlerkennung: env.KK_FEHLERKENNUNG || "", beschreibung: env.KK_BESCHREIBUNG || "", komponente: "manuell" } };
@@ -74,7 +124,7 @@ export async function stoerungHolen({ env = process.env, fetchFn = fetch, oidc =
    Der Diff kommt aus dem vertrauenswürdigen Vorschlagsauftrag (dort lief kein vorgeschlagener Code), NIE aus dem
    Testauftrag. Er wird hier unabhängig erneut geprüft (gesperrte Bereiche, Inhalte, Gegenprüfung durch git) und nur mit
    git apply eingespielt. Eingespielt und übertragen werden genau die geprüften Dateien. */
-export async function abgeben({ bericht, env = process.env, fetchFn = fetch, git = (a) => sh("git", a), cwd = process.cwd(), oidc = githubOidc(AGENT_AUD, { env, fetchFn }), auftrag = null } = {}) {
+export async function abgeben({ bericht, env = process.env, fetchFn = fetch, git = (a) => sh("git", a), cwd = process.cwd(), oidc = githubOidc(AGENT_AUD, { env, fetchFn }), auftrag = null, uebung = null } = {}) {
   const A = { zweig: null, pr: null, vergleich: null, tests: null, gemeldet: false, schritte: [] };
   const api = gh(env, fetchFn);
   if (bericht.ergebnis === "korrektur_bereit") {
@@ -98,6 +148,14 @@ export async function abgeben({ bericht, env = process.env, fetchFn = fetch, git
       A.schritte.push(["Zweig angelegt", false]);
       return A;
     }
+    const wer = ["-c", "user.name=vivalink-ki-korrektur", "-c", "user.email=ki-korrektur@users.noreply.github.com"];
+    if (uebung && !uebung.keine) {
+      // Übung: zuerst der künstliche Fehler als eigener Commit (vertrauenswürdig, aus main), dann die KI-Korrektur
+      const u = uebungEinspielen(cwd, uebung, git);
+      const uc = u.ok ? git([...wer, "commit", "-q", "-a", "-m", "ÜBUNG " + uebung.name + ": künstlicher Fehler (nicht zusammenführen)"]) : { ok: false };
+      A.schritte.push(["Übungsfehler als eigener Commit", !!uc.ok, u.ok ? "" : u.grund]);
+      if (!uc.ok) return A;
+    }
     const e = vorschlagEinspielen(cwd, bericht.diff);
     A.schritte.push(["Vorschlag erneut geprüft und eingespielt (ohne Ausführung)", e.ok, e.ok ? "" : (e.schritte.find((x) => !x[1]) || ["", false, ""]).slice(0, 3).join(": ").slice(0, 300)]);
     if (!e.ok) return A;
@@ -109,7 +167,7 @@ export async function abgeben({ bericht, env = process.env, fetchFn = fetch, git
     A.schritte.push(["genau die geprüften Dateien geändert", genau]);
     if (!genau) return A;
     const msg = String(bericht.commitNachricht || "KI-Korrektur").slice(0, 2000);
-    const c = git(["-c", "user.name=vivalink-ki-korrektur", "-c", "user.email=ki-korrektur@users.noreply.github.com", "commit", "-q", "-m", msg]);
+    const c = git([...wer, "commit", "-q", "-m", msg]);
     A.schritte.push(["Commit", c.ok]);
     if (!c.ok) return A;
     const p = git(["push", "origin", "refs/heads/" + z + ":refs/heads/" + z]);
@@ -117,8 +175,10 @@ export async function abgeben({ bericht, env = process.env, fetchFn = fetch, git
     if (!p.ok) return A;
     A.zweig = z;
     A.vergleich = "https://github.com/" + env.GITHUB_REPOSITORY + "/compare/main..." + z;
-    const titel = "KI-Korrektur (Entwurf): " + schwaerzen(String(bericht.ursache || bericht.stoerung.fehlerkennung)).text.slice(0, 70);
-    const pr = await api("POST", "/pulls", { title: titel, head: z, base: "main", draft: true, maintainer_can_modify: true, body: bericht.prText + "\n\n---\nAblauf: " + env.GITHUB_SERVER_URL + "/" + env.GITHUB_REPOSITORY + "/actions/runs/" + env.GITHUB_RUN_ID });
+    const ueb = uebung && !uebung.keine;
+    const titel = (ueb ? "ÜBUNG – NICHT ZUSAMMENFÜHREN – " : "") + "KI-Korrektur (Entwurf): " + schwaerzen(String(bericht.ursache || bericht.stoerung.fehlerkennung)).text.slice(0, 70);
+    const vorspann = ueb ? "> **Übung (" + uebung.name + "):** Der erste Commit spielt einen künstlichen Fehler ein, der zweite ist die Korrektur des eigenen KI-Workers – ohne Vorgabe der Lösung. Dieser Pull Request dient nur der Auswertung und wird **nicht zusammengeführt**.\n\n" : "";
+    const pr = await api("POST", "/pulls", { title: titel, head: z, base: "main", draft: true, maintainer_can_modify: true, body: vorspann + bericht.prText + "\n\n---\nAblauf: " + env.GITHUB_SERVER_URL + "/" + env.GITHUB_REPOSITORY + "/actions/runs/" + env.GITHUB_RUN_ID });
     // Ohne die Repository-Einstellung „Allow GitHub Actions to create … pull requests“ → 403; dann bleibt der Vergleichslink
     A.schritte.push(["Entwurfs-Pull-Request", pr.ok, pr.ok ? "" : "HTTP " + pr.status + (pr.status === 403 ? " – Einstellung „Actions dürfen Pull Requests anlegen“ ist aus; Vergleichslink nutzen" : "")]);
     if (pr.ok) A.pr = { nummer: pr.j.number, url: pr.j.html_url };
@@ -126,8 +186,10 @@ export async function abgeben({ bericht, env = process.env, fetchFn = fetch, git
     A.schritte.push(["Tests auf dem Zweig gestartet", t.ok, t.ok ? "" : "HTTP " + t.status]);
     A.tests = t.ok ? "gestartet" : null;
   }
-  // Meldung an den Agenten (Zählung, Anzeige in der App); nur Ergebnis und Verweise, keine Ausschnitte
-  if (env.AGENT_URL && /^https:\/\/vivalink-agent\.[a-z0-9-]+\.workers\.dev$/.test(env.AGENT_URL)) {
+  // Meldung an den Agenten (Zählung, Anzeige in der App); nur Ergebnis und Verweise, keine Ausschnitte.
+  // Übungen werden nicht gemeldet: Sie zählen nicht als echte Korrektur (Messung trennt echt/Routine/Simulation).
+  if (uebung && !uebung.keine) A.schritte.push(["an den Agenten gemeldet", true, "Übung – bewusst nicht gemeldet (keine echte Korrektur)"]);
+  else if (env.AGENT_URL && /^https:\/\/vivalink-agent\.[a-z0-9-]+\.workers\.dev$/.test(env.AGENT_URL)) {
     const tok = await oidc();
     if (tok) {
       try {
@@ -191,6 +253,17 @@ if (istCli) {
     out("weiter", "1");
     out("auftrag", String(r.auftrag || "").replace(/[^\w-]/g, "").slice(0, 60));
     console.log("Störung: " + JSON.stringify({ id: r.stoerung.id, fehlerkennung: r.stoerung.fehlerkennung, quelle: r.quelle }));
+  } else if (schritt === "uebung") {
+    // Übungsfehler in die Arbeitskopie dieses Auftrags einspielen (ohne Übung: nichts tun)
+    const U = uebungLaden(env.KK_UEBUNG);
+    if (!U.ok) {
+      console.error("Übung: " + U.grund);
+      process.exit(1);
+    }
+    if (U.keine) process.exit(0);
+    const r = uebungEinspielen(process.cwd(), U);
+    console.log(r.ok ? "Übungsfehler " + U.name + " eingespielt (" + U.datei + ", nur in dieser Arbeitskopie)" : "Übung: " + r.grund);
+    process.exit(r.ok ? 0 : 1);
   } else if (schritt === "zustand") {
     // Zustand des Vorschlagsauftrags als Ausgabe: base64, höchstens 300 kB; dazu Steuerwerte für die nächsten Aufträge
     const Z = JSON.parse(readFileSync(process.argv[3], "utf8"));
@@ -226,12 +299,17 @@ if (istCli) {
     }
     const bericht = abschluss(Z, json(b64(z2 ? "KK_T2" : "KK_T1")));
     delete bericht.analyse;
-    const A = await abgeben({ bericht, auftrag: env.KK_AUFTRAG || null });
+    const U = uebungLaden(env.KK_UEBUNG);
+    if (!U.ok) {
+      console.error("Übung: " + U.grund);
+      process.exit(1);
+    }
+    const A = await abgeben({ bericht, auftrag: env.KK_AUFTRAG || null, uebung: U });
     const s = zusammenfassung(bericht, A);
     if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, s + "\n");
     console.log(s);
   } else {
-    console.log("Aufruf: node scripts/ki-korrektur-ablauf.mjs tageslimit|stoerung|zustand <datei>|eingabe <VAR> <datei>|abgeben");
+    console.log("Aufruf: node scripts/ki-korrektur-ablauf.mjs tageslimit|stoerung|uebung|zustand <datei>|eingabe <VAR> <datei>|abgeben");
     process.exit(2);
   }
 }

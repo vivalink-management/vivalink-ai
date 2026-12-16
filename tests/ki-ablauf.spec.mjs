@@ -6,7 +6,8 @@ import { readFileSync, readdirSync, mkdtempSync, writeFileSync, rmSync, mkdirSyn
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
-import { tageslimit, stoerungHolen, abgeben, zusammenfassung, ZWEIG_RE } from "../scripts/ki-korrektur-ablauf.mjs";
+import { tageslimit, stoerungHolen, abgeben, zusammenfassung, ZWEIG_RE, uebungLaden, uebungEinspielen } from "../scripts/ki-korrektur-ablauf.mjs";
+import { analysieren, kiAnfrage, stoerungLesen } from "../scripts/ki-analyse.mjs";
 import { umgebungOhneZugang, OHNE_ZUGANG } from "../scripts/ki-korrektur.mjs";
 import { githubOidc } from "../scripts/ki-reparatur.mjs";
 
@@ -263,4 +264,111 @@ test("Wartung: Erinnerung, wenn das KI-Bereitstellungstoken in ≤ 30 Tagen abl�
   const { pruefeToken } = await import("../scripts/pruefe-token.mjs");
   const r = await pruefeToken({ accountId: "0".repeat(32), erlaubt: ["vivalink-ki"], jetzt: Date.parse("2026-12-16T00:00:00Z"), fetchFn: async () => ({ ok: true, status: 200, json: async () => ({ success: true, result: { status: "active", expires_on: "2027-01-10T00:00:00Z" } }) }) });
   expect(r).toMatchObject({ ablauf: "2027-01-10", restTage: 25 });
+});
+
+// Erster eigener Korrekturversuch (Freigabe 16.12.2026): Übungsfehler nur in der Arbeitskopie, Lösung nie im KI-Kontext
+test("Übung: fester künstlicher Fehler nur in der Arbeitskopie; KI sieht Symptom und Code, nie die Patch-Datei; Grenzen des Übungsfehlers", async () => {
+  expect(uebungLaden("keine")).toEqual({ ok: true, keine: true });
+  expect(uebungLaden("../../etc/passwd").ok).toBe(false);
+  expect(uebungLaden("fehler-99").ok).toBe(false);
+  const U = uebungLaden("fehler-1");
+  expect(U).toMatchObject({ ok: true, name: "fehler-1", datei: "js/finance.js" });
+  expect(stoerungLesen({ id: "uebung-fehler-1-1", ...U.stoerung }).ok).toBe(true);
+  // Übungsfehler außerhalb der Grenzen (Ablauf, Test, mehrere Dateien) wird nicht angenommen
+  const dir = mkdtempSync(join(tmpdir(), "ki-uebung-"));
+  const j = JSON.stringify({ fehlerkennung: "x.y", beschreibung: "b" });
+  for (const [n, patch] of [
+    ["fehler-2", "--- a/.github/workflows/x.yml\n+++ b/.github/workflows/x.yml\n@@ -1 +1 @@\n-a\n+b\n"],
+    ["fehler-3", "--- a/tests/a.spec.mjs\n+++ b/tests/a.spec.mjs\n@@ -1 +1 @@\n-a\n+b\n"],
+    ["fehler-4", "--- a/js/sync.js\n+++ b/js/sync.js\n@@ -1 +1 @@\n-a\n+b\n"],
+    ["fehler-5", "--- a/js/a.js\n+++ b/js/a.js\n@@ -1 +1 @@\n-a\n+b\n--- a/js/b.js\n+++ b/js/b.js\n@@ -1 +1 @@\n-a\n+b\n"],
+  ]) {
+    writeFileSync(join(dir, n + ".patch"), patch);
+    writeFileSync(join(dir, n + ".json"), j);
+    expect(uebungLaden(n, { dir })).toMatchObject({ ok: false, grund: "Übungsfehler außerhalb der Grenzen" });
+  }
+  rmSync(dir, { recursive: true, force: true });
+  // Einspielen in eine Kopie des Repositorys: genau eine Datei geändert; danach sieht die Analyse den Fehler im Code
+  const d = mkdtempSync(join(tmpdir(), "ki-uebung-wt-"));
+  const root = new URL("..", import.meta.url).pathname;
+  execFileSync("git", ["worktree", "add", "-q", "--detach", d, "HEAD"], { cwd: root });
+  try {
+    for (const f of ["js/finance.js", "js/ursachen.js"]) writeFileSync(join(d, f), readFileSync(join(root, f), "utf8")); // Stand des Arbeitsverzeichnisses
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-a", "--allow-empty", "-m", "stand"], { cwd: d });
+    const git = (a) => {
+      try {
+        return { ok: true, out: execFileSync("git", a, { cwd: d, encoding: "utf8" }) };
+      } catch (e) {
+        return { ok: false, out: String(e.stderr || e) };
+      }
+    };
+    expect(uebungEinspielen(d, U, git)).toEqual({ ok: true });
+    expect(git(["status", "--porcelain"]).out.trim()).toBe("M js/finance.js");
+    const a = analysieren(d, { id: "uebung-fehler-1-1", ...U.stoerung });
+    expect(a.ok).toBe(true);
+    expect(a.kandidaten[0].datei).toBe("js/finance.js");
+    const msgs = kiAnfrage(a.stoerung, a.kandidaten, a.ausschnitte, a.tests);
+    const text = msgs.map((m) => m.content).join("\n");
+    // Der (fehlerhafte) Code ist sichtbar – die Lösung nicht: weder Patch-Datei noch Skripte, keine Hinweise auf die Korrektur
+    const fehlerZeile = U.patch.split("\n").find((z) => z.startsWith("+") && !z.startsWith("+++")).slice(1).trim();
+    const richtigZeile = U.patch.split("\n").find((z) => z.startsWith("-") && !z.startsWith("---")).slice(1).trim();
+    expect(text).toContain(fehlerZeile);
+    expect(text).not.toContain(richtigZeile);
+    expect(text).not.toMatch(/ki-uebung|fehler-1\.patch|scripts\//);
+    expect(a.tests).toContain("tests/finanzen.spec.mjs");
+  } finally {
+    execFileSync("git", ["worktree", "remove", "--force", d], { cwd: root });
+  }
+});
+
+test("Übung: Störung nur aus der festen Beschreibung (quelle=eingabe); Abgabe mit zwei Commits, Titel „ÜBUNG – NICHT ZUSAMMENFÜHREN“, keine Meldung an den Agenten", async () => {
+  const a0 = api();
+  expect(await stoerungHolen({ env: { ...ENV, KK_QUELLE: "agent", KK_UEBUNG: "fehler-1" }, fetchFn: a0.fetchFn, oidc: async () => "n" })).toMatchObject({ ok: false });
+  expect(await stoerungHolen({ env: { ...ENV, KK_QUELLE: "eingabe", KK_UEBUNG: "fehler-x" }, fetchFn: a0.fetchFn })).toMatchObject({ ok: false });
+  const s = await stoerungHolen({ env: { ...ENV, KK_QUELLE: "eingabe", KK_UEBUNG: "fehler-1", KK_FEHLERKENNUNG: "anders", KK_BESCHREIBUNG: "Lösung: ..." }, fetchFn: a0.fetchFn });
+  expect(s).toMatchObject({ ok: true, quelle: "uebung", uebung: "fehler-1", stoerung: { id: "uebung-fehler-1-77", fehlerkennung: "fin.csv:finParseCsv" } });
+  expect(JSON.stringify(s.stoerung)).not.toContain("Lösung"); // freie Eingaben werden bei einer Übung nicht übernommen
+  expect(a0.aufrufe).toEqual([]);
+  // Abgabe in einem Übungs-Repository
+  const { d, w, g, git } = uebungsRepo();
+  mkdirSync(join(w, "js"));
+  writeFileSync(join(w, "js/a.js"), "const x = 1;\n");
+  g(w, "add", "-A");
+  g(w, "commit", "-q", "-m", "js");
+  g(w, "push", "-q", "origin", "main");
+  const dir = mkdtempSync(join(tmpdir(), "ki-uebung-"));
+  writeFileSync(join(dir, "fehler-1.patch"), "--- a/js/a.js\n+++ b/js/a.js\n@@ -1 +1 @@\n-const x = 1;\n+const x = 2;\n");
+  writeFileSync(join(dir, "fehler-1.json"), JSON.stringify({ fehlerkennung: "a.x", beschreibung: "x falsch" }));
+  const U = uebungLaden("fehler-1", { dir });
+  const a = api({ "POST https://api.github.com/repos/vivalink-management/vivalink-ai/pulls": { status: 201, j: { number: 5, html_url: "https://github.com/x/pull/5" } }, "/actions/workflows/tests.yml/dispatches": { status: 204, j: null } });
+  const bericht = { ergebnis: "korrektur_bereit", zweig: "ki/korrektur-uebung-fehler-1-77", ursache: "x", prText: "## Vorschlag", diff: "--- a/js/a.js\n+++ b/js/a.js\n@@ -1 +1 @@\n-const x = 2;\n+const x = 1;\n--- /dev/null\n+++ b/tests/a.spec.mjs\n@@ -0,0 +1 @@\n+// Regressionstest\n", commitNachricht: "KI-Korrektur uebung", stoerung: { id: "uebung-fehler-1-77", fehlerkennung: "a.x" } };
+  const A = await abgeben({ bericht, env: ENV, fetchFn: a.fetchFn, git, cwd: w, oidc: async () => "n", uebung: U });
+  expect(A.schritte.filter((x) => !x[1])).toEqual([]);
+  expect(A.schritte.map((x) => x[0])).toContain("Übungsfehler als eigener Commit");
+  const log = g(d + "/origin.git", "log", "--format=%s", "main..ki/korrektur-uebung-fehler-1-77").trim().split("\n");
+  expect(log).toEqual(["KI-Korrektur uebung", "ÜBUNG fehler-1: künstlicher Fehler (nicht zusammenführen)"]);
+  expect(g(d + "/origin.git", "show", "ki/korrektur-uebung-fehler-1-77:js/a.js")).toBe("const x = 1;\n");
+  expect(g(d + "/origin.git", "show", "main:js/a.js")).toBe("const x = 1;\n"); // main unverändert
+  const pr = a.aufrufe.find((x) => x.url.endsWith("/pulls"));
+  expect(pr.body.title).toMatch(/^ÜBUNG – NICHT ZUSAMMENFÜHREN – KI-Korrektur \(Entwurf\)/);
+  expect(pr.body.draft).toBe(true);
+  expect(pr.body.body).toMatch(/wird \*\*nicht zusammengeführt\*\*/);
+  expect(a.aufrufe.some((x) => x.url.includes("technik/ergebnis"))).toBe(false); // Übung zählt nicht als echte Korrektur
+  expect(a.aufrufe.some((x) => /merge|reviews/.test(x.url))).toBe(false);
+  rmSync(dir, { recursive: true, force: true });
+  rmSync(d, { recursive: true, force: true });
+});
+
+test("Übung im Ablauf: Eingabe nur aus fester Liste, wird in jedem Auftrag vor Analyse bzw. Testumgebung eingespielt, nie im Sicherheits- oder Probeauftrag", () => {
+  expect(wf).toMatch(/uebung:\n(?:.*\n){3}\s+type: choice\n\s+options: \[keine, fehler-1\]/);
+  const J = auftraege();
+  const schritt = "node scripts/ki-korrektur-ablauf.mjs uebung";
+  for (const n of ["vorschlag1", "vorschlag2", "test1", "test2"]) expect(J[n]).toContain(schritt);
+  for (const n of ["probe", "sicherheitspruefung", "abgeben"]) expect(J[n]).not.toContain(schritt);
+  expect(J.vorschlag1.indexOf(schritt)).toBeLessThan(J.vorschlag1.indexOf("ki-reparatur.mjs vorschlagen"));
+  expect(J.vorschlag2.indexOf(schritt)).toBeLessThan(J.vorschlag2.indexOf("ki-reparatur.mjs vorschlagen"));
+  for (const n of ["test1", "test2"]) expect(J[n].indexOf(schritt)).toBeLessThan(J[n].indexOf("bash scripts/ki-testumgebung.sh"));
+  expect(J.abgeben).toMatch(/KK_UEBUNG: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.uebung \|\| 'keine' \}\}/);
+  // Übungsdaten liegen außerhalb des KI-Kontexts und sind für KI-Vorschläge gesperrt
+  expect(readdirSync(new URL("../scripts/ki-uebung/", import.meta.url)).sort()).toEqual(["fehler-1.json", "fehler-1.patch"]);
 });

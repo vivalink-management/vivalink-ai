@@ -80,6 +80,7 @@ Das Regelwerk `main-schutz` erzwingt das zusätzlich serverseitig.
 
 - Zuerst wird die Auswahl geschwärzt: keine Geheimnisse, keine E-Mail-Adressen, keine Telefonnummern, keine personenbezogenen Daten.
 - Höchstens 40 000 Zeichen und 6 Nachrichten je Aufruf.
+- Trifft eine Fundstelle die Definition einer Funktion (z. B. aus der Fehlerkennung), wird ihr ganzer Rumpf gezeigt (höchstens 90 Zeilen). Vorher endete der Ausschnitt 24 Zeilen nach dem Funktionskopf, sodass Fehler weiter unten in derselben Funktion für die KI unsichtbar blieben (gefunden bei der Vorbereitung der Übung, 16.12.2026).
 
 ## 2. Ablauf einer Korrektur
 
@@ -98,6 +99,15 @@ Das Regelwerk `main-schutz` erzwingt das zusätzlich serverseitig.
    - Darf Actions keine Pull Requests anlegen (Repository-Einstellung), entsteht stattdessen ein Vergleichslink.
    - `tests.yml` wird ausdrücklich auf dem Zweig gestartet, weil von `GITHUB_TOKEN` erzeugte Pull Requests keine Workflows auslösen.
 7. **Rückmeldung an den Agenten:** Eingangseintrag für den Gründer; die Messung zählt Neuronen und Actions-Minuten.
+
+### Übungsmodus (erster eigener Korrekturversuch)
+
+- Eingabe `uebung` (feste Liste, derzeit `fehler-1`), nur mit `quelle=eingabe`.
+- Der Übungsfehler liegt als Patch in `scripts/ki-uebung/` (aus `main`, außerhalb des KI-Kontexts, für KI-Vorschläge gesperrt). Er wird in jedem Auftrag **nur in die Arbeitskopie** eingespielt – nie in `main`.
+- Grenzen des Übungsfehlers: genau eine geänderte Programmdatei unter `js/`, nicht gesperrt, höchstens 5 Zeilen.
+- Die KI erhält nur die feste Störungsmeldung (Symptom: erwartet / tatsächlich) und die üblichen Codeausschnitte. Freie Eingaben (Fehlerkennung, Beschreibung) werden bei einer Übung nicht übernommen.
+- Abgabe: zwei Commits (Übungsfehler, KI-Korrektur), Titel „ÜBUNG – NICHT ZUSAMMENFÜHREN – …“, Entwurf. Keine Meldung an den Agenten: eine Übung zählt nicht als echte Korrektur.
+- `fehler-1`: Beim CSV-Kontoauszug sind Einnahmen und Ausgaben vertauscht (eine Vergleichsbedingung in `js/finance.js`). Der vorhandene Test `tests/finanzen.spec.mjs` deckt ihn auf.
 
 ### Harte Grenzen gegen Endlosschleifen
 
@@ -132,8 +142,9 @@ Schalter `rechercheAktiv`, standardmäßig aus. Einschalten bedeutet eine **neue
 | --- | --- | --- |
 | Wikidata (SPARQL) | verfügbar | Ort, Einwohnerzahl, Koordinaten |
 | Eurostat | verfügbar | Bevölkerungsdaten |
-| EZB | verfügbar | Zinsen, Inflation |
-| OpenStreetMap (Overpass) | verfügbar | Treffpunkte nach Kategorie |
+| Eurostat | verfügbar | Inflation (HVPI nach ECOICOP 2, `prc_hicp_minr`) |
+| EZB | verfügbar | Einlagezins (HVPI-Reihen für Deutschland dort seit 2025-12 nicht fortgeschrieben) |
+| OpenStreetMap (Overpass) | verfügbar, am 16.12.2026 überlastet | Treffpunkte nach Kategorie (Zählung = Annahme) |
 | Destatis | nicht verfügbar | Konto nötig |
 | Regionalstatistik | nicht verfügbar | Konto nötig |
 | Handelsregister | nicht verfügbar | nicht kostenlos |

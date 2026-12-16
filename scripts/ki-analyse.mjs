@@ -22,6 +22,7 @@ export const KONTEXT = Object.freeze({
   maxTests: 4,
   fenster: 24, // Zeilen vor und nach einer Fundstelle
   maxZeilenJeDatei: 140,
+  maxFunktion: 90, // ganze Funktion, wenn ihre Definition getroffen wird
   maxZeichen: 22000, // gesamte Ausschnitte (≈ 7.000 Token)
   maxBeschreibung: 600,
 });
@@ -206,8 +207,18 @@ export function ausschnitte(root, kand, st, karte = null) {
     // Bereiche zusammenfassen
     const bereiche = [];
     for (const i of treffer) {
+      // Trifft die Fundstelle die Definition einer Funktion (z. B. aus der Fehlerkennung), gehört ihr ganzer Rumpf
+      // dazu – sonst endet der Ausschnitt mitten in der Funktion (höchstens KONTEXT.maxFunktion Zeilen).
+      let ende = i + KONTEXT.fenster;
+      if (DEF_RE.test(zeilen[i].trim()) && !/^\s/.test(zeilen[i])) {
+        for (let j = i + 1; j < Math.min(zeilen.length, i + KONTEXT.maxFunktion); j++)
+          if (/^\}/.test(zeilen[j])) {
+            ende = Math.max(ende, j + 2);
+            break;
+          }
+      }
       const a = Math.max(0, i - KONTEXT.fenster),
-        e = Math.min(zeilen.length - 1, i + KONTEXT.fenster);
+        e = Math.min(zeilen.length - 1, ende);
       const l = bereiche[bereiche.length - 1];
       if (l && a <= l[1] + 1) l[1] = Math.max(l[1], e);
       else bereiche.push([a, e]);
