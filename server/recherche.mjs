@@ -14,6 +14,8 @@
    Neue Datenübermittlung: Ortsname bzw. Koordinaten gehen an Wikidata/OpenStreetMap; Kennzahlen-Abfragen an Eurostat/EZB.
    Deshalb nur nach ausdrücklicher Freigabe des Gründers (rechercheAktiv). Unternehmensdaten werden nie gesendet. */
 
+/* Erkennbarer Absender mit Kontaktadresse (Richtlinie der Wikimedia-Dienste und faire Nutzung von Overpass) */
+export const RECHERCHE_UA = "vivalink-management-agent/1.13 (+https://github.com/vivalink-management/vivalink-ai; wenige Abrufe je Tag)";
 export const RECHERCHE_GRENZEN = Object.freeze({ abrufeJeTag: 40, jeQuelleJeTag: 15, zeitMs: 9000, maxBytes: 400000, textMax: 120 });
 
 /* Quellenkatalog: geprüft am 16.12.2026 anhand der öffentlichen Dokumentation; aus der Entwicklungsumgebung NICHT live
@@ -82,7 +84,7 @@ export async function abrufen(quelle, url, { fetchFn, zaehler, now = Date.now(),
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), RECHERCHE_GRENZEN.zeitMs);
   try {
-    const r = await fetchFn(u.toString(), { method: methode, headers: { accept: "application/json, application/sparql-results+json", "user-agent": "vivalink-management-agent/1.13 (Recherche; nicht kommerziell)", ...(body ? { "content-type": "application/x-www-form-urlencoded" } : {}) }, ...(body ? { body } : {}), redirect: "manual", signal: ctl.signal });
+    const r = await fetchFn(u.toString(), { method: methode, headers: { accept: "application/json, application/sparql-results+json", "user-agent": RECHERCHE_UA, ...(body ? { "content-type": "application/x-www-form-urlencoded" } : {}) }, ...(body ? { body } : {}), redirect: "manual", signal: ctl.signal });
     if (r.status >= 300 && r.status < 400) return { ok: false, grund: "Umleitung nicht erlaubt" };
     if (!r.ok) return { ok: false, grund: "HTTP " + r.status };
     const ct = String((r.headers && r.headers.get && r.headers.get("content-type")) || "");

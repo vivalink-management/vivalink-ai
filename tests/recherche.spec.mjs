@@ -126,3 +126,28 @@ test("Wirtschaftslage (EZB) und Prognose sind als Fakt bzw. Prognose mit Methode
   expect(f.text).toMatch(/Lineare Fortschreibung.*Unsicherheit hoch/);
   expect(fortschreibung({ jahr: 2024, wert: 1 }, { jahr: 2024, wert: 2 })).toBe(null);
 });
+
+// 2.48 nach Freigabe 7: Recherche-Probe gegen die echten Quellen läuft in GitHub Actions ohne jedes Recht
+test("Recherche-Probe: Ablauf ohne Rechte und ohne Token, nur neutraler Referenzort; Plausibilitätsprüfung erkennt veraltete oder fehlende Werte", async () => {
+  const { readFileSync } = await import("node:fs");
+  const wf = readFileSync(new URL("../.github/workflows/recherche-probe.yml", import.meta.url), "utf8");
+  expect(wf).toMatch(/^permissions: \{\}$/m);
+  expect(wf).toMatch(/\n    permissions: \{\}\n/);
+  expect(wf).not.toMatch(/secrets\.|github\.token|id-token|actions\/checkout|contents: write/);
+  expect(wf).toMatch(/run: node scripts\/recherche-probe\.mjs\s*$/);
+  const { plausibel } = await import("../scripts/recherche-probe.mjs");
+  const { RECHERCHE_UA } = await import("../server/recherche.mjs");
+  expect(RECHERCHE_UA).toMatch(/\+https:\/\/github\.com\/vivalink-management\/vivalink-ai/); // Kontaktangabe (Wikimedia-Richtlinie)
+  const n = netz({ "query.wikidata.org": () => json(WIKI, 200, "application/sparql-results+json"), "ec.europa.eu": () => json(EURO), "overpass-api.de": () => json(OVER(12)), "data-api.ecb.europa.eu": () => json(EZB) });
+  const p = await ortsprofil("Musterstadt", { fetchFn: n.fetchFn, now: NOW, kategorien: ["cafe", "gemeinschaftszentrum"] });
+  const w = await wirtschaftslage({ fetchFn: n.fetchFn, now: NOW });
+  const P = plausibel(p, w, new Date(NOW));
+  expect(P.filter((x) => !x[1])).toEqual([]);
+  // fünf Jahre später: Stichtage veraltet → Probe schlägt an
+  const spaeter = plausibel(p, w, new Date(Date.parse("2031-12-16T00:00:00Z")));
+  expect(spaeter.filter((x) => !x[1]).map((x) => x[0]).join(" | ")).toMatch(/Stichtag höchstens 6 Jahre|Eurostat: Stand höchstens 4 Jahre|EZB: Zeitraum höchstens 3 Monate/);
+  // Quelle fällt aus → fehlt
+  const n2 = netz({ "query.wikidata.org": () => json({}, 503) });
+  const leer = plausibel(await ortsprofil("Musterstadt", { fetchFn: n2.fetchFn, now: NOW }), { befunde: [] }, new Date(NOW));
+  expect(leer.filter((x) => !x[1]).length).toBeGreaterThan(5);
+});

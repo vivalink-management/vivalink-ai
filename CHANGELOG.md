@@ -15,6 +15,11 @@ Alles Neue ist standardmäßig **aus** und wird erst mit ausdrücklicher Freigab
     dürfen nur ergänzt werden. Sicherheitsmechanismen, Prüfverfahren, Abläufe und Berechtigungsregeln sind gesperrt.
     Angewendet wird nur eine kanonische Fassung.
   - `abgeben` pusht nur Zweige `ki/korrektur-*`.
+- **Recherche-Probe** (`.github/workflows/recherche-probe.yml`, `scripts/recherche-probe.mjs`):
+  - prüft die eigene Internetrecherche gegen die echten Quellen (Wikidata, Eurostat, EZB, OpenStreetMap)
+  - neutraler Referenzort, höchstens 8 Abrufe, ohne Rechte und Token
+  - Plausibilität und Aktualität werden geprüft
+  - erkennbarer Absender mit Kontaktadresse (Wikimedia-Richtlinie)
   - Kein Push auf `main`, kein Merge, keine Genehmigung, keine Änderung an Regelwerk oder Berechtigungen.
   - Erforderliche Prüfungen werden auf dem Zweig ausdrücklich gestartet (`tests.yml` per `workflow_dispatch`).
   - Harte Grenzen: höchstens 3 Läufe je Tag, 40 Minuten je Lauf, 6 KI-Aufrufe und 2400 Neuronen je Tag.
