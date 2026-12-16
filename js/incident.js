@@ -120,6 +120,8 @@ async function incidentUpdate(now = Date.now()) {
   for (let i = due.length - 1; i >= 0; i--) if (due[i].resolvedAt || incidentReparaturOffen(due[i], now)) due.splice(i, 1);
   const claudeAus = await claudeAbgeschaltet();
   for (const it of due) await incidentKiAnalyse(it, now).catch(() => null);
+  // ab 2.48: zusätzlich an den eigenen Korrekturablauf (GitHub Actions) melden – nur wenn der Gründer ihn freigegeben hat
+  for (const it of due) await incidentTechnikMelden(it, now).catch(() => null);
   st.sent = (st.sent || []).filter((t) => now - t < 7 * 864e5);
   const room = Math.max(0, INC_LIM.maxWeek - st.sent.length);
   const gapOk = !st.sent.length || now - st.sent.reduce((a, b) => Math.max(a, b), 0) >= INC_LIM.gapMs;
@@ -455,8 +457,55 @@ async function claudeSchalten(aus) {
   logAction("claude.schalter", "gruender", true, (aus ? "Claude-Anbindung abgeschaltet" : "Claude-Anbindung eingeschaltet") + " · Agent: " + agent);
   return { ok: true, aus: !!aus, agent };
 }
+/* ab 2.48.0: eigener Korrekturablauf und eigene Internetrecherche – Schalter im Hintergrund-Agenten (ab 1.13.0).
+   Beide standardmäßig aus; nur der Gründer schaltet (Richtlinienstufe 2). Einschalten erteilt keine GitHub- oder
+   Cloudflare-Rechte: Der Korrekturablauf wirkt erst, wenn zusätzlich die Repository-Variable und der Schalter im
+   KI-Worker gesetzt sind; er legt höchstens einen Entwurfs-Pull-Request an, nie einen Merge. */
+const SELBST = { geladen: false, agent: false, korrekturAktiv: false, rechercheAktiv: false, fehler: "" };
+async function selbstLaden() {
+  if (typeof agentUrl !== "function" || !agentUrl() || typeof agentCall !== "function") return Object.assign(SELBST, { geladen: true, agent: false, korrekturAktiv: false, rechercheAktiv: false, fehler: "" });
+  try {
+    const cur = await agentCall("einstellungen");
+    const e = (cur && cur.einstellungen) || {};
+    Object.assign(SELBST, { geladen: true, agent: true, korrekturAktiv: e.korrekturAktiv === true, rechercheAktiv: e.rechercheAktiv === true, fehler: "" });
+  } catch (e) {
+    Object.assign(SELBST, { geladen: true, agent: false, fehler: "Hintergrund-Agent nicht erreichbar" });
+  }
+  return SELBST;
+}
+async function selbstSchalten(feld, an) {
+  if (!["korrekturAktiv", "rechercheAktiv"].includes(feld)) return { ok: false, error: "unbekannter Schalter" };
+  if (typeof agentUrl !== "function" || !agentUrl()) return { ok: false, error: "Hintergrund-Agent ist nicht eingerichtet" };
+  const cur = await agentCall("einstellungen");
+  const n = await agentCall("einstellungen", { ver: cur.ver, neu: { ...cur.einstellungen, [feld]: !!an } });
+  const ist = !!(n && n.einstellungen && n.einstellungen[feld]);
+  if (ist !== !!an) return { ok: false, error: "Agent-Version unterstützt den Schalter noch nicht (ab 1.13.0)" };
+  SELBST[feld] = ist;
+  const name = feld === "korrekturAktiv" ? "Eigener Korrekturablauf" : "Eigene Internetrecherche";
+  logAction("selbst.schalter", "gruender", true, name + (an ? " eingeschaltet" : " ausgeschaltet"));
+  return { ok: true, an: ist, name };
+}
+/* Störung an die Warteschlange des Korrekturablaufs melden: nur technische, geschwärzte Angaben, je Störung und Version einmal */
+async function incidentTechnikMelden(it, now = Date.now()) {
+  if (!SELBST.korrekturAktiv || it.technik === APP_VERSION) return null;
+  if (typeof agentUrl !== "function" || !agentUrl() || typeof agentCall !== "function") return null;
+  const id = String(it.key).toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 32) || "stoerung";
+  const r = await agentCall("technik/melden", { id: id.length < 3 ? "st-" + id : id, fehlerkennung: String(it.key).replace(/[^\w:.\-/]/g, "-").slice(0, 80), komponente: "app", version: APP_VERSION, titel: incSafe(it.title, 160), beschreibung: incSafe(it.detail, 600), tatsaechlich: incSafe(it.title, 300) });
+  if (r && r.ok) {
+    it.technik = APP_VERSION;
+    logAction("incident.technik", "auto", true, it.key + (r.doppelt ? " (bereits vorgemerkt)" : " – für den eigenen Korrekturablauf vorgemerkt"));
+  }
+  return r;
+}
+function selbstSchalterHtml() {
+  if (!SELBST.agent) return `<div class="card" id="selbstSchalter"><b>Eigene Weiterentwicklung</b><div class="mut">${SELBST.fehler ? esc(SELBST.fehler) + " – " : ""}Korrekturablauf und Internetrecherche brauchen den Hintergrund-Agenten (ab 1.13.0).</div></div>`;
+  const z = (feld, an, titel, text) => `<div class="row sp" style="flex-wrap:nowrap;margin:8px 0 0"><b>${titel}: ${an ? "an" : "aus"}</b><button class="s" data-a="auSelbst" data-id="${feld}:${an ? "aus" : "an"}">${an ? "Ausschalten" : "Einschalten"}</button></div><div class="mut">${text}</div>`;
+  return `<div class="card" id="selbstSchalter"><b>Eigene Weiterentwicklung (ohne Claude)</b>${z("korrekturAktiv", SELBST.korrekturAktiv, "Korrekturablauf", "Störungen werden für einen geschützten GitHub-Ablauf vorgemerkt: Der eigene KI-Worker analysiert, entwickelt eine Korrektur, testet sie isoliert und legt höchstens einen Entwurfs-Pull-Request an – nie ein Merge, nie eine Veröffentlichung. Wirkt erst, wenn zusätzlich die Repository-Variable und der Schalter im KI-Worker gesetzt sind (deine Freigabe).")}${z("rechercheAktiv", SELBST.rechercheAktiv, "Internetrecherche", "Für Orts- und Marktfragen ruft der Agent kostenlose amtliche bzw. offene Quellen ab (Wikidata, Eurostat, EZB, OpenStreetMap). Übermittelt wird nur der öffentliche Ortsname bzw. die Koordinaten der Abfrage, keine Personen- oder Unternehmensdaten. Jede Aussage ist als Fakt, Annahme, Prognose oder nicht überprüfbar gekennzeichnet.")}</div>`;
+}
+/* Ehrlicher Stand der geplanten Claude-Aufgabe: ohne GitHub-Schreibzugang kann sie Korrekturen nur lokal vorbereiten */
+const CLAUDE_ROUTINE_SCHREIBZUGANG = false;
 function claudeSchalterHtml() {
-  return `<div class="card" id="claudeSchalter"><div class="row sp" style="flex-wrap:nowrap;margin:0"><b>Claude-Anbindung: ${CLAUDE_AUS_CACHE ? "abgeschaltet" : "an (Übergangslösung)"}</b><button class="s" data-a="auClaude" data-id="${CLAUDE_AUS_CACHE ? "an" : "aus"}">${CLAUDE_AUS_CACHE ? "Einschalten" : "Abschalten"}</button></div><div class="mut">${CLAUDE_AUS_CACHE ? "Keine Meldungen und keine Aufträge an Claude. Störungen repariert die App selbst, soweit sicher möglich; unbekannte Fehler analysiert der eigene KI-Worker. Eine Korrektur im Programmcode ist ohne Claude nicht automatisch möglich." : "Claude wird nur noch genutzt, wenn eigene Reparaturverfahren und der eigene KI-Worker nachweislich nicht reichen. Abschalten ist jederzeit möglich und rückgängig zu machen."}</div></div>`;
+  return `<div class="card" id="claudeSchalter"><div class="row sp" style="flex-wrap:nowrap;margin:0"><b>Claude-Anbindung: ${CLAUDE_AUS_CACHE ? "abgeschaltet" : "an (Übergangslösung)"}</b><button class="s" data-a="auClaude" data-id="${CLAUDE_AUS_CACHE ? "an" : "aus"}">${CLAUDE_AUS_CACHE ? "Einschalten" : "Abschalten"}</button></div><div class="mut">${CLAUDE_AUS_CACHE ? "Keine Meldungen und keine Aufträge an Claude. Störungen repariert die App selbst, soweit sicher möglich; unbekannte Fehler analysiert der eigene KI-Worker. Eine Korrektur im Programmcode ist ohne Claude nicht automatisch möglich." : "Claude wird nur noch genutzt, wenn eigene Reparaturverfahren und der eigene KI-Worker nachweislich nicht reichen. Abschalten ist jederzeit möglich und rückgängig zu machen."}</div>${CLAUDE_ROUTINE_SCHREIBZUGANG ? "" : `<div class="mut" id="claudeRoutineStand"><b>Eingeschränkt:</b> Die geplante Claude-Aufgabe hat zurzeit keinen GitHub-Schreibzugang. Sie kann Störungen prüfen und eine Korrektur nur lokal vorbereiten, aber weder einen Zweig übertragen noch einen Pull Request anlegen.</div>`}</div>`;
 }
 incState().catch(() => {});
 claudeAbgeschaltet().catch(() => {});

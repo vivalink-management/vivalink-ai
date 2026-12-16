@@ -20,10 +20,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: main
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Live-Systeme prüfen (nur lesend)
@@ -36,7 +36,7 @@ jobs:
           exit ${status:-0}
       - name: Bericht aufbewahren (14 Tage)
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: selbstdiagnose
           path: selbstdiagnose.json

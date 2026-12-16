@@ -18,6 +18,8 @@ ALLOWED_ORIGIN = "https://vivalink-management.github.io"
 KI_MODELS = "@cf/meta/llama-3.3-70b-instruct-fp8-fast,@cf/google/gemma-4-26b-a4b-it"
 # ab 1.1.0: Agent-Modus – Anfragen des Hintergrund-Agenten werden beim Agenten über eine Einmal-Kennung bestätigt
 AGENT_URL = "https://vivalink-agent.hidden-art-0326.workers.dev"
+# ab 1.3.0: Codeanalyse für den Korrekturablauf (GitHub-OIDC). "0" = aus; einschalten nur nach Freigabe des Gründers
+KORREKTUR_AKTIV = "0"
 
 [ai]
 binding = "AI"

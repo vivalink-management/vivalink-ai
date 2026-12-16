@@ -108,10 +108,16 @@ export function wranglerLauf(args, { accountId } = {}) {
   return { code: r.status, text: (r.stdout || "") + "\n" + (r.stderr || "") };
 }
 
+export const TOKEN_WARNUNG_TAGE = 30;
+export function tokenErinnerung(restTage, ablauf) {
+  if (!Number.isFinite(restTage) || restTage > TOKEN_WARNUNG_TAGE) return null;
+  return "Das Cloudflare-Token für vivalink-ki läuft am " + ablauf + " ab (noch " + restTage + " Tage). Erneuern kann nur der Gründer (Cloudflare → API-Token, gleiche eingeschränkte Rechte, Environment-Secret CLOUDFLARE_KI_API_TOKEN ersetzen).";
+}
 export async function bereitstellen({ fetchFn = fetch, token, accountId: vorgabe, run = wranglerLauf, log = console.log, probe = false, warten } = {}) {
   const schritte = [];
   const s = (name, ok, detail = "") => (schritte.push({ name, ok: !!ok, detail: String(detail).slice(0, 200) }), log((ok ? "✓ " : "✗ ") + name + (detail ? " – " + String(detail).slice(0, 200) : "")), ok);
-  const ende = (ok, extra = {}) => ({ ok, schritte, ...extra });
+  let tokenHinweis = null;
+  const ende = (ok, extra = {}) => ({ ok, schritte, ...(tokenHinweis ? { tokenHinweis } : {}), ...extra });
   if (!token) return (s("Token vorhanden", false, "CLOUDFLARE_API_TOKEN fehlt (nur im Environment „ki-bereitstellung“)"), ende(false));
   // 1. Konfiguration
   const tomlText = await readFile(new URL("../server/ki-wrangler.toml", import.meta.url), "utf8");
@@ -124,6 +130,9 @@ export async function bereitstellen({ fetchFn = fetch, token, accountId: vorgabe
   const t = await pruefeToken({ fetchFn, token, accountId, erlaubt: [WORKER] });
   for (const e of t.ergebnisse) log("   " + (e.bestanden ? "✓" : "✗") + " " + e.name + " (" + e.detail + ")");
   if (!s("Token-Berechtigungen (nur " + WORKER + ", alles andere gesperrt)", t.bestanden)) return ende(false);
+  // ab 2.48: Erinnerung, wenn das Token bald abläuft (blockiert nichts; Erneuerung nur durch den Gründer)
+  tokenHinweis = tokenErinnerung(t.restTage, t.ablauf);
+  if (tokenHinweis) log("::warning::" + tokenHinweis);
   // 3. Rückkehrpunkt
   const vorher = await aktiveVersion(fetchFn, token, accountId);
   if (!s("Vorherige Version festgehalten", !!vorher, vorher || "keine aktive Version gefunden – ohne Rückkehrpunkt keine Bereitstellung")) return ende(false);

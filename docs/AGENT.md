@@ -563,3 +563,18 @@ Testaufträge werden getrennt gezählt (`test_…`). Der Geschäftserfolg steht 
 - **Tests:** `tests/agent-1120.spec.mjs` (isolierter Unabhängigkeitstest).
 - **Rückweg:** Version 1.11.0 (`b1bf70be`). Die neuen Wissenseinträge mit `quelle: "ki"` liest 1.11.0 als gewöhnliches
   Wissen. Das Feld `claudeAus` ignoriert 1.11.0.
+
+## 8h. Ab Agent 1.13.0 (App 2.48.0, vorbereitet)
+
+- **Einstellungen:** `korrekturAktiv` und `rechercheAktiv` (nur Gründer). Sie werden nur gespeichert, wenn sie eingeschaltet sind; so bleibt die Rückkehr zu 1.12.0 möglich.
+- **Technik-Warteschlange** (`server/agent-technik.mjs`):
+  - Geräte melden über `technik/melden` (423, wenn aus).
+  - Der Workflow nutzt `technik/auftrag` und `technik/ergebnis`, nur mit GitHub-OIDC (Zielgruppe `vivalink-agent`, Workflow `ki-korrektur.yml@main`, Kennung einmal verwendbar).
+  - Not-Aus führt zu 423.
+- **Wartung** (`server/agent-wartung.mjs`, höchstens stündlich):
+  - Pausierte Abrufe mit vorübergehender Fehlerart werden einmal je 24 h fortgesetzt; danach wird die Wirkung geprüft.
+  - Claude-Aufträge, die nach 72 h nicht angenommen wurden, werden beendet.
+  - Erinnerung an das KI-Token ab 30 Tagen vor `KI_TOKEN_ABLAUF`.
+- **Recherche** (`server/recherche.mjs`): Wikidata, Eurostat, EZB, Overpass; nur für `meetup_ort` und `startregion_markteinfuehrung`.
+- **Messung** (`server/agent-messung.mjs`): 7 Tage, echt/Routine/Simulation getrennt; Feld `messung` in der Auftragsübersicht.
+- **Tests:** `tests/agent-1130.spec.mjs`, `tests/recherche.spec.mjs`, `tests/ki-code.spec.mjs`, `tests/ki-ablauf.spec.mjs`.

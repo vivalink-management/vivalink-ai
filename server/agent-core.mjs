@@ -21,10 +21,13 @@
 import { pruefeWebAdresse, webPruefung } from "./agent-web.mjs";
 import { emailBereit, emailAbruf, emailStatus, googleStart, googleRueckruf, googleTrennen, EMAIL_INTERVALL_MS } from "./agent-email.mjs";
 import { stripeJob, webStatJob, datenAntwort, fingerabdruck, stripeAktiv, FEHLER_ARTEN } from "./agent-daten.mjs";
-import { kreislauf, kiAgentClient, kiNachweis, uebersicht, gruenderAbbrechen, appHolen, appErgebnis, claudeKoppeln, claudeEntkoppeln, claudeSitzung, claudeSitzungOk, claudeAuftraege, claudeAnnehmen, claudeErgebnis, claudeAbbrechen, entscheidungLernen, OFFENSTATUS } from "./agent-auftrag.mjs";
+import { wechsel as wechselAuftrag, kreislauf, kiAgentClient, kiNachweis, uebersicht, gruenderAbbrechen, appHolen, appErgebnis, claudeKoppeln, claudeEntkoppeln, claudeSitzung, claudeSitzungOk, claudeAuftraege, claudeAnnehmen, claudeErgebnis, claudeAbbrechen, entscheidungLernen, OFFENSTATUS } from "./agent-auftrag.mjs";
+import { wartung } from "./agent-wartung.mjs";
+import { technikMelden, technikAuftrag, technikErgebnis, technikAufraeumen, technikUebersicht, ablaufPruefen } from "./agent-technik.mjs";
+import { messungStarten } from "./agent-messung.mjs";
 import { pushStatus, pushAbo, pushAbmelden, pushPruefen, pushBereit } from "./agent-push.mjs";
 import { zfStatus, zfFreigeben, zfSpeichern, zfWiderrufen, ZF_AKTIV } from "./zusammenfassung.mjs";
-export const AGENT_VERSION = "1.12.0";
+export const AGENT_VERSION = "1.13.0";
 
 /* Bereiche: Standardstufe und Obergrenze */
 export const AREAS = {
@@ -169,7 +172,7 @@ export function normSettings(s, env = {}) {
   // ab 1.4.0: Adresse der eigenen Webseite (nur der Gründer ändert sie in der App; ungültig → keine Adresse)
   const w = pruefeWebAdresse(o.webseite);
   // ab 1.12.0: Claude-Anbindung abschaltbar (schränkt nur ein; Standard: an, damit nichts versehentlich ausfällt)
-  return { levels, notaus: o.notaus === true, auto, gesundheitStunde: Number.isInteger(h) && h >= 0 && h < 24 ? h : d.gesundheitStunde, webseite: w.ok ? w.url : null, ...(o.claudeAus === true ? { claudeAus: true } : {}) }; // claudeAus nur wenn gesetzt: alter Einstellungsstand bleibt unverändert (Rückweg 1.11.0)
+  return { levels, notaus: o.notaus === true, auto, gesundheitStunde: Number.isInteger(h) && h >= 0 && h < 24 ? h : d.gesundheitStunde, webseite: w.ok ? w.url : null, ...(o.claudeAus === true ? { claudeAus: true } : {}), ...(o.korrekturAktiv === true ? { korrekturAktiv: true } : {}), ...(o.rechercheAktiv === true ? { rechercheAktiv: true } : {}) }; // ab 1.13.0: korrekturAktiv/rechercheAktiv ebenso nur wenn gesetzt (Standard aus; nur der Gründer schaltet sie ein) // claudeAus nur wenn gesetzt: alter Einstellungsstand bleibt unverändert (Rückweg 1.11.0)
 }
 
 /* ---------- Berechtigung (einzige Stelle, die über Aktionen entscheidet) ---------- */
@@ -723,6 +726,7 @@ export async function runCron(deps, { now = Date.now(), manual = null } = {}) {
     const q = await quota(c);
     const prev = (await c.store.getMeta("run")) || { v: { n: 0 } };
     await c.store.putMeta("run", { at: now, n: (prev.v.n || 0) + 1, manual: !!manual });
+    if (!manual) await messungStarten(c).catch(() => null); // ab 1.13.0: Beginn der 7-Tage-Messung (einmalig)
     // Notbremse Kontingent: über der eigenen Tagesgrenze nur noch Selbstprüfung
     const over = q.req >= LIMITS.requestsPerDay || q.writes >= LIMITS.writesPerDay;
     if (s.notaus || over) {
@@ -829,6 +833,15 @@ export async function runCron(deps, { now = Date.now(), manual = null } = {}) {
         await c.protokoll({ art: "auftrag", was: "Kreislauf-Fehler", grund: str(e && e.message, 200) });
       }
     }
+    // ab 1.13.0: serverseitige Wartung und Reparaturen (stündlich, begrenzt, mit Wirkungsprüfung)
+    if (!manual) {
+      try {
+        out.wartung = await wartung(c, { jobs: Object.keys(JOBS), pauseNach: LIMITS.jobFailsPause, wechsel: c.auftraege ? wechselAuftrag : null, technikAufraeumen, createItem });
+      } catch (e) {
+        out.wartung = { fehler: true };
+        await c.protokoll({ art: "wartung", was: "Wartungsfehler", grund: str(e && e.message, 200) });
+      }
+    }
     if (new Date(now).getUTCHours() === 3 && (await c.store.casMeta("sweep:" + day(now), 1, 0, now + 2 * 864e5))) await c.store.sweep(now);
     return out;
   } finally {
@@ -880,6 +893,33 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
     const age = run ? Math.round((now - run.v.at) / 60e3) : null;
     return json(200, { ok: run ? now - run.v.at < LIMITS.staleRunMs : false, service: "vivalink-agent", version: AGENT_VERSION, letzterLaufMin: age, notaus: s.notaus || (deps.env || {}).AGENT_AUS === "1", stoerungen: open });
   }
+  // ab 1.13.0: geschützter Korrekturablauf (GitHub Actions) – Zugang nur mit GitHub-OIDC-Nachweis, nur wenn freigegeben
+  const tm = method === "POST" && path.match(/^\/v1\/agent\/technik\/(auftrag|ergebnis)$/);
+  if (tm) {
+    if (await blocked(store, client, now)) return json(429, { error: "too many attempts" });
+    if (typeof body !== "string" || body.length > 8000) return json(413, { error: "too large" });
+    const c = ctxOf(deps, now);
+    const { s } = await settingsOf(c);
+    if (!s.korrekturAktiv) return json(404, { error: "not found" });
+    if (s.notaus || c.env.AGENT_AUS === "1") return json(423, { error: "Not-Aus aktiv" });
+    const n = await ablaufPruefen(c, auth, c.fetch);
+    if (!n.ok) {
+      await authFailed(store, client, now);
+      return json(401, { error: "unauthorized", grund: str(n.grund, 40) });
+    }
+    let b;
+    try {
+      b = JSON.parse(body || "{}");
+    } catch {
+      return json(400, { error: "bad json" });
+    }
+    try {
+      const r = tm[1] === "auftrag" ? await technikAuftrag(c, s) : await technikErgebnis(c, s, b, { createItem });
+      return json(r.status, r.body);
+    } finally {
+      await addQuota(c, { req: 1 });
+    }
+  }
   // ab 1.6.0: Claude-Kanal (Sitzung über Einmal-Kennung im Postfach) und Nachweis für den KI-Worker – ohne Gerätezugang
   const cm = method === "POST" && path.match(/^\/v1\/agent\/(claude\/(sitzung|auftraege|annehmen|ergebnis|abbrechen|ki-probe)|ki-nachweis)$/);
   if (cm) {
@@ -919,6 +959,7 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
         if (pn >= 3) return json(429, { error: "höchstens 3 Prüfaufrufe je Tag" });
         await c.store.putMeta(pk, pn + 1, now + 2 * 864e5);
         const t0 = Date.now();
+        c.pruefaufruf = true; // ab 1.13.0: Prüfaufruf zählt nicht als KI-Analyse
         const k = await KIT.kiAgent(c, "bewertung", [{ role: "user", content: "Kontrollierter Prüfaufruf des Hintergrund-Agenten. Antworte nur mit: OK" }]);
         const ok = !!(k && k.text && !k.fehler);
         await c.protokoll({ art: "ki", was: "KI-Prüfaufruf (Claude-Kanal)", ergebnis: ok ? "ok" : "fehler", grund: ok ? "Antwort erhalten" : str(k && k.text, 120) });
@@ -933,7 +974,7 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
       await addQuota(c, { req: 1 });
     }
   }
-  if (method !== "POST" || !/^\/v1\/agent\/(status|eingang|entscheiden|einstellungen|protokoll|ausfuehren|daten|google\/start|google\/trennen|auftraege|zusammenfassung|claude\/koppeln|claude\/entkoppeln|push\/status|push\/abo|push\/abmelden)$/.test(path)) return json(404, { error: "not found" });
+  if (method !== "POST" || !/^\/v1\/agent\/(status|eingang|entscheiden|einstellungen|protokoll|ausfuehren|daten|google\/start|google\/trennen|auftraege|zusammenfassung|claude\/koppeln|claude\/entkoppeln|push\/status|push\/abo|push\/abmelden|technik\/melden|technik)$/.test(path)) return json(404, { error: "not found" });
   if (await blocked(store, client, now)) return json(429, { error: "too many attempts" });
   if (typeof body !== "string" || body.length > 20000) return json(413, { error: "too large" });
   let b;
@@ -957,6 +998,12 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
   const { s, ver } = await settingsOf(c);
   try {
     if (what === "push/status") return json(200, await pushStatus(c));
+    // ab 1.13.0: technische Warteschlange für den Korrekturablauf (nur mit Freigabe korrekturAktiv)
+    if (what === "technik/melden") {
+      const r = await technikMelden(c, s, b.stoerung);
+      return json(r.status, r.body);
+    }
+    if (what === "technik") return json(200, await technikUebersicht(c, s));
     if (what === "push/abo") {
       const r = await pushAbo(c, b.abo, wer);
       return json(r.status, r.body);
@@ -1073,6 +1120,8 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
       for (const t of new Set([...Object.keys(n.auto), ...Object.keys(s.auto)])) if (!!n.auto[t] !== !!s.auto[t]) diff.push("Regel " + t + (n.auto[t] ? " erlaubt" : " entzogen"));
       if (n.gesundheitStunde !== s.gesundheitStunde) diff.push("Gesundheitscheck " + n.gesundheitStunde + " Uhr UTC");
       if (!!n.claudeAus !== !!s.claudeAus) diff.push("Claude-Anbindung " + (n.claudeAus ? "ABGESCHALTET" : "eingeschaltet"));
+      if (!!n.korrekturAktiv !== !!s.korrekturAktiv) diff.push("KI-Korrekturablauf " + (n.korrekturAktiv ? "FREIGEGEBEN" : "aus"));
+      if (!!n.rechercheAktiv !== !!s.rechercheAktiv) diff.push("Eigene Internetrecherche " + (n.rechercheAktiv ? "FREIGEGEBEN" : "aus"));
       if ((n.webseite || null) !== (s.webseite || null)) diff.push("Webseite: " + (s.webseite || "keine") + " → " + (n.webseite || "keine"));
       await c.protokoll({ art: "einstellung", wer, was: diff.join("; ") || "unverändert" });
       return json(200, { einstellungen: n, ver: ver + 1 });

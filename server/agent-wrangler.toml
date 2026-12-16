@@ -22,6 +22,8 @@ KI_URL = "https://vivalink-ki.hidden-art-0326.workers.dev"
 AGENT_AUS = "0"
 # Höchste erlaubte Autonomiestufe für alle Bereiche (Freigabe 02.12.2026: zunächst nur Beobachten und Vorbereiten)
 AGENT_MAX_STUFE = "2"
+# ab 1.13.0: Ablaufdatum des Bereitstellungstokens des KI-Workers (nur Datum, kein Geheimnis) – Erinnerung 30 Tage vorher im Eingang
+KI_TOKEN_ABLAUF = "2027-01-10"
 # Überwachung von Webseite und Kunden-App (ab Agent 1.2.0): nur öffentliche Erreichbarkeit, alle 3 Stunden, ohne Zugang.
 # Format: "Name=https://…" durch Komma getrennt, höchstens 4; fehlt = aus. Adressen legt nur der Gründer fest.
 # Ab 08.12.2026 als Worker-Secret UEBERWACHUNG (nicht hier): Das Repository ist öffentlich, interne Adressen gehören

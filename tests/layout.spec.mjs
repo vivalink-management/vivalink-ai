@@ -503,6 +503,15 @@ for (const small of [false, 375, 320]) {
       await page.locator("#incList").scrollIntoViewIfNeeded();
       await check("Autonomie/Störungsmeldungen", "#sheet");
       await page.click('#sheet button[data-a="close"]');
+      // ab 2.48.0: Schalter für eigenen Korrekturablauf und eigene Recherche, ehrlicher Stand der Claude-Aufgabe
+      await page.evaluate(() => {
+        selbstLaden = async () => Object.assign(SELBST, { geladen: true, agent: true, korrekturAktiv: true, rechercheAktiv: false, fehler: "" });
+      });
+      await page.click('button[data-a="auto"]');
+      await expect(page.locator("#claudeRoutineStand")).toBeVisible();
+      await page.locator("#selbstSchalter").scrollIntoViewIfNeeded();
+      await check("Autonomie/Eigene Weiterentwicklung", "#sheet");
+      await page.click('#sheet button[data-a="close"]');
       // Datenkonflikt bei einem KI-Chat (ab 2.17): Titel, Nachricht, Zeitpunkt, Unterschiede
       await page.evaluate(async () => {
         const c = newChat("Ein recht langer Chattitel zur Wochenplanung mit vielen Wörtern");
@@ -624,7 +633,9 @@ for (const small of [false, 375, 320]) {
         const r = await route.fetch();
         const j = await r.json();
         if (!j.autonomie) return route.fulfill({ response: r, json: j });
-        await route.fulfill({ response: r, json: { ...j, eingang: { kurz: "17 offen (6 entscheidung, 4 extern, 3 claude, 3 eigen, 1 sonstiges), 2 doppelte zusammengeführt, 5 länger als 14 Tage offen", klassen: { entscheidung: 6, extern: 4, claude: 3, eigen: 3, sonstiges: 1 }, aeltesteTage: { entscheidung: 21, extern: 9 }, warum: { entscheidung: "wartet auf deine Entscheidung oder Freigabe", extern: "externe Nachricht – Antwort oder Bearbeitung nur durch dich", claude: "Ergebnis von Claude – zur Kenntnis oder Übernahme", eigen: "Hinweis des Agenten – erledigt sich, sobald die Ursache behoben ist", sonstiges: "Meldung der Überwachung oder manuell angelegt" } } } });
+        // ab 2.48.0: 7-Tage-Messung mit langen Gründen (Umbruch prüfen)
+        const messung = { laeuft: true, beginn: "2026-12-17", tag: 4, abgeschlossen: false, echt: { selbstErledigt: 12, kiAnalysenOk: 31, kiAnalysenFehl: 2, kiFehlerKlassen: { zeitueberschreitung: 1, ungueltige_antwort: 1 }, claudeRueckgriffe: 1, claudeGruende: { recherche_ohne_freigabe: 1, ki_nicht_ausreichend_fuer_codekorrektur: 1 }, stoerungenSelbstBehoben: 2, serverReparaturen: 3, serverReparaturenWirksam: 2, korrekturenVorbereitet: 1, korrekturenFehlgeschlagen: 1, wirkungBelegt: 1, eingriffe: 2, kiNeurons: 14876, actionsMinuten: 38 }, routine: { routineErledigt: 96 }, simuliert: { simuliertErledigt: 4 }, jeTag: [] };
+        await route.fulfill({ response: r, json: { ...j, messung, eingang: { kurz: "17 offen (6 entscheidung, 4 extern, 3 claude, 3 eigen, 1 sonstiges), 2 doppelte zusammengeführt, 5 länger als 14 Tage offen", klassen: { entscheidung: 6, extern: 4, claude: 3, eigen: 3, sonstiges: 1 }, aeltesteTage: { entscheidung: 21, extern: 9 }, warum: { entscheidung: "wartet auf deine Entscheidung oder Freigabe", extern: "externe Nachricht – Antwort oder Bearbeitung nur durch dich", claude: "Ergebnis von Claude – zur Kenntnis oder Übernahme", eigen: "Hinweis des Agenten – erledigt sich, sobald die Ursache behoben ist", sonstiges: "Meldung der Überwachung oder manuell angelegt" } } } });
       });
       await page.click('#sheet button[data-a="close"]');
       await page.click('button[data-a="agent"]');
@@ -636,6 +647,9 @@ for (const small of [false, 375, 320]) {
       await expect(page.locator("#agPush")).toBeVisible();
       await page.locator("#agAutonomie").scrollIntoViewIfNeeded();
       await check("Hintergrund-Agent/Selbstständigkeit");
+      await expect(page.locator("#agMessung")).toBeVisible();
+      await page.locator("#agMessung").scrollIntoViewIfNeeded();
+      await check("Hintergrund-Agent/Messung Echtbetrieb");
       await page.locator("#agEingangAnalyse").scrollIntoViewIfNeeded();
       await check("Hintergrund-Agent/Eingang geordnet und Benachrichtigungen");
       await page.unroute("**/agent/v1/agent/status");

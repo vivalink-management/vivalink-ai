@@ -72,11 +72,11 @@ export function pruefeVorschlag(diff) {
   return { ok: !F.length, fehler: F, dateien: D.map((d) => ({ datei: d.datei, plus: d.plus, minus: d.minus })), zeilen };
 }
 
-function sh(cmd, args, opt = {}) {
+export function sh(cmd, args, opt = {}) {
   try {
     return { ok: true, out: execFileSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 32 * 1024 * 1024, ...opt }) };
   } catch (e) {
-    return { ok: false, out: String((e.stdout || "") + (e.stderr || "")).slice(-4000) };
+    return { ok: false, out: String((e.stdout || "") + (e.stderr || "")).slice(-40000) };
   }
 }
 export function anwenden(datei, kennung, tests = []) {
@@ -101,6 +101,54 @@ export function anwenden(datei, kennung, tests = []) {
   }
   const ok = S.every((s) => s[1]);
   return { ok, zweig, schritte: S, hinweis: "Nichts übertragen. Übertragen und Pull Request nur durch jemanden mit Schreibrecht; Zusammenführen nur nach Freigabe des Gründers (Regelwerk main-schutz)." };
+}
+
+/* Kern einer Testausgabe für die Überarbeitung: Warnungen und Fortschrittszeilen entfernen, ab der ersten Fehlerstelle */
+export function testAusgabeKern(out) {
+  const z = String(out || "").split("\n").filter((l) => !/ExperimentalWarning|trace-warnings|^\s*\[\d+\/\d+\]|^\s*$|\[WebServer\]/.test(l));
+  const i = z.findIndex((l) => /\b(Error|Expected|Received|failed|✘|Timeout)\b/.test(l));
+  return z.slice(Math.max(0, i - 2)).join("\n").slice(0, 3000);
+}
+/* ab 2.48: Vorgeschlagener Code läuft (Syntaxprüfung, Tests) OHNE Zugänge des Ablaufs: GitHub-Token, OIDC-Abruf,
+   Actions-Laufzeit-Token werden aus der Umgebung der Kindprozesse entfernt. Zusätzlich läuft der Kreislauf im Ablauf in
+   einem eigenen Auftrag nur mit Leserecht; geschrieben (Zweig, Entwurfs-PR) wird erst in einem zweiten Auftrag, der
+   keinen vorgeschlagenen Code ausführt. */
+export const OHNE_ZUGANG = ["GITHUB_TOKEN", "GH_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_URL", "ACTIONS_ID_TOKEN_REQUEST_TOKEN", "ACTIONS_RUNTIME_TOKEN", "ACTIONS_RUNTIME_URL", "ACTIONS_RESULTS_URL", "ACTIONS_CACHE_URL", "CLOUDFLARE_API_TOKEN", "KI_URL", "AGENT_URL"];
+export function umgebungOhneZugang(env = process.env) {
+  const e = { ...env };
+  for (const k of OHNE_ZUGANG) delete e[k];
+  return e;
+}
+
+/* ab 2.48: Anwenden in einem ISOLIERTEN Arbeitsverzeichnis (git worktree), für den begrenzten Korrekturkreislauf
+   (scripts/ki-reparatur.mjs). Das Hauptverzeichnis bleibt unberührt; ein gescheiterter Versuch wird nur im isolierten
+   Verzeichnis zurückgesetzt. Überträgt nichts. */
+export function anwendenIn(cwd, diffText, tests = [], { testZeitMs = 12 * 60e3, diffDatei } = {}) {
+  const S = [];
+  const schritt = (n, ok, d = "") => (S.push([n, ok, d]), ok);
+  const p = pruefeVorschlag(diffText);
+  if (!schritt("Umfang und Inhalt geprüft", p.ok, p.ok ? p.zeilen + " Zeilen in " + p.dateien.length + " Datei(en)" : p.fehler.join("; "))) return { ok: false, schritte: S, pruefung: p, ausgabe: p.fehler.join("\n") };
+  const datei = diffDatei || cwd + "/.ki-vorschlag.diff";
+  writeFileSync(datei, diffText.endsWith("\n") ? diffText : diffText + "\n");
+  const chk = sh("git", ["apply", "--check", "--recount", datei], { cwd });
+  if (!schritt("Vorschlag passt (git apply --check)", chk.ok, chk.ok ? "" : chk.out.slice(-300))) return { ok: false, schritte: S, pruefung: p, ausgabe: chk.out };
+  const ap = sh("git", ["apply", "--recount", datei], { cwd });
+  if (!schritt("Vorschlag angewendet", ap.ok, ap.ok ? "" : ap.out.slice(-300))) return { ok: false, schritte: S, pruefung: p, ausgabe: ap.out };
+  const env = umgebungOhneZugang();
+  const syn = sh("node", ["scripts/check-syntax.mjs"], { cwd, env });
+  schritt("Syntaxprüfung", syn.ok, syn.ok ? "" : syn.out.slice(-300));
+  const sen = sh("node", ["scripts/check-sensitive.mjs"], { cwd, env });
+  schritt("Datenschutzprüfung (keine Geheimnisse, keine personenbezogenen Daten)", sen.ok, sen.ok ? "" : sen.out.slice(-300));
+  let ausgabe = (syn.ok ? "" : syn.out) + (sen.ok ? "" : sen.out);
+  const ergebnisse = [];
+  if (tests.length && syn.ok && sen.ok) {
+    const t = sh("npx", ["playwright", "test", ...tests, "--project=node", "--project=chromium-iphone", "--reporter=line"], { cwd, env, timeout: testZeitMs });
+    const zahlen = (t.out.match(/\d+ (passed|failed|flaky|skipped)[^\n]*/g) || []).join(", ");
+    schritt("Tests " + tests.join(", "), t.ok, zahlen || (t.ok ? "bestanden" : "fehlgeschlagen oder Zeitgrenze"));
+    ergebnisse.push({ tests, ok: t.ok, zahlen });
+    if (!t.ok) ausgabe += testAusgabeKern(t.out);
+  }
+  return { ok: S.every((x) => x[1]), schritte: S, pruefung: p, tests: ergebnisse, ausgabe: ausgabe.slice(-6000) };
 }
 
 const istCli = process.argv[1] && import.meta.url === new URL("file://" + process.argv[1]).href;

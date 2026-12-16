@@ -16,6 +16,8 @@
 // Modelle in Reihenfolge: Ist das erste nicht (mehr) verfügbar – z. B. außer Betrieb genommen (410) oder nur im
 // kostenpflichtigen Tarif (403) –, wird das nächste versucht. Beide sind laut Cloudflare im kostenlosen Tarif nutzbar
 // (Stand 11/2026; vor der Bereitstellung im Modellkatalog prüfen). Über die Variable KI_MODELS änderbar.
+import { pruefeOidc } from "./oidc.mjs";
+
 export const KI_MODELS = ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/google/gemma-4-26b-a4b-it"];
 export const KI_MODEL = KI_MODELS[0];
 export const STT_MODEL = "@cf/openai/whisper-large-v3-turbo";
@@ -28,7 +30,7 @@ export const LAENGE = { kurz: 400, normal: MAX_TOKENS, lang: 1500 };
 /* ab 1.1.0: „lang“ nur, solange das Tagesbudget reicht; darunter automatisch „normal“ (keine abgeschnittenen Antworten
    durch ein leeres Budget, keine kostenpflichtigen Kontingente) */
 export const LANG_AB_REST = 3000;
-export const KI_VERSION = "1.2.0";
+export const KI_VERSION = "1.3.0";
 /* ab 1.1.0: Agent-Modus (Hintergrund-Agent ohne Gerätezugang): eigenes Teilbudget, Antwortlänge je Zweck, keine Werkzeuge */
 /* ab 1.2.0 (App 2.47, vorbereitet – wirkt erst nach Bereitstellung über den geschützten Ablauf durch den Gründer):
    2.000 → 4.000 Neurons. Der Hintergrund-Agent ist jetzt der primäre Analyst (Analysen zuerst durch den eigenen
@@ -37,10 +39,69 @@ export const KI_VERSION = "1.2.0";
    4.000 je Tag (rund 20 Antworten normaler Länge). */
 export const AGENT_BUDGET = 4000;
 export const AGENT_ZWECK = Object.freeze({ plan: 700, bewertung: 450, analyse: 900 });
+/* ab 1.3.0: Codeanalyse für den geschützten Korrekturablauf (.github/workflows/ki-korrektur.yml). Zugang nur mit
+   GitHub-OIDC-Nachweis (server/oidc.mjs), nur wenn KORREKTUR_AKTIV="1" (Freigabe des Gründers), eigenes Teilbudget
+   innerhalb des Tagesbudgets, feste Obergrenze je Tag, nur das erste (bekannte) Modell → Verbrauch nie unterschätzt. */
+export const CODE = Object.freeze({ budget: 2400, aufrufeJeTag: 6, maxTokens: 2000, maxZeichen: 40000, maxNachrichten: 6, aud: "vivalink-ki" });
 export const agentUrlOk = (u) => /^https:\/\/vivalink-agent\.[a-z0-9-]+\.workers\.dev$/.test(String(u || ""));
 export const maxTokens = (l) => LAENGE[l] || MAX_TOKENS;
 export const PER_HOUR = 120;
 export const AUTH_FAILS = 30; // Fehlversuche je Absender in 10 Minuten
+async function handleCode({ auth, body, client, now }, { ai, store, models, fetchFn, korrekturAktiv, oidcPruefen }) {
+  if (!korrekturAktiv || !fetchFn) return json(404, { error: "not found" });
+  if (await blocked(store, client, now)) return json(429, { error: "too many attempts" });
+  if (typeof body !== "string" || body.length > CODE.maxZeichen + 4000) return json(413, { error: "too large" });
+  const cache = { get: (k) => store.get("ki:" + k), put: (k, v, ttl) => store.put("ki:" + k, v, ttl) };
+  const n = await oidcPruefen(auth, { aud: CODE.aud, fetchFn, cache, now });
+  if (!n || !n.ok) {
+    await authFailed(store, client, now);
+    return json(401, { error: "unauthorized", grund: String((n && n.grund) || "").slice(0, 40) });
+  }
+  let b;
+  try {
+    b = JSON.parse(body);
+  } catch {
+    return json(400, { error: "bad json" });
+  }
+  const m = b && b.zweck === "code" && Array.isArray(b.messages) ? b.messages : null;
+  if (!m || !m.length || m.length > CODE.maxNachrichten) return json(400, { error: "bad request" });
+  let total = 0;
+  const messages = [];
+  for (const x of m) {
+    if (!x || !["system", "user", "assistant"].includes(x.role) || typeof x.content !== "string") return json(400, { error: "bad request" });
+    total += x.content.length;
+    messages.push({ role: x.role, content: x.content });
+  }
+  if (total > CODE.maxZeichen) return json(413, { error: "too large" });
+  const model = models[0];
+  const est = estimateChat(messages, [], model, CODE.maxTokens);
+  const ck = "ki:code:" + day(now);
+  const c = (await store.get(ck)) || { neurons: 0, aufrufe: 0 };
+  if (c.aufrufe >= CODE.aufrufeJeTag) return json(429, { error: "aufrufe" });
+  if (c.neurons + est > CODE.budget) return json(429, { error: "budget" });
+  const r = await reserve(store, "korrektur", est, now);
+  if (!r.ok) return json(429, { error: r.why });
+  await store.put(ck, { neurons: c.neurons + est, aufrufe: c.aufrufe + 1 }, 3 * 86400);
+  const korr = async (used) => {
+    const d = (await store.get(ck)) || { neurons: 0, aufrufe: 0 };
+    d.neurons = Math.max(0, d.neurons - est + used);
+    await store.put(ck, d, 3 * 86400);
+  };
+  try {
+    const out = await ai.run(model, { messages, max_tokens: CODE.maxTokens, temperature: 0.1 });
+    const u = out && out.usage;
+    const [ni, no] = rate(model);
+    const used = u && Number.isFinite(u.prompt_tokens) ? Math.max(1, Math.ceil(u.prompt_tokens * ni + (u.completion_tokens || 0) * no)) : est;
+    await book(store, r, used);
+    await korr(used);
+    return json(200, { text: String((out && out.response) || "").slice(0, 16000), model, usage: { neurons: used }, lauf: n.lauf });
+  } catch (e) {
+    const verfuegbar = !/\b(410|403|5028|5035|404|5007)\b/.test(String((e && e.message) || e));
+    await book(store, r, verfuegbar ? est : 0);
+    await korr(verfuegbar ? est : 0);
+    return json(503, { error: "unavailable" });
+  }
+}
 // Neurons je Token laut Preisliste Workers AI (Stand 11/2026). Für Modelle ohne bekannte Werte wird vorsichtig
 // (deutlich höher) geschätzt, damit das Tagesbudget nie unterschätzt wird.
 const RATES = { "@cf/meta/llama-3.3-70b-instruct-fp8-fast": [26668 / 1e6, 204805 / 1e6] };
@@ -155,11 +216,12 @@ function cleanTools(t) {
    eine Liste; ist sie leer, wird jede Anfrage abgelehnt. */
 export const ownerHash = (vault) => sha256hex("agent:" + vault);
 export const parseOwners = (s) => String(s || "").split(",").map((x) => x.trim()).filter((x) => /^[0-9a-f]{64}$/.test(x));
-export async function handleKi({ method, path, auth, body, client = "", now = Date.now() }, { ai, store, models = KI_MODELS, owners, agentUrl = null, fetchFn = null }) {
+export async function handleKi({ method, path, auth, body, client = "", now = Date.now() }, { ai, store, models = KI_MODELS, owners, agentUrl = null, fetchFn = null, korrekturAktiv = false, oidcPruefen = pruefeOidc }) {
   try {
     // Erreichbarkeit für die App (ohne Zugang, ohne Daten, ohne KI-Aufruf); ab 1.1.0 mit Version und Agent-Modus
-    if (method === "GET" && path === "/v1/ki/status") return json(200, { ok: true, service: "vivalink-ki", budget: BUDGET, version: KI_VERSION, agentModus: !!(agentUrlOk(agentUrl) && fetchFn) });
+    if (method === "GET" && path === "/v1/ki/status") return json(200, { ok: true, service: "vivalink-ki", budget: BUDGET, version: KI_VERSION, agentModus: !!(agentUrlOk(agentUrl) && fetchFn), korrektur: !!korrekturAktiv });
     if (method === "POST" && path === "/v1/ki/agent") return await handleAgentModus({ body, client, now }, { ai, store, models, agentUrl, fetchFn });
+    if (method === "POST" && path === "/v1/ki/code") return await handleCode({ auth, body, client, now }, { ai, store, models, fetchFn, korrekturAktiv, oidcPruefen });
     if (method !== "POST" || !/^\/v1\/ki\/(chat|stt)$/.test(path)) return json(404, { error: "not found" });
     if (await blocked(store, client, now)) return json(429, { error: "too many attempts" });
     if (typeof body !== "string" || body.length > 3_000_000) return json(413, { error: "too large" });

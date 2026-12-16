@@ -1,5 +1,36 @@
 # Änderungsprotokoll
 
+## 2.48.0 (16.12.2026) – Agent 1.13.0, KI-Worker 1.3.0 (beide vorbereitet): Selbstentwicklung ohne Claude
+
+Alles Neue ist standardmäßig **aus** und wird erst mit ausdrücklicher Freigabe des Gründers wirksam. Keine neuen Kosten.
+
+- **Geschützter Korrekturablauf in GitHub Actions** (`.github/workflows/ki-korrektur.yml`):
+  - Analyse → Korrektur → isolierte Anwendung → Tests → Bewertung → höchstens 2 Überarbeitungen → Entwurfs-Pull-Request.
+  - Zwei Aufgaben: `korrektur` führt KI-erzeugten Code nur mit Leserechten aus (Unterprozesse ohne Zugangsdaten);
+    `abgeben` schreibt, führt aber keinen erzeugten Code aus und pusht nur Zweige `ki/korrektur-*`.
+  - Kein Push auf `main`, kein Merge, keine Genehmigung, keine Änderung an Regelwerk oder Berechtigungen.
+  - Erforderliche Prüfungen werden auf dem Zweig ausdrücklich gestartet (`tests.yml` per `workflow_dispatch`).
+  - Harte Grenzen: höchstens 3 Läufe je Tag, 40 Minuten je Lauf, 6 KI-Aufrufe und 2400 Neuronen je Tag.
+  - Sperren: Repository-Variablen `KI_KORREKTUR` / `KI_KORREKTUR_AUTO`, KI-Worker `KORREKTUR_AKTIV`, Agent `korrekturAktiv`.
+- **KI-Worker 1.3.0:** Route `/v1/ki/code` nur mit kurzlebigem GitHub-OIDC-Nachweis dieses Workflows auf `main`
+  (Signatur, Aussteller, Zielgruppe, Ablauf, Workflow, Ereignis, Einmalverwendung). Kein dauerhafter Schlüssel.
+- **Agent 1.13.0:**
+  - Technik-Warteschlange (`technik/melden`, `technik/auftrag`, `technik/ergebnis`) mit Schwärzung und Tagesgrenzen.
+  - Wartung bei ausgeschalteten Geräten: pausierte Abrufe mit vorübergehender Fehlerart einmal je Tag fortsetzen und
+    Wirkung prüfen; nicht angenommene Claude-Aufträge nach 72 Stunden beenden; Erinnerung an den Ablauf des KI-Tokens.
+  - Eigene Internetrecherche (Wikidata, Eurostat, EZB, OpenStreetMap; kostenlos, ohne Konto): Abruf nur über eine
+    Liste fester Adressen, Größen- und Zeitgrenzen, Injektionsschutz, Kennzeichnung Fakt/Annahme/Prognose/nicht überprüfbar.
+  - 7-Tage-Messung im Echtbetrieb, echt/Routine/Simulation strikt getrennt.
+- **App:**
+  - Mehr › Autonomie: Schalter „Korrekturablauf“ und „Internetrecherche“ (nur Gründer, Stufe 2).
+  - Ehrlicher Stand der Claude-Aufgabe: ohne GitHub-Schreibzugang nur lokale Vorbereitung.
+  - Störungen gehen bei Freigabe zusätzlich an die Warteschlange des Korrekturablaufs (nur technische, geschwärzte Angaben).
+  - Hintergrund-Agent › Aufträge: Karte „Messung Echtbetrieb“.
+- **Wartung:** `actions/checkout@v5`, `actions/setup-node@v5`, `actions/upload-artifact@v6`;
+  Bereitstellungsablauf warnt 30 Tage vor Ablauf des KI-Tokens.
+- **Schutzregel:** Historische Forms-Anmeldungen werden nie als Registrierungen, Interessenten oder Kunden übertragen
+  (Zusammenfassung lehnt solche Felder ab; Test).
+
 ## 2.47.0 (16.12.2026) – Agent 1.12.0, KI-Worker 1.2.0 (vorbereitet): Unabhängigkeit von Claude
 
 - **Agent 1.12.0 – eigener KI-Worker zuerst:**

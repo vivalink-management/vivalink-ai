@@ -99,7 +99,7 @@ async function zfSetzen(S, z, t) {
 const meetupErgebnis = (x) => ({ zusammenfassung: "Recherche " + x.art + " (künstlich): In Musterstadt gibt es zwei öffentliche Räume mit Tischen; Bedingungen und Kosten sind öffentlich nicht angegeben und müssten erfragt werden.", befunde: ["Kein Spielecafé in Musterstadt gefunden", "Bürgerhaus Musterstadt vermietet Räume – Bedingungen unbekannt"], vorschlaege: [{ titel: "Bürgerhaus Musterstadt anfragen", begruendung: "zentrale Lage" }], quellen: ["https://example.invalid/buergerhaus"] });
 
 test("1.8.0 Version", () => {
-  expect(AGENT_VERSION).toBe("1.12.0");
+  expect(AGENT_VERSION).toBe("1.13.0");
 });
 
 test("1.8.0 KI-Fehlerklassen: nicht erreichbar, Rückweg blockiert, Anmeldung, Agent-Modus aus, Kontingent, Modell – eindeutig getrennt", () => {
@@ -391,7 +391,7 @@ test("1.9.0 Integrationstest je KI-Version: neue KI-Bereitstellung → neuer Tes
   await S.cron(T0);
   let tests = await oberste(S, "integrationstest");
   expect(tests.length).toBe(1);
-  expect(tests[0].titel).toContain("1.12.0+ki1.1.0");
+  expect(tests[0].titel).toContain("1.13.0+ki1.1.0");
   const alt = tests[0];
   // weitere Läufe mit gleicher Version: kein zweiter Test
   for (let t = T0 + 15 * 60e3; t < T0 + 3 * H; t += 15 * 60e3) await S.cron(t);
@@ -404,7 +404,7 @@ test("1.9.0 Integrationstest je KI-Version: neue KI-Bereitstellung → neuer Tes
   expect(tests.length).toBe(2);
   const a1 = tests.find((x) => x.id === alt.id),
     neu = tests.find((x) => x.id !== alt.id);
-  expect(neu.titel).toContain("1.12.0+ki1.1.1");
+  expect(neu.titel).toContain("1.13.0+ki1.1.1");
   expect(a1.status).toBe("nicht_mehr_noetig");
   expect(a1.pruefung).toMatchObject({ ok: false, art: "ueberholt" });
   const kinder = (await S.alle()).filter((k) => k.eltern === alt.id);

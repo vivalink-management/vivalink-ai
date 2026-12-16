@@ -506,6 +506,10 @@ test("§18 Zusammenfassung v2: ohne persönliche Freigabe nichts übertragen; Wi
   expect(ZF.pruefeZusammenfassung({ ...z, region: { name: "Musterstadt", bestaetigt: false } }, T0).fehler).toMatch(/bestätigte/);
   expect(ZF.pruefeZusammenfassung({ ...z, zaehler: { ...z.zaehler, aufgabenOffen: 1.5 } }, T0).ok).toBe(false);
   expect(ZF.pruefeZusammenfassung({ ...z, kennzahlen: { ...z.kennzahlen, registrierungenEcht: -1 } }, T0).ok).toBe(false);
+  // 2.48.0: historische Forms-Anmeldungen dürfen nie als Registrierungen, Interessenten oder Kunden der neuen App ankommen
+  for (const feld of ["formsAnmeldungen", "interessenten", "kunden", "registrierungenHistorisch"])
+    expect(ZF.pruefeZusammenfassung({ ...z, kennzahlen: { ...z.kennzahlen, [feld]: 12 } }, T0).fehler).toMatch(/unbekanntes Feld/);
+  expect(ZF.ZF_FELDER.kennzahlen).toMatch(/ohne Testkonten und Formularanmeldungen/);
   expect(ZF.pruefeZusammenfassung({ ...z, hash: "00000000" }, T0).fehler).toMatch(/Prüfsumme/);
   expect(ZF.pruefeZusammenfassung({ ...z, erstellt: T0 + H }, T0).fehler).toMatch(/Zukunft/);
 });
