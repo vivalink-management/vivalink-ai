@@ -576,5 +576,16 @@ Testaufträge werden getrennt gezählt (`test_…`). Der Geschäftserfolg steht 
   - Claude-Aufträge, die nach 72 h nicht angenommen wurden, werden beendet.
   - Erinnerung an das KI-Token ab 30 Tagen vor `KI_TOKEN_ABLAUF`.
 - **Recherche** (`server/recherche.mjs`): Wikidata, Eurostat, EZB, Overpass; nur für `meetup_ort` und `startregion_markteinfuehrung`.
+  - Übertragen werden nur Ortsname, daraus abgeleitete Koordinaten/NUTS-Kennung und feste Kennzahlen-Abfragen; keine Kunden-, Geschäfts- oder Zugangsdaten.
+  - Quellenqualität (Live-Probe 16.12.2026, `.github/workflows/recherche-probe.yml`):
+
+    | Quelle | Inhalt | Aktualität | Lizenz / Nutzung | Ergebnis |
+    | --- | --- | --- | --- | --- |
+    | Wikidata | Einwohner, Fläche, Koordinaten, NUTS | Stichtag je Wert (Referenzort 2025-12-31) | CC0; Absender mit Kontaktadresse | zuverlässig, < 2 s |
+    | Eurostat | Bevölkerung NUTS 3; Inflation (HVPI, ECOICOP 2) | 2025 bzw. 2026-11 | CC BY 4.0 | zuverlässig, < 1 s |
+    | EZB | Einlagezins | tagesaktuell | frei mit Quellenangabe | zuverlässig; HVPI dort seit 2025-12 nicht fortgeschrieben |
+    | Overpass (OSM) | Zählungen im Umkreis | Live-Kartendaten, Vollständigkeit unbekannt → Annahme | ODbL; faire Nutzung (wenige Abrufe) | 16.12.2026 überlastet (502/Zeitgrenze) |
+
+  - Grenzen: 40 Abrufe/Tag, 15 je Quelle, 12 s (Overpass 30 s), 400 kB je Antwort. Werte älter als ~3 Monate (Monats-/Tagesreihen) gelten als „veraltet, nicht überprüfbar“.
 - **Messung** (`server/agent-messung.mjs`): 7 Tage, echt/Routine/Simulation getrennt; Feld `messung` in der Auftragsübersicht.
 - **Tests:** `tests/agent-1130.spec.mjs`, `tests/recherche.spec.mjs`, `tests/ki-code.spec.mjs`, `tests/ki-ablauf.spec.mjs`.
