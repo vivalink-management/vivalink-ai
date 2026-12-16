@@ -62,30 +62,58 @@ if (istCli) {
   const profil = await ortsprofil(ort, { fetchFn, zaehler, kategorien: ["cafe", "gemeinschaftszentrum"] });
   const wirtschaft = await wirtschaftslage({ fetchFn, zaehler });
   const P = plausibel(profil, wirtschaft);
-  // Diagnose bei veralteter EZB-Reihe: welche HVPI-Reihen für Deutschland haben aktuelle Werte? (nur Lesen, 1 Abruf)
+  // Diagnose (nur Lesen, wenige Abrufe): bei veralteter Inflationsreihe oder ausgefallenem OpenStreetMap Ersatzkandidaten prüfen
   const diag = [];
-  if (P.some(([n2, ok]) => /EZB: Zeitraum/.test(n2) && !ok)) {
+  const kandidat = async (name, url, lesen, init = {}) => {
+    const t0 = Date.now();
+    const ctl = new AbortController();
+    const tm = setTimeout(() => ctl.abort(), 20000);
     try {
-      const u = "https://data-api.ecb.europa.eu/service/data/ICP/M.DE.N..4.ANR?format=jsondata&lastNObservations=1&detail=dataonly";
-      const r = await fetch(u, { headers: { accept: "application/json", "user-agent": RECHERCHE_UA } });
-      abrufe.push({ host: "data-api.ecb.europa.eu (Diagnose)", status: r.status, ms: 0 });
-      const j = await r.json();
-      const dims = j.structure.dimensions.series;
-      const zeit = j.structure.dimensions.observation[0].values;
-      const reihen = Object.entries(j.dataSets[0].series).map(([k, v]) => {
-        const teile = k.split(":").map((i, d) => dims[d].values[Number(i)].id);
-        const o = Object.keys(v.observations)[0];
-        return { key: teile.join("."), zeit: zeit[Number(o)].id, wert: v.observations[o][0] };
-      });
-      const neu = reihen.map((x) => x.zeit).sort().pop();
-      diag.push("Neuester Zeitraum aller HVPI-Reihen DE: " + neu + " (" + reihen.length + " Reihen)");
-      for (const x of reihen.filter((x) => x.zeit === neu && /^(M\.DE\.N\.)?(000000|TOTAL|CP00|_T|00)/i.test(x.key.split(".")[3] || "")).slice(0, 10)) diag.push("- " + x.key + ": " + x.wert + " (" + x.zeit + ")");
-      if (diag.length === 1) for (const x of reihen.filter((x) => x.zeit === neu).slice(0, 15)) diag.push("- " + x.key + ": " + x.wert + " (" + x.zeit + ")");
+      const r = await fetch(url, { ...init, signal: ctl.signal, headers: { accept: "application/json", "user-agent": RECHERCHE_UA, ...(init.headers || {}) } });
+      const t = await r.text();
+      let erg = "";
+      try {
+        erg = r.ok ? lesen(t) : t.slice(0, 120).replace(/\s+/g, " ");
+      } catch (e) {
+        erg = "unlesbar: " + t.slice(0, 120).replace(/\s+/g, " ");
+      }
+      diag.push("- " + name + ": HTTP " + r.status + " in " + (Date.now() - t0) + " ms – " + erg);
     } catch (e) {
-      diag.push("Diagnose nicht möglich: " + String((e && e.message) || e).slice(0, 80));
+      diag.push("- " + name + ": " + String((e && e.name) || e).slice(0, 40) + " nach " + (Date.now() - t0) + " ms");
+    } finally {
+      clearTimeout(tm);
+    }
+  };
+  const ecbLetzte = (t) => {
+    const j = JSON.parse(t);
+    const zeit = j.structure.dimensions.observation[0].values;
+    const s0 = Object.values(j.dataSets[0].series)[0];
+    const o = Object.keys(s0.observations).sort((x, y) => y - x)[0];
+    return zeit[Number(o)].id + " = " + s0.observations[o][0];
+  };
+  const esLetzte = (t) => {
+    const j = JSON.parse(t);
+    const idx = Object.entries(j.dimension.time.category.index).sort((x, y) => y[1] - x[1]);
+    for (const [z, i] of idx) if (j.value[String(i)] != null) return z + " = " + j.value[String(i)] + " (aktualisiert " + j.updated + ")";
+    return "keine Werte";
+  };
+  if (P.some(([n2, ok]) => /EZB: Zeitraum/.test(n2) && !ok)) {
+    diag.push("Inflation (Ersatzkandidaten):");
+    await kandidat("EZB ICP Euroraum", "https://data-api.ecb.europa.eu/service/data/ICP/M.U2.N.000000.4.ANR?format=jsondata&lastNObservations=1", ecbLetzte);
+    await kandidat("Eurostat prc_hicp_manr DE CP00", "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/prc_hicp_manr?format=JSON&lang=DE&geo=DE&coicop=CP00&lastTimePeriod=1", esLetzte);
+    await kandidat("Eurostat prc_hicp_minr DE TOTAL", "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/prc_hicp_minr?format=JSON&lang=DE&geo=DE&lastTimePeriod=1", (t) => esLetzte(t) + " · Dimensionen " + Object.keys(JSON.parse(t).dimension).join(","));
+    await kandidat("Eurostat prc_hicp_mmor DE CP00", "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/prc_hicp_mmor?format=JSON&lang=DE&geo=DE&coicop=CP00&lastTimePeriod=1", esLetzte);
+  }
+  if (P.some(([n2, ok]) => /OpenStreetMap/.test(n2) && !ok)) {
+    diag.push("OpenStreetMap (Ersatzkandidaten, gleiche Zählabfrage, nur Lesen):");
+    await kandidat("overpass-api.de Status", "https://overpass-api.de/api/status", (t) => t.split("\n").slice(0, 4).join(" | "), { headers: { accept: "text/plain" } });
+    const q = "data=" + encodeURIComponent('[out:json][timeout:15];nwr["amenity"="cafe"](around:2000,49.4093,8.6943);out count;');
+    for (const h of ["overpass.kumi.systems", "overpass.private.coffee", "maps.mail.ru"]) {
+      const pfad = h === "maps.mail.ru" ? "/osm/tools/overpass/api/interpreter" : "/api/interpreter";
+      await kandidat(h, "https://" + h + pfad, (t) => "Anzahl " + JSON.parse(t).elements[0].tags.total, { method: "POST", body: q, headers: { "content-type": "application/x-www-form-urlencoded" } });
     }
   }
-  const z = ["## Recherche-Probe gegen die echten Quellen (Referenzort: " + ort + ")", "", "Absender: `" + RECHERCHE_UA + "`", "", "### Abrufe", ...abrufe.map((a) => "- " + a.host + ": " + a.status + " in " + a.ms + " ms"), "", "### Befunde", ...[...profil.befunde, ...wirtschaft.befunde].map((b) => "- [" + b.kategorie + "] " + b.text + (b.stand ? " · Stand " + b.stand : "")), "", "### Fehler", ...(profil.fehler.concat(wirtschaft.fehler).map((f) => "- " + f) || []), "", "### Quellen und Lizenzen", ...[...profil.quellen, ...wirtschaft.quellen].map((q) => "- " + q.quelle + " – " + (q.lizenz || "?") + " – " + q.url), "", "### Prüfungen", ...P.map(([n2, ok, d]) => (ok ? "✓ " : "✗ ") + n2 + (d ? " – " + d : "")), ...(diag.length ? ["", "### Diagnose EZB-Reihen", ...diag] : []), "", "Nicht verfügbar (bewusst): " + Object.values(QUELLEN).filter((q) => !q.verfuegbar).map((q) => q.name).join(", ")];
+  const z = ["## Recherche-Probe gegen die echten Quellen (Referenzort: " + ort + ")", "", "Absender: `" + RECHERCHE_UA + "`", "", "### Abrufe", ...abrufe.map((a) => "- " + a.host + ": " + a.status + " in " + a.ms + " ms"), "", "### Befunde", ...[...profil.befunde, ...wirtschaft.befunde].map((b) => "- [" + b.kategorie + "] " + b.text + (b.stand ? " · Stand " + b.stand : "")), "", "### Fehler", ...(profil.fehler.concat(wirtschaft.fehler).map((f) => "- " + f) || []), "", "### Quellen und Lizenzen", ...[...profil.quellen, ...wirtschaft.quellen].map((q) => "- " + q.quelle + " – " + (q.lizenz || "?") + " – " + q.url), "", "### Prüfungen", ...P.map(([n2, ok, d]) => (ok ? "✓ " : "✗ ") + n2 + (d ? " – " + d : "")), ...(diag.length ? ["", "### Diagnose", ...diag] : []), "", "Nicht verfügbar (bewusst): " + Object.values(QUELLEN).filter((q) => !q.verfuegbar).map((q) => q.name).join(", ")];
   const s = z.join("\n");
   console.log(s);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, s + "\n");
