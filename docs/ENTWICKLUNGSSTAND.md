@@ -10,6 +10,9 @@ Stand: 17.12.2026 (abends) · **In Vorbereitung (Zweig, nicht veröffentlicht): 
     - Übungsfälle fehler-2 bis fehler-5.
   - **Recherche:** Zeitgrenzen je Quelle, 1 Wiederholung, eine OSM-Abfrage, Zwischenspeicher, gekennzeichnete Reserve,
     Fehlerarten, Verschieben statt Claude bei vorübergehendem Ausfall.
+  - **Recherche-Probe mit neuem Code (Lauf 50052407499, echte Quellen):** alle 5 Abrufe erfolgreich, 13/13 Plausibilitätsprüfungen.
+    - EZB 12,8 s und Overpass 39,4 s (gebündelt): Mit den alten Grenzen (12 s/30 s) wären beide gescheitert.
+    - OSM-Grenze deshalb 45 s.
   - **Prüfabläufe:** kein Doppellauf mehr, Schnellprüfung nur für reine Markdown-Änderungen, Browser-Zwischenspeicher, `test:schnell`.
   - **Befund Merge-Schutz:** Claude Code handelt als Gründerkonto. Der Vorschlag steht in `docs/MERGE-SCHUTZ-VORSCHLAG.md`; nichts ist gesetzt.
   - **Nach Freigabe (Reihenfolge):**
