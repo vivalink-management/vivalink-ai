@@ -135,6 +135,21 @@ Es werden keine Claude-Aufträge erzeugt, nur um Aktivität nachzuweisen. Claude
 - **Bleibt bei Claude:** offene Recherchen ohne passende öffentliche Quelle, Code-Korrekturen, solange der eigene
   Korrekturablauf live noch keinen gültigen Vorschlag geliefert hat (siehe `docs/SELBSTENTWICKLUNG.md` Abschnitt 10).
 
+## 4d. Stand 2.51.0 / KI-Worker 1.5.0 (vorbereitet, nicht veröffentlicht) – Prüfung aller Claude-Abhängigkeiten
+
+| Bereich | Erkennen | Untersuchen | Reparieren/Code | Testen | Bewerten | Entscheidung vorbereiten | Claude nötig? |
+|---|---|---|---|---|---|---|---|
+| Betrieb (Agent, Sync, Überwachung) | Agent/App | Agent (Fehlerklassen) | Datenreparatur selbst; Code: Korrekturablauf | isoliert im Ablauf | Gegentest, Herkunft | Entwurfs-PR, Bericht | nein für Betrieb; ja als Rückfall bei Code |
+| Wartung (Abhängigkeiten, Abläufe) | Wächter, Actions-Wartungstest | teilweise | nein (Abläufe für KI gesperrt) | ja | – | Hinweis | **ja** (Abläufe/Skripte bewusst KI-gesperrt) |
+| Fehlerbehebung im App-Code | Agent → Störung | `ki-analyse` | KI-Worker (4 Verfahren) | isoliert | Gegentest + Herkunft + Prüfung | Entwurfs-PR | noch ja: bisher **kein** gültiger Live-Vorschlag (fehler-1: Format) |
+| Weiterentwicklung (neue Funktionen) | – | – | nein | – | – | – | **ja** |
+| Recherche | Bedarf je Paket | Agent (offene Quellen) | – | – | Kennzeichnung | Paket | nur ohne passende öffentliche Quelle |
+| Geschäftsarbeit | Befunde | Pakete, Kreislauf | – | Wirkung mit Belegen | Lernen (unwirksam) | Pakete, Vorlagen, KI-Einschätzung | nein |
+
+- **Neu entfernt:** Diagnose „Format oder Fähigkeit?“ braucht keinen Claude-Eingriff mehr (Formatprobe), und die Tagesgrenze sperrt nicht mehr durch Prüf- und Zeitplanläufe.
+- **Ehrlich:** Für Code ist Claude weiter der Rückfall, bis ein Modell-Verfahren-Paar mehrere Übungsfälle bestanden hat.
+  Das ist erst nach Veröffentlichung von 2.51 messbar.
+
 ## 5. Verbleibende Abhängigkeiten und nächste Schritte (jeweils mit Freigabe)
 
 1. **Wöchentliche Inhalte ohne Claude:** Instagram-Entwürfe und Wochenanalyse durch den eigenen KI-Worker im Agenten

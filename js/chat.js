@@ -77,6 +77,7 @@ const lvlOf = (x) => {
 };
 /* Gemeinsamer Ablauf für Schreiben und Sprechen: Frage speichern → Antwort → ungefährliche Aufträge selbstständig
    ausführen (Stufe 0/1, mit Rückgängig), Stufe 2 nur als Vorschlag zum Tippen, Stufe 3 nie. */
+const KI_EINSCHAETZUNG_FRAGE = "Bewerte meine aktuelle Lage anhand von Lagebild, Befunden und Aufgaben (nur was du über die Werkzeuge abrufen darfst): 1) Welche Probleme hängen zusammen? 2) Welche Ursachen kehren wieder? 3) Was hat Priorität und warum? 4) Vergleiche bei den wichtigsten Punkten zwei Optionen mit Risiken. 5) Welche Maßnahmen bringen erfahrungsgemäß wenig und sollte ich lassen? Trenne klar: Fakten aus den Daten vs. „KI-Einschätzung:“. Erfinde keine Zahlen; fehlt etwas, sag es.";
 async function chatSend(text, via = "text", chatId = chatOpen) {
   text = String(text || "").trim();
   if (!text || chatBusy) return null;
@@ -331,6 +332,21 @@ async function chatAction(a, id, b) {
     kiTab = "chat";
     render();
     await chatSend("Befund der App: „" + f.title + "“. Entwickle konkrete Lösungsvorschläge für Vivalink – kostenlose mit vorhandenen Mitteln zuerst – mit erstem Schritt und woran wir den Erfolg messen.", "text", c.id);
+    return true;
+  }
+  // ab 2.51: KI-Einschätzung zur Lage (Arbeitspakete) – nur auf Tippen, ein KI-Aufruf, nur freigegebene Bereiche (die
+  // Daten holt das Modell über die gewohnten Werkzeuge, die die Freigaben prüfen). Regelbasierte Fakten bleiben die
+  // Grundlage; die Antwort soll Schlussfolgerungen ausdrücklich als KI-Einschätzung kennzeichnen.
+  if (a === "kiEinschaetzung") {
+    const cfg = await kiCfg();
+    if (!cfg.on || !cfg.freigaben.kennzahlen) return toast("Bitte in den KI-Einstellungen die KI und „Kennzahlen und Befunde“ freigeben"), true;
+    close();
+    const c = newChat("KI-Einschätzung zur Lage");
+    chatOpen = c.id;
+    tab = "ai";
+    kiTab = "chat";
+    render();
+    await chatSend(KI_EINSCHAETZUNG_FRAGE, "text", c.id);
     return true;
   }
   if (a === "chatOpen") return (chatOpen = id), render(), chatScroll(), true;

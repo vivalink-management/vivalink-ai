@@ -30,7 +30,7 @@ export const LAENGE = { kurz: 400, normal: MAX_TOKENS, lang: 1500 };
 /* ab 1.1.0: „lang“ nur, solange das Tagesbudget reicht; darunter automatisch „normal“ (keine abgeschnittenen Antworten
    durch ein leeres Budget, keine kostenpflichtigen Kontingente) */
 export const LANG_AB_REST = 3000;
-export const KI_VERSION = "1.4.0";
+export const KI_VERSION = "1.5.0";
 /* ab 1.1.0: Agent-Modus (Hintergrund-Agent ohne Gerätezugang): eigenes Teilbudget, Antwortlänge je Zweck, keine Werkzeuge */
 /* ab 1.2.0 (App 2.47, vorbereitet – wirkt erst nach Bereitstellung über den geschützten Ablauf durch den Gründer):
    2.000 → 4.000 Neurons. Der Hintergrund-Agent ist jetzt der primäre Analyst (Analysen zuerst durch den eigenen
@@ -277,7 +277,16 @@ export const parseOwners = (s) => String(s || "").split(",").map((x) => x.trim()
 export async function handleKi({ method, path, auth, body, client = "", now = Date.now() }, { ai, store, models = KI_MODELS, owners, agentUrl = null, fetchFn = null, korrekturAktiv = false, oidcPruefen = pruefeOidc, codeModell = null }) {
   try {
     // Erreichbarkeit für die App (ohne Zugang, ohne Daten, ohne KI-Aufruf); ab 1.1.0 mit Version und Agent-Modus
-    if (method === "GET" && path === "/v1/ki/status") return json(200, { ok: true, service: "vivalink-ki", budget: BUDGET, version: KI_VERSION, agentModus: !!(agentUrlOk(agentUrl) && fetchFn), korrektur: !!korrekturAktiv, ...(korrekturAktiv ? { codeModell: Object.hasOwn(CODE_MODELLE, codeModell || "") ? codeModell : CODE_STANDARD, codeModelle: Object.keys(CODE_MODELLE).length } : {}) });
+    if (method === "GET" && path === "/v1/ki/status") {
+      // ab 1.5.0 (App 2.51): echte Codeaufrufe und Neurons des laufenden UTC-Tages (nur Zähler, keine Inhalte) – damit
+      // Statistiken echte KI-Nutzung von technischen Prüfungen ohne KI unterscheiden können
+      let codeHeute;
+      if (korrekturAktiv) {
+        const c = (await store.get("ki:code:" + day(now))) || { neurons: 0, aufrufe: 0 };
+        codeHeute = { aufrufe: c.aufrufe || 0, neurons: Math.round(c.neurons || 0), grenzeAufrufe: CODE.aufrufeJeTag, grenzeNeurons: CODE.budget };
+      }
+      return json(200, { ok: true, service: "vivalink-ki", budget: BUDGET, version: KI_VERSION, agentModus: !!(agentUrlOk(agentUrl) && fetchFn), korrektur: !!korrekturAktiv, ...(korrekturAktiv ? { codeModell: Object.hasOwn(CODE_MODELLE, codeModell || "") ? codeModell : CODE_STANDARD, codeModelle: Object.keys(CODE_MODELLE).length, codeHeute } : {}) });
+    }
     if (method === "POST" && path === "/v1/ki/agent") return await handleAgentModus({ body, client, now }, { ai, store, models, agentUrl, fetchFn });
     if (method === "POST" && path === "/v1/ki/code") return await handleCode({ auth, body, client, now }, { ai, store, models, fetchFn, korrekturAktiv, oidcPruefen, codeModell });
     if (method !== "POST" || !/^\/v1\/ki\/(chat|stt)$/.test(path)) return json(404, { error: "not found" });

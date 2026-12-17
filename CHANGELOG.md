@@ -1,5 +1,53 @@
 # Änderungsprotokoll
 
+## 2.51.0 (17.12.2026) – KI-Worker 1.5.0 (vorbereitet): Kontingent richtig zählen, alternative Korrekturverfahren, neutrale Formatprobe, Pakete mit Kreislauf und Lernen
+
+Keine neuen Kosten, keine neuen Datenempfänger, keine neuen Berechtigungen, kein neues Datenformat (`SCHEMA` bleibt 8).
+`KI_KORREKTUR_AUTO` bleibt aus; Übungs- und KI-Pull-Requests werden nie zusammengeführt. Veröffentlichung nur nach Freigabe.
+
+- **Tagesgrenze der Korrekturläufe zählt nur echte Korrekturläufe** (`scripts/ki-korrektur-ablauf.mjs`):
+  - Ursache der Sperre „4/3“ vom 17.12.2026: Gezählt wurde jeder Lauf außer Pull-Request-Läufen.
+    Das schloss den täglich übersprungenen Zeitplanlauf und manuelle Sicherheitsprüfungen ein.
+  - Der Laufname trägt jetzt die Art (`run-name`). Die Zählung unterscheidet korrektur, formatprobe, probe, sicherheitspruefung, übersprungen, pull_request und unbekannt.
+  - Unbekannte (ältere) Läufe zählen weiter mit: im Zweifel strenger.
+  - Die Grenze von 3 Korrekturläufen bleibt. Formatproben haben eine eigene Grenze von 2 je Tag.
+  - Die KI-Grenzen des KI-Workers (6 Aufrufe, 2.400 Neurons) gelten unverändert.
+  - Die Statistik der Läufe nach Art steht in jeder Lauf-Zusammenfassung.
+- **KI-Worker 1.5.0 (vorbereitet):** `/v1/ki/status` nennt die echten Codeaufrufe und Neurons des Tages, nur als Zähler.
+  So lassen sich technische Prüfungen ohne KI und echte KI-Nutzung trennen.
+- **Alternative Korrekturverfahren** (Eingabe `verfahren`; alle mit derselben strengen Prüfung):
+  - `funktion`: ganze Funktion ersetzen, ohne Suchtext und ohne Trennzeile.
+  - `zeilen`: Einzelzeilen mit ALT/NEU über nummerierte Ausschnitte.
+  - `zweistufig`: erst eine Analyse ohne Code (Datei, Funktion, Ursache), dann die Korrektur der genannten Funktion.
+    Der Funktionstext kommt aus der Datei, nicht vom Modell.
+  - `bloecke` bleibt der Standard.
+- **Herkunftsprüfung:** Jede hinzugefügte Codezeile muss wörtlich in der Modellantwort stehen.
+  Das Werkzeug darf Form anpassen (Einrückung, Zeilennummer bei eindeutigem Treffer), aber nie eigenen Inhalt ergänzen.
+  Verstöße werden als „sicherheit“ abgelehnt.
+- **Neutrale Formatprobe** (`modus=formatprobe`, `scripts/ki-formatprobe.mjs`):
+  - Drei erfundene Aufgaben ohne Programmbezug: `form-1` (nur Format), `logik-1`, `logik-2`.
+  - Bis zu 3 Kombinationen aus Modell und Verfahren je Lauf.
+  - Bewertung ohne Ausführung des erzeugten Codes: Format, `node --check`, Inhalt gegen hinterlegte Lösungen.
+    „unklar“ statt Raten.
+  - Ergebnis als Tabelle mit Dauer, Neurons und Abbruchgrund.
+- **Arbeitspakete auf echten Nutzen geprüft** (`js/arbeit.js`):
+  - Wochenbericht mit „Einordnung“ statt nur Zählern:
+    - Schwerpunkt der Probleme
+    - Tempo gegenüber fälligen Aufgaben (als Einschätzung)
+    - unwirksame Maßnahmen
+    - Reife der Pakete
+  - Je Paket:
+    - Vollständigkeit (bereit/fehlt)
+    - Führungskreislauf Lage → Problem → Ursache → Wissen → Recherche → Lösung → Ausführung → Prüfung → Lernen, mit nächster Stufe
+    - wer handelt: selbstständig, bestehende Kategorie-Freigabe, vorbereitet, Gründer oder technisch blockiert (nur Anzeige, keine Berechtigung)
+  - Gelernt: Eine Maßnahme, die du als „nicht wirksam“ bewertet hast, wird nicht erneut empfohlen.
+    Die Übernahme startet die gewählte Option.
+  - Wirkung mit Belegen je Maßnahme: Kennzahl vorher → nachher, Veränderung, deine Bewertung.
+  - „KI-Einschätzung im Chat“: nur auf Tippen und nur mit KI-Freigabe.
+    Das Modell holt Daten nur über die Werkzeuge, die die Freigaben prüfen. Schlussfolgerungen werden als „KI-Einschätzung“ gekennzeichnet.
+- **Tests:** `ki-251` (Verfahren, Herkunft, zweistufig, Formatprobe, KI-Status), `arbeit-251` (Einordnung, Pakete, Lernen, Belege, KI-Einschätzung).
+  Dazu Tagesgrenze und Ablaufstruktur in `ki-ablauf`, die Formatprobe mit denselben Sicherheitsregeln wie die Vorschlagsaufträge.
+
 ## 2.50.0 (17.12.2026) – Agent 1.15.0 (vorbereitet): Wochenbericht mit acht Punkten, Arbeitspakete mit einer Bestätigung, Recherche-Lücken nachholen
 
 Keine neuen Kosten, keine neuen Datenempfänger, keine neuen Berechtigungen, kein neues Datenformat (`SCHEMA` bleibt 8).

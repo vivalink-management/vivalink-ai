@@ -5,7 +5,7 @@ const webkit = !!process.env.CI || !!process.env.PW_WEBKIT;
 // ab 2.42.0 (Testeffizienz): reine Server-/Node-Tests (kein Browser, keine Seite) laufen einmal im Projekt „node“ statt in
 // jedem Browser-Projekt (vorher bis zu 5× dieselbe Prüfung). Kein Test entfällt; WebKit ist für diese Dateien bedeutungslos,
 // weil sie keinen Browser öffnen. Live- und Bereitstellungstests bleiben, wie von ihren Abläufen aufgerufen, in chromium-desktop.
-const NUR_NODE = ["agent-1700", "agent-1800", "agent-1120", "ki-korrektur", "ki-reparatur", "ki-code", "ki-ablauf", "ki-antwort-249", "ki-250", "ci-249", "recherche", "agent-1130", "agent-appstore", "agent-auftrag", "agent-core", "agent-daten-150", "agent-email", "agent-ueberwachung", "agent-update-130", "agent-update-133", "agent-update-140", "agent-update", "agent-web", "anbindungen-233", "dns-stand", "systemstand", "testports", "token-pruefung", "ueberwachung-probe"].map((n) => new RegExp("[\\/]" + n + "\\.spec\\.mjs$"));
+const NUR_NODE = ["agent-1700", "agent-1800", "agent-1120", "ki-korrektur", "ki-reparatur", "ki-code", "ki-ablauf", "ki-antwort-249", "ki-250", "ki-251", "ci-249", "recherche", "agent-1130", "agent-appstore", "agent-auftrag", "agent-core", "agent-daten-150", "agent-email", "agent-ueberwachung", "agent-update-130", "agent-update-133", "agent-update-140", "agent-update", "agent-web", "anbindungen-233", "dns-stand", "systemstand", "testports", "token-pruefung", "ueberwachung-probe"].map((n) => new RegExp("[\\/]" + n + "\\.spec\\.mjs$"));
 const iphone = devices["iPhone 15"],
   ipad = devices["iPad (gen 7)"];
 

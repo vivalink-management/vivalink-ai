@@ -327,7 +327,7 @@ const msgs = [
 ];
 
 test("2.49 KI-Worker 1.4.0: feste Modellliste, Antwortformen vereinheitlicht, Token und Abbruchgrund zurück, Verbrauch aus echten Token", async () => {
-  expect(KI_VERSION).toBe("1.4.0");
+  expect(KI_VERSION).toMatch(/^1\.(4\.0|5\.0)$/); // 1.5.0: nur Tageszähler im Status
   expect(Object.keys(CODE_MODELLE)).toContain(CODE_STANDARD);
   // jedes erlaubte Modell hat bekannte Neurons-Werte (sonst würde vorsichtig, aber ungenau geschätzt)
   for (const m of Object.keys(CODE_MODELLE)) expect(rateVon(m)[1], m).toBeLessThan(400000 / 1e6);
@@ -359,7 +359,7 @@ test("2.49 KI-Worker 1.4.0: feste Modellliste, Antwortformen vereinheitlicht, To
   expect(ai.calls.map((c) => c.model)).toEqual([CODE_STANDARD, "@cf/google/gemma-4-26b-a4b-it", CODE_STANDARD]);
   // Status nennt das Standardmodell (nur wenn der Korrekturablauf an ist)
   const st = JSON.parse((await handleKi({ method: "GET", path: "/v1/ki/status" }, { ai, store, korrekturAktiv: true })).body);
-  expect(st).toMatchObject({ version: "1.4.0", korrektur: true, codeModell: CODE_STANDARD });
+  expect(st).toMatchObject({ version: KI_VERSION, korrektur: true, codeModell: CODE_STANDARD });
   expect(JSON.parse((await handleKi({ method: "GET", path: "/v1/ki/status" }, { ai, store })).body).codeModell).toBeUndefined();
   // Modellfehler: Art ohne Einzelheiten
   ai = { run: async () => { throw new Error("5006: invalid input"); } };
