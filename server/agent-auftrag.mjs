@@ -18,7 +18,7 @@
 // - Kein Zugriff auf den verschlüsselten Tresor; an Claude gehen nur feste Vorlagen mit Kategorien und Zahlen.
 
 import { messen, claudeGrund, messungLesen } from "./agent-messung.mjs";
-import { ortsprofil, ortsName, speicherZaehler, speicherCache, alsDaten } from "./recherche.mjs";
+import { ortsprofil, ortsName, speicherZaehler, speicherCache, alsDaten, QUELLEN } from "./recherche.mjs";
 import { zfLesen, zfBefunde } from "./zusammenfassung.mjs";
 
 /* ---------- Auftragsmodell ---------- */
@@ -1050,6 +1050,8 @@ export async function kreislauf(c, s, deps, kit) {
   }
   // 1b) ab 1.8.0: einmalig bereits vorhandene, geprüfte Claude-Ergebnisse ins gemeinsame Wissen übernehmen
   await wissenNachtragen(c);
+  // 1b') ab 1.15.0: unvollständige eigene Recherchen (vorübergehender Quellenausfall) nachholen – ohne KI-Aufruf
+  out.nachgeholt = await wissenVervollstaendigen(c, s, kit).catch(() => null);
   // 1c) ab 1.11.0: Lernstand nach geänderter Bewertungsregel sofort neu auswerten statt bis zur nächsten Wochenauswertung
   //     (Praxisbefund 15.12.: Agent zeigte nach dem Update auf 1.10.0 weiter „6 unwirksam“ aus der Auswertung vom 14.12.).
   //     Nur Neubewertung vorhandener Daten mit der aktuellen Regel – keine Ergebnisse werden erfunden oder verändert.
@@ -1386,7 +1388,7 @@ async function kiMitRecherche(c, a, x, kit, art) {
   if (!ortsName(region)) return { ok: false, why: "Recherche mit belegten Quellen nötig – Region fehlt oder ist kein Ortsname" };
   // ab 1.14.0: öffentliche Ergebnisse zwischengespeichert (keine doppelten Abfragen); vorübergehender Ausfall der Quellen
   // → später erneut (kein sofortiger Rückgriff auf Claude), dauerhaft fehlende Daten → wie bisher
-  const p = await (kit.ortsprofil || ortsprofil)(region, { fetchFn: c.fetch, zaehler: speicherZaehler(c.store), now: c.now, cache: speicherCache(c.store) });
+  const p = await (kit.ortsprofil || ortsprofil)(region, { fetchFn: c.fetch, zaehler: speicherZaehler(c.store), now: c.now, cache: speicherCache(c.store), warte: c.warte });
   if (!p.ok) return { ok: false, voruebergehend: !!p.nurVoruebergehend, why: (p.nurVoruebergehend ? "Datenquellen vorübergehend nicht erreichbar" : "Recherche mit belegten Quellen nötig – eigene Datenrecherche ohne verwertbares Ergebnis") + " (" + str(p.fehler.join("; ") || "keine Daten", 100) + ")" };
   await messen(c, "rechercheOk", 1);
   const aufgabe = CLAUDE_VORLAGEN[art] ? CLAUDE_VORLAGEN[art](x.kontext || {}) : "Bewerte den Ort für Vivalink.";
@@ -1405,9 +1407,12 @@ async function kiMitRecherche(c, a, x, kit, art) {
   if (!pr.ok) return { ok: false, why: "Antwort des KI-Workers unbrauchbar (" + pr.fehler.join(", ") + ")" };
   const t = pr.daten;
   zaehle(c, "kiGenutzt", 1, a);
-  const detail = "Eigene Datenrecherche (" + p.quellen.map((q) => q.quelle).join(", ") + ") und Auswertung durch den eigenen KI-Worker – ohne Claude. Kennzeichnung: [fakt] = Wert mit Stand und Quelle, [annahme] = abgeleitet oder unvollständig, [prognose] = Fortschreibung, [nicht_ueberpruefbar].\n\n" + t.zusammenfassung + "\n\nBefunde:\n- " + t.befunde.join("\n- ") + (t.vorschlaege.length ? "\n\nVorschläge:\n- " + t.vorschlaege.map((v) => v.titel + (v.begruendung ? " – " + v.begruendung : "")).join("\n- ") : "") + "\n\nQuellen: " + t.quellen.join(" ");
+  // ab 1.15.0: vorübergehend ausgefallene Quellen (z. B. überlastetes OpenStreetMap) nicht stillschweigend weglassen,
+  // sondern als unvollständig kennzeichnen und später ohne neuen KI-Aufruf nachholen (wissenVervollstaendigen)
+  const offen = [...new Set((p.stoerungen || []).filter((x) => x.art === "voruebergehend").map((x) => x.quelle))];
+  const detail = (offen.length ? "Unvollständig: " + offen.map((q) => QUELLE_NAME[q] || q).join(", ") + " vorübergehend nicht erreichbar – wird automatisch nachgeholt (ohne neuen KI-Aufruf).\n\n" : "") + "Eigene Datenrecherche (" + p.quellen.map((q) => q.quelle).join(", ") + ") und Auswertung durch den eigenen KI-Worker – ohne Claude. Kennzeichnung: [fakt] = Wert mit Stand und Quelle, [annahme] = abgeleitet oder unvollständig, [prognose] = Fortschreibung, [nicht_ueberpruefbar].\n\n" + t.zusammenfassung + "\n\nBefunde:\n- " + t.befunde.join("\n- ") + (t.vorschlaege.length ? "\n\nVorschläge:\n- " + t.vorschlaege.map((v) => v.titel + (v.begruendung ? " – " + v.begruendung : "")).join("\n- ") : "") + "\n\nQuellen: " + t.quellen.join(" ");
   const it = kit.createItem ? await kit.createItem(c, { area: "management", titel: str("Recherche (ohne Claude): " + a.titel, 150), detail: str(detail, 1500), sev: 1, idem: "auftrag:r:" + art + ":" + a.schluessel, action: { type: "hinweis" }, quelle: "ki" }) : { ok: false };
-  const wv = await wissenSpeichern(c, { ...a, kiArt: art, kontext: x.kontext || {} }, t, it && it.ok ? it.item.id : null, "recherche");
+  const wv = await wissenSpeichern(c, { ...a, kiArt: art, kontext: x.kontext || {} }, t, it && it.ok ? it.item.id : null, "recherche", offen.length ? { unvollstaendig: offen, nachholen: { ab: c.now + NACHHOLEN.abstandMs, versuche: 0 } } : null);
   return { ok: true, wissen: wv ? wv.schluessel : null, text: "Eigene Recherche: " + p.befunde.length + " belegte bzw. gekennzeichnete Angaben, " + t.vorschlaege.length + " Vorschlag/Vorschläge", nachweis: "Datenabruf " + p.quellen.length + " Quelle(n) + KI-Auswertung" + (it && it.ok ? ", Eingang-Vorgang " + it.item.id : "") };
 }
 
@@ -1441,12 +1446,12 @@ async function wechselKette(c, a, schritte, grund) {
    Quellen und dem festen Auftragstext). Je Art und Region ein Eintrag; neuere Ergebnisse ersetzen ältere. */
 export const WISSEN = Object.freeze({ frischMs: 30 * 864e5, ttlMs: 120 * 864e5, max: 30 });
 const regionKey = (r) => String(r || "").toLowerCase().replace(/[^a-z0-9äöüß]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "allgemein";
-async function wissenSpeichern(c, a, t, itemId, quelle = "claude") {
+async function wissenSpeichern(c, a, t, itemId, quelle = "claude", extra = null) {
   const art = (a.claude && a.claude.art) || a.kiArt;
   if (!art) return null;
   const region = (a.kontext || {}).region || null;
   const schluessel = "wissen:" + art + ":" + regionKey(region);
-  const v = { schluessel, art, region, auftrag: a.id, eltern: a.eltern || null, item: itemId, at: c.now, titel: str(a.titel, 150), extern: true, quelle, zusammenfassung: str(t.zusammenfassung, 1500), befunde: t.befunde.slice(0, 6).map((b) => str(b, 240)), vorschlaege: t.vorschlaege.slice(0, 5).map((x) => ({ titel: str(x.titel, 120), begruendung: str(x.begruendung, 240) })), quellen: t.quellen.slice(0, 10) };
+  const v = { schluessel, art, region, auftrag: a.id, eltern: a.eltern || null, item: itemId, at: c.now, titel: str(a.titel, 150), extern: true, quelle, zusammenfassung: str(t.zusammenfassung, 1500), befunde: t.befunde.slice(0, 6).map((b) => str(b, 240)), vorschlaege: t.vorschlaege.slice(0, 5).map((x) => ({ titel: str(x.titel, 120), begruendung: str(x.begruendung, 240) })), quellen: t.quellen.slice(0, 10), ...(extra && extra.unvollstaendig && extra.unvollstaendig.length ? { unvollstaendig: extra.unvollstaendig.slice(0, 4), nachholen: extra.nachholen } : {}) };
   await c.store.putMeta(schluessel, v, c.now + WISSEN.ttlMs);
   const I = ((await c.store.getMeta("wissen:index", c.now)) || { v: [] }).v.filter((k) => k !== schluessel);
   I.unshift(schluessel);
@@ -1471,6 +1476,44 @@ async function wissenNachtragen(c) {
 export async function wissenFrisch(c, art, region) {
   const v = ((await c.store.getMeta("wissen:" + art + ":" + regionKey(region), c.now)) || {}).v;
   return v && c.now - v.at <= WISSEN.frischMs ? v : null;
+}
+/* ab 1.15.0: unvollständige eigene Recherchen nachholen – nur die fehlenden Quellen, die übrigen kommen aus dem
+   Zwischenspeicher (keine doppelten Abfragen), kein KI-Aufruf, höchstens 1 je Lauf, höchstens 3 Versuche im Abstand von
+   6 Stunden; jeder Abruf zählt auf die Tagesgrenzen der Recherche. Nur bei eingeschalteter Internetrecherche. */
+export const NACHHOLEN = Object.freeze({ abstandMs: 6 * 3600e3, versucheMax: 3, jeLauf: 1 });
+const QUELLE_NAME = Object.freeze({ osm: "OpenStreetMap", wikidata: "Wikidata", eurostat: "Eurostat", ezb: "EZB" });
+export async function wissenVervollstaendigen(c, s, kit = {}) {
+  const out = { geprueft: 0, ergaenzt: 0, aufgegeben: 0 };
+  if (!s || !s.rechercheAktiv) return out;
+  const I = ((await c.store.getMeta("wissen:index", c.now)) || { v: [] }).v;
+  for (const k of I) {
+    if (out.geprueft >= NACHHOLEN.jeLauf) break;
+    const v = ((await c.store.getMeta(k, c.now)) || {}).v;
+    if (!v || !Array.isArray(v.unvollstaendig) || !v.unvollstaendig.length || !v.nachholen || v.nachholen.ab > c.now || !ortsName(v.region)) continue;
+    out.geprueft++;
+    const p = await (kit.ortsprofil || ortsprofil)(v.region, { fetchFn: c.fetch, zaehler: speicherZaehler(c.store), now: c.now, cache: speicherCache(c.store), warte: c.warte });
+    const neu = (p.befunde || []).filter((b) => v.unvollstaendig.includes(b.quelle) && !b.reserve);
+    const nochOffen = v.unvollstaendig.filter((q) => !neu.some((b) => b.quelle === q) && (p.stoerungen || []).some((x) => x.quelle === q && x.art === "voruebergehend"));
+    const versuche = (v.nachholen.versuche || 0) + 1;
+    const n = { ...v };
+    if (neu.length) {
+      n.befunde = [...neu.slice(0, 3).map((b) => "[" + b.kategorie + "] " + str(b.text, 230)), ...(v.befunde || [])].slice(0, 8);
+      n.quellen = [...new Set([...(v.quellen || []), ...(p.quellen || []).filter((q) => neu.some((b) => QUELLEN[b.quelle] && QUELLEN[b.quelle].name === q.quelle)).map((q) => q.url).filter((u) => /^https:\/\/[^\s]+$/.test(u))])].slice(0, 10);
+      n.ergaenzt = { at: c.now, quellen: [...new Set(neu.map((b) => b.quelle))] };
+      out.ergaenzt++;
+    }
+    if (nochOffen.length && versuche < NACHHOLEN.versucheMax) {
+      n.unvollstaendig = nochOffen;
+      n.nachholen = { ab: c.now + NACHHOLEN.abstandMs, versuche };
+    } else {
+      if (nochOffen.length) (n.dauerhaftOhne = nochOffen), out.aufgegeben++;
+      delete n.unvollstaendig;
+      delete n.nachholen;
+    }
+    await c.store.putMeta(k, n, c.now + WISSEN.ttlMs);
+    await messen(c, neu.length ? "rechercheNachgeholt" : "rechercheNachholVersuch", 1);
+  }
+  return out;
 }
 export async function wissenListe(c) {
   const I = ((await c.store.getMeta("wissen:index", c.now)) || { v: [] }).v;

@@ -16,7 +16,7 @@
 */
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { FORMAT_TEXT, ENDE_ZEILE, antwortZerlegen, aenderungenZuDiff } from "./ki-antwort.mjs";
+import { FORMAT_TEXT, FORMAT_ERINNERUNG, ENDE_ZEILE, antwortZerlegen, aenderungenZuDiff } from "./ki-antwort.mjs";
 
 export const KONTEXT = Object.freeze({
   maxDateien: 5, // Codedateien mit Ausschnitten
@@ -393,7 +393,7 @@ export function kiAnfrage(st, kand, aus, tests, vorher = null, muster = null) {
     const r = schwaerzen(String(vorher.ausgabe || "").slice(0, 3000));
     const art = vorher.klasse ? " [" + vorher.klasse + "]" : "";
     u += "\n\nDein vorheriger Vorschlag ist gescheitert" + art + " (" + String(vorher.grund || "").slice(0, 400) + ")." + (r.text ? " " + (vorher.klasse === "fachlich" || !vorher.klasse ? "Testausgabe" : "Ausgabe") + " (gekürzt):\n<<<DATEN\n" + r.text + "\nDATEN>>>" : "");
-    if (vorher.klasse === "format" || vorher.klasse === "abgeschnitten") u += "\nHalte dich genau an das Antwortformat und beende die Antwort mit der Ende-Zeile. Fasse dich kürzer.";
+    if (vorher.klasse === "format" || vorher.klasse === "abgeschnitten") u += "\nHalte dich genau an das Antwortformat und beende die Antwort mit der Ende-Zeile. Fasse dich kürzer. " + FORMAT_ERINNERUNG;
     else if (vorher.klasse === "kontext") u += "\nKopiere den Suchtext exakt aus den Codeausschnitten.";
     else u += "\nÜberarbeite den Vorschlag (andere Ursache prüfen, nicht denselben Vorschlag wiederholen).";
   }

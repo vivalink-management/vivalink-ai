@@ -35,7 +35,7 @@ import { readFileSync, writeFileSync, appendFileSync, mkdtempSync, rmSync, exist
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { analysieren, kiAnfrage, kiAntwortLesen, risikoBewerten, schwaerzen } from "./ki-analyse.mjs";
-import { diagnose, diagnoseText, neueTestTitel } from "./ki-antwort.mjs";
+import { diagnose, diagnoseText, neueTestTitel, protokollSicher } from "./ki-antwort.mjs";
 import { anwendenIn, vorschlagEinspielen, sh } from "./ki-korrektur.mjs";
 
 export const GRENZEN = Object.freeze({
@@ -383,8 +383,11 @@ if (istCli) {
     writeFileSync(aus, JSON.stringify(Z));
     console.log(JSON.stringify({ ende: Z.ende, offen: Z.offen ? { nr: Z.offen.nr, dateien: Z.offen.pruefung, tests: Z.offen.tests, regression: (Z.offen.regression || []).length } : null, versuche: Z.versuche.map((v) => ({ nr: v.nr, ok: v.ok, klasse: v.klasse || null, grund: v.grund })), kiAufrufe: Z.kiAufrufe }));
     // Diagnose dieses Auftrags (nur technische Metadaten; Auszug nur bei Übung, geschwärzt und entschärft)
+    const neu = (Z.diagnose || []).filter((d) => !(zustandVorher(arg("--zustand")) || []).includes(d.versuch));
+    // ab 2.50 zusätzlich im Protokoll (dieselben Angaben wie in der Zusammenfassung, die über die Programmierschnittstelle
+    // nicht lesbar ist): Metadaten immer, der geschwärzte Auszug nur bei Übungen
+    for (const d of neu) console.log(protokollSicher("Diagnose " + diagnoseText(d).replace(/`/g, "") + (d.auszug ? "\n--- Antwortauszug (geschwärzt, gekürzt) ---\n" + d.auszug + "\n--- Ende Auszug ---" : "")));
     if (process.env.GITHUB_STEP_SUMMARY) {
-      const neu = (Z.diagnose || []).filter((d) => !(zustandVorher(arg("--zustand")) || []).includes(d.versuch));
       const txt = neu.map((d) => diagnoseText(d) + (d.auszug ? "\n\n<details><summary>Antwortauszug (geschwärzt, gekürzt)</summary>\n\n<pre>" + d.auszug.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</pre>\n</details>" : "")).join("\n\n");
       if (txt) appendFileSync(process.env.GITHUB_STEP_SUMMARY, "\n### Diagnose der KI-Antworten\n\n" + txt + "\n");
     }

@@ -50,6 +50,7 @@ function fakeNet(z) {
     const host = new URL(url).hostname;
     const J = (o) => new Response(JSON.stringify(o), { status: 200, headers: { "content-type": "application/json" } });
     if (z.quellenWeg && /wikidata|overpass|europa/.test(host)) return new Response("busy", { status: 503 });
+    if (z.osmWeg && host === "overpass-api.de") return new Response("at capacity", { status: 502 });
     if (host === "query.wikidata.org") return J({ results: { bindings: [{ ort: { value: "http://www.wikidata.org/entity/Q999" }, einw: { value: "48000" }, stand: { value: "2023-12-31T00:00:00Z" }, flaeche: { value: "80" }, koord: { value: "Point(9.0 48.0)" } }] } });
     // ab 1.14.0 eine gebündelte Abfrage: je „out count;“ eine Zählung (wie die echte Overpass-API)
     if (host === "overpass-api.de") return J({ elements: Array.from({ length: (decodeURIComponent(String(init.body || "").replace(/^data=/, "")).match(/out count;/g) || []).length || 1 }, () => ({ type: "count", tags: { total: "7" } })) });
@@ -123,7 +124,7 @@ const ablauf = (S, was, tok, body = {}, now = T0) => handleAgent({ method: "POST
 const STOERUNG = { id: "sync-merge-1", fehlerkennung: "sync_konflikt", komponente: "sync", version: "2.48.0", titel: "Konflikt bleibt", beschreibung: "Fehler bei kunde" + "@" + "firma.de, token=abcdefgh1234" };
 
 test("1.13.0 Version, neue Schalter standardmäßig aus; nur gesetzt, wenn eingeschaltet (Rückweg 1.12.0 unverändert); Protokoll nennt die Freigabe", async () => {
-  expect(AGENT_VERSION).toBe("1.14.0");
+  expect(AGENT_VERSION).toBe("1.15.0");
   const S = await setup({ text: KI_JSON, jwk: JWK });
   const g = await S.call("einstellungen");
   expect(g.j.einstellungen.korrekturAktiv).toBeUndefined();
@@ -315,4 +316,67 @@ test("1.14.0 Recherche: Quellen nur vorübergehend nicht erreichbar → Schritt 
   expect(sr2.status).toBe("erledigt");
   expect(await claudeAuftraege(S)).toEqual([]);
   expect(S.net.calls.filter((c) => /overpass/.test(c.url)).length).toBe(1); // alle Kategorien in einer Abfrage
+});
+
+test("1.15.0 Recherche: OpenStreetMap vorübergehend weg → Ergebnis als unvollständig gekennzeichnet, später ohne KI-Aufruf nachgeholt", async () => {
+  const S = await setup({ text: KI_JSON, jwk: JWK, osmWeg: true });
+  S.deps.warte = async () => {};
+  await schalten(S, { rechercheAktiv: true });
+  await zfSetzen(S, zfBasis(), T0);
+  await S.cron(T0);
+  const kiAufrufe = () => S.net.calls.filter((c) => c.url === "https://ki.test/v1/ki/agent").length;
+  const w0 = (await wissenListe({ store: S.deps.store, now: T0 })).find((x) => x.art === "startregion_markteinfuehrung");
+  expect(w0, "Recherche trotz OSM-Ausfall gespeichert (Wikidata/Eurostat lieferten)").toBeTruthy();
+  expect(w0.quelle).toBe("recherche");
+  expect(w0.unvollstaendig).toEqual(["osm"]);
+  expect(w0.befunde.join(" ")).not.toMatch(/OpenStreetMap|Treffpunkt|Café/i);
+  const ki0 = kiAufrufe();
+  const osm0 = S.net.calls.filter((c) => /overpass/.test(c.url)).length;
+  // vor Ablauf von 6 Std. kein neuer Versuch
+  await S.cron(T0 + 2 * H);
+  expect(S.net.calls.filter((c) => /overpass/.test(c.url)).length).toBe(osm0);
+  // OSM wieder da → Nachholen: nur fehlende Quelle neu abgefragt (Rest aus dem Zwischenspeicher), kein KI-Aufruf
+  S.z.osmWeg = false;
+  const wd0 = S.net.calls.filter((c) => /wikidata/.test(c.url)).length;
+  await S.cron(T0 + 6 * H + 60e3);
+  const w1 = (await wissenListe({ store: S.deps.store, now: T0 + 6 * H + 60e3 })).find((x) => x.art === "startregion_markteinfuehrung");
+  expect(w1.unvollstaendig).toBeUndefined();
+  expect(w1.ergaenzt.quellen).toEqual(["osm"]);
+  expect(w1.quellen.some((u) => /openstreetmap|overpass/.test(u))).toBe(true);
+  expect(w1.befunde.length).toBeLessThanOrEqual(8);
+  expect(kiAufrufe()).toBe(ki0);
+  expect(S.net.calls.filter((c) => /wikidata/.test(c.url)).length).toBe(wd0);
+  expect(await claudeAuftraege(S)).toEqual([]);
+});
+
+test("1.15.0 Recherche: Nachholen höchstens 3 Versuche, danach ehrlich „ohne OpenStreetMap“; nur bei eingeschalteter Recherche", async () => {
+  const S = await setup({ text: KI_JSON, jwk: JWK, osmWeg: true });
+  S.deps.warte = async () => {}; // Pausen zwischen Wiederholungen im Test überspringen (Ablauf unverändert)
+  await schalten(S, { rechercheAktiv: true });
+  await zfSetzen(S, zfBasis(), T0);
+  await S.cron(T0);
+  const lesen = async (t) => (await wissenListe({ store: S.deps.store, now: t })).find((x) => x.art === "startregion_markteinfuehrung");
+  for (let i = 1; i <= 2; i++) {
+    await S.cron(T0 + i * (6 * H + 60e3));
+    const w = await lesen(T0 + i * (6 * H + 60e3));
+    expect(w.unvollstaendig).toEqual(["osm"]);
+    expect(w.nachholen.versuche).toBe(i);
+  }
+  await S.cron(T0 + 3 * (6 * H + 60e3));
+  const w3 = await lesen(T0 + 3 * (6 * H + 60e3));
+  expect(w3.unvollstaendig).toBeUndefined();
+  expect(w3.dauerhaftOhne).toEqual(["osm"]);
+  const n = S.net.calls.filter((c) => /overpass/.test(c.url)).length;
+  await S.cron(T0 + 4 * (6 * H + 60e3));
+  expect(S.net.calls.filter((c) => /overpass/.test(c.url)).length).toBe(n);
+  // Recherche ausgeschaltet → kein Nachholversuch
+  const S2 = await setup({ text: KI_JSON, jwk: JWK, osmWeg: true });
+  S2.deps.warte = S.deps.warte;
+  await schalten(S2, { rechercheAktiv: true });
+  await zfSetzen(S2, zfBasis(), T0);
+  await S2.cron(T0);
+  await schalten(S2, { rechercheAktiv: false }, T0 + H);
+  const m = S2.net.calls.filter((c) => /overpass/.test(c.url)).length;
+  await S2.cron(T0 + 7 * H);
+  expect(S2.net.calls.filter((c) => /overpass/.test(c.url)).length).toBe(m);
 });

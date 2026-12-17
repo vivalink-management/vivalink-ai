@@ -127,6 +127,14 @@ Es werden keine Claude-Aufträge erzeugt, nur um Aktivität nachzuweisen. Claude
 
 **Nachweis:** Für keinen dieser Punkte gibt es bisher einen Echtbetriebsnachweis (Bereitstellung nur nach Freigabe).
 
+## 4c. Stand 2.50.0 / Agent 1.15.0 (vorbereitet, nicht veröffentlicht)
+- **Ohne Claude neu möglich:** Wochenbericht mit acht Punkten, Arbeitspakete (Ursache, Optionen, Empfehlung, Entwürfe,
+  Prüfkriterium), Marketing-Woche, Entscheidungsvorlagen vor Fristen, Wirkungsübersicht – alles regelbasiert in der App.
+- **Recherche:** Bei vorübergehendem Quellenausfall holt der Agent die fehlende Quelle selbst nach (ohne KI-Aufruf, ohne
+  Claude). Vorher blieb die Lücke bestehen oder es wurde ein neuer Auftrag nötig.
+- **Bleibt bei Claude:** offene Recherchen ohne passende öffentliche Quelle, Code-Korrekturen, solange der eigene
+  Korrekturablauf live noch keinen gültigen Vorschlag geliefert hat (siehe `docs/SELBSTENTWICKLUNG.md` Abschnitt 10).
+
 ## 5. Verbleibende Abhängigkeiten und nächste Schritte (jeweils mit Freigabe)
 
 1. **Wöchentliche Inhalte ohne Claude:** Instagram-Entwürfe und Wochenanalyse durch den eigenen KI-Worker im Agenten

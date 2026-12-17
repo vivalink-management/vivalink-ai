@@ -160,6 +160,15 @@ for (const small of [false, 375, 320]) {
       await page.evaluate(() => document.querySelectorAll("#app .card.rec details").forEach((x) => (x.open = true)));
       await expect(page.locator("#app .lsg").first()).toBeVisible();
       await chk("Startseite/Lösungsweg", "#app");
+      // ab 2.50: Arbeitspakete (Karte auf der Startseite → Fenster, alle Pakete aufgeklappt)
+      await expect(page.locator("#pakete")).toBeVisible();
+      await page.click('#pakete [data-a="pakete"]');
+      await page.evaluate(() => document.querySelectorAll("#sheet details.ap").forEach((x) => (x.open = true)));
+      await expect(page.locator("#sheet .ap").first()).toBeVisible();
+      await chk("Arbeitspakete", "#sheet");
+      await page.locator("#sheet > div").evaluate((d) => (d.scrollTop = d.scrollHeight));
+      await chk("Arbeitspakete unten", "#sheet");
+      await page.click('#sheet button[data-a="close"]');
       await nav(page, "memory");
       await chk("Gedächtnis/Widerspruch", "#app");
       await nav(page, "more");

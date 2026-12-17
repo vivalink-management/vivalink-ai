@@ -316,3 +316,25 @@ Beide KI-Antworten wurden als „keine gültige JSON-Antwort“ abgelehnt (2 Auf
 - **Durchführung:** Übungen laufen nur innerhalb des kostenlosen Tageskontingents und getrennt von echten Störungen.
   Übungs-PRs heißen „ÜBUNG – NICHT ZUSAMMENFÜHREN“.
 - Ein einzelner Erfolg ist kein allgemeiner Nachweis.
+
+## 10. Ab 2.50.0: Übungslauf fehler-1 mit KI-Worker 1.4.0 und allgemeine Verbesserungen
+
+### 10.1 Übungslauf vom 17.12.2026 (Lauf 50079453482, Standardmodell llama-3.3, ohne Hinweise)
+- Ablauf technisch intakt (OIDC-Nachweis, KI-Aufrufe, Diagnose); alle drei KI-Antworten Klasse **format**:
+  „js/finance.js: Block ohne Trennzeile „=======““ – die Antworten enthielten Blöcke, aber keine gültige Trennzeile.
+- Verbrauch: 3 von 6 KI-Aufrufen des Tages; `test1`, `vorschlag2`, `test2` und Entwurfs-PR nicht erreicht.
+- Rohauszug war nicht einsehbar: Die Schrittzusammenfassung ist über die API nicht lesbar und es gibt keine Artefakte.
+- Modellvergleich (gpt-oss-120b, Lauf 50080069631) brach korrekt an der Tagesgrenze ab („4/3“ – Sicherheitsläufe zählen mit).
+  Neuer Versuch erst am nächsten UTC-Tag und nach Zusammenführung dieser Verbesserungen.
+
+### 10.2 Allgemeine Verbesserungen (keine Lösungshinweise, kein Bezug zum Übungsfehler)
+- `FORMAT_TEXT`: Formbeispiel eines ERSETZEN-Blocks mit **erfundener** Datei `js/beispiel.js`.
+- `antwortZerlegen`: Trennzeile mit 5–12 „=“ wird toleriert und als Toleranz vermerkt (Inhalt unverändert; „===“ bleibt Fehler).
+- `kiAnfrage`: Nach Format- oder Abbruchfehler wird `FORMAT_ERINNERUNG` angehängt (nur Form, keine Datei, kein Inhalt).
+- `ki-reparatur.mjs`: Diagnose zusätzlich im Laufprotokoll (über `protokollSicher`); Auszug nur bei Übungen, geschwärzt.
+- Tests: `tests/ki-250.spec.mjs`. Der strenge Diff-Leser und alle Grenzen sind unverändert.
+
+### 10.3 Nächster Versuch (nach Freigabe und Merge)
+1. fehler-1 erneut mit Standardmodell, ohne Hinweise.
+2. Bei erneutem Formfehler: Modellvergleich mit einem zweiten Modell aus der festen Liste (je Tag höchstens 3 Läufe).
+3. Erst bei Erfolg weitere Übungsfälle (fehler-2 bis fehler-5). Übungs-PRs werden nie zusammengeführt.

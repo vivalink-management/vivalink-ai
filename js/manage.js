@@ -183,7 +183,7 @@ function manageHtml(L = todayList()) {
   const DS = D.map((x, i) => ({ x, i, r: reihe.indexOf(art(x)) })).sort((p, q) => p.r - q.r || p.i - q.i).map((p) => p.x);
   const dItem = (x) =>
     `<div class="row sp todo" data-a="${esc(x.a)}" data-id="${esc(x.id)}" data-art="${esc(art(x))}" role="button" tabindex="0" style="flex-wrap:nowrap"><div style="min-width:0"><div class="mut dec-art">${esc(typeof ENTSCH_ART !== "undefined" ? ENTSCH_ART[art(x)] : "")}</div><div>${esc(x.title)}</div><div class="mut">${esc(x.why)}</div></div><span class="chev">${ic("chevron")}</span></div>`;
-  return `${D.length ? `<h2>Entscheidungen für dich</h2><div class="card" id="decide">${DS.map(dItem).join("")}</div>` : ""}<h2>Heute zu tun</h2><div class="card" id="today">${L.length ? L.map(item).join("") : '<div class="mut">Für heute ist nichts Dringendes offen.</div>'}</div>
+  return `${D.length ? `<h2>Entscheidungen für dich</h2><div class="card" id="decide">${DS.map(dItem).join("")}</div>` : ""}${typeof paketeKarteHtml === "function" ? paketeKarteHtml() : ""}<h2>Heute zu tun</h2><div class="card" id="today">${L.length ? L.map(item).join("") : '<div class="mut">Für heute ist nichts Dringendes offen.</div>'}</div>
 `;
 }
 
@@ -337,6 +337,8 @@ function weeklyReport(T = S, end = today()) {
   const lines = [
     `Wochenbericht ${fmt(start)} – ${fmt(end)}`,
     "",
+    // ab 2.50 (P1): acht feste Punkte vorn – Details folgen in den bisherigen Abschnitten
+    ...(typeof wbZeilen === "function" ? (() => { try { return [...wbZeilen(T, end), ""]; } catch (e) { return []; } })() : []),
     "WICHTIGE ENTWICKLUNGEN (automatisch erkannt, keine Ursachen)",
     K.length ? K.map((k) => `- ${k.bad ? "⚠ " : ""}${k.text}`).join("\n") : "- keine auffälligen Veränderungen (zu wenige oder stabile Werte)",
     "",

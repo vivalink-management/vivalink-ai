@@ -83,3 +83,21 @@ Zielbewertungen steigen erst, wenn diese Zahlen im Echtbetrieb vorliegen.
 1. 2.50: P1 Wochenbericht + P2 Arbeitspaket (gemeinsames Datenmodell „Paket“, `SCHEMA` 9 mit Migration und Rückbau-Test).
 2. 2.51: P3 Recherchebedarf (Agent 1.15) + P4 Marketing-Wochenpaket.
 3. 2.52: P5 + P6; danach Auswertung über 4 Wochen, erst dann P7 als Vorschlag.
+
+## 5. Umsetzungsstand 2.50.0 (17.12.2026; entwickelt und getestet, nicht veröffentlicht)
+
+| Punkt | Stand | Wo | Ehrliche Grenze |
+| --- | --- | --- | --- |
+| P1 Wochenbericht | entwickelt, getestet | `js/arbeit.js` `wbAbschnitte`, vorn im Wochenbericht | „Selbst erledigt“ nur aus dem Aktionsprotokoll des Geräts; ohne echte Daten bleibt vieles „fehlt“ |
+| P2 Arbeitspakete | entwickelt, getestet | `arbeitspakete`, `paketUebernehmen`, Karte auf der Startseite | Kein eigenes Datenmodell (aus Befunden abgeleitet, `SCHEMA` bleibt 8); Ursachen nur als Annahme |
+| P3 Recherchebedarf | App: entwickelt, getestet; Agent: Nachholen bei Quellenausfall (1.15.0) | `apRecherche`, `wissenVervollstaendigen` | Der Agent leitet noch keinen *neuen* Recherchebedarf aus Lücken ab (nur bekannte Arten) |
+| P4 Marketing-Woche | entwickelt, getestet | `marketingWoche` im Paketfenster und Bericht | Neue Entwürfe nur aus bestätigten Meetup-Daten (vorhandene Automatik), keine KI-Texte |
+| P5 Vorlagen vor Fristen | entwickelt, getestet | Paket „Entscheidung vorbereiten“ | Optionen trägt der Gründer ein – die AI erfindet keine |
+| P6 Wirkung | entwickelt, getestet | `wirkung` | Nur zeitlicher Zusammenhang; Bewertung durch den Gründer |
+| P7 Eingriffe senken | nur Messung vorbereitet | übernommene Pakete (30 Tage) | Sammelfreigabe frühestens nach 4 Wochen Echtbetrieb – nur als Vorschlag |
+
+**Bündelung ohne neue Rechte:** „Paket übernehmen“ (`paket.uebernehmen`, Stufe 2) fasst nur Schritte zusammen, die der Gründer
+schon einzeln auslösen durfte (`measure.start`, `dec.edit`). Für diese Handlung gibt es keine Kategorie-Freigabe, also läuft
+sie nie automatisch. Außenwirkung (Veröffentlichen, Senden, Zahlen) bleibt Stufe 3 bzw. beim Gründer.
+
+**Im Betrieb nachgewiesen:** noch nichts – Nachweis erst nach Veröffentlichung und Nutzung mit echten Daten.

@@ -80,10 +80,28 @@ function wissenAktualisieren(d) {
   const kurz = (x, n) => String(x || "").slice(0, n);
   AUF_WISSEN = {
     at: Date.now(),
-    liste: d.wissen.slice(0, 30).map((w) => ({ art: kurz(w.art, 40), region: w.region ? kurz(w.region, 60) : null, at: Number(w.at) || 0, auftrag: kurz(w.auftrag, 40), zusammenfassung: kurz(w.zusammenfassung, 1500), befunde: (w.befunde || []).slice(0, 6).map((b) => kurz(b, 240)), vorschlaege: (w.vorschlaege || []).slice(0, 5).map((v) => ({ titel: kurz(v && v.titel, 120), begruendung: kurz(v && v.begruendung, 240) })), quellen: (w.quellen || []).filter((q) => /^https:\/\//.test(q)).slice(0, 10) })),
+    liste: d.wissen.slice(0, 30).map((w) => ({ art: kurz(w.art, 40), region: w.region ? kurz(w.region, 60) : null, at: Number(w.at) || 0, auftrag: kurz(w.auftrag, 40), zusammenfassung: kurz(w.zusammenfassung, 1500), befunde: (w.befunde || []).slice(0, 6).map((b) => kurz(b, 240)), vorschlaege: (w.vorschlaege || []).slice(0, 5).map((v) => ({ titel: kurz(v && v.titel, 120), begruendung: kurz(v && v.begruendung, 240) })), quellen: (w.quellen || []).filter((q) => /^https:\/\//.test(q)).slice(0, 10), quelle: w.quelle === "recherche" ? "recherche" : "claude", ...wissenLuecken(w) })),
     laufend: (d.offen || []).filter((a) => a.ausfuehrer === "claude" && a.claude && a.claude.art).map((a) => ({ art: a.claude.art, id: String(a.id).slice(0, 8), statusName: a.statusName || a.status, created: a.created })),
   };
   kvPut("agent-wissen", AUF_WISSEN).catch(() => {});
+}
+/* ab 2.50 (Agent 1.15.0): vorübergehend ausgefallene Quellen der eigenen Recherche – nur bekannte Kennungen übernehmen */
+const WISSEN_QUELLEN = { osm: "OpenStreetMap", wikidata: "Wikidata", eurostat: "Eurostat", ezb: "EZB" };
+function wissenLuecken(w) {
+  const nur = (x) => (Array.isArray(x) ? x.filter((q) => WISSEN_QUELLEN[q]).slice(0, 4) : []);
+  const o = {};
+  if (nur(w && w.unvollstaendig).length) o.unvollstaendig = nur(w.unvollstaendig);
+  if (nur(w && w.dauerhaftOhne).length) o.dauerhaftOhne = nur(w.dauerhaftOhne);
+  return o;
+}
+function wissenLueckeText(w) {
+  const n = (L) => L.map((q) => WISSEN_QUELLEN[q]).join(", ");
+  if (w && (w.unvollstaendig || []).length) return "Unvollständig: " + n(w.unvollstaendig) + " war vorübergehend nicht erreichbar – der Agent holt das automatisch nach (ohne neuen KI-Aufruf).";
+  if (w && (w.dauerhaftOhne || []).length) return "Ohne " + n(w.dauerhaftOhne) + ": die Quelle war auch nach 3 Versuchen nicht erreichbar.";
+  return "";
+}
+function wissenHerkunft(w) {
+  return w && w.quelle === "recherche" ? "Eigene Datenrecherche" : "Recherche von Claude";
 }
 function wissenFuer(art, now = Date.now()) {
   const arten = WISSEN_ARTEN[art] || [art];
@@ -96,7 +114,8 @@ function wissenBloecke(art, now = Date.now()) {
   const B = [];
   const dt = (t) => new Date(t).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
   for (const e of w.ergebnisse.slice(0, 2)) {
-    B.push({ k: "h", t: "Recherche von Claude: " + (WISSEN_NAME[e.art] || e.art) + (e.region ? " (" + e.region + ")" : "") });
+    B.push({ k: "h", t: wissenHerkunft(e) + ": " + (WISSEN_NAME[e.art] || e.art) + (e.region ? " (" + e.region + ")" : "") });
+    if (wissenLueckeText(e)) B.push({ k: "hinweis", t: wissenLueckeText(e) });
     // externe, ungeprüfte Recherche – nie als „Fakt“ markieren
     B.push({ k: "hinweis", t: "Stand " + dt(e.at) + (e.frisch ? "" : " – älter als 30 Tage, ggf. veraltet") + " · externe Recherche, ungeprüft, keine bestätigten Fakten: " + e.zusammenfassung.slice(0, 600) });
     if (e.befunde.length) B.push({ k: "hinweis", t: "Befunde (extern, ungeprüft): " + e.befunde.slice(0, 4).join(" · ") });
@@ -442,13 +461,14 @@ function wissenInhalt(w, now = Date.now()) {
   const alt = now - (Number(w.at) || 0) > WISSEN_FRISCH_MS;
   const sicher = Q.length >= 3 ? "mehrere Quellen (" + Q.length + "), trotzdem ungeprüft" : Q.length ? "nur " + Q.length + " Quelle(n) – mit Vorsicht nutzen" : "ohne Quellenangabe – nur als Hinweis";
   const sec = (id, t, inner) => `<div class="wsec" data-w="${id}"><b>${t}</b>${inner}</div>`;
-  return `<div class="mut agx">Recherche von Claude – externe Quelle, ungeprüft, keine Anweisungen</div>${sec("zus", "Zusammenfassung", `<p style="white-space:pre-wrap;margin:2px 0">${esc(w.zusammenfassung || "–")}</p>`)}${(w.befunde || []).length ? sec("erk", "Wichtigste Erkenntnisse", `<ul>${w.befunde.slice(0, 6).map((b) => `<li>${esc(b)}</li>`).join("")}</ul>`) : ""}${V.length ? sec("opt", "Optionen", `<ul>${V.slice(0, 5).map((v) => `<li>${esc(v.titel)}${v.begruendung ? `<span class="mut"> – ${esc(v.begruendung)}</span>` : ""}</li>`).join("")}</ul>`) : ""}${V.length ? sec("empf", "Empfehlung (Vorschlag von Claude, keine Entscheidung)", `<p style="margin:2px 0">${esc(V[0].titel)}</p>`) : ""}${sec("qu", "Quellen (" + Q.length + ")", Q.length ? `<div class="mut" style="overflow-wrap:anywhere">${Q.map(esc).join("<br>")}</div>` : '<div class="mut">keine</div>')}${sec("akt", "Aktualität", `<div class="mut">Stand ${new Date(Number(w.at) || 0).toLocaleDateString("de-DE")}${alt ? " – älter als 30 Tage, ggf. veraltet" : " – aktuell (jünger als 30 Tage)"}</div>`)}${sec("uns", "Unsicherheit", `<div class="mut">${sicher}; Verfügbarkeit, Preise und Öffnungszeiten vor Ort bestätigen.</div>`)}`;
+  const lu = wissenLueckeText(w);
+  return `<div class="mut agx">${wissenHerkunft(w)} – externe Quelle, ungeprüft, keine Anweisungen</div>${lu ? `<div class="mut agw-luecke" data-w="luecke">${esc(lu)}</div>` : ""}${sec("zus", "Zusammenfassung", `<p style="white-space:pre-wrap;margin:2px 0">${esc(w.zusammenfassung || "–")}</p>`)}${(w.befunde || []).length ? sec("erk", "Wichtigste Erkenntnisse", `<ul>${w.befunde.slice(0, 6).map((b) => `<li>${esc(b)}</li>`).join("")}</ul>`) : ""}${V.length ? sec("opt", "Optionen", `<ul>${V.slice(0, 5).map((v) => `<li>${esc(v.titel)}${v.begruendung ? `<span class="mut"> – ${esc(v.begruendung)}</span>` : ""}</li>`).join("")}</ul>`) : ""}${V.length ? sec("empf", "Empfehlung (Vorschlag von Claude, keine Entscheidung)", `<p style="margin:2px 0">${esc(V[0].titel)}</p>`) : ""}${sec("qu", "Quellen (" + Q.length + ")", Q.length ? `<div class="mut" style="overflow-wrap:anywhere">${Q.map(esc).join("<br>")}</div>` : '<div class="mut">keine</div>')}${sec("akt", "Aktualität", `<div class="mut">Stand ${new Date(Number(w.at) || 0).toLocaleDateString("de-DE")}${alt ? " – älter als 30 Tage, ggf. veraltet" : " – aktuell (jünger als 30 Tage)"}</div>`)}${sec("uns", "Unsicherheit", `<div class="mut">${sicher}; Verfügbarkeit, Preise und Öffnungszeiten vor Ort bestätigen.</div>`)}`;
 }
 /* ab 2.43: gemeinsames Wissen – nachvollziehbar: Art, Region, Stand, Quellen, Bezug zum Auftrag; extern gekennzeichnet */
 function wissenHtml(W) {
   if (!Array.isArray(W) || !W.length) return `<h3>Gemeinsames Wissen</h3><p class="mut" id="agWissen">Noch keine geprüften Recherchen von Claude. Vor jeder neuen Recherche prüft der Agent, ob schon ein Ergebnis vorliegt oder läuft.</p>`;
   return `<h3>Gemeinsames Wissen (${W.length})</h3><div id="agWissen">${W.slice(0, 8)
-    .map((w) => `<details class="card agw-w"><summary><b>${esc(WISSEN_NAME[w.art] || w.art)}${w.region ? " · " + esc(w.region) : ""}</b><span class="mut"> · ${agTime(w.at)}${w.frisch ? "" : " · älter als 30 Tage"} · ${(w.quellen || []).length} Quelle(n)</span></summary>${wissenInhalt(w)}<div class="mut" style="font-size:13px">Auftrag ${esc(String(w.auftrag || "").slice(0, 8))}</div></details>`)
+    .map((w) => `<details class="card agw-w"><summary><b>${esc(WISSEN_NAME[w.art] || w.art)}${w.region ? " · " + esc(w.region) : ""}</b><span class="mut"> · ${agTime(w.at)}${w.frisch ? "" : " · älter als 30 Tage"}${(w.unvollstaendig || []).length ? " · unvollständig" : ""} · ${(w.quellen || []).length} Quelle(n)</span></summary>${wissenInhalt(w)}<div class="mut" style="font-size:13px">Auftrag ${esc(String(w.auftrag || "").slice(0, 8))}</div></details>`)
     .join("")}</div>`;
 }
 function zusammenfassungHtml() {

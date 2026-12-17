@@ -468,6 +468,14 @@ document.addEventListener("click", async (e) => {
   else if (a.startsWith("st")) studioAction(a, id, b);
   else if (a === "snaps") snapSheet();
   else if (a === "report") reportSheet();
+  else if (a === "pakete") arbeitSheet();
+  else if (a === "paketOk") {
+    const r = await paketUebernehmen(id);
+    if (!r || !r.ok) return toast((r && r.error) || "Nicht übernommen");
+    toast("Übernommen: " + r.teile.join(", ") + " – rückgängig unter „Sicherungspunkte“");
+    close();
+    render();
+  }
   else if (a === "wrHide") (WR_NEW = null), render();
   else if (a === "ansMem") {
     const t = val("ans");

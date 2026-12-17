@@ -63,7 +63,17 @@ export const FORMAT_TEXT = [
   "",
   "Als allerletzte Zeile genau:",
   ENDE_ZEILE,
+  "",
+  "Die drei Markierungszeilen eines ERSETZEN-Blocks stehen jeweils allein in einer eigenen Zeile: Anfang, Trennzeile, Ende.",
+  "Beispiel nur zur Form (erfundene Datei, hat nichts mit der Aufgabe zu tun):",
+  "<<<<<<< ERSETZEN js/beispiel.js",
+  "const grenze = 10;",
+  "=======",
+  "const grenze = 20;",
+  ">>>>>>> ENDE",
 ].join("\n");
+/* ab 2.50: Rückmeldung bei einem Formatfehler – nur die Form, nie Inhalt oder Lösung */
+export const FORMAT_ERINNERUNG = "Form eines ERSETZEN-Blocks (jede Markierung allein in einer Zeile): „<<<<<<< ERSETZEN <pfad>“, dann die vorhandenen Zeilen, dann genau „=======“, dann die geänderten Zeilen, dann „>>>>>>> ENDE“.";
 
 const kurz = (v, n) => String(v == null ? "" : v).slice(0, n);
 function pfadSaeubern(p, T) {
@@ -118,6 +128,13 @@ export function antwortZerlegen(text, { abbruch = null } = {}) {
         continue;
       }
       if (offen.art === "ersetzen" && teil === "suchen" && /^\s*={7}\s*$/.test(z)) {
+        teil = "ersetzen";
+        continue;
+      }
+      // ab 2.50: Trennzeile mit 5–12 statt genau 7 Gleichheitszeichen (reine Form; eine Zeile nur aus „=“ ist in
+      // JavaScript kein gültiger Code und kann darum nicht Teil des Suchtextes sein). Wird vermerkt.
+      if (offen.art === "ersetzen" && teil === "suchen" && /^\s*={5,12}\s*$/.test(z)) {
+        T.add("Trennzeile mit abweichender Zahl „=“");
         teil = "ersetzen";
         continue;
       }
