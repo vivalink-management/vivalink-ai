@@ -27,7 +27,7 @@ import { technikMelden, technikAuftrag, technikErgebnis, technikAufraeumen, tech
 import { messungStarten } from "./agent-messung.mjs";
 import { pushStatus, pushAbo, pushAbmelden, pushPruefen, pushBereit } from "./agent-push.mjs";
 import { zfStatus, zfFreigeben, zfSpeichern, zfWiderrufen, ZF_AKTIV } from "./zusammenfassung.mjs";
-export const AGENT_VERSION = "1.14.0";
+export const AGENT_VERSION = "1.15.0";
 
 /* Bereiche: Standardstufe und Obergrenze */
 export const AREAS = {
@@ -201,7 +201,7 @@ export function priority({ sev = 1, area = "technik", due = null }, now = Date.n
 /* ---------- Kontext eines Aufrufs: zählt Schreibvorgänge und Unteranfragen ---------- */
 function ctxOf(deps, now) {
   const st = deps.store;
-  const c = { now, env: deps.env || {}, writes: 0, sub: 0, created: 0, steps: 0, log: [], fetch: deps.fetch || ((...a) => fetch(...a)) }; // ungebunden aufgerufen scheitert fetch in der Cloudflare-Laufzeit („Illegal invocation“)
+  const c = { now, env: deps.env || {}, writes: 0, sub: 0, created: 0, steps: 0, log: [], fetch: deps.fetch || ((...a) => fetch(...a)), ...(deps.warte ? { warte: deps.warte } : {}) }; // warte: nur Tests (Pausen zwischen Wiederholungen), sonst echte Pause // ungebunden aufgerufen scheitert fetch in der Cloudflare-Laufzeit („Illegal invocation“)
   const w = (f) => async (...a) => ((c.writes++), f.apply(st, a));
   c.store = { ...st, putMeta: w(st.putMeta), casMeta: w(st.casMeta), addItem: w(st.addItem), setStatus: w(st.setStatus), log: w(st.log), lock: w(st.lock), unlock: w(st.unlock), sweep: w(st.sweep) };
   for (const k of ["getMeta", "getItem", "openByIdem", "listItems", "recentItems", "countItems", "readLog"]) c.store[k] = st[k].bind(st);

@@ -1,5 +1,55 @@
 # Änderungsprotokoll
 
+## 2.50.0 (17.12.2026) – Agent 1.15.0 (vorbereitet): Wochenbericht mit acht Punkten, Arbeitspakete mit einer Bestätigung, Recherche-Lücken nachholen
+
+Keine neuen Kosten, keine neuen Datenempfänger, keine neuen Berechtigungen, kein neues Datenformat (`SCHEMA` bleibt 8).
+Veröffentlichung und Agent-Bereitstellung nur nach Freigabe.
+
+- **Wochenbericht (P1):** Vorn acht feste Punkte aus vorhandenen Daten:
+  1. aktuelle Lage
+  2. konkrete Probleme
+  3. Fortschritte
+  4. Risiken
+  5. notwendige Entscheidungen
+  6. selbstständig erledigte Arbeit (aus dem Aktionsprotokoll, ohne Routine)
+  7. sinnvolle nächste Schritte
+  8. fehlende Informationen
+
+  Die bisherigen Abschnitte folgen unverändert. Keine KI, keine Ursachenbehauptung, „fehlt“ statt Schätzung.
+- **Arbeitspakete (P2, `js/arbeit.js`):** je Befund ein fertiges Paket mit:
+  - Ursache (als Annahme gekennzeichnet)
+  - vorhandenen Informationen
+  - Recherchebedarf
+  - 2–3 Optionen (Priorität, Aufwand, Risiko)
+  - begründeter Empfehlung
+  - Entwürfen, Umsetzungsschritten und Prüfkriterium (Kennzahl und Datum)
+
+  „Paket übernehmen“ ist **eine** Bestätigung mit Rückgängig-Punkt (Handlung `paket.uebernehmen`, Stufe 2).
+  Sie bündelt nur, was du einzeln auch auslösen dürftest: Maßnahme mit Erfolgskontrolle, ggf. Instagram-Entwurf und Entscheidungsvorlage.
+  Es gibt keine Kategorie-Freigabe dafür, also nie automatisch. Nichts wird veröffentlicht, gesendet oder bezahlt.
+  Dublettenschutz: Ein Paket entsteht nicht neu, wenn schon eine Aufgabe oder Maßnahme dazu existiert.
+- **Recherchebedarf (P3):**
+  - Je Paket wird zuerst vorhandenes gemeinsames Wissen genutzt, dann ein laufender Auftrag.
+  - Erst danach heißt es „Recherche nötig“, mit Auftragstext zum Kopieren.
+  - Angaben, die nur du kennst (z. B. Anmeldezahl), lösen keine Recherche aus.
+- **Marketing-Woche (P4):** Stand der nächsten 7 Tage (geplant, freigegeben, Entwürfe, Ziel je Woche) und konkrete Schritte.
+- **Entscheidungsvorlagen vor Fristen (P5):** Für eine Entscheidungsaufgabe mit Frist in ≤ 7 Tagen ohne Vorlage gibt es ein Paket.
+  Die Vorlage hat Kriterien; die Optionen trägst du ein, die AI erfindet keine.
+- **Wirkung (P6):** Maßnahmen der letzten 30 Tage, also wirksam, unklar, nicht wirksam, offen und fällig.
+  Dazu übernommene Pakete als Messgröße für P7.
+- **Agent 1.15.0 – Recherche bei vorübergehendem Quellenausfall:**
+  - Fällt z. B. OpenStreetMap aus („at capacity“), wird das Ergebnis der übrigen Quellen als **unvollständig** gekennzeichnet, nicht stillschweigend gekürzt.
+  - Die fehlende Quelle wird nach 6 Std. nachgeholt, höchstens 3 Versuche und 1 je Lauf.
+  - Die übrigen Quellen kommen dabei aus dem Zwischenspeicher, ohne neuen KI-Aufruf und nur bei eingeschalteter Recherche.
+  - Danach steht ehrlich „ohne OpenStreetMap“ da.
+  - Die App zeigt „Eigene Datenrecherche“ bzw. „Recherche von Claude“ und den Hinweis „unvollständig“.
+- **Korrekturablauf (allgemeine Infrastruktur, keine Lösungshinweise):** Nach dem Übungslauf mit dreimal „Block ohne Trennzeile“ gibt es drei Änderungen:
+  - Formbeispiel mit erfundener Datei.
+  - Trennzeile mit 5–12 „=“ wird toleriert und vermerkt.
+  - Formerinnerung bei der Überarbeitung nach Formfehlern.
+
+  Die Diagnose steht zusätzlich im Laufprotokoll; ein Auszug nur bei Übungen, geschwärzt.
+
 ## 2.49.0 (17.12.2026) – Agent 1.14.0, KI-Worker 1.4.0 (beide vorbereitet): verlässlichere Selbstentwicklung, robuste Recherche, schnellere Prüfungen
 
 Keine neuen Kosten, keine neuen Datenempfänger, keine neuen Berechtigungen. Bereitstellung nur nach Freigabe.

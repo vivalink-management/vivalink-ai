@@ -73,6 +73,9 @@ const POLICY = {
   "memory.delete": { lvl: 2, n: "Gedächtniseintrag löschen" },
   // ab 2.37: vorbereitete Lösung (neue Fristen, Prioritäten, Ergänzung aus bestätigtem Wissen) – nur durch dich, mit Rückgängig-Punkt
   "plan.apply": { lvl: 2, n: "Vorbereitete Lösung übernehmen (interne Daten, mit Rückgängig-Punkt)" },
+  // ab 2.50: Arbeitspaket mit EINER Bestätigung übernehmen – bündelt nur „measure.start“ und „dec.edit“ (beide Stufe 2,
+  // nur durch dich); keine Kategorie-Freigabe, daher nie automatisch; nichts mit Außenwirkung
+  "paket.uebernehmen": { lvl: 2, n: "Arbeitspaket übernehmen: Maßnahme mit Erfolgskontrolle und ggf. Entscheidungsvorlage anlegen (interne Entwürfe, mit Rückgängig-Punkt)" },
   // ab 2.39: Management-Lauf (js/lauf.js) – analysiert und führt nur Stufe 0/1 aus; Fähigkeitenkatalog js/faehig.js
   "lauf.run": { lvl: 0, n: "Management-Lauf: Lage erfassen, analysieren, erlaubte Arbeiten erledigen, Rest vorbereiten, Ergebnis prüfen" },
   "studio.check": { lvl: 1, n: "Unbelegte oder veraltete Instagram-Entwürfe zur Prüfung markieren (nichts wird gelöscht)" },

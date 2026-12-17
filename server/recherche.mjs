@@ -15,7 +15,7 @@
    Deshalb nur nach ausdrücklicher Freigabe des Gründers (rechercheAktiv). Unternehmensdaten werden nie gesendet. */
 
 /* Erkennbarer Absender mit Kontaktadresse (Richtlinie der Wikimedia-Dienste und faire Nutzung von Overpass) */
-export const RECHERCHE_UA = "vivalink-management-agent/1.14 (+https://github.com/vivalink-management/vivalink-ai; wenige Abrufe je Tag)";
+export const RECHERCHE_UA = "vivalink-management-agent/1.15 (+https://github.com/vivalink-management/vivalink-ai; wenige Abrufe je Tag)";
 // zeitMs je Abruf; OpenStreetMap/Overpass ist ein gemeinschaftlicher, oft ausgelasteter Dienst: Recherche-Probe vom
 // 16.12.2026 brach dort nach 9 s ab (Wikidata 1,6 s, Eurostat 3,5 s, EZB 7,7 s) → eigene, längere Grenze
 // ab 2.49 (Agent 1.14.0): Recherche-Probe 17.12.2026: EZB brach bei 12 s ab, Overpass lieferte 502 bzw. brach bei 30 s ab →
