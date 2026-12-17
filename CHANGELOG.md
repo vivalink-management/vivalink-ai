@@ -22,7 +22,7 @@ Keine neuen Kosten, keine neuen Datenempfänger, keine neuen Berechtigungen. Ber
   - Token und Abbruchgrund werden zurückgegeben; der Verbrauch wird aus echten Token berechnet.
 - **Übungsfälle fehler-2 bis fehler-5:** Kennzahlen, Aufgabenplanung, Geschäftslogik, Oberfläche (nur in der Arbeitskopie).
 - **Recherche (Agent 1.14.0):**
-  - Zeitgrenze je Quelle (EZB 25 s, OpenStreetMap 40 s).
+  - Zeitgrenze je Quelle (EZB 25 s, OpenStreetMap 45 s; Probe mit echtem Abruf: EZB 12,8 s, Overpass 39,4 s – mit den alten Grenzen wären beide gescheitert).
   - Eine Wiederholung bei vorübergehenden Fehlern (Retry-After gedeckelt; die Wiederholung zählt in die Tagesgrenze).
   - OpenStreetMap: alle Kategorien in einer Abfrage.
   - Zwischenspeicher öffentlicher Ergebnisse (1–7 Tage frisch).

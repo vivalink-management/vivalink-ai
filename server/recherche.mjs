@@ -22,7 +22,8 @@ export const RECHERCHE_UA = "vivalink-management-agent/1.14 (+https://github.com
 // eigene Zeitgrenze je Quelle, höchstens EINE Wiederholung nur bei vorübergehenden Fehlern (Zeitgrenze, 429, 5xx, Netz),
 // Pause mit Rücksicht auf „Retry-After“ (gedeckelt). Jede Wiederholung zählt in die Tagesgrenzen (kein Mehrverbrauch unbemerkt).
 export const RECHERCHE_GRENZEN = Object.freeze({ abrufeJeTag: 40, jeQuelleJeTag: 15, zeitMs: 12000, zeitMsOsm: 30000, maxBytes: 400000, textMax: 120, wiederholungen: 1, pauseMs: 2000, pauseMaxMs: 10000, cacheMaxBytes: 60000 });
-export const ZEIT_MS = Object.freeze({ wikidata: 15000, eurostat: 15000, ezb: 25000, osm: 40000 });
+// Recherche-Probe 17.12.2026 abends mit 1.14.0 (Lauf 50052407499): EZB 12,8 s, Overpass 39,4 s (gebündelt) → OSM 45 s
+export const ZEIT_MS = Object.freeze({ wikidata: 15000, eurostat: 15000, ezb: 25000, osm: 45000 });
 export const PAUSE_MS = Object.freeze({ wikidata: 2000, eurostat: 2000, ezb: 3000, osm: 6000 });
 /* Zwischenspeicher öffentlicher Ergebnisse (nur Antworten der festen Quellen, keine Unternehmensdaten): gilt als frisch bis
    frischMs; danach nur noch als gekennzeichnete Reserve, wenn die Quelle VORÜBERGEHEND nicht erreichbar ist (bis reserveMs). */
