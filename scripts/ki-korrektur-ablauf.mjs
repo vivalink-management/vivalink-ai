@@ -84,13 +84,38 @@ function gh(env, fetchFn) {
   };
 }
 
-/* 1. Läufe heute (UTC) – der laufende zählt mit */
-export async function tageslimit({ env = process.env, fetchFn = fetch, jetzt = Date.now(), grenze = GRENZEN.laeufeJeTag } = {}) {
+/* 1. Läufe heute (UTC) – der laufende zählt mit.
+   ab 2.51: Nur Läufe, die wirklich eine KI-Korrektur versuchen, zählen auf die Grenze von 3 Korrekturläufen. Ursache der
+   Sperre vom 17.12.2026 („Tagesgrenze erreicht (4/3)“ ohne einen einzigen echten dritten Versuch): gezählt wurde jeder
+   Lauf außer Pull-Request-Läufen – auch der täglich ÜBERSPRUNGENE Zeitplanlauf (KI_KORREKTUR_AUTO aus) und manuelle
+   Sicherheitsprüfungen bzw. Proben, die weder die KI aufrufen noch etwas schreiben.
+   Der Laufname (run-name im Ablauf) trägt die Art: „KI-Korrektur · <modus|ereignis> · …“. Unbekannte Namen (ältere Läufe)
+   zählen weiter als Korrekturlauf – im Zweifel strenger. Die Formatprobe hat eine eigene Grenze (sie ruft die KI auf);
+   die echten KI-Grenzen (6 Aufrufe, 2.400 Neurons je Tag) prüft unverändert der KI-Worker. */
+export const LAUF_ARTEN = Object.freeze(["korrektur", "formatprobe", "probe", "sicherheitspruefung", "uebersprungen", "pull_request", "unbekannt"]);
+export function laufArt(r) {
+  if (!r || typeof r !== "object") return "unbekannt";
+  if (r.event === "pull_request") return "pull_request";
+  if (r.conclusion === "skipped") return "uebersprungen";
+  const m = /^KI-Korrektur · ([a-z_]+)\b/.exec(String(r.display_title || ""));
+  if (!m) return "unbekannt";
+  if (m[1] === "schedule") return "korrektur";
+  return ["korrektur", "formatprobe", "probe", "sicherheitspruefung"].includes(m[1]) ? m[1] : "unbekannt";
+}
+export function laufStatistik(runs, tag) {
+  const S = Object.fromEntries(LAUF_ARTEN.map((a) => [a, 0]));
+  for (const r of runs || []) if (String(r.run_started_at || r.created_at || "").startsWith(tag)) S[laufArt(r)]++;
+  return S;
+}
+export const FORMATPROBE_JE_TAG = 2;
+export async function tageslimit({ env = process.env, fetchFn = fetch, jetzt = Date.now(), grenze = GRENZEN.laeufeJeTag, art = "korrektur" } = {}) {
   const tag = new Date(jetzt).toISOString().slice(0, 10);
-  const r = await gh(env, fetchFn)("GET", "/actions/workflows/ki-korrektur.yml/runs?per_page=50&created=%3E%3D" + tag);
+  const r = await gh(env, fetchFn)("GET", "/actions/workflows/ki-korrektur.yml/runs?per_page=100&created=%3E%3D" + tag);
   if (!r.ok) return { ok: false, grund: "Läufe nicht lesbar (" + r.status + ")" };
-  const n = (r.j.workflow_runs || []).filter((x) => x.event !== "pull_request" && String(x.run_started_at || x.created_at || "").startsWith(tag)).length;
-  return n > grenze ? { ok: false, grund: "Tagesgrenze erreicht (" + n + "/" + grenze + ")", n } : { ok: true, n };
+  const statistik = laufStatistik(r.j.workflow_runs || [], tag);
+  const n = art === "formatprobe" ? statistik.formatprobe : statistik.korrektur + statistik.unbekannt;
+  const g = art === "formatprobe" ? FORMATPROBE_JE_TAG : grenze;
+  return n > g ? { ok: false, grund: "Tagesgrenze erreicht (" + n + "/" + g + ")", n, statistik } : { ok: true, n, statistik };
 }
 
 /* 2. Störung bestimmen */
@@ -240,8 +265,9 @@ if (istCli) {
   const out = (k, v) => env.GITHUB_OUTPUT && appendFileSync(env.GITHUB_OUTPUT, k + "=" + v + "\n");
   const env = process.env;
   if (schritt === "tageslimit") {
-    const r = await tageslimit();
+    const r = await tageslimit({ art: process.argv[3] === "formatprobe" ? "formatprobe" : "korrektur" });
     console.log(JSON.stringify(r));
+    if (r.statistik && env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, "### Läufe heute (UTC) nach Art\n\n" + Object.entries(r.statistik).map(([k, v]) => "- " + k + ": " + v).join("\n") + "\n\nNur Korrekturläufe (und unbekannte) zählen auf die Grenze von " + GRENZEN.laeufeJeTag + "; Formatproben eigene Grenze " + FORMATPROBE_JE_TAG + ". KI-Aufrufe und Neurons begrenzt der KI-Worker.\n");
     process.exit(r.ok ? 0 : 1);
   } else if (schritt === "stoerung") {
     const r = await stoerungHolen();

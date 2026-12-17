@@ -37,7 +37,7 @@ import { spawnSync } from "node:child_process";
 
 export const ENDE_ZEILE = "=== ANTWORT ENDE ===";
 export const KLASSEN = Object.freeze(["modell", "abgeschnitten", "format", "kontext", "sicherheit", "fachlich"]);
-export const META = Object.freeze({ URSACHE: "ursache", WAHRSCHEINLICHKEIT: "wahrscheinlichkeit", RISIKO: "risiko", BEGRUENDUNG: "begruendung", "BEGRÜNDUNG": "begruendung", TESTS: "tests" });
+export const META = Object.freeze({ URSACHE: "ursache", WAHRSCHEINLICHKEIT: "wahrscheinlichkeit", RISIKO: "risiko", BEGRUENDUNG: "begruendung", "BEGRÜNDUNG": "begruendung", TESTS: "tests", DATEI: "datei", FUNKTION: "funktion" });
 const PFAD_RE = /^(js|server|tests|css|docs)\/[\w./-]+$/;
 const TEST_RE = /^tests\/[\w.-]+\.spec\.mjs$/;
 
@@ -72,6 +72,57 @@ export const FORMAT_TEXT = [
   "const grenze = 20;",
   ">>>>>>> ENDE",
 ].join("\n");
+/* ab 2.51: alternative Verfahren (gleiche Meta-Zeilen, gleiche Ende-Zeile, gleiche strenge Prüfung danach).
+   funktion – das Modell gibt die VOLLSTÄNDIGE neue Fassung genau einer vorhandenen Funktion; das Werkzeug ersetzt die
+              Funktion als Ganzes (kein Suchtext, keine Trennzeile). Für Modelle, die Suchen/Ersetzen nicht sauber treffen.
+   zeilen   – strukturierte Einzeländerungen über Zeilennummern der (nummerierten) Ausschnitte: ALT (vorhandene Zeile)
+              und NEU (Ersatz). Das Werkzeug prüft ALT gegen die Datei. Für kleine, genau lokalisierte Fehler.
+   In allen Verfahren gilt die Herkunftsprüfung (herkunftPruefen): Jede hinzugefügte Zeile muss wörtlich (bis auf
+   Leerzeichen am Rand) in der Modellantwort stehen. Das Werkzeug kann so Form anpassen, aber nie eigenen Inhalt ergänzen. */
+export const VERFAHREN = Object.freeze(["bloecke", "funktion", "zeilen", "zweistufig"]);
+const FORMAT_KOPF = FORMAT_TEXT.split("\n").slice(0, 7).join("\n");
+const FORMAT_FUSS = ["", "Für den Regressionstest eine NEUE Testdatei (vollständiger Inhalt):", "<<<<<<< NEUE_DATEI tests/<kurzer-name>.spec.mjs", "<Inhalt>", ">>>>>>> ENDE", "", "Als allerletzte Zeile genau:", ENDE_ZEILE].join("\n");
+export const FORMAT_FUNKTION = [
+  FORMAT_KOPF,
+  "Danach für jede zu ändernde Funktion GENAU EINEN Block mit der vollständigen neuen Fassung der Funktion (von „function“ bis zur schließenden Klammer):",
+  "<<<<<<< FUNKTION <pfad/zur/datei> <funktionsname>",
+  "<vollständige Funktion mit Korrektur>",
+  ">>>>>>> ENDE",
+  FORMAT_FUSS,
+  "",
+  "Beispiel nur zur Form (erfundene Datei):",
+  "<<<<<<< FUNKTION js/beispiel.js verdoppeln",
+  "function verdoppeln(x) {",
+  "  return x * 2;",
+  "}",
+  ">>>>>>> ENDE",
+].join("\n");
+export const FORMAT_ZEILEN = [
+  FORMAT_KOPF,
+  "Die Codeausschnitte sind mit Zeilennummern versehen („123| code“). Danach je geänderter Zeile ein Block:",
+  "<<<<<<< ZEILE <pfad/zur/datei> <zeilennummer>",
+  "ALT: <die vorhandene Zeile ohne Nummer, genau wie im Ausschnitt>",
+  "NEU: <die neue Zeile> (mehrere NEU-Zeilen erlaubt; eine einzelne leere „NEU:“-Zeile löscht die Zeile)",
+  ">>>>>>> ENDE",
+  FORMAT_FUSS,
+  "",
+  "Beispiel nur zur Form (erfundene Datei):",
+  "<<<<<<< ZEILE js/beispiel.js 12",
+  "ALT: const grenze = 10;",
+  "NEU: const grenze = 20;",
+  ">>>>>>> ENDE",
+].join("\n");
+export const FORMAT_ANALYSE = [
+  "Antworte AUSSCHLIESSLICH mit diesen Zeilen (noch KEIN Code, keine Codezäune):",
+  "URSACHE: <ein Satz>",
+  "WAHRSCHEINLICHKEIT: <Zahl zwischen 0 und 1>",
+  "DATEI: <pfad der Datei mit dem Fehler>",
+  "FUNKTION: <name der Funktion mit dem Fehler>",
+  "BEGRUENDUNG: <höchstens drei Sätze in einer Zeile>",
+  ENDE_ZEILE,
+].join("\n");
+export const formatFuer = (v) => (v === "funktion" || v === "zweistufig" ? FORMAT_FUNKTION : v === "zeilen" ? FORMAT_ZEILEN : FORMAT_TEXT);
+
 /* ab 2.50: Rückmeldung bei einem Formatfehler – nur die Form, nie Inhalt oder Lösung */
 export const FORMAT_ERINNERUNG = "Form eines ERSETZEN-Blocks (jede Markierung allein in einer Zeile): „<<<<<<< ERSETZEN <pfad>“, dann die vorhandenen Zeilen, dann genau „=======“, dann die geänderten Zeilen, dann „>>>>>>> ENDE“.";
 
@@ -92,7 +143,7 @@ function zaunEntfernen(zeilen, T) {
 }
 
 /* Rohtext → Struktur. Liest nur; prüft noch nicht gegen Dateien (das macht aenderungenZuDiff). */
-export function antwortZerlegen(text, { abbruch = null } = {}) {
+export function antwortZerlegen(text, { abbruch = null, testPflicht = true } = {}) {
   const T = new Set();
   const F = [];
   const fehlend = [];
@@ -109,11 +160,29 @@ export function antwortZerlegen(text, { abbruch = null } = {}) {
     offen = null,
     teil = null,
     i = 0;
-  const START = /^\s*<{7}\s+(ERSETZEN|NEUE_DATEI|NEU)\s+(\S+)\s*$/i;
+  const START = /^\s*<{7}\s+(ERSETZEN|NEUE_DATEI|NEU|FUNKTION|ZEILE)\s+(\S+)(?:\s+(\S+))?\s*$/i;
   for (; i < Z.length; i++) {
     const z = Z[i];
     if (offen) {
       if (/^\s*>{7}\s*(ENDE)?\s*$/i.test(z)) {
+        if (offen.art === "funktion" || offen.art === "zeile") {
+          const b = offen;
+          offen = null;
+          if (b.art === "funktion") {
+            b.neu = zaunEntfernen(b._e, T);
+            if (!b.neu.join("").trim()) F.push(b.datei + ": leere Funktion");
+          } else {
+            const fremd = b._e.filter((x) => x.trim() && !/^\s*(ALT|NEU)\s*:/i.test(x));
+            const alt = b._e.filter((x) => /^\s*ALT\s*:/i.test(x)).map((x) => x.replace(/^\s*ALT\s*:\s?/i, ""));
+            b.neu = b._e.filter((x) => /^\s*NEU\s*:/i.test(x)).map((x) => x.replace(/^\s*NEU\s*:\s?/i, ""));
+            if (fremd.length || alt.length !== 1 || !b.neu.length) F.push(b.datei + " Zeile " + b.zeile + ": Block braucht genau eine ALT- und mindestens eine NEU-Zeile");
+            b.alt = alt[0] || "";
+          }
+          delete b._s;
+          delete b._e;
+          aenderungen.push(b);
+          continue;
+        }
         if (offen.art === "ersetzen" && teil !== "ersetzen") {
           F.push(offen.datei + ": Block ohne Trennzeile „=======“");
           offen = null;
@@ -144,14 +213,22 @@ export function antwortZerlegen(text, { abbruch = null } = {}) {
         i--;
         continue;
       }
-      (offen.art === "neu" || teil === "ersetzen" ? offen._e : offen._s).push(z);
+      (offen.art !== "ersetzen" || teil === "ersetzen" ? offen._e : offen._s).push(z);
       continue;
     }
     let m;
     if ((m = START.exec(z))) {
-      const art = /^ERSETZEN$/i.test(m[1]) ? "ersetzen" : "neu";
+      const w = m[1].toUpperCase();
+      const art = w === "ERSETZEN" ? "ersetzen" : w === "FUNKTION" ? "funktion" : w === "ZEILE" ? "zeile" : "neu";
       offen = { art, datei: pfadSaeubern(m[2], T), _s: [], _e: [] };
       teil = art === "ersetzen" ? "suchen" : "inhalt";
+      if (art === "funktion") {
+        offen.name = String(m[3] || "").replace(/[()`"']/g, "");
+        if (!/^[A-Za-z_$][\w$]{0,60}$/.test(offen.name)) F.push(offen.datei + ": Funktionsname fehlt oder ungültig");
+      } else if (art === "zeile") {
+        offen.zeile = /^\d{1,6}$/.test(String(m[3] || "")) ? Number(m[3]) : 0;
+        if (!offen.zeile) F.push(offen.datei + ": Zeilennummer fehlt oder ungültig");
+      } else if (m[3]) F.push(offen.datei + ": unerwartete Angabe nach dem Pfad");
       continue;
     }
     if (z.trim() === ENDE_ZEILE || /^\W*=== ?ANTWORT ENDE ?===\W*$/.test(z.trim())) {
@@ -189,6 +266,8 @@ export function antwortZerlegen(text, { abbruch = null } = {}) {
     })(),
     risiko: kurz(meta.risiko, 400),
     begruendung: kurz(meta.begruendung, 1500),
+    datei: kurz(meta.datei, 120).replace(/^[`"']+|[`"']+$/g, ""),
+    funktion: kurz(meta.funktion, 80).replace(/[()`"']/g, "").trim(),
     tests: String(meta.tests || "")
       .split(/[,;\s]+/)
       .map((x) => x.replace(/^[`"']+|[`"']+$/g, ""))
@@ -204,7 +283,7 @@ export function antwortZerlegen(text, { abbruch = null } = {}) {
     if (a.art === "neu" && !TEST_RE.test(a.datei)) F.push(a.datei + ": neue Dateien nur als Test (tests/*.spec.mjs)");
   }
   const code = aenderungen.some((a) => /^(js|server)\//.test(a.datei));
-  if (code && !aenderungen.some((a) => TEST_RE.test(a.datei))) fehlend.push("Regressionstest");
+  if (testPflicht && code && !aenderungen.some((a) => TEST_RE.test(a.datei))) fehlend.push("Regressionstest");
   let klasse = null;
   if (abgeschnitten) klasse = "abgeschnitten";
   else if (F.some((f) => /neue Dateien nur als Test/.test(f))) klasse = "sicherheit";
@@ -266,6 +345,87 @@ function finden(inhalt, suchZeilen, T) {
   return { ok: true, von, bis };
 }
 
+/* ab 2.51: Zeilenbereich [a, b] (0-basiert, einschließlich) → Zeichenbereich im Text */
+function bereich(L, a, b) {
+  let von = 0;
+  for (let k = 0; k < a; k++) von += L[k].length + 1;
+  let bis = von;
+  for (let k = a; k <= b; k++) bis += L[k].length + (k < b ? 1 : 0);
+  return { von, bis };
+}
+/* Funktion als Ganzes: Deklaration genau einmal in der Datei; Ende = erste folgende Zeile mit derselben Einrückung, die
+   mit „}“ beginnt (Quelltext ist einheitlich formatiert). Die neue Fassung muss dieselbe Funktion deklarieren. */
+export function funktionFinden(alt, a, T) {
+  const L = alt.split("\n");
+  const esc = String(a.name || "").replace(/[$]/g, "\\$");
+  const re = new RegExp("^(\\s*)(?:export\\s+)?(?:async\\s+)?function\\s*\\*?\\s*" + esc + "\\s*\\(");
+  const treffer = [];
+  L.forEach((z, i) => re.test(z) && treffer.push(i));
+  if (treffer.length !== 1) return { ok: false, grund: "Funktion „" + a.name + "“ " + (treffer.length ? treffer.length + "-mal deklariert" : "nicht gefunden") };
+  const s0 = treffer[0];
+  const einr = re.exec(L[s0])[1];
+  let e0 = -1;
+  if (/\}\s*;?\s*$/.test(L[s0]) && /\{/.test(L[s0])) e0 = s0;
+  else for (let i = s0 + 1; i < L.length; i++) if (L[i].startsWith(einr + "}") && !/^\s/.test(L[i].slice(einr.length))) {
+    e0 = i;
+    break;
+  }
+  if (e0 < 0) return { ok: false, grund: "Ende der Funktion „" + a.name + "“ nicht bestimmbar" };
+  const neu = a.neu.slice();
+  while (neu.length && !neu[0].trim()) neu.shift();
+  while (neu.length && !neu[neu.length - 1].trim()) neu.pop();
+  if (!neu.length || !re.test(neu[0].replace(/^\s*/, einr))) return { ok: false, klasse: "format", grund: "neue Fassung deklariert nicht die Funktion „" + a.name + "“" };
+  // Einrückung der ersten Zeile an die Datei anpassen (reine Form); der Rest bleibt wie vom Modell geliefert
+  if (!neu[0].startsWith(einr) || /^\s/.test(neu[0].slice(einr.length))) {
+    const vorher = (neu[0].match(/^\s*/) || [""])[0];
+    if (vorher !== einr) {
+      T.add("Einrückung der Funktion an die Datei angepasst");
+      for (let k = 0; k < neu.length; k++) if (neu[k].startsWith(vorher)) neu[k] = einr + neu[k].slice(vorher.length);
+    }
+  }
+  return { ok: true, ...bereich(L, s0, e0), neu: neu.join("\n") };
+}
+/* Einzelzeile: ALT muss (bis auf Leerzeichen am Rand) der Zeile entsprechen. Weicht nur die Nummer ab und steht ALT
+   im Umkreis von ±10 Zeilen genau einmal, wird diese Zeile genommen (vermerkt). NEU ohne Einrückung erhält die der
+   ersetzten Zeile (reine Form). */
+export function zeileFinden(alt, a, T) {
+  const L = alt.split("\n");
+  const soll = String(a.alt || "").trim();
+  if (!soll) return { ok: false, klasse: "format", grund: "Zeile " + a.zeile + ": ALT ist leer" };
+  let i = a.zeile - 1;
+  if (!(i >= 0 && i < L.length && L[i].trim() === soll)) {
+    const kand = [];
+    for (let k = Math.max(0, a.zeile - 11); k < Math.min(L.length, a.zeile + 10); k++) if (L[k].trim() === soll) kand.push(k);
+    if (kand.length !== 1) return { ok: false, grund: "Zeile " + a.zeile + ": ALT passt nicht zur Datei" + (kand.length > 1 ? " (mehrdeutig)" : "") };
+    i = kand[0];
+    T.add("Zeilennummer korrigiert (ALT eindeutig in der Nähe)");
+  }
+  const einr = (L[i].match(/^\s*/) || [""])[0];
+  const neu = a.neu.length === 1 && !a.neu[0].trim() ? null : a.neu.map((x) => (einr && x.trim() && !/^\s/.test(x) ? (T.add("Einrückung der Zeile übernommen"), einr + x) : x));
+  if (neu === null) {
+    // Zeile löschen (inklusive Zeilenumbruch)
+    const b = bereich(L, i, i);
+    return { von: b.von, bis: Math.min(alt.length, b.bis + 1), neu: "", ok: true };
+  }
+  return { ok: true, ...bereich(L, i, i), neu: neu.join("\n") };
+}
+/* Herkunftsprüfung: jede hinzugefügte, nicht leere Zeile des Diffs steht (bis auf Rand-Leerzeichen) in der Modellantwort.
+   Sichert zu, dass das Werkzeug nur die Form verändert und keinen eigenen Inhalt einbringt. */
+export function herkunftPruefen(diff, text) {
+  const Z = new Set();
+  for (const z of String(text || "").replace(/\r\n?/g, "\n").split("\n")) {
+    Z.add(z.trim());
+    Z.add(z.replace(/^\s*(NEU|ALT)\s*:\s?/i, "").trim());
+  }
+  const fremd = [];
+  for (const z of String(diff || "").split("\n")) {
+    if (!z.startsWith("+") || z.startsWith("+++")) continue;
+    const t = z.slice(1).trim();
+    if (t && !Z.has(t)) fremd.push(t.slice(0, 80));
+  }
+  return { ok: !fremd.length, fremd: fremd.slice(0, 5) };
+}
+
 function git(args, cwd) {
   const r = spawnSync("git", args, { cwd, encoding: "utf8", maxBuffer: 8 << 20 });
   return { status: r.status, out: (r.stdout || "") + (r.stderr || "") };
@@ -309,6 +469,12 @@ export function aenderungenZuDiff(root, aenderungen, { erlaubteDateien = [], les
       }
       const B = [];
       for (const a of liste) {
+        if (a.art === "funktion" || a.art === "zeile") {
+          const f = a.art === "funktion" ? funktionFinden(alt, a, T) : zeileFinden(alt, a, T);
+          if (!f.ok) fehler(f.klasse || "kontext", datei + ": " + f.grund);
+          else B.push(f);
+          continue;
+        }
         const f = finden(alt, a.suchen, T);
         if (!f.ok) {
           fehler("kontext", datei + ": " + f.grund);

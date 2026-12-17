@@ -338,3 +338,38 @@ Beide KI-Antworten wurden als „keine gültige JSON-Antwort“ abgelehnt (2 Auf
 1. fehler-1 erneut mit Standardmodell, ohne Hinweise.
 2. Bei erneutem Formfehler: Modellvergleich mit einem zweiten Modell aus der festen Liste (je Tag höchstens 3 Läufe).
 3. Erst bei Erfolg weitere Übungsfälle (fehler-2 bis fehler-5). Übungs-PRs werden nie zusammengeführt.
+
+## 11. Ab 2.51.0: Ursachen, alternative Verfahren, Formatprobe, Kontingent
+
+**Ursachen der Fehlversuche** (fehler-1, llama-3.3, Lauf 50079453482):
+- Alle drei Antworten scheiterten an „Block ohne Trennzeile“ (Klasse Format), nicht an Tests oder Sicherheit.
+- Nachgestellt: Ein ERSETZEN-Block ohne „=======“ entsteht, wenn das Modell nur die neue Fassung liefert.
+- Ob das Modell programmieren kann, ist damit offen. Eindeutig ist: Das Verfahren Suchen/Ersetzen passt nicht zu diesem Modell.
+- Das Werkzeug ergänzt fehlende Teile **nicht**, denn das wäre eine eigene fachliche Lösung.
+
+**Unterscheidung, die jetzt messbar ist:**
+
+| Befund | Formatprobe `form-1` | `logik-1`/`logik-2` | Übungsfall |
+|---|---|---|---|
+| Modell hält Format nicht ein | ✗ in allen Verfahren | – | Format |
+| Verfahren ungeeignet | ✗ in `bloecke`, ✓ in `funktion`/`zeilen` | – | – |
+| Modell kann nicht programmieren | ✓ | Inhalt „falsch“/„unklar“ | fachlich (Tests rot) |
+| Kontext zu groß oder ungenau | ✓ | ✓ | Kontext (Suchtext, Datei) |
+
+**Verfahren** (Eingabe `verfahren`):
+- `bloecke`, `funktion`, `zeilen`, `zweistufig`.
+- Alle Verfahren durchlaufen danach unverändert: Umwandlung in einen Diff, Herkunftsprüfung, strenge Diff-Prüfung (`scripts/ki-korrektur.mjs`), `git apply --check`, isolierte Tests, Gegentest und Entwurfs-PR.
+- Mehrdeutige Änderungen werden abgelehnt (Funktion doppelt, ALT nicht eindeutig).
+
+**Kontingent:**
+- Die Grenze von 3 Läufen zählt nur Korrekturläufe.
+- Formatproben: höchstens 2 je Tag, je höchstens 3 KI-Aufrufe.
+- Der KI-Worker (6 Aufrufe, 2.400 Neurons) bleibt die verbindliche Grenze; ab 1.5.0 meldet er den Tagesverbrauch.
+
+**Modellvergleich (Plan, nach Veröffentlichung):**
+1. `form-1`: llama-3.3, gpt-oss-120b und qwen2.5-coder, jeweils `bloecke` (1 Lauf, 3 Aufrufe).
+2. `form-1`: die Verlierer mit `funktion`/`zeilen`.
+3. `logik-1`/`logik-2` mit den Gewinnern.
+4. Die beste Kombination auf fehler-1 bis fehler-5.
+
+Ein einzelner Erfolg zählt nicht als Nachweis; Übungs-PRs werden nie zusammengeführt.

@@ -6,7 +6,7 @@ import { readFileSync, readdirSync, mkdtempSync, writeFileSync, rmSync, mkdirSyn
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
-import { tageslimit, stoerungHolen, abgeben, zusammenfassung, ZWEIG_RE, uebungLaden, uebungEinspielen } from "../scripts/ki-korrektur-ablauf.mjs";
+import { tageslimit, laufArt, laufStatistik, stoerungHolen, abgeben, zusammenfassung, ZWEIG_RE, uebungLaden, uebungEinspielen } from "../scripts/ki-korrektur-ablauf.mjs";
 import { analysieren, kiAnfrage, stoerungLesen } from "../scripts/ki-analyse.mjs";
 import { umgebungOhneZugang, OHNE_ZUGANG } from "../scripts/ki-korrektur.mjs";
 import { githubOidc } from "../scripts/ki-reparatur.mjs";
@@ -43,7 +43,13 @@ function auftraege() {
 test("Ablauf: technische Trennung – generierter Code nur in Aufträgen ohne jedes Recht, als eigener Benutzer ohne Netz; KI-Nachweis und Schreibrecht nie im selben Auftrag wie fremder Code", () => {
   expect(wf).toMatch(/^permissions: \{\}$/m);
   const J = auftraege();
-  expect(Object.keys(J)).toEqual(["probe", "sicherheitspruefung", "vorschlag1", "test1", "vorschlag2", "test2", "abgeben"]);
+  expect(Object.keys(J)).toEqual(["probe", "formatprobe", "sicherheitspruefung", "vorschlag1", "test1", "vorschlag2", "test2", "abgeben"]);
+  // ab 2.51 Formatprobe: KI-Nachweis, nur lesen, führt nichts Erzeugtes aus, installiert nichts, nur auf main und mit Schalter
+  expect(J.formatprobe).toMatch(/id-token: write/);
+  expect(J.formatprobe).not.toMatch(/contents: write|pull-requests: write|actions: write|ki-reparatur\.mjs testen|npm ci|npm test|npx |playwright|ki-testumgebung|sudo /);
+  expect(J.formatprobe).toMatch(/persist-credentials: false/);
+  expect(J.formatprobe).toMatch(/github\.ref == 'refs\/heads\/main' && vars\.KI_KORREKTUR == '1'/);
+  expect(J.formatprobe).toMatch(/tageslimit formatprobe[\s\S]*ki-formatprobe\.mjs/);
   // Probe: nur lesen
   expect(J.probe).toMatch(/permissions:\n\s+contents: read\n/);
   expect(J.probe).not.toMatch(/id-token|write/);
@@ -125,11 +131,43 @@ test("Tagesgrenze: höchstens 3 Läufe je Tag (der laufende zählt mit)", async 
   const jetzt = Date.parse("2026-12-16T12:00:00Z");
   const lauf = (t) => ({ event: "workflow_dispatch", run_started_at: t });
   let a = api({ "GET https://api.github.com/repos/vivalink-management/vivalink-ai/actions/workflows/ki-korrektur.yml/runs": { status: 200, j: { workflow_runs: [lauf("2026-12-16T01:00:00Z"), lauf("2026-12-16T11:00:00Z"), lauf("2026-12-16T11:59:00Z")] } } });
-  expect(await tageslimit({ env: ENV, fetchFn: a.fetchFn, jetzt })).toEqual({ ok: true, n: 3 });
+  expect(await tageslimit({ env: ENV, fetchFn: a.fetchFn, jetzt })).toMatchObject({ ok: true, n: 3 });
   a = api({ "ki-korrektur.yml/runs": { status: 200, j: { workflow_runs: [1, 2, 3, 4].map(() => lauf("2026-12-16T05:00:00Z")) } } });
   expect((await tageslimit({ env: ENV, fetchFn: a.fetchFn, jetzt })).ok).toBe(false);
   a = api({ "ki-korrektur.yml/runs": { status: 403, j: {} } });
   expect((await tageslimit({ env: ENV, fetchFn: a.fetchFn, jetzt })).ok).toBe(false); // im Zweifel nicht laufen
+});
+
+test("2.51 Tagesgrenze: nur echte Korrekturläufe zählen – übersprungene Zeitplanläufe, Proben und Sicherheitsprüfungen nicht", async () => {
+  const jetzt = Date.parse("2026-12-17T15:00:00Z");
+  const r = (display_title, event = "workflow_dispatch", conclusion = "success") => ({ event, conclusion, display_title, run_started_at: "2026-12-17T10:00:00Z" });
+  // Lage vom 17.12.2026: Zeitplan übersprungen, Sicherheitsprüfung, zwei Übungsläufe → früher „4/3“, jetzt 2 (+ der laufende = 3)
+  const runs = [r("KI-Korrektur (geschützt)", "schedule", "skipped"), r("KI-Korrektur · sicherheitspruefung · keine · bloecke"), r("KI-Korrektur · korrektur · fehler-1 · bloecke"), r("KI-Korrektur · korrektur · fehler-1 · bloecke", "workflow_dispatch", null), r("KI-Korrektur · pull_request", "pull_request"), r("KI-Korrektur · probe · keine · bloecke")];
+  const a = api({ "ki-korrektur.yml/runs": { status: 200, j: { workflow_runs: runs } } });
+  const t = await tageslimit({ env: ENV, fetchFn: a.fetchFn, jetzt });
+  expect(t).toMatchObject({ ok: true, n: 2 });
+  expect(t.statistik).toMatchObject({ korrektur: 2, uebersprungen: 1, sicherheitspruefung: 1, probe: 1, pull_request: 1, unbekannt: 0 });
+  // echte Grenze bleibt: 4 Korrekturläufe → gesperrt
+  const b = api({ "ki-korrektur.yml/runs": { status: 200, j: { workflow_runs: [1, 2, 3, 4].map(() => r("KI-Korrektur · korrektur · keine · bloecke")) } } });
+  expect((await tageslimit({ env: ENV, fetchFn: b.fetchFn, jetzt })).ok).toBe(false);
+  // Zeitplanlauf, der wirklich lief (AUTO an), zählt; ältere Läufe ohne Artnamen zählen im Zweifel mit
+  expect(laufArt(r("KI-Korrektur · schedule", "schedule", null))).toBe("korrektur");
+  expect(laufArt(r("KI-Korrektur (geschützt)"))).toBe("unbekannt");
+  const c = api({ "ki-korrektur.yml/runs": { status: 200, j: { workflow_runs: [r("x"), r("y"), r("z"), r("w")] } } });
+  expect((await tageslimit({ env: ENV, fetchFn: c.fetchFn, jetzt })).ok).toBe(false);
+  // eine erfundene Art im Namen gilt nicht als harmlos
+  expect(laufArt(r("KI-Korrektur · harmlos"))).toBe("unbekannt");
+  // Formatproben: eigene Grenze 2, zählen nicht auf die Korrekturläufe
+  const d = api({ "ki-korrektur.yml/runs": { status: 200, j: { workflow_runs: [1, 2, 3].map(() => r("KI-Korrektur · formatprobe · keine · bloecke")) } } });
+  expect(await tageslimit({ env: ENV, fetchFn: d.fetchFn, jetzt })).toMatchObject({ ok: true, n: 0 });
+  expect((await tageslimit({ env: ENV, fetchFn: d.fetchFn, jetzt, art: "formatprobe" })).ok).toBe(false);
+  expect(laufStatistik(runs, "2026-12-18").korrektur).toBe(0);
+});
+
+test("2.51 Ablauf: Laufname trägt die Art (Grundlage der Zählung)", () => {
+  const y = readFileSync(new URL("../.github/workflows/ki-korrektur.yml", import.meta.url), "utf8");
+  expect(y).toMatch(/^run-name: .*KI-Korrektur · \{0\}/m);
+  expect(y).toMatch(/node scripts\/ki-korrektur-ablauf\.mjs tageslimit formatprobe/);
 });
 
 test("Störung: Eingabe wird bereinigt; vom Agenten nur mit frischem Nachweis; keine Störung → nichts zu tun", async () => {

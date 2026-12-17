@@ -37,16 +37,18 @@
 # Kosten: öffentliche Repositories → Actions-Minuten kostenlos; trotzdem höchstens 3 Läufe/Tag, je Auftrag Zeitgrenzen,
 # nie zwei gleichzeitig. KI: eigenes Teilbudget im KI-Worker (≤ 2.400 Neurons, ≤ 6 Aufrufe je Tag).
 name: KI-Korrektur (geschützt)
+# ab 2.51: Laufname mit Art – Grundlage der Tagesgrenze (nur Korrekturläufe zählen; ki-korrektur-ablauf.mjs laufArt)
+run-name: "${{ github.event_name == 'workflow_dispatch' && format('KI-Korrektur · {0} · {1} · {2}', inputs.modus, inputs.uebung, inputs.verfahren) || format('KI-Korrektur · {0}', github.event_name) }}"
 
 on:
   workflow_dispatch:
     inputs:
       modus:
-        description: "probe = nur Analyse · sicherheitspruefung = Isolation prüfen (keine KI) · korrektur = KI-Vorschlag, Tests, Entwurfs-PR"
+        description: "probe = nur Analyse · sicherheitspruefung = Isolation prüfen (keine KI) · formatprobe = neutrale Modellprobe (KI, schreibt nichts) · korrektur = KI-Vorschlag, Tests, Entwurfs-PR"
         required: true
         default: "probe"
         type: choice
-        options: [probe, sicherheitspruefung, korrektur]
+        options: [probe, sicherheitspruefung, formatprobe, korrektur]
       quelle:
         description: "eingabe = Störung unten · agent = nächste technische Störung vom Hintergrund-Agenten"
         required: true
@@ -80,6 +82,21 @@ on:
           - "@cf/qwen/qwen2.5-coder-32b-instruct"
           - "@cf/google/gemma-4-26b-a4b-it"
           - "@cf/mistralai/mistral-small-3.1-24b-instruct"
+      verfahren:
+        description: "Korrekturverfahren (ab 2.51): bloecke = Suchen/Ersetzen · funktion = ganze Funktion · zeilen = Einzelzeilen · zweistufig = Analyse, dann Funktion. Formatprobe: Liste mit Komma möglich"
+        required: false
+        default: "bloecke"
+        type: string
+      probe_aufgabe:
+        description: "Formatprobe (ab 2.51): neutrale, erfundene Aufgabe ohne Bezug zum Programm"
+        required: false
+        default: "form-1"
+        type: choice
+        options: [form-1, logik-1, logik-2]
+      probe_modelle:
+        description: "Formatprobe: Modelle mit Komma (nur aus der festen Liste); höchstens 3 KI-Aufrufe je Probe"
+        required: false
+        default: ""
   schedule:
     - cron: "43 4 * * *" # täglich; wirkt nur mit KI_KORREKTUR=1 und KI_KORREKTUR_AUTO=1
   pull_request:
@@ -117,6 +134,36 @@ jobs:
           node scripts/ki-korrektur-ablauf.mjs stoerung
           node scripts/ki-reparatur.mjs --stoerung ki-stoerung.json --bericht ki-korrektur-bericht.json --probe
           node -e 'const b=require("./ki-korrektur-bericht.json");const s=["## KI-Korrektur – Probe: "+b.ergebnis,"","Kandidaten: "+(b.analyse?b.analyse.kandidaten.map(k=>k.datei).join(", "):"–"),"Tests: "+(b.analyse?b.analyse.tests.join(", "):"–"),"Ausschnitt: "+(b.analyse?b.analyse.ausschnitte.zeichen:0)+" Zeichen, "+(b.analyse?b.analyse.ausschnitte.geschwaerzt:0)+" Schwärzungen"].join("\n");require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY,s+"\n");console.log(s)'
+
+  # Formatprobe (ab 2.51): neutrale Aufgaben für den Modellvergleich. Ruft die KI auf (OIDC-Nachweis), führt den
+  # erzeugten Code NIE aus (nur Textprüfung und „node --check“), schreibt nichts. Eigene Tagesgrenze (2 Proben).
+  formatprobe:
+    if: github.ref == 'refs/heads/main' && vars.KI_KORREKTUR == '1' && github.event_name == 'workflow_dispatch' && inputs.modus == 'formatprobe'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      actions: read # eigene Läufe zählen (Tagesgrenze)
+      id-token: write # kurzlebiger Nachweis für den KI-Worker
+    env:
+      KI_URL: https://vivalink-ki.hidden-art-0326.workers.dev/v1/ki/code
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Tagesgrenze Formatproben
+        run: node scripts/ki-korrektur-ablauf.mjs tageslimit formatprobe
+      - name: Formatprobe (neutrale Aufgabe, ohne Ausführung des erzeugten Codes)
+        timeout-minutes: 9
+        env:
+          KP_AUFGABE: ${{ inputs.probe_aufgabe }}
+          KP_MODELLE: ${{ inputs.probe_modelle }}
+          KP_VERFAHREN: ${{ inputs.verfahren }}
+        run: node scripts/ki-formatprobe.mjs --aufgabe "$KP_AUFGABE" --modelle "$KP_MODELLE" --verfahren "$KP_VERFAHREN" --aus "$RUNNER_TEMP/probe.json"
 
   # Sicherheitsprüfung der Isolation: läuft bei jedem Pull Request, der den Ablauf ändert, und auf Wunsch manuell.
   # Keine KI, kein Schreiben. Spielt „bösartigen generierten Code“ und erwartet, dass jeder Zugriff scheitert.
@@ -207,6 +254,7 @@ jobs:
         env:
           KK_UEBUNG: ${{ github.event_name == 'workflow_dispatch' && inputs.uebung || 'keine' }}
           KI_MODELL: ${{ github.event_name == 'workflow_dispatch' && inputs.modell != 'standard' && inputs.modell || '' }}
+          KK_VERFAHREN: ${{ github.event_name == 'workflow_dispatch' && inputs.verfahren || 'bloecke' }}
         run: |
           node scripts/ki-reparatur.mjs vorschlagen --stoerung ki-stoerung.json --aus "$RUNNER_TEMP/zustand.json"
           node scripts/ki-korrektur-ablauf.mjs zustand "$RUNNER_TEMP/zustand.json"
@@ -283,6 +331,7 @@ jobs:
         env:
           KK_UEBUNG: ${{ github.event_name == 'workflow_dispatch' && inputs.uebung || 'keine' }}
           KI_MODELL: ${{ github.event_name == 'workflow_dispatch' && inputs.modell != 'standard' && inputs.modell || '' }}
+          KK_VERFAHREN: ${{ github.event_name == 'workflow_dispatch' && inputs.verfahren || 'bloecke' }}
           KK_ZUSTAND: ${{ needs.vorschlag1.outputs.zustand }}
           KK_TEST: ${{ needs.test1.outputs.ergebnis }}
         run: |

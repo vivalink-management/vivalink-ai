@@ -101,3 +101,25 @@ schon einzeln auslösen durfte (`measure.start`, `dec.edit`). Für diese Handlun
 sie nie automatisch. Außenwirkung (Veröffentlichen, Senden, Zahlen) bleibt Stufe 3 bzw. beim Gründer.
 
 **Im Betrieb nachgewiesen:** noch nichts – Nachweis erst nach Veröffentlichung und Nutzung mit echten Daten.
+
+## 6. Prüfung von P1–P7 auf echten Nutzen (2.51.0, entwickelt und getestet, nicht veröffentlicht)
+
+| Teil | Schwäche in 2.50 | Änderung in 2.51 |
+|---|---|---|
+| P1 Wochenbericht | wiederholte überwiegend Zähler | „Einordnung“: Schwerpunkt, Tempo gegenüber Fälligkeiten (Einschätzung), unwirksame Maßnahmen, Paketreife |
+| P2 Pakete | unklar, was fertig ist und wer handelt | Vollständigkeit (bereit/fehlt), Führungskreislauf mit nächster Stufe, „wer handelt“ in 5 Arten |
+| P3 Recherche | unverändert zweckgebunden (je Paket) | blockiert/vorbereitet sichtbar |
+| P4 Marketing | Schritte statt Entwürfe | unverändert: Entwürfe aus bestätigten Meetup-Daten (autoDrafts); KI-Texte nur im Studio auf Tippen |
+| P5 Entscheidungen | Optionen fehlen ehrlich | unverändert (keine erfundenen Optionen) |
+| P6 Wirkung | nur Anzahlen | Belege je Maßnahme (vorher → nachher, Bewertung); gelernte Vermeidung unwirksamer Maßnahmen |
+| P7 Messung | – | Annahmequote und Vollständigkeit über 4 Wochen messen |
+
+**Einordnung „wer handelt“** (nur Anzeige, keine Berechtigung):
+- **selbstständig:** erinnern und vergleichen, laufende Recherche
+- **bestehende Kategorie-Freigabe:** `kat.fristen`, `kat.wissen`, `kat.entwuerfe`
+- **vorbereitet:** Rechercheauftrag, Vorlage
+- **Gründer:** Paket übernehmen, Außenwirkung, Entscheidung
+- **technisch blockiert:** kein Rechercheweg
+
+**KI-Einschätzung:** Nur auf Tippen und nur mit KI-Freigabe. Die Daten kommen über die bestehenden Werkzeuge mit Freigabeprüfung.
+Schlussfolgerungen sind als „KI-Einschätzung“ gekennzeichnet; die regelbasierten Fakten bleiben die Grundlage.
