@@ -12,7 +12,7 @@ Stand: 17.12.2026 (nachmittags) · **Produktion seit 17.12.2026: App 2.49.0 (PR 
   - **Live-Prüfung Testversion:** erster Lauf in der Kombination WebKit/iPhone rot (zweites Fenster lud die Seite nicht innerhalb von 3 Min.; Pages war 2 Min. vorher fertig), Diagnose-Wiederholung in allen 3 Kombinationen grün; erster Fehlschlag in 13 Läufen, Ursache ungeklärt – beobachten, kein Test abgeschwächt.
   - **Recherche-Probe auf main:** EZB 15,3 s (alte Grenze 12 s wäre gescheitert, neue 25 s hält); Overpass weiterhin überlastet → OSM-Zählungen fehlen mit Fehlerart „vorübergehend“, der Agent verschiebt statt aufzugeben.
   - **Beschleunigung, gemessen:** pro Stand nur noch 1 Testlauf statt 2 (vorher push + pull_request je ~40–49 Min.) → halbe Läufer-Minuten.
-    Die Laufzeit eines Laufs sank nicht (49 Min., davon Tests 46 Min.). Der Doku-Schnellweg greift nur, wenn der ganze PR nur Markdown ändert.
+    Die Laufzeit eines Laufs sank nicht (49 Min., davon Tests 46 Min.). Der Doku-Schnellweg greift nur, wenn der ganze PR nur Markdown ändert. Gemessen an PR #76 (nur Doku): Pflichtlauf 54 s statt ≈ 49 Min.
   - **KI-Worker 1.4.0:** vorbereitet; Bereitstellung nur durch den Gründer (Anleitung im Abschlussbericht, Workflow „KI-Worker bereitstellen (geschützt)“).
   - **Zielbewertung unverändert** (93/93, 73/77, 32/36): keine neuen Echtbetriebsnachweise für eigenständige Korrektur oder Geschäftsergebnisse.
 - 🛠️ **2.49.0 vorbereitet (17.12.2026; Agent 1.14.0, KI-Worker 1.4.0; nichts bereitgestellt) – Einzelheiten `CHANGELOG.md`, `docs/SELBSTENTWICKLUNG.md` Abschnitt 9**
