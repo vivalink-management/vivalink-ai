@@ -52,7 +52,7 @@ async function umgebung() {
 const mail = (r) => r.jobs.find((j) => j.name === "email");
 
 test("Agent 1.3.2 → 1.3.3: bestehende Verbindung bleibt; alter Fehlversuch wird als Fehlversuch angezeigt; Entzug → widerrufen, keine weiteren Abrufe; erneut verbinden", async () => {
-  expect(neu.AGENT_VERSION).toMatch(/^1\.(3\.3|4\.0|5\.0|5\.1|5\.2|6\.0|6\.1|7\.0|8\.0|8\.1|9\.0|10\.0|11\.0|12\.0|13\.0)$/); // 1.4.0 bis 1.13.0 ändern Zugriff und Datenformat des E-Mail-Teils nicht (1.10.0: nur Einordnung technischer Meldungen/Zahlungsbestätigungen; agent-update-140)
+  expect(neu.AGENT_VERSION).toMatch(/^1\.(3\.3|4\.0|5\.0|5\.1|5\.2|6\.0|6\.1|7\.0|8\.0|8\.1|9\.0|10\.0|11\.0|12\.0|13\.0|14\.0)$/); // 1.4.0 bis 1.13.0 ändern Zugriff und Datenformat des E-Mail-Teils nicht (1.10.0: nur Einordnung technischer Meldungen/Zahlungsbestätigungen; agent-update-140)
   expect(alt.AGENT_VERSION).toBe("1.3.2");
   const u = await umgebung();
   await u.verbinden(alt, T0);

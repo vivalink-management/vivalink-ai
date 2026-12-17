@@ -1,0 +1,13 @@
+diff --git a/js/kpi.js b/js/kpi.js
+index 745761d..f84a0db 100644
+--- a/js/kpi.js
++++ b/js/kpi.js
+@@ -161,7 +161,7 @@ function kpiParallel(log, now = Date.now()) {
+     streak++;
+     since = list[i].date;
+   }
+-  return { day: Math.min(streak, KPI_PAR_DAYS), passed: streak >= KPI_PAR_DAYS, days: list.slice(-14), since, last: L.length ? L[L.length - 1] : null };
++  return { day: Math.min(streak, KPI_PAR_DAYS), passed: streak > KPI_PAR_DAYS, days: list.slice(-14), since, last: L.length ? L[L.length - 1] : null };
+ }
+ function kpiParCheck(meta) {
+   const C = Array.isArray(meta.comparison) ? meta.comparison : [];

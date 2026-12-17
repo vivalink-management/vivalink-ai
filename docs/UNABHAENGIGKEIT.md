@@ -99,6 +99,34 @@ Einzelheiten in `docs/SELBSTENTWICKLUNG.md`.
 - **Ehrlich:** Die geplante Claude-Aufgabe hat keinen GitHub-Schreibzugang. Die App zeigt das unter Mehr › Autonomie an.
   Sie wird nicht neu angelegt; Ersatz ist der eigene Korrekturablauf.
 
+## 4b. Stand 2.49.0 / Agent 1.14.0 / KI-Worker 1.4.0 – vier Gruppen (vorbereitet, nicht veröffentlicht)
+
+Es werden keine Claude-Aufträge erzeugt, nur um Aktivität nachzuweisen. Claude bleibt Rückfallebene.
+
+| Gruppe | Aufgabe | Ersatz / Grund |
+| --- | --- | --- |
+| **vollständig ersetzbar** (heute schon ohne Claude) | App-Betrieb, Synchronisierung, Kennzahlen, Management-Lauf, KI-Chat, Überwachung, Lagebild, Entscheidungsvorlagen, Analyseaufträge | eigener Code, eigener KI-Worker, Agent im Takt von 15 Min. |
+| | Reparaturen bekannter Störungen (App und Agent) | Reparaturverfahren mit Wirkungsprüfung |
+| | Recherche Ort/Markt aus offenen Quellen (Wikidata, Eurostat, EZB, OpenStreetMap) | Agent mit Zeitgrenzen, Wiederholung, Zwischenspeicher; vorübergehender Ausfall → später erneut statt Claude (neu 1.14.0) |
+| | Prüfabläufe (Tests, Sicherheit, Datenschutz, Bereitstellungssperre) | GitHub Actions |
+| **teilweise ersetzbar** | kleine Codekorrekturen (eine Datei, wenige Zeilen, Test vorhanden) | geschützter Korrekturablauf mit eigenem KI-Worker. Neu in 2.49: Blockformat statt JSON, Gegentest, Diagnose, Modellwahl. Wirksamkeit **noch nicht nachgewiesen**, Übung fehler-1 am 17.12. gescheitert |
+| | wöchentliche Instagram-Entwürfe | regelbasierte Entwürfe im Studio (`runAutomations`), ohne KI-Text; Qualität der Claude-Entwürfe nicht erreicht |
+| | Wochenanalyse | Wochenbericht und Empfehlungen regelbasiert; die KI-Wochenanalyse der geplanten Aufgabe ist nicht ersetzt |
+| **technisch noch nicht ersetzbar** | Recherchen außerhalb der Quellenliste (Wettbewerb, Webseiten, Räume) | kein kostenloser, zuverlässiger Suchzugang; erfundene Quellen wären schlimmer |
+| | größere Funktionen, Architektur, mehrteilige Korrekturen, neue Tests über mehrere Dateien | Kontext und Fähigkeit des kostenlosen Modells reichen nach heutigem Stand nicht |
+| | Agent-Verbesserung, Integrationstest (Claude-Schritt) | prüfen bzw. ändern den Claude-Kanal selbst |
+| **im gewöhnlichen Betrieb nicht nötig** | Veröffentlichung, Worker-Bereitstellung, Freigaben, Merge | bewusst beim Gründer (geschützte Abläufe); Claude wird dafür nicht gebraucht |
+| | Claude-Kanal und geplante Claude-Aufgabe | dürfen ausgeschaltet bleiben (Schalter `claudeAus` bzw. `CLAUDE_AUS`); alles oben Genannte läuft weiter |
+
+**In 2.49 zusätzlich verringert (Code, vorbereitet):**
+- Recherche fällt bei kurzzeitigen Ausfällen nicht mehr auf Claude zurück.
+- Gleiche Recherchen werden 1–7 Tage aus dem Zwischenspeicher bedient.
+- Der Korrekturablauf erkennt Formfehler, abgeschnittene Antworten, Kontextfehler und fachlich falsche Korrekturen getrennt
+  und überarbeitet gezielt.
+- Vier weitere Übungsfälle erlauben eine Wirksamkeitsmessung ohne Claude.
+
+**Nachweis:** Für keinen dieser Punkte gibt es bisher einen Echtbetriebsnachweis (Bereitstellung nur nach Freigabe).
+
 ## 5. Verbleibende Abhängigkeiten und nächste Schritte (jeweils mit Freigabe)
 
 1. **Wöchentliche Inhalte ohne Claude:** Instagram-Entwürfe und Wochenanalyse durch den eigenen KI-Worker im Agenten

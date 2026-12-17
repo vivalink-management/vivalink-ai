@@ -1,5 +1,44 @@
 # Änderungsprotokoll
 
+## 2.49.0 (17.12.2026) – Agent 1.14.0, KI-Worker 1.4.0 (beide vorbereitet): verlässlichere Selbstentwicklung, robuste Recherche, schnellere Prüfungen
+
+Keine neuen Kosten, keine neuen Datenempfänger, keine neuen Berechtigungen. Bereitstellung nur nach Freigabe.
+
+- **Korrekturablauf – Antwortformat:**
+  - Code nicht mehr als JSON-Zeichenkette, sondern in klar begrenzten Ersetzungsblöcken mit Pflicht-Schlusszeile.
+  - Den Diff bildet das Werkzeug aus den echten Dateien; danach prüft der unveränderte strenge Diff-Leser.
+  - Formfehler werden toleriert und vermerkt, ohne den Inhalt zu ändern.
+  - Mehrdeutiges und Abgeschnittenes wird abgelehnt.
+- **Fehlerklassen** (Modell, abgeschnitten, Format, Kontext, Sicherheit, fachlich, Kontingent) mit gezielter Überarbeitung.
+  Höchstens 2 fachliche Versuche plus 1 reiner Formatversuch; die Tagesgrenzen sind unverändert.
+- **Gegentest:** Ein neuer Regressionstest muss ohne die Korrektur scheitern.
+- **Diagnose** je KI-Antwort: Modell, Größe, Abbruchgrund, Validierung, fehlende Teile, Versuche, Neurons.
+  Ein geschwärzter Auszug erscheint nur bei Übungen.
+- **Kontext:** etwa halb so groß (rund 11.900 statt 23.345 Zeichen) mit Testmuster. Die Komponentenerkennung gewichtet
+  Definitionen, Dateinamen und Modulkürzel; die Testauswahl gewichtet nach dem Rang der Datei.
+- **KI-Worker 1.4.0:**
+  - Feste Liste kostenloser Codemodelle (Eingabe `modell`, Variable `CODE_MODELL`); der Standard ist unverändert.
+  - Antwortformen der Modelle vereinheitlicht.
+  - Token und Abbruchgrund werden zurückgegeben; der Verbrauch wird aus echten Token berechnet.
+- **Übungsfälle fehler-2 bis fehler-5:** Kennzahlen, Aufgabenplanung, Geschäftslogik, Oberfläche (nur in der Arbeitskopie).
+- **Recherche (Agent 1.14.0):**
+  - Zeitgrenze je Quelle (EZB 25 s, OpenStreetMap 40 s).
+  - Eine Wiederholung bei vorübergehenden Fehlern (Retry-After gedeckelt; die Wiederholung zählt in die Tagesgrenze).
+  - OpenStreetMap: alle Kategorien in einer Abfrage.
+  - Zwischenspeicher öffentlicher Ergebnisse (1–7 Tage frisch).
+  - Ältere Werte (bis 30 Tage) nur als gekennzeichnete Reserve bei vorübergehendem Ausfall.
+  - Fehlerarten: vorübergehend, dauerhaft, Grenze, keine Daten.
+  - Abrufdatum je Befund.
+  - Bei vorübergehendem Ausfall versucht der Agent es nach 6 Std. erneut (höchstens 3×) statt sofort an Claude abzugeben.
+- **Prüfabläufe:**
+  - `push` nur noch auf `main` (Pull-Request-Zweige liefen doppelt).
+  - Reine Markdown-Änderungen: Schnellprüfung. Sicherheits-, Syntax-, Bereitstellungs- und Node-Tests laufen immer.
+  - Browser-Zwischenspeicher.
+  - `npm run test:schnell` für die Entwicklung.
+  - Die volle Prüfung vor Veröffentlichung ist unverändert.
+- **Dokumentation:** `docs/MERGE-SCHUTZ-VORSCHLAG.md` (nur Vorschlag), Abhängigkeiten in vier Gruppen
+  (`docs/UNABHAENGIGKEIT.md`), `docs/SELBSTENTWICKLUNG.md` Abschnitt 9.
+
 ## 2.48.0 (16.12.2026) – Agent 1.13.0, KI-Worker 1.3.0 (beide vorbereitet): Selbstentwicklung ohne Claude
 
 Alles Neue ist standardmäßig **aus** und wird erst mit ausdrücklicher Freigabe des Gründers wirksam. Keine neuen Kosten.

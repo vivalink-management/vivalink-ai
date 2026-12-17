@@ -30,7 +30,7 @@ export const LAENGE = { kurz: 400, normal: MAX_TOKENS, lang: 1500 };
 /* ab 1.1.0: „lang“ nur, solange das Tagesbudget reicht; darunter automatisch „normal“ (keine abgeschnittenen Antworten
    durch ein leeres Budget, keine kostenpflichtigen Kontingente) */
 export const LANG_AB_REST = 3000;
-export const KI_VERSION = "1.3.0";
+export const KI_VERSION = "1.4.0";
 /* ab 1.1.0: Agent-Modus (Hintergrund-Agent ohne Gerätezugang): eigenes Teilbudget, Antwortlänge je Zweck, keine Werkzeuge */
 /* ab 1.2.0 (App 2.47, vorbereitet – wirkt erst nach Bereitstellung über den geschützten Ablauf durch den Gründer):
    2.000 → 4.000 Neurons. Der Hintergrund-Agent ist jetzt der primäre Analyst (Analysen zuerst durch den eigenen
@@ -43,11 +43,51 @@ export const AGENT_ZWECK = Object.freeze({ plan: 700, bewertung: 450, analyse: 9
    GitHub-OIDC-Nachweis (server/oidc.mjs), nur wenn KORREKTUR_AKTIV="1" (Freigabe des Gründers), eigenes Teilbudget
    innerhalb des Tagesbudgets, feste Obergrenze je Tag, nur das erste (bekannte) Modell → Verbrauch nie unterschätzt. */
 export const CODE = Object.freeze({ budget: 2400, aufrufeJeTag: 6, maxTokens: 2000, maxZeichen: 40000, maxNachrichten: 6, aud: "vivalink-ki" });
+/* ab 1.4.0 (App 2.49): austauschbare Codemodelle. Nur diese Liste ist erlaubt (Anfrage „modell“ oder Variable
+   CODE_MODELL); alles andere → 400. Ausgewählt nach dem öffentlichen Modellkatalog von Cloudflare (Stand 12/2026):
+   Textmodelle des kostenlosen Kontingents ohne geplante Abschaltung, mit genug Kontext für ~12.000 Zeichen Anfrage.
+   Nicht aufgenommen: Modelle mit Abschaltdatum 20.11.2026 (u. a. qwq-32b, qwen3-30b, glm-5.3-flash, kimi-k2.7-code,
+   deepseek-r1-distill) und sehr teure Modelle (Kontingent). Neurons je Token stehen in RATES (Preisliste).
+   art: klassisch = {response, usage}; chat = OpenAI-artige Antwort {choices[0].message, finish_reason, usage};
+   die Auswertung (antwortLesen) erkennt beide und die Responses-Form ({output: […]}) selbst.
+   maxTokens: Antwortgrenze (bei Modellen mit Denkphase inklusive Denken – sonst bliebe für die Antwort nichts übrig). */
+export const CODE_MODELLE = Object.freeze({
+  "@cf/meta/llama-3.3-70b-instruct-fp8-fast": { art: "klassisch", maxTokens: 2000 },
+  "@cf/qwen/qwen2.5-coder-32b-instruct": { art: "klassisch", maxTokens: 2000 },
+  "@cf/mistralai/mistral-small-3.1-24b-instruct": { art: "klassisch", maxTokens: 2000 },
+  "@cf/openai/gpt-oss-120b": { art: "chat", maxTokens: 5000 },
+  "@cf/deepseek-ai/deepseek-v4.1-flash-1214": { art: "chat", maxTokens: 5000, extra: { reasoning_effort: "low" } },
+  "@cf/google/gemma-4-26b-a4b-it": { art: "chat", maxTokens: 3000, extra: { chat_template_kwargs: { enable_thinking: false } } },
+});
+export const CODE_STANDARD = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+/* Antwort eines beliebigen unterstützten Modells vereinheitlichen: Text, Abbruchgrund, Token. Nichts wird erfunden:
+   unbekannte Angaben bleiben null bzw. „unbekannt“. */
+export function antwortLesen(out, maxTok) {
+  const o = out && typeof out === "object" ? out : {};
+  let text = "",
+    abbruch = null;
+  const u = o.usage || {};
+  if (typeof o.response === "string") text = o.response;
+  else if (o.response && typeof o.response === "object") text = JSON.stringify(o.response);
+  else if (Array.isArray(o.choices) && o.choices[0]) {
+    const c = o.choices[0];
+    text = String((c.message && c.message.content) || c.text || "");
+    abbruch = c.finish_reason || null;
+  } else if (Array.isArray(o.output)) {
+    for (const it of o.output) if (it && it.type === "message" && Array.isArray(it.content)) for (const c of it.content) if (c && typeof c.text === "string") text += c.text;
+    abbruch = o.status === "incomplete" ? "length" : o.status === "completed" ? "stop" : null;
+  }
+  const ein = Number.isFinite(u.prompt_tokens) ? u.prompt_tokens : Number.isFinite(u.input_tokens) ? u.input_tokens : null;
+  const aus = Number.isFinite(u.completion_tokens) ? u.completion_tokens : Number.isFinite(u.output_tokens) ? u.output_tokens : null;
+  if (!abbruch && aus != null && maxTok && aus >= maxTok - 2) abbruch = "length";
+  const ab = abbruch === "length" ? "laenge" : abbruch === "stop" ? "stop" : abbruch ? String(abbruch).slice(0, 20) : "unbekannt";
+  return { text, abbruch: ab, ein, aus };
+}
 export const agentUrlOk = (u) => /^https:\/\/vivalink-agent\.[a-z0-9-]+\.workers\.dev$/.test(String(u || ""));
 export const maxTokens = (l) => LAENGE[l] || MAX_TOKENS;
 export const PER_HOUR = 120;
 export const AUTH_FAILS = 30; // Fehlversuche je Absender in 10 Minuten
-async function handleCode({ auth, body, client, now }, { ai, store, models, fetchFn, korrekturAktiv, oidcPruefen }) {
+async function handleCode({ auth, body, client, now }, { ai, store, models, fetchFn, korrekturAktiv, oidcPruefen, codeModell = null }) {
   if (!korrekturAktiv || !fetchFn) return json(404, { error: "not found" });
   if (await blocked(store, client, now)) return json(429, { error: "too many attempts" });
   if (typeof body !== "string" || body.length > CODE.maxZeichen + 4000) return json(413, { error: "too large" });
@@ -73,8 +113,11 @@ async function handleCode({ auth, body, client, now }, { ai, store, models, fetc
     messages.push({ role: x.role, content: x.content });
   }
   if (total > CODE.maxZeichen) return json(413, { error: "too large" });
-  const model = models[0];
-  const est = estimateChat(messages, [], model, CODE.maxTokens);
+  // ab 1.4.0: Modell aus der festen Liste (Anfrage → Variable CODE_MODELL → Standard). Unbekanntes wird abgelehnt.
+  if (b.modell != null && !(typeof b.modell === "string" && Object.hasOwn(CODE_MODELLE, b.modell))) return json(400, { error: "modell" });
+  const model = b.modell || (Object.hasOwn(CODE_MODELLE, codeModell || "") ? codeModell : CODE_STANDARD);
+  const M = CODE_MODELLE[model];
+  const est = estimateChat(messages, [], model, M.maxTokens);
   const ck = "ki:code:" + day(now);
   const c = (await store.get(ck)) || { neurons: 0, aufrufe: 0 };
   if (c.aufrufe >= CODE.aufrufeJeTag) return json(429, { error: "aufrufe" });
@@ -88,23 +131,38 @@ async function handleCode({ auth, body, client, now }, { ai, store, models, fetc
     await store.put(ck, d, 3 * 86400);
   };
   try {
-    const out = await ai.run(model, { messages, max_tokens: CODE.maxTokens, temperature: 0.1 });
-    const u = out && out.usage;
+    const t0 = Date.now();
+    const out = await ai.run(model, { messages, max_tokens: M.maxTokens, temperature: 0.1, ...(M.extra || {}) });
+    const a = antwortLesen(out, M.maxTokens);
     const [ni, no] = rate(model);
-    const used = u && Number.isFinite(u.prompt_tokens) ? Math.max(1, Math.ceil(u.prompt_tokens * ni + (u.completion_tokens || 0) * no)) : est;
+    // Verbrauch nur aus echten Token-Angaben; fehlen sie, bleibt die (vorsichtige) Schätzung gebucht
+    const used = a.ein != null ? Math.max(1, Math.ceil(a.ein * ni + (a.aus || 0) * no)) : est;
     await book(store, r, used);
     await korr(used);
-    return json(200, { text: String((out && out.response) || "").slice(0, 16000), model, usage: { neurons: used }, lauf: n.lauf });
+    // Nur technische Angaben zurück; Inhalte werden nicht gespeichert oder protokolliert
+    return json(200, { text: a.text.slice(0, 24000), model, abbruch: a.abbruch, usage: { neurons: used, eingabe: a.ein, ausgabe: a.aus, grenze: M.maxTokens, dauerMs: Date.now() - t0 }, lauf: n.lauf });
   } catch (e) {
-    const verfuegbar = !/\b(410|403|5028|5035|404|5007)\b/.test(String((e && e.message) || e));
+    const msg = String((e && e.message) || e);
+    const verfuegbar = !/\b(410|403|5028|5035|404|5007)\b/.test(msg);
     await book(store, r, verfuegbar ? est : 0);
     await korr(verfuegbar ? est : 0);
-    return json(503, { error: "unavailable" });
+    // Fehlerart ohne Einzelheiten (kein Inhalt): Modell nicht verfügbar / Eingabe abgelehnt / sonstiger Modellfehler
+    const code = !verfuegbar ? "modell_nicht_verfuegbar" : /\b(5006|400)\b|validat|invalid|schema/i.test(msg) ? "modell_eingabe" : /context|too long|length/i.test(msg) ? "kontext_zu_lang" : "modell_fehler";
+    return json(503, { error: "unavailable", code, model });
   }
 }
 // Neurons je Token laut Preisliste Workers AI (Stand 11/2026). Für Modelle ohne bekannte Werte wird vorsichtig
 // (deutlich höher) geschätzt, damit das Tagesbudget nie unterschätzt wird.
-const RATES = { "@cf/meta/llama-3.3-70b-instruct-fp8-fast": [26668 / 1e6, 204805 / 1e6] };
+// ab 1.4.0 ergänzt um die Codemodelle (Preisliste Workers AI, Neurons je Million Token, Stand 12/2026)
+const RATES = {
+  "@cf/meta/llama-3.3-70b-instruct-fp8-fast": [26668 / 1e6, 204805 / 1e6],
+  "@cf/qwen/qwen2.5-coder-32b-instruct": [60000 / 1e6, 90909 / 1e6],
+  "@cf/mistralai/mistral-small-3.1-24b-instruct": [31876 / 1e6, 50488 / 1e6],
+  "@cf/openai/gpt-oss-120b": [31818 / 1e6, 68182 / 1e6],
+  "@cf/deepseek-ai/deepseek-v4.1-flash-1214": [27273 / 1e6, 109091 / 1e6],
+  "@cf/google/gemma-4-26b-a4b-it": [9091 / 1e6, 27273 / 1e6],
+};
+export const rateVon = (m) => RATES[m] || RATE_UNKNOWN;
 const RATE_UNKNOWN = [60000 / 1e6, 400000 / 1e6];
 const rate = (m) => RATES[m] || RATE_UNKNOWN;
 const N_STT_MIN = 46.63;
@@ -216,12 +274,12 @@ function cleanTools(t) {
    eine Liste; ist sie leer, wird jede Anfrage abgelehnt. */
 export const ownerHash = (vault) => sha256hex("agent:" + vault);
 export const parseOwners = (s) => String(s || "").split(",").map((x) => x.trim()).filter((x) => /^[0-9a-f]{64}$/.test(x));
-export async function handleKi({ method, path, auth, body, client = "", now = Date.now() }, { ai, store, models = KI_MODELS, owners, agentUrl = null, fetchFn = null, korrekturAktiv = false, oidcPruefen = pruefeOidc }) {
+export async function handleKi({ method, path, auth, body, client = "", now = Date.now() }, { ai, store, models = KI_MODELS, owners, agentUrl = null, fetchFn = null, korrekturAktiv = false, oidcPruefen = pruefeOidc, codeModell = null }) {
   try {
     // Erreichbarkeit für die App (ohne Zugang, ohne Daten, ohne KI-Aufruf); ab 1.1.0 mit Version und Agent-Modus
-    if (method === "GET" && path === "/v1/ki/status") return json(200, { ok: true, service: "vivalink-ki", budget: BUDGET, version: KI_VERSION, agentModus: !!(agentUrlOk(agentUrl) && fetchFn), korrektur: !!korrekturAktiv });
+    if (method === "GET" && path === "/v1/ki/status") return json(200, { ok: true, service: "vivalink-ki", budget: BUDGET, version: KI_VERSION, agentModus: !!(agentUrlOk(agentUrl) && fetchFn), korrektur: !!korrekturAktiv, ...(korrekturAktiv ? { codeModell: Object.hasOwn(CODE_MODELLE, codeModell || "") ? codeModell : CODE_STANDARD, codeModelle: Object.keys(CODE_MODELLE).length } : {}) });
     if (method === "POST" && path === "/v1/ki/agent") return await handleAgentModus({ body, client, now }, { ai, store, models, agentUrl, fetchFn });
-    if (method === "POST" && path === "/v1/ki/code") return await handleCode({ auth, body, client, now }, { ai, store, models, fetchFn, korrekturAktiv, oidcPruefen });
+    if (method === "POST" && path === "/v1/ki/code") return await handleCode({ auth, body, client, now }, { ai, store, models, fetchFn, korrekturAktiv, oidcPruefen, codeModell });
     if (method !== "POST" || !/^\/v1\/ki\/(chat|stt)$/.test(path)) return json(404, { error: "not found" });
     if (await blocked(store, client, now)) return json(429, { error: "too many attempts" });
     if (typeof body !== "string" || body.length > 3_000_000) return json(413, { error: "too large" });

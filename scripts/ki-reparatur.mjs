@@ -31,15 +31,19 @@
      node scripts/ki-reparatur.mjs abschluss --zustand <z.json> [--test <t.json>] --aus <bericht.json>
    KI-Zugang: KI_URL (https://vivalink-ki…/v1/ki/code) und ein kurzlebiger GitHub-OIDC-Nachweis (per Aufruf aus ACTIONS_ID_TOKEN_REQUEST_URL) – kein Schlüssel.
 */
-import { readFileSync, writeFileSync, mkdtempSync, rmSync, existsSync, symlinkSync } from "node:fs";
+import { readFileSync, writeFileSync, appendFileSync, mkdtempSync, rmSync, existsSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { analysieren, kiAnfrage, kiAntwortLesen, risikoBewerten, schwaerzen } from "./ki-analyse.mjs";
+import { diagnose, diagnoseText, neueTestTitel } from "./ki-antwort.mjs";
 import { anwendenIn, vorschlagEinspielen, sh } from "./ki-korrektur.mjs";
 
 export const GRENZEN = Object.freeze({
-  versuche: 2, // erster Vorschlag + genau eine Überarbeitung
-  kiAufrufe: 2,
+  versuche: 2, // erster Vorschlag + genau eine fachliche Überarbeitung (nach einem Testergebnis)
+  // ab 2.49: höchstens 3 KI-Aufrufe je Lauf. Der dritte ist nur für eine Formatwiederholung da (Antwort unlesbar,
+  // abgeschnitten oder Suchtext passte nicht) – nie für eine dritte fachliche Überarbeitung. Tagesgrenzen im KI-Worker
+  // (6 Aufrufe, 2.400 Neurons) bleiben unverändert verbindlich.
+  kiAufrufe: 3,
   laufzeitMs: 25 * 60e3, // gesamter Kreislauf lokal (reparieren)
   ablaufMs: 80 * 60e3, // schrittweise im Ablauf (inkl. Einrichtung der isolierten Testaufträge)
   testZeitMs: 10 * 60e3, // je Testlauf
@@ -64,8 +68,9 @@ export function githubOidc(aud, { env = process.env, fetchFn = fetch } = {}) {
 }
 
 /* oidc: async () → frischer GitHub-OIDC-Nachweis. Jeder Nachweis gilt beim KI-Worker nur EINMAL – daher je Aufruf neu. */
-export function kiCodeClient({ url, oidc, fetchFn = fetch, zeitMs = GRENZEN.kiZeitMs }) {
+export function kiCodeClient({ url, oidc, fetchFn = fetch, zeitMs = GRENZEN.kiZeitMs, modell = null, uhr = () => Date.now() }) {
   return async (messages) => {
+    const t0 = uhr();
     let tok = null;
     try {
       tok = typeof oidc === "function" ? await oidc() : null;
@@ -76,7 +81,7 @@ export function kiCodeClient({ url, oidc, fetchFn = fetch, zeitMs = GRENZEN.kiZe
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), zeitMs);
     try {
-      const r = await fetchFn(url, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + tok }, body: JSON.stringify({ zweck: "code", messages }), signal: ctl.signal });
+      const r = await fetchFn(url, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + tok }, body: JSON.stringify({ zweck: "code", messages, ...(modell ? { modell } : {}) }), signal: ctl.signal });
       const tx = await r.text();
       let j = null;
       try {
@@ -84,8 +89,12 @@ export function kiCodeClient({ url, oidc, fetchFn = fetch, zeitMs = GRENZEN.kiZe
       } catch {
         j = null;
       }
-      if (!r.ok) return { ok: false, fehler: "KI-Worker " + r.status + (j && j.error ? " (" + String(j.error).slice(0, 80) + ")" : "") };
-      return { ok: true, text: String((j && j.text) || ""), neurons: (j && j.usage && j.usage.neurons) || null, modell: (j && j.model) || null };
+      const dauerMs = uhr() - t0;
+      if (!r.ok) return { ok: false, status: r.status, fehler: "KI-Worker " + r.status + (j && j.error ? " (" + String(j.error).slice(0, 80) + ")" : ""), dauerMs, modell: (j && j.model) || modell || null };
+      const u = (j && j.usage) || {};
+      const zahl = (v) => (Number.isFinite(v) ? v : null);
+      // ab KI-Worker 1.4.0: Token, Abbruchgrund und Grenze; ältere Fassungen liefern nur Neurons (Rest bleibt „unbekannt“)
+      return { ok: true, text: String((j && j.text) || ""), neurons: zahl(u.neurons), modell: (j && j.model) || null, tokenEin: zahl(u.eingabe), tokenAus: zahl(u.ausgabe), maxToken: zahl(u.grenze), abbruch: (j && typeof j.abbruch === "string" && j.abbruch) || "unbekannt", dauerMs };
     } catch (e) {
       return { ok: false, fehler: "KI-Worker nicht erreichbar (" + String((e && e.name) || e).slice(0, 40) + ")" };
     } finally {
@@ -133,7 +142,7 @@ export function testAuswerten(Z, test) {
   const o = Z.offen;
   const t = testErgebnisLesen(test);
   const grund = t.fehlt ? "Testauftrag ohne Ergebnis" : t.ok ? null : (t.schritte.find((x) => !x[1]) || ["unbekannt"])[0];
-  Z.versuche.push({ nr: o.nr, ok: t.ok, ursache: o.ursache, wahrscheinlichkeit: o.wahrscheinlichkeit, schritte: t.schritte, tests: t.tests, risiko: o.risiko, grund });
+  Z.versuche.push({ nr: o.nr, ok: t.ok, klasse: t.ok ? null : t.fehlt || t.tests.some((x) => x.portBelegt) ? "modell" : "fachlich", ursache: o.ursache, wahrscheinlichkeit: o.wahrscheinlichkeit, schritte: t.schritte, tests: t.tests, risiko: o.risiko, grund });
   Z.offen = null;
   if (t.ok) {
     Z.erfolg = o;
@@ -142,16 +151,18 @@ export function testAuswerten(Z, test) {
     // Tests konnten gar nicht laufen: kein Urteil über den Vorschlag, keine weiteren KI-Aufrufe
     Z.testsNichtAusfuehrbar = true;
     Z.ende = "tests_nicht_ausfuehrbar";
-  } else Z.vorher = { grund: (t.schritte.find((x) => !x[1]) || ["unbekannt", false, ""]).slice(0, 3).join(": "), ausgabe: t.ausgabe };
+  } else Z.vorher = { klasse: "fachlich", grund: (t.schritte.find((x) => !x[1]) || ["unbekannt", false, ""]).slice(0, 3).join(": "), ausgabe: t.ausgabe };
   return Z;
 }
 
 /* Vorschlagsschritt: führt NIE vorgeschlagenen Code aus (nur KI-Aufruf, Textprüfung, git apply --check). */
-export async function vorschlagen({ root, stoerung = null, zustand = null, test, ki, uhr = () => Date.now(), grenzen = GRENZEN, zeitGrenze = grenzen.laufzeitMs }) {
+export async function vorschlagen({ root, stoerung = null, zustand = null, test, ki, uhr = () => Date.now(), grenzen = GRENZEN, zeitGrenze = grenzen.laufzeitMs, auszugErlaubt = false }) {
   let Z = zustand ? JSON.parse(JSON.stringify(zustand)) : null;
   let a;
   if (!Z) {
-    Z = { version: 2, start: uhr(), stoerung: null, versuche: [], kiAufrufe: 0, neurons: 0, vorher: null, offen: null, ende: null };
+    // auszugErlaubt: nur bei einer Übung (alle Eingaben stammen aus dem öffentlichen Repository) – vom vertrauenswürdigen
+    // Ablauf gesetzt, wandert im Zustand mit; ein Testergebnis kann es nicht verändern.
+    Z = { version: 3, start: uhr(), stoerung: null, versuche: [], kiAufrufe: 0, neurons: 0, vorher: null, offen: null, ende: null, diagnose: [], auszugErlaubt: !!auszugErlaubt };
     a = analysieren(root, stoerung);
     if (!a.stoerung) return Object.assign(Z, { ende: "ungueltig", fehler: a.fehler });
     Z.stoerung = a.stoerung;
@@ -159,41 +170,50 @@ export async function vorschlagen({ root, stoerung = null, zustand = null, test,
     if (!a.ok) return Object.assign(Z, { ende: "keine_kandidaten", fehler: a.fehler });
   } else {
     if (Z.ende) return Z;
+    Z.diagnose = Z.diagnose || [];
     if (Z.offen) testAuswerten(Z, test);
     if (Z.ende) return Z;
     a = analysieren(root, Z.stoerung); // gleiche Fassung (main) → gleiche Analyse
     if (!a.ok) return Object.assign(Z, { ende: "keine_kandidaten", fehler: a.fehler });
   }
   const erlaubt = a.kandidaten.map((k) => k.datei);
-  while (Z.versuche.length < grenzen.versuche) {
+  // fachliche Versuche = Vorschläge, die bis zum Test kamen (bzw. als fachlich gescheitert gelten)
+  const fachlich = () => Z.versuche.filter((v) => v.klasse === "fachlich" || v.ok).length;
+  while (fachlich() < grenzen.versuche && Z.versuche.length < grenzen.kiAufrufe) {
     const nr = Z.versuche.length + 1;
     if (uhr() - Z.start > zeitGrenze) {
-      Z.versuche.push({ nr, ok: false, grund: "Laufzeitgrenze erreicht" });
+      Z.versuche.push({ nr, ok: false, klasse: "modell", grund: "Laufzeitgrenze erreicht" });
       break;
     }
     if (Z.kiAufrufe >= grenzen.kiAufrufe) break;
-    const nachricht = kiAnfrage(a.stoerung, a.kandidaten, a.ausschnitte, a.tests, Z.vorher);
+    // eine Formatwiederholung nur, wenn noch kein fachlicher Versuch die Überarbeitung verbraucht hat
+    if (nr === grenzen.kiAufrufe && !Z.versuche.some((v) => ["format", "abgeschnitten", "kontext"].includes(v.klasse))) break;
+    const nachricht = kiAnfrage(a.stoerung, a.kandidaten, a.ausschnitte, a.tests, Z.vorher, a.muster);
     // letzte Prüfung direkt vor dem Senden: darf nichts Vertrauliches mehr enthalten (alles ist bereits geschwärzt)
     const rest = nachricht.reduce((n, m) => n + schwaerzen(m.content).geschwaerzt, 0);
     if (rest) {
-      Z.versuche.push({ nr, ok: false, grund: "Ausgangsprüfung: " + rest + " vertrauliche Stelle(n) – nichts gesendet" });
+      Z.versuche.push({ nr, ok: false, klasse: "sicherheit", grund: "Ausgangsprüfung: " + rest + " vertrauliche Stelle(n) – nichts gesendet" });
       break;
     }
+    const eingabeZeichen = nachricht.reduce((n, m) => n + m.content.length, 0);
     Z.kiAufrufe++;
     const k = await ki(nachricht);
     if (k && k.neurons) Z.neurons += k.neurons;
     if (!k || !k.ok) {
-      Z.versuche.push({ nr, ok: false, grund: (k && k.fehler) || "keine Antwort" });
-      break; // KI nicht verfügbar: nicht wiederholen (Kontingent schonen)
+      Z.diagnose.push(diagnose({ text: "", ki: k || {}, eingabeZeichen, versuch: nr }));
+      Z.versuche.push({ nr, ok: false, klasse: k && k.status === 429 ? "kontingent" : "modell", grund: (k && k.fehler) || "keine Antwort" });
+      break; // KI nicht verfügbar oder Kontingent erschöpft: nicht wiederholen
     }
-    const ant = kiAntwortLesen(k.text, { erlaubteDateien: erlaubt });
+    const ant = kiAntwortLesen(k.text, { erlaubteDateien: erlaubt, root, abbruch: k.abbruch });
+    Z.diagnose.push(diagnose({ text: k.text, zerlegung: ant.zerlegung, umwandlung: ant.umwandlung, ki: k, eingabeZeichen, versuch: nr, auszugErlaubt: Z.auszugErlaubt, schwaerzen }));
     if (!ant.ok) {
-      Z.versuche.push({ nr, ok: false, grund: "Antwort unbrauchbar: " + ant.fehler.join(", ") });
-      Z.vorher = { grund: "Antwort unbrauchbar (" + ant.fehler.join(", ") + ")", ausgabe: "" };
+      const grund = "Antwort unbrauchbar [" + ant.klasse + "]: " + ant.fehler.slice(0, 4).join(", ");
+      Z.versuche.push({ nr, ok: false, klasse: ant.klasse || "format", grund });
+      Z.vorher = { klasse: ant.klasse, grund: ant.fehler.slice(0, 4).join("; "), ausgabe: "" };
       continue;
     }
     if (ant.wahrscheinlichkeit < grenzen.mindestWahrscheinlichkeit) {
-      Z.versuche.push({ nr, ok: false, grund: "KI selbst unsicher (Wahrscheinlichkeit " + ant.wahrscheinlichkeit + ")", ursache: ant.ursache });
+      Z.versuche.push({ nr, ok: false, klasse: "fachlich", grund: "KI selbst unsicher (Wahrscheinlichkeit " + ant.wahrscheinlichkeit + ")", ursache: ant.ursache });
       Z.unsicher = { ursache: ant.ursache, begruendung: ant.begruendung };
       break;
     }
@@ -201,12 +221,13 @@ export async function vorschlagen({ root, stoerung = null, zustand = null, test,
     const e = vorschlagEinspielen(root, ant.diff, { nurPruefen: true });
     if (!e.ok) {
       const f = e.schritte.find((x) => !x[1]) || ["?", false, ""];
-      Z.versuche.push({ nr, ok: false, ursache: ant.ursache, wahrscheinlichkeit: ant.wahrscheinlichkeit, schritte: e.schritte, tests: [], risiko: null, grund: f[0] });
-      Z.vorher = { grund: f.slice(0, 3).join(": "), ausgabe: e.ausgabe };
+      const kl = /Umfang und Inhalt/.test(f[0]) ? "sicherheit" : "kontext";
+      Z.versuche.push({ nr, ok: false, klasse: kl, ursache: ant.ursache, wahrscheinlichkeit: ant.wahrscheinlichkeit, schritte: e.schritte, tests: [], risiko: null, grund: f[0] + (f[2] ? ": " + String(f[2]).slice(0, 200) : "") });
+      Z.vorher = { klasse: kl, grund: f.slice(0, 3).join(": "), ausgabe: e.ausgabe };
       continue;
     }
     const tests = [...new Set([...ant.tests, ...a.tests])].filter((t) => /^tests\/[\w.-]+\.spec\.mjs$/.test(t)).slice(0, 5);
-    Z.offen = { nr, diff: ant.diff, ursache: ant.ursache, wahrscheinlichkeit: ant.wahrscheinlichkeit, begruendung: ant.begruendung, tests, risiko: risikoBewerten(e.pruefung, a._karte), pruefung: e.pruefung.dateien };
+    Z.offen = { nr, diff: ant.diff, ursache: ant.ursache, wahrscheinlichkeit: ant.wahrscheinlichkeit, begruendung: ant.begruendung, tests, risiko: risikoBewerten(e.pruefung, a._karte), pruefung: e.pruefung.dateien, regression: neueTestTitel(ant.diff).slice(0, 5) };
     return Z;
   }
   Z.ende = Z.unsicher ? "unsicher" : "fehlgeschlagen";
@@ -218,7 +239,8 @@ export function testen({ cwd, zustand, testsAusfuehren = true, grenzen = GRENZEN
   const o = zustand && zustand.offen;
   if (!o || typeof o.diff !== "string") return { ok: false, schritte: [["Vorschlag vorhanden", false, ""]], tests: [], ausgabe: "" };
   const tests = (o.tests || []).filter((t) => /^tests\/[\w.-]+\.spec\.mjs$/.test(t)).slice(0, 5);
-  const r = anwendenIn(cwd, o.diff, testsAusfuehren ? tests : [], { testZeitMs: grenzen.testZeitMs, pwConfig });
+  const regression = (Array.isArray(o.regression) ? o.regression : []).filter((x) => x && /^tests\/[\w.-]+\.spec\.mjs$/.test(x.datei) && typeof x.titel === "string").slice(0, 5);
+  const r = anwendenIn(cwd, o.diff, testsAusfuehren ? tests : [], { testZeitMs: grenzen.testZeitMs, pwConfig, regression: testsAusfuehren ? regression : [] });
   return { nr: o.nr, ok: r.ok, schritte: r.schritte, tests: r.tests || [], ausgabe: r.ausgabe || "" };
 }
 
@@ -227,7 +249,7 @@ export function abschluss(zustand, test, { uhr = () => Date.now() } = {}) {
   const Z = JSON.parse(JSON.stringify(zustand));
   if (!Z.ende && Z.offen) testAuswerten(Z, test);
   if (!Z.ende) Z.ende = Z.unsicher ? "unsicher" : "fehlgeschlagen";
-  const B = { version: 2, start: new Date(Z.start).toISOString(), ergebnis: Z.ende, versuche: Z.versuche, kiAufrufe: Z.kiAufrufe, neurons: Z.neurons, grenzen: GRENZEN, stoerung: Z.stoerung, analyse: Z.analyse, dauerSek: Math.round((uhr() - Z.start) / 1000) };
+  const B = { version: 3, start: new Date(Z.start).toISOString(), ergebnis: Z.ende, versuche: Z.versuche, kiAufrufe: Z.kiAufrufe, neurons: Z.neurons, grenzen: GRENZEN, stoerung: Z.stoerung, analyse: Z.analyse, diagnose: Z.diagnose || [], dauerSek: Math.round((uhr() - Z.start) / 1000) };
   if (Z.fehler) B.fehler = Z.fehler;
   if (Z.unsicher) B.unsicher = Z.unsicher;
   if (Z.testsNichtAusfuehrbar) B.testsNichtAusfuehrbar = true;
@@ -321,6 +343,14 @@ export function prText(B, e) {
   ].join("\n");
 }
 
+function zustandVorher(f) {
+  try {
+    return f ? (JSON.parse(readFileSync(f, "utf8")).diagnose || []).map((d) => d.versuch) : [];
+  } catch {
+    return [];
+  }
+}
+
 const istCli = process.argv[1] && import.meta.url === new URL("file://" + process.argv[1]).href;
 if (istCli) {
   const arg = (n) => {
@@ -342,13 +372,22 @@ if (istCli) {
       console.error("KI_URL oder GitHub-Nachweis (id-token) fehlt.");
       process.exit(2);
     }
-    return kiCodeClient({ url, oidc: githubOidc("vivalink-ki") });
+    // KI_MODELL: optional, nur Modelle aus der Liste des KI-Workers (der Worker prüft selbst; Unbekanntes → 400)
+    const modell = /^@cf\/[\w.-]+\/[\w.-]+$/.test(process.env.KI_MODELL || "") ? process.env.KI_MODELL : null;
+    return kiCodeClient({ url, oidc: githubOidc("vivalink-ki"), modell });
   };
   const aus = arg("--aus");
   if (modus === "vorschlagen" && aus) {
-    const Z = await vorschlagen({ root: process.cwd(), stoerung: lies(arg("--stoerung")), zustand: lies(arg("--zustand")), test: liesOpt(arg("--test")), ki: kiAusUmgebung(), zeitGrenze: GRENZEN.ablaufMs });
+    const uebung = /^fehler-[0-9]{1,2}$/.test(process.env.KK_UEBUNG || "");
+    const Z = await vorschlagen({ root: process.cwd(), stoerung: lies(arg("--stoerung")), zustand: lies(arg("--zustand")), test: liesOpt(arg("--test")), ki: kiAusUmgebung(), zeitGrenze: GRENZEN.ablaufMs, auszugErlaubt: uebung });
     writeFileSync(aus, JSON.stringify(Z));
-    console.log(JSON.stringify({ ende: Z.ende, offen: Z.offen ? { nr: Z.offen.nr, dateien: Z.offen.pruefung, tests: Z.offen.tests } : null, versuche: Z.versuche.map((v) => ({ nr: v.nr, ok: v.ok, grund: v.grund })), kiAufrufe: Z.kiAufrufe }));
+    console.log(JSON.stringify({ ende: Z.ende, offen: Z.offen ? { nr: Z.offen.nr, dateien: Z.offen.pruefung, tests: Z.offen.tests, regression: (Z.offen.regression || []).length } : null, versuche: Z.versuche.map((v) => ({ nr: v.nr, ok: v.ok, klasse: v.klasse || null, grund: v.grund })), kiAufrufe: Z.kiAufrufe }));
+    // Diagnose dieses Auftrags (nur technische Metadaten; Auszug nur bei Übung, geschwärzt und entschärft)
+    if (process.env.GITHUB_STEP_SUMMARY) {
+      const neu = (Z.diagnose || []).filter((d) => !(zustandVorher(arg("--zustand")) || []).includes(d.versuch));
+      const txt = neu.map((d) => diagnoseText(d) + (d.auszug ? "\n\n<details><summary>Antwortauszug (geschwärzt, gekürzt)</summary>\n\n<pre>" + d.auszug.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</pre>\n</details>" : "")).join("\n\n");
+      if (txt) appendFileSync(process.env.GITHUB_STEP_SUMMARY, "\n### Diagnose der KI-Antworten\n\n" + txt + "\n");
+    }
     process.exit(0);
   } else if (modus === "testen" && aus) {
     // Läuft im isolierten Auftrag. Ergebnis wird vom nächsten Auftrag nur als ungeprüfte Angabe gelesen.

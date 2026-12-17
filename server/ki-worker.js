@@ -22,7 +22,7 @@ export default {
       { method: request.method, path: url.pathname, auth: request.headers.get("authorization"), body: request.method === "POST" ? await request.text() : null, client: request.headers.get("cf-connecting-ip") || "" },
       // Eigentümer: Worker-Secret KI_OWNER (immer übergeben – ohne Eintrag wird jede Anfrage abgelehnt)
       // ab 1.1.0: Agent-Modus nur mit eingetragener Agent-Adresse (Rückfrage über Einmal-Kennung)
-      { ai: env.AI, store: d1Store(env.DB), owners: parseOwners(env.KI_OWNER), ...(models.length ? { models } : {}), agentUrl: env.AGENT_URL || null, fetchFn: (...a) => fetch(...a), korrekturAktiv: env.KORREKTUR_AKTIV === "1" },
+      { ai: env.AI, store: d1Store(env.DB), owners: parseOwners(env.KI_OWNER), ...(models.length ? { models } : {}), agentUrl: env.AGENT_URL || null, fetchFn: (...a) => fetch(...a), korrekturAktiv: env.KORREKTUR_AKTIV === "1", codeModell: env.CODE_MODELL || null },
     );
     return new Response(r.body, { status: r.status, headers: { ...r.headers, ...cors } });
   },

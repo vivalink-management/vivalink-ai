@@ -31,6 +31,9 @@
 # „Allow GitHub Actions to create and approve pull requests“ (sonst nur Zweig + Vergleichslink).
 # Zugang: kein gespeichertes Geheimnis. KI-Worker und Agent prüfen einen kurzlebigen GitHub-OIDC-Nachweis
 # (dieses Repository, Zweig main, genau diese Datei, Ereignis workflow_dispatch/schedule, einmal verwendbar).
+# Diagnose (ab 2.49): Jeder Vorschlagsauftrag schreibt je KI-Antwort nur technische Metadaten in die Zusammenfassung
+# (Modell, Größen, Abbruchgrund, Format, Validierung, Fehlerklasse). Ein geschwärzter Antwortauszug nur bei einer Übung.
+# Modell (ab 2.49, Eingabe modell): nur aus der festen Liste des KI-Workers 1.4.0 – für den Modellvergleich.
 # Kosten: öffentliche Repositories → Actions-Minuten kostenlos; trotzdem höchstens 3 Läufe/Tag, je Auftrag Zeitgrenzen,
 # nie zwei gleichzeitig. KI: eigenes Teilbudget im KI-Worker (≤ 2.400 Neurons, ≤ 6 Aufrufe je Tag).
 name: KI-Korrektur (geschützt)
@@ -63,7 +66,20 @@ on:
         required: false
         default: "keine"
         type: choice
-        options: [keine, fehler-1]
+        options: [keine, fehler-1, fehler-2, fehler-3, fehler-4, fehler-5]
+      modell:
+        description: "Codemodell des KI-Workers (ab 1.4.0; nur Modelle aus seiner festen Liste – Modellvergleich). standard = Voreinstellung des KI-Workers"
+        required: false
+        default: "standard"
+        type: choice
+        options:
+          - standard
+          - "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+          - "@cf/openai/gpt-oss-120b"
+          - "@cf/deepseek-ai/deepseek-v4.1-flash-1214"
+          - "@cf/qwen/qwen2.5-coder-32b-instruct"
+          - "@cf/google/gemma-4-26b-a4b-it"
+          - "@cf/mistralai/mistral-small-3.1-24b-instruct"
   schedule:
     - cron: "43 4 * * *" # täglich; wirkt nur mit KI_KORREKTUR=1 und KI_KORREKTUR_AUTO=1
   pull_request:
@@ -187,7 +203,10 @@ jobs:
       - name: Analyse und KI-Vorschlag (ohne Ausführung)
         id: vorschlag
         if: steps.stoerung.outputs.weiter == '1'
-        timeout-minutes: 6
+        timeout-minutes: 8
+        env:
+          KK_UEBUNG: ${{ github.event_name == 'workflow_dispatch' && inputs.uebung || 'keine' }}
+          KI_MODELL: ${{ github.event_name == 'workflow_dispatch' && inputs.modell != 'standard' && inputs.modell || '' }}
         run: |
           node scripts/ki-reparatur.mjs vorschlagen --stoerung ki-stoerung.json --aus "$RUNNER_TEMP/zustand.json"
           node scripts/ki-korrektur-ablauf.mjs zustand "$RUNNER_TEMP/zustand.json"
@@ -260,8 +279,10 @@ jobs:
         run: node scripts/ki-korrektur-ablauf.mjs uebung
       - name: Testergebnis auswerten, ggf. überarbeiten (ohne Ausführung)
         id: vorschlag
-        timeout-minutes: 6
+        timeout-minutes: 8
         env:
+          KK_UEBUNG: ${{ github.event_name == 'workflow_dispatch' && inputs.uebung || 'keine' }}
+          KI_MODELL: ${{ github.event_name == 'workflow_dispatch' && inputs.modell != 'standard' && inputs.modell || '' }}
           KK_ZUSTAND: ${{ needs.vorschlag1.outputs.zustand }}
           KK_TEST: ${{ needs.test1.outputs.ergebnis }}
         run: |

@@ -8,7 +8,8 @@ const NOW = Date.parse("2026-12-16T10:00:00Z");
 const json = (j, status = 200, ct = "application/json") => ({ ok: status < 300, status, headers: { get: (k) => (k === "content-type" ? ct : null) }, text: async () => JSON.stringify(j) });
 const WIKI = { results: { bindings: [{ ort: { value: "http://www.wikidata.org/entity/Q1000" }, einw: { value: "52000" }, stand: { value: "2023-12-31T00:00:00Z" }, flaeche: { value: "104.5" }, koord: { value: "Point(9.1 48.5)" }, nuts: { value: "DE111" } }] } };
 const EURO = { updated: "2026-03-01", value: { 0: 300000, 1: 301500 }, dimension: { time: { category: { index: { 2023: 0, 2024: 1 } } } } };
-const OVER = (n) => ({ elements: [{ type: "count", tags: { total: String(n) } }] });
+// ab 2.49 eine gebündelte Abfrage: je „out count;“ eine Zählung (wie die echte Overpass-API)
+const OVER = (n, body = "") => ({ elements: Array.from({ length: Math.max(1, (decodeURIComponent(String(body).replace(/^data=/, "")).match(/out count;/g) || []).length) }, () => ({ type: "count", tags: { total: String(n) } })) });
 const HVPI = { updated: "2026-12-01", value: { 0: 2.1 }, dimension: { time: { category: { index: { "2026-11": 0 } } } } };
 const EZB = { dataSets: [{ series: { "0:0:0:0:0:0": { observations: { 0: [2.1] } } } }], structure: { dimensions: { observation: [{ values: [{ id: "2026-11" }] }] } } };
 function netz(map = {}) {
@@ -21,7 +22,7 @@ function netz(map = {}) {
       if (map[h]) return map[h](url, o);
       if (h === "query.wikidata.org") return json(WIKI);
       if (h === "ec.europa.eu") return json(/prc_hicp_minr/.test(url) ? HVPI : EURO);
-      if (h === "overpass-api.de") return json(OVER(12));
+      if (h === "overpass-api.de") return json(OVER(12, o.body));
       if (h === "data-api.ecb.europa.eu") return json(EZB);
       throw new Error("unerwarteter Host " + h);
     },
@@ -151,7 +152,7 @@ test("Recherche-Probe: Ablauf ohne Rechte und ohne Token, nur neutraler Referenz
   const { plausibel } = await import("../scripts/recherche-probe.mjs");
   const { RECHERCHE_UA } = await import("../server/recherche.mjs");
   expect(RECHERCHE_UA).toMatch(/\+https:\/\/github\.com\/vivalink-management\/vivalink-ai/); // Kontaktangabe (Wikimedia-Richtlinie)
-  const n = netz({ "query.wikidata.org": () => json(WIKI, 200, "application/sparql-results+json"), "ec.europa.eu": (u) => json(/prc_hicp_minr/.test(u) ? HVPI : EURO), "overpass-api.de": () => json(OVER(12)), "data-api.ecb.europa.eu": () => json(EZB) });
+  const n = netz({ "query.wikidata.org": () => json(WIKI, 200, "application/sparql-results+json"), "ec.europa.eu": (u) => json(/prc_hicp_minr/.test(u) ? HVPI : EURO), "overpass-api.de": (u, o) => json(OVER(12, o.body)), "data-api.ecb.europa.eu": () => json(EZB) });
   const p = await ortsprofil("Musterstadt", { fetchFn: n.fetchFn, now: NOW, kategorien: ["cafe", "gemeinschaftszentrum"] });
   const w = await wirtschaftslage({ fetchFn: n.fetchFn, now: NOW });
   const P = plausibel(p, w, new Date(NOW));
@@ -163,4 +164,104 @@ test("Recherche-Probe: Ablauf ohne Rechte und ohne Token, nur neutraler Referenz
   const n2 = netz({ "query.wikidata.org": () => json({}, 503) });
   const leer = plausibel(await ortsprofil("Musterstadt", { fetchFn: n2.fetchFn, now: NOW }), { befunde: [] }, new Date(NOW));
   expect(leer.filter((x) => !x[1]).length).toBeGreaterThan(5);
+});
+
+/* ---------- 2.49 / Agent 1.14.0: Zeitgrenzen, Wiederholung, Zwischenspeicher, Fehlerarten ---------- */
+import { ZEIT_MS, CACHE, fehlerArt, speicherCache, overpassSammelAnfrage, overpassSammelLesen } from "../server/recherche.mjs";
+const ohnePause = async () => {};
+
+test("2.49 Fehlerarten: vorübergehend (Zeitgrenze, 429, 5xx, Netz) vs. dauerhaft vs. Grenze vs. keine Daten; Zeitgrenze je Quelle", () => {
+  for (const g of ["Zeitgrenze", "HTTP 502", "HTTP 503", "HTTP 429", "nicht erreichbar"]) expect(fehlerArt(g), g).toBe("voruebergehend");
+  for (const g of ["HTTP 404", "HTTP 400", "Host nicht erlaubt", "kein JSON", "Antwort zu groß", "Umleitung nicht erlaubt"]) expect(fehlerArt(g), g).toBe("dauerhaft");
+  expect(fehlerArt("Tagesgrenze für osm erreicht")).toBe("grenze");
+  expect(fehlerArt("Ort nicht gefunden")).toBe("keine_daten");
+  // EZB und OpenStreetMap brauchen nachweislich länger (Probe 17.12.2026) – aber weiter begrenzt
+  expect(ZEIT_MS.ezb).toBeGreaterThan(12000);
+  expect(ZEIT_MS.osm).toBeGreaterThan(30000);
+  for (const v of Object.values(ZEIT_MS)) expect(v).toBeLessThanOrEqual(45000);
+  expect(RECHERCHE_GRENZEN.wiederholungen).toBe(1);
+});
+
+test("2.49 Wiederholung: genau eine bei vorübergehendem Fehler (zählt in die Tagesgrenze, Retry-After gedeckelt), keine bei dauerhaftem Fehler", async () => {
+  let n = 0;
+  const pausen = [];
+  const warte = async (ms) => void pausen.push(ms);
+  const wackelig = { fetchFn: async () => (++n === 1 ? { ok: false, status: 502, headers: { get: (k) => (k === "retry-after" ? "120" : null) }, text: async () => "" } : json(EZB)) };
+  const s = store();
+  const z = speicherZaehler(s);
+  const r = await abrufen("ezb", ezbUrl("leitzins_einlage"), { fetchFn: wackelig.fetchFn, zaehler: z, now: NOW, warte });
+  expect(r).toMatchObject({ ok: true, versuche: 2, zwischenspeicher: false });
+  expect(pausen).toEqual([RECHERCHE_GRENZEN.pauseMaxMs]); // 120 s verlangt → gedeckelt
+  expect([...s.m.values()][0]).toMatchObject({ gesamt: 2, ezb: 2 });
+  // immer 502 → nach 2 Versuchen Schluss, Art vorübergehend
+  let m = 0;
+  const weg = await abrufen("ezb", ezbUrl("leitzins_einlage"), { fetchFn: async () => (m++, { ok: false, status: 502, headers: { get: () => null }, text: async () => "" }), now: NOW, warte: ohnePause });
+  expect(weg).toMatchObject({ ok: false, art: "voruebergehend", versuche: 2, grund: "HTTP 502" });
+  expect(m).toBe(2);
+  // 404 → keine Wiederholung
+  let k = 0;
+  const nf = await abrufen("ezb", ezbUrl("leitzins_einlage"), { fetchFn: async () => (k++, { ok: false, status: 404, headers: { get: () => null }, text: async () => "" }), now: NOW, warte: ohnePause });
+  expect(nf).toMatchObject({ ok: false, art: "dauerhaft", versuche: 1 });
+  expect(k).toBe(1);
+  // Tagesgrenze → keine Wiederholung, Art grenze
+  const voll = await abrufen("ezb", ezbUrl("leitzins_einlage"), { fetchFn: async () => json(EZB), zaehler: async () => ({ ok: false, grund: "Tagesgrenze Recherche erreicht" }), now: NOW });
+  expect(voll).toMatchObject({ ok: false, art: "grenze" });
+});
+
+test("2.49 Zwischenspeicher: frisch → kein erneuter Abruf; gleiche Abfrage im Lauf nur einmal; Reserve nur bei vorübergehendem Ausfall und gekennzeichnet", async () => {
+  const s = store();
+  const cache = speicherCache(s);
+  const n = netz();
+  const url = ezbUrl("leitzins_einlage");
+  const r1 = await abrufen("ezb", url, { fetchFn: n.fetchFn, now: NOW, cache });
+  expect(r1).toMatchObject({ ok: true, zwischenspeicher: false });
+  const r2 = await abrufen("ezb", url, { fetchFn: n.fetchFn, now: NOW + 3600e3, cache });
+  expect(r2).toMatchObject({ ok: true, zwischenspeicher: true, abgerufen: NOW });
+  expect(n.aufrufe.length).toBe(1);
+  // im selben Lauf: zwei gleichzeitige gleiche Abfragen → ein Abruf
+  const n2 = netz();
+  const lauf = new Map();
+  await Promise.all([abrufen("wikidata", wikidataOrtUrl("Musterstadt"), { fetchFn: n2.fetchFn, now: NOW, lauf }), abrufen("wikidata", wikidataOrtUrl("Musterstadt"), { fetchFn: n2.fetchFn, now: NOW, lauf })]);
+  expect(n2.aufrufe.length).toBe(1);
+  // abgelaufen + Quelle vorübergehend weg → Reserve mit Datum; dauerhaft weg → keine Reserve
+  const spaeter = NOW + CACHE.frischMs.ezb + 864e5;
+  const aus = { fetchFn: async () => ({ ok: false, status: 503, headers: { get: () => null }, text: async () => "" }) };
+  const rr = await abrufen("ezb", url, { fetchFn: aus.fetchFn, now: spaeter, cache, warte: ohnePause });
+  expect(rr).toMatchObject({ ok: true, reserve: true, zwischenspeicher: true, abgerufen: NOW, grundAktuell: "HTTP 503" });
+  const fort = { fetchFn: async () => ({ ok: false, status: 404, headers: { get: () => null }, text: async () => "" }) };
+  expect(await abrufen("ezb", url, { fetchFn: fort.fetchFn, now: spaeter, cache })).toMatchObject({ ok: false, art: "dauerhaft" });
+  // Reserve älter als 30 Tage → nicht verwendet
+  expect((await abrufen("ezb", url, { fetchFn: aus.fetchFn, now: NOW + CACHE.reserveMs + 864e5, cache, warte: ohnePause })).ok).toBe(false);
+  // gespeichert wird nur die öffentliche Antwort samt Abfrage, mit Ablauf
+  const e = [...s.m.entries()].find(([k]) => k.startsWith("recherche:cache:ezb:"));
+  expect(Object.keys(e[1]).sort()).toEqual(["abfrage", "at", "j"]);
+});
+
+test("2.49 OpenStreetMap: alle Kategorien in einer Abfrage; Reserve-Werte im Ortsprofil sichtbar gekennzeichnet; Störungen mit Art", async () => {
+  const A = overpassSammelAnfrage(["cafe", "restaurant", "bordell", "park"], 48.5, 9.1, 2000);
+  expect(A.kats).toEqual(["cafe", "restaurant", "park"]);
+  expect(decodeURIComponent(A.body).match(/out count;/g).length).toBe(3);
+  expect(overpassSammelLesen({ elements: [{ type: "count", tags: { total: "3" } }] }, A.kats)).toBe(null); // unvollständig → nichts raten
+  const n = netz();
+  const s = store();
+  const cache = speicherCache(s);
+  const p = await ortsprofil("Beispielstadt", { fetchFn: n.fetchFn, now: NOW, kategorien: ["cafe", "restaurant", "gemeinschaftszentrum", "sportzentrum"], cache });
+  expect(n.aufrufe.filter((a) => /overpass/.test(a.url)).length).toBe(1);
+  expect(p.befunde.filter((b) => b.quelle === "osm").length).toBe(4);
+  expect(p.befunde.every((b) => b.abgerufen === "2026-12-16")).toBe(true);
+  // 10 Tage später: Wikidata/OSM noch im Zwischenspeicher? nein (7 Tage) – alle Quellen ausgefallen (503) → Reserve, gekennzeichnet
+  const aus = { fetchFn: async () => ({ ok: false, status: 503, headers: { get: () => null }, text: async () => "" }) };
+  const p2 = await ortsprofil("Beispielstadt", { fetchFn: aus.fetchFn, now: NOW + 10 * 864e5, kategorien: ["cafe", "restaurant", "gemeinschaftszentrum", "sportzentrum"], cache, warte: ohnePause });
+  expect(p2.ok).toBe(true);
+  expect(p2.befunde.every((b) => b.reserve && /aus Zwischenspeicher vom 2026-12-16, Quelle derzeit nicht erreichbar/.test(b.text))).toBe(true);
+  // ohne Zwischenspeicher: Störungen benannt, Art vorübergehend → später erneut, nicht dauerhaft
+  const p3 = await ortsprofil("Beispielstadt", { fetchFn: aus.fetchFn, now: NOW, warte: ohnePause });
+  expect(p3).toMatchObject({ ok: false, nurVoruebergehend: true });
+  expect(p3.stoerungen[0]).toMatchObject({ quelle: "wikidata", art: "voruebergehend", versuche: 2 });
+  expect(p3.fehler[0]).toBe("Wikidata: HTTP 503 (vorübergehend nicht erreichbar, 2 Versuche)");
+  // Quelle antwortet ohne Treffer → keine Daten (dauerhaft fehlend), nicht vorübergehend
+  const leer = netz({ "query.wikidata.org": () => json({ results: { bindings: [] } }) });
+  const p4 = await ortsprofil("Beispielstadt", { fetchFn: leer.fetchFn, now: NOW });
+  expect(p4).toMatchObject({ ok: false, nurVoruebergehend: false });
+  expect(p4.stoerungen[0].art).toBe("keine_daten");
 });

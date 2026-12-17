@@ -1,0 +1,8 @@
+{
+  "titel": "Wochenplan: überfällige Aufgaben fehlen",
+  "fehlerkennung": "woche.plan",
+  "komponente": "Wochenplan (Aufgaben und Zeitbedarf der Woche)",
+  "beschreibung": "Im Wochenplan der laufenden Woche fehlen Aufgaben, deren Frist bereits vor heute lag. Aufgaben mit Frist heute oder an einem späteren Tag der Woche erscheinen richtig.",
+  "erwartet": "Überfällige Aufgaben erscheinen in der laufenden Woche am heutigen Tag und zählen zum eingeplanten Zeitbedarf.",
+  "tatsaechlich": "Überfällige Aufgaben erscheinen an keinem Tag und fehlen im eingeplanten Zeitbedarf."
+}

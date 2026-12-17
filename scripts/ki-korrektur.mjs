@@ -267,13 +267,51 @@ export function vorschlagEinspielen(cwd, diffText, { diffDatei, nurPruefen = fal
   return { ok: true, schritte: S, pruefung: p, ausgabe: "" };
 }
 
-export function anwendenIn(cwd, diffText, tests = [], { testZeitMs = 12 * 60e3, diffDatei, pwConfig } = {}) {
+/* ab 2.49: Gegentest. Ein Regressionstest muss den Fehler OHNE die Korrektur erkennen – sonst beweist sein Bestehen
+   nichts. Dafür werden zuerst nur die Testdateien des Vorschlags eingespielt und genau die neuen Tests (nach Titel)
+   ausgeführt; sie müssen scheitern. Danach wird alles zurückgenommen und der ganze Vorschlag wie bisher geprüft. */
+const reEsc = (t) => String(t).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+export function gegentest(cwd, diffText, regression, { testZeitMs = 6 * 60e3, pwConfig, env = umgebungOhneZugang() } = {}) {
+  const p = pruefeVorschlag(diffText);
+  if (!p.ok) return { ok: false, grund: "Vorschlag ungültig", zahlen: "" };
+  const D = vorschlagLesen(diffText).filter((d) => /^tests\//.test(d.datei));
+  const dateien = [...new Set(regression.map((r) => r.datei))].filter((f) => D.some((d) => d.datei === f));
+  if (!dateien.length) return { ok: false, grund: "kein neuer Test erkennbar", zahlen: "" };
+  const f = join(mkdtempSync(join(tmpdir(), "ki-gegentest-")), "tests.diff");
+  writeFileSync(f, vorschlagNormalisieren(D));
+  const ap = sh("git", ["apply", f], { cwd });
+  if (!ap.ok) return { ok: false, grund: "Testteil nicht anwendbar", zahlen: "" };
+  try {
+    const g = regression.filter((r) => dateien.includes(r.datei)).map((r) => reEsc(r.titel)).join("|");
+    const t = sh("npx", ["playwright", "test", ...dateien, "-g", g, ...(pwConfig ? ["--config", pwConfig] : []), "--project=node", "--project=chromium-iphone", "--reporter=line"], { cwd, env: { ...env, PW_EIGENER_SERVER: "1" }, timeout: testZeitMs });
+    const zahlen = (t.out.match(/\d+ (passed|failed|flaky|skipped)[^\n]*/g) || []).join(", ");
+    if (!t.ok && /is already used/.test(t.out)) return { ok: false, portBelegt: true, grund: "nicht ausgeführt: Testserver-Port belegt (anderer Testlauf aktiv) – kein Urteil über den Vorschlag", zahlen };
+    const gescheitert = !t.ok && /\d+ failed/.test(t.out);
+    const keineTests = /No tests found/i.test(t.out);
+    return { ok: gescheitert, grund: gescheitert ? "" : keineTests ? "neuer Test nicht gefunden" : "neuer Test besteht auch ohne Korrektur – er erkennt den Fehler nicht", zahlen };
+  } finally {
+    sh("git", ["apply", "-R", f], { cwd });
+    sh("git", ["clean", "-fdq", "--", ...dateien.filter((d) => D.find((x) => x.datei === d && x.art === "neu"))], { cwd });
+  }
+}
+
+export function anwendenIn(cwd, diffText, tests = [], { testZeitMs = 12 * 60e3, diffDatei, pwConfig, regression = [] } = {}) {
+  let gt = null;
+  // Gegentest nur, wenn der Vorschlag Programmcode ändert (bei reinen Test-/Dokumentationsänderungen gibt es nichts,
+  // was ohne Korrektur fehlen könnte)
+  const code = vorschlagLesen(diffText).some((d) => /^(js|server|css)\//.test(d.datei));
+  if (code && !regression.length) gt = { ok: false, grund: "kein neuer Regressionstest (test(…)) im Vorschlag erkennbar", zahlen: "" };
+  else if (code) gt = gegentest(cwd, diffText, regression, { pwConfig });
   const e = vorschlagEinspielen(cwd, diffText, { diffDatei });
   if (!e.ok) return e;
   const S = e.schritte;
   const p = e.pruefung;
   const schritt = (n, ok, d = "") => (S.push([n, ok, d]), ok);
   const env = umgebungOhneZugang();
+  if (gt) {
+    schritt("Gegentest: neuer Regressionstest scheitert ohne Korrektur", gt.ok, gt.ok ? gt.zahlen : gt.grund + (gt.zahlen ? " (" + gt.zahlen + ")" : ""));
+    if (gt.portBelegt) return { ok: false, schritte: S, pruefung: p, tests: [{ tests: [], ok: false, zahlen: "", portBelegt: true }], ausgabe: "" };
+  }
   const syn = sh("node", ["scripts/check-syntax.mjs"], { cwd, env });
   schritt("Syntaxprüfung", syn.ok, syn.ok ? "" : syn.out.slice(-300));
   const sen = sh("node", ["scripts/check-sensitive.mjs"], { cwd, env });

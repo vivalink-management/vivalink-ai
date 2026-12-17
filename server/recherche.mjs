@@ -15,10 +15,44 @@
    Deshalb nur nach ausdrücklicher Freigabe des Gründers (rechercheAktiv). Unternehmensdaten werden nie gesendet. */
 
 /* Erkennbarer Absender mit Kontaktadresse (Richtlinie der Wikimedia-Dienste und faire Nutzung von Overpass) */
-export const RECHERCHE_UA = "vivalink-management-agent/1.13 (+https://github.com/vivalink-management/vivalink-ai; wenige Abrufe je Tag)";
+export const RECHERCHE_UA = "vivalink-management-agent/1.14 (+https://github.com/vivalink-management/vivalink-ai; wenige Abrufe je Tag)";
 // zeitMs je Abruf; OpenStreetMap/Overpass ist ein gemeinschaftlicher, oft ausgelasteter Dienst: Recherche-Probe vom
 // 16.12.2026 brach dort nach 9 s ab (Wikidata 1,6 s, Eurostat 3,5 s, EZB 7,7 s) → eigene, längere Grenze
-export const RECHERCHE_GRENZEN = Object.freeze({ abrufeJeTag: 40, jeQuelleJeTag: 15, zeitMs: 12000, zeitMsOsm: 30000, maxBytes: 400000, textMax: 120 });
+// ab 2.49 (Agent 1.14.0): Recherche-Probe 17.12.2026: EZB brach bei 12 s ab, Overpass lieferte 502 bzw. brach bei 30 s ab →
+// eigene Zeitgrenze je Quelle, höchstens EINE Wiederholung nur bei vorübergehenden Fehlern (Zeitgrenze, 429, 5xx, Netz),
+// Pause mit Rücksicht auf „Retry-After“ (gedeckelt). Jede Wiederholung zählt in die Tagesgrenzen (kein Mehrverbrauch unbemerkt).
+export const RECHERCHE_GRENZEN = Object.freeze({ abrufeJeTag: 40, jeQuelleJeTag: 15, zeitMs: 12000, zeitMsOsm: 30000, maxBytes: 400000, textMax: 120, wiederholungen: 1, pauseMs: 2000, pauseMaxMs: 10000, cacheMaxBytes: 60000 });
+export const ZEIT_MS = Object.freeze({ wikidata: 15000, eurostat: 15000, ezb: 25000, osm: 40000 });
+export const PAUSE_MS = Object.freeze({ wikidata: 2000, eurostat: 2000, ezb: 3000, osm: 6000 });
+/* Zwischenspeicher öffentlicher Ergebnisse (nur Antworten der festen Quellen, keine Unternehmensdaten): gilt als frisch bis
+   frischMs; danach nur noch als gekennzeichnete Reserve, wenn die Quelle VORÜBERGEHEND nicht erreichbar ist (bis reserveMs). */
+export const CACHE = Object.freeze({
+  frischMs: { wikidata: 7 * 864e5, eurostat: 864e5, ezb: 864e5, osm: 7 * 864e5 },
+  reserveMs: 30 * 864e5,
+});
+/* Fehlerarten: vorübergehend (später erneut versuchen), dauerhaft (Abfrage/Quelle passt nicht – Wiederholen hilft nicht),
+   grenze (eigene Tagesgrenze), keine_daten (Quelle antwortet, hat aber keinen Wert dazu) */
+export function fehlerArt(grund, status = 0) {
+  const g = String(grund || "");
+  if (/Tagesgrenze|höchstens \d+ Abrufe/.test(g)) return "grenze";
+  if (status === 429 || status === 408 || status >= 500 || /Zeitgrenze|nicht erreichbar|HTTP (429|408|5\d\d)/.test(g)) return "voruebergehend";
+  if (/keine Daten|nicht gefunden|unlesbar/.test(g)) return "keine_daten";
+  return "dauerhaft";
+}
+export const FEHLER_ART_TEXT = Object.freeze({ voruebergehend: "vorübergehend nicht erreichbar", dauerhaft: "dauerhaft nicht nutzbar", grenze: "eigene Tagesgrenze erreicht", keine_daten: "keine Daten zu dieser Abfrage" });
+/* kurzer, stabiler Schlüssel (FNV-1a) – der volle Abfragetext wird mitgespeichert und beim Lesen verglichen */
+function hash(t) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 0x01000193) >>> 0;
+  return h.toString(36);
+}
+/* Zwischenspeicher über den Agent-Speicher (getMeta/putMeta); ohne Speicher nur innerhalb eines Laufs */
+export function speicherCache(store) {
+  return {
+    get: async (k, now) => ((await store.getMeta("recherche:cache:" + k, now)) || {}).v || null,
+    put: async (k, v, now) => store.putMeta("recherche:cache:" + k, v, now + CACHE.reserveMs),
+  };
+}
 
 /* Quellenkatalog: geprüft am 16.12.2026 anhand der öffentlichen Dokumentation und live mit der Recherche-Probe
    (.github/workflows/recherche-probe.yml, ohne Rechte): Wikidata, Eurostat und EZB-Zins aktuell; EZB-HVPI eingestellt
@@ -67,34 +101,85 @@ export function neutralisieren(t, max = RECHERCHE_GRENZEN.textMax) {
 const zahl = (v) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
 const datum = (v) => (/^[+-]?\d{4}(-\d{2}(-\d{2})?)?/.test(String(v || "")) ? String(v).replace(/^\+/, "").slice(0, 10) : null);
 
-/* Ein Abruf: nur feste Hosts, GET/POST ohne Zugangsdaten, Zeit- und Größengrenze, nur JSON, Tageszähler */
-export async function abrufen(quelle, url, { fetchFn, zaehler, now = Date.now(), methode = "GET", body = null } = {}) {
+/* Ein Abruf: nur feste Hosts, GET/POST ohne Zugangsdaten, Zeit- und Größengrenze, nur JSON, Tageszähler.
+   ab 2.49: gleiche Abfrage im selben Lauf nur einmal (lauf), Zwischenspeicher (cache), eine Wiederholung bei
+   vorübergehenden Fehlern, Fehlerart im Ergebnis; Reserve aus dem Zwischenspeicher nur bei vorübergehendem Ausfall. */
+export async function abrufen(quelle, url, { fetchFn, zaehler, now = Date.now(), methode = "GET", body = null, cache = null, lauf = null, warte = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   const q = QUELLEN[quelle];
-  if (!q || !q.verfuegbar || !q.host) return { ok: false, grund: "Quelle nicht verfügbar" };
+  if (!q || !q.verfuegbar || !q.host) return { ok: false, grund: "Quelle nicht verfügbar", art: "dauerhaft" };
   let u;
   try {
     u = new URL(url);
   } catch {
-    return { ok: false, grund: "Adresse ungültig" };
+    return { ok: false, grund: "Adresse ungültig", art: "dauerhaft" };
   }
-  if (u.protocol !== "https:" || u.hostname !== q.host || u.username || u.password || u.port) return { ok: false, grund: "Host nicht erlaubt" };
-  if (zaehler) {
-    const z = await zaehler(quelle, now);
-    if (!z.ok) return { ok: false, grund: z.grund };
+  if (u.protocol !== "https:" || u.hostname !== q.host || u.username || u.password || u.port) return { ok: false, grund: "Host nicht erlaubt", art: "dauerhaft" };
+  const abfrage = methode + " " + u.toString() + (body ? "\n" + body : "");
+  const key = quelle + ":" + hash(abfrage);
+  if (lauf && lauf.has(key)) return lauf.get(key);
+  const p = abrufenInnen(quelle, u, abfrage, key, { fetchFn, zaehler, now, methode, body, cache, warte });
+  if (lauf) lauf.set(key, p);
+  return p;
+}
+async function abrufenInnen(quelle, u, abfrage, key, { fetchFn, zaehler, now, methode, body, cache, warte }) {
+  let alt = null;
+  if (cache) {
+    try {
+      alt = await cache.get(key, now);
+    } catch {
+      alt = null;
+    }
+    if (alt && alt.abfrage !== abfrage) alt = null;
+    if (alt && now - alt.at <= (CACHE.frischMs[quelle] || 864e5)) return { ok: true, j: alt.j, url: u.toString(), versuche: 0, zwischenspeicher: true, abgerufen: alt.at };
   }
+  let letzter = null;
+  let versuche = 0;
+  for (let i = 0; i <= RECHERCHE_GRENZEN.wiederholungen; i++) {
+    if (zaehler) {
+      const z = await zaehler(quelle, now);
+      if (!z.ok) {
+        letzter = { ok: false, grund: z.grund, art: "grenze" };
+        break;
+      }
+    }
+    versuche++;
+    const r = await einAbruf(quelle, u, { fetchFn, methode, body });
+    if (r.ok) {
+      if (cache && r.laenge <= RECHERCHE_GRENZEN.cacheMaxBytes) {
+        try {
+          await cache.put(key, { abfrage, at: now, j: r.j }, now);
+        } catch {
+          /* Zwischenspeicher ist nur eine Hilfe */
+        }
+      }
+      return { ok: true, j: r.j, url: u.toString(), versuche, zwischenspeicher: false, abgerufen: now };
+    }
+    letzter = { ok: false, grund: r.grund, art: fehlerArt(r.grund, r.status) };
+    if (letzter.art !== "voruebergehend" || i >= RECHERCHE_GRENZEN.wiederholungen) break;
+    const pause = Math.min(RECHERCHE_GRENZEN.pauseMaxMs, r.retryAfter != null ? r.retryAfter * 1000 : PAUSE_MS[quelle] || RECHERCHE_GRENZEN.pauseMs);
+    await warte(pause);
+  }
+  // Reserve: älteres Ergebnis, nur bei vorübergehendem Ausfall und nur deutlich gekennzeichnet (nie als neu ausgegeben)
+  if (alt && letzter && letzter.art === "voruebergehend" && now - alt.at <= CACHE.reserveMs) return { ok: true, j: alt.j, url: u.toString(), versuche, zwischenspeicher: true, reserve: true, abgerufen: alt.at, grundAktuell: letzter.grund };
+  return { ...letzter, versuche };
+}
+async function einAbruf(quelle, u, { fetchFn, methode, body }) {
   const ctl = new AbortController();
-  const t = setTimeout(() => ctl.abort(), quelle === "osm" ? RECHERCHE_GRENZEN.zeitMsOsm : RECHERCHE_GRENZEN.zeitMs);
+  const t = setTimeout(() => ctl.abort(), ZEIT_MS[quelle] || RECHERCHE_GRENZEN.zeitMs);
   try {
     const r = await fetchFn(u.toString(), { method: methode, headers: { accept: "application/json, application/sparql-results+json", "user-agent": RECHERCHE_UA, ...(body ? { "content-type": "application/x-www-form-urlencoded" } : {}) }, ...(body ? { body } : {}), redirect: "manual", signal: ctl.signal });
-    if (r.status >= 300 && r.status < 400) return { ok: false, grund: "Umleitung nicht erlaubt" };
-    if (!r.ok) return { ok: false, grund: "HTTP " + r.status };
+    if (r.status >= 300 && r.status < 400) return { ok: false, grund: "Umleitung nicht erlaubt", status: r.status };
+    if (!r.ok) {
+      const ra = Number((r.headers && r.headers.get && r.headers.get("retry-after")) || NaN);
+      return { ok: false, grund: "HTTP " + r.status, status: r.status, retryAfter: Number.isFinite(ra) && ra >= 0 ? ra : null };
+    }
     const ct = String((r.headers && r.headers.get && r.headers.get("content-type")) || "");
-    if (ct && !/json/i.test(ct)) return { ok: false, grund: "kein JSON" };
+    if (ct && !/json/i.test(ct)) return { ok: false, grund: "kein JSON", status: r.status };
     const text = await r.text();
-    if (text.length > RECHERCHE_GRENZEN.maxBytes) return { ok: false, grund: "Antwort zu groß" };
-    return { ok: true, j: JSON.parse(text), url: u.toString() };
+    if (text.length > RECHERCHE_GRENZEN.maxBytes) return { ok: false, grund: "Antwort zu groß", status: r.status };
+    return { ok: true, j: JSON.parse(text), laenge: text.length };
   } catch (e) {
-    return { ok: false, grund: e && e.name === "AbortError" ? "Zeitgrenze" : "nicht erreichbar oder kein JSON" };
+    return { ok: false, grund: e && e.name === "AbortError" ? "Zeitgrenze" : e instanceof SyntaxError ? "kein gültiges JSON" : "nicht erreichbar", status: 0 };
   } finally {
     clearTimeout(t);
   }
@@ -202,82 +287,117 @@ export function overpassAnfrage(kat, lat, lon, radiusM) {
   const r = Math.max(200, Math.min(5000, Math.round(radiusM || 2000)));
   return "data=" + encodeURIComponent(`[out:json][timeout:25];nwr["${k[0]}"="${k[1]}"](around:${r},${lat.toFixed(4)},${lon.toFixed(4)});out count;`);
 }
+/* ab 2.49: alle Kategorien in EINER Overpass-Abfrage (je Kategorie ein „out count“) – schont den gemeinschaftlichen
+   Dienst (vorher eine Abfrage je Kategorie) und halbiert bzw. viertelt die Wartezeit */
+export function overpassSammelAnfrage(kats, lat, lon, radiusM) {
+  const K = (kats || []).filter((k) => OSM_KATEGORIEN[k]).slice(0, 5);
+  if (!K.length || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+  const r = Math.max(200, Math.min(5000, Math.round(radiusM || 2000)));
+  const teile = K.map((k) => `nwr["${OSM_KATEGORIEN[k][0]}"="${OSM_KATEGORIEN[k][1]}"](around:${r},${lat.toFixed(4)},${lon.toFixed(4)});out count;`);
+  return { kats: K, body: "data=" + encodeURIComponent("[out:json][timeout:25];" + teile.join("")) };
+}
+/* nur verwertbar, wenn genau so viele Zählungen wie Kategorien zurückkommen (Reihenfolge = Abfrage) */
+export function overpassSammelLesen(j, kats) {
+  const E = j && Array.isArray(j.elements) ? j.elements.filter((x) => x && x.type === "count") : [];
+  if (E.length !== kats.length) return null;
+  const out = {};
+  kats.forEach((k, i) => (out[k] = E[i].tags ? zahl(E[i].tags.total) : null));
+  return Object.values(out).every((v) => v != null) ? out : null;
+}
 export function overpassLesen(j) {
   const e = j && Array.isArray(j.elements) ? j.elements.find((x) => x && x.type === "count") : null;
   return e && e.tags ? zahl(e.tags.total) : null;
 }
 
 /* ---------- Ortsprofil (für Meetup-Orte und Markteinführung in einer Region) ---------- */
-export async function ortsprofil(name, { fetchFn, zaehler, now = Date.now(), kategorien = ["cafe", "restaurant", "gemeinschaftszentrum", "sportzentrum"], radiusM = 2000 } = {}) {
-  const P = { ort: ortsName(name), befunde: [], quellen: [], fehler: [], verdaechtig: 0, abgerufen: new Date(now).toISOString() };
+const tagIso = (ms) => new Date(ms).toISOString().slice(0, 10);
+/* Störung einer Quelle festhalten: Text für Menschen + strukturierte Art (für Wiederholung später vs. dauerhaft) */
+function stoerung(P, quelle, name, r) {
+  const art = r.art || fehlerArt(r.grund);
+  P.stoerungen.push({ quelle, art, grund: r.grund || "", versuche: r.versuche || 0 });
+  P.fehler.push(name + ": " + (r.grund || "unlesbar") + " (" + FEHLER_ART_TEXT[art] + (r.versuche > 1 ? ", " + r.versuche + " Versuche" : "") + ")");
+}
+/* Herkunftsvermerk: Zwischenspeicher bzw. Reserve werden im Text genannt (Aktualität prüfbar) */
+const herkunft = (r) => (r && r.reserve ? " – aus Zwischenspeicher vom " + tagIso(r.abgerufen) + ", Quelle derzeit nicht erreichbar" : "");
+export async function ortsprofil(name, { fetchFn, zaehler, now = Date.now(), kategorien = ["cafe", "restaurant", "gemeinschaftszentrum", "sportzentrum"], radiusM = 2000, cache = null, lauf = new Map(), warte } = {}) {
+  const P = { ort: ortsName(name), befunde: [], quellen: [], fehler: [], stoerungen: [], verdaechtig: 0, abgerufen: new Date(now).toISOString(), zwischenspeicher: 0 };
   if (!P.ort) return { ...P, ok: false, fehler: ["Ortsname ungültig"] };
-  const add = (kategorie, text, quelle, url, stand = null) => P.befunde.push({ kategorie, text, quelle, url, stand });
+  const opt = { fetchFn, zaehler, now, cache, lauf, warte };
+  const add = (kategorie, text, quelle, url, stand = null, r = null) => P.befunde.push({ kategorie, text: text + herkunft(r), quelle, url, stand, abgerufen: r && r.abgerufen ? tagIso(r.abgerufen) : tagIso(now), ...(r && r.reserve ? { reserve: true } : {}) });
+  const zaehle = (r) => r && r.zwischenspeicher && P.zwischenspeicher++;
   // Quellenangabe: kurze, im Browser überprüfbare Adresse (Wikidata-Eintrag, Kartenausschnitt); die genaue Abrufadresse steht je Befund
   const quelleMerken = (q, url) => url && url.length <= 300 && !P.quellen.some((x) => x.url === url) && P.quellen.push({ quelle: QUELLEN[q].name, url, lizenz: QUELLEN[q].lizenz || "" });
   const wu = wikidataOrtUrl(P.ort);
-  const w = await abrufen("wikidata", wu, { fetchFn, zaehler, now });
+  const w = await abrufen("wikidata", wu, opt);
+  zaehle(w);
   const o = w.ok ? wikidataOrtLesen(w.j) : null;
-  if (!w.ok) P.fehler.push("Wikidata: " + w.grund);
-  else if (!o) add("nicht_ueberpruefbar", "Ort in Wikidata nicht eindeutig gefunden", "wikidata", wu);
-  else {
+  if (!w.ok) stoerung(P, "wikidata", "Wikidata", w);
+  else if (!o) {
+    P.stoerungen.push({ quelle: "wikidata", art: "keine_daten", grund: "Ort nicht gefunden", versuche: w.versuche || 0 });
+    add("nicht_ueberpruefbar", "Ort in Wikidata nicht eindeutig gefunden", "wikidata", wu, null, w);
+  } else {
     quelleMerken("wikidata", o.kennung && /^Q\d+$/.test(o.kennung) ? "https://www.wikidata.org/wiki/" + o.kennung : null);
-    if (o.mehrdeutig) add("nicht_ueberpruefbar", "Ortsname mehrdeutig (mehrere Gemeinden) – Werte gelten für den ersten Treffer " + o.kennung, "wikidata", wu);
-    if (o.einwohner != null) add(o.stand ? "fakt" : "nicht_ueberpruefbar", "Einwohner: " + o.einwohner.toLocaleString("de-DE") + (o.stand ? " (Stand " + o.stand + ")" : " (ohne Stichtag)"), "wikidata", wu, o.stand);
+    if (o.mehrdeutig) add("nicht_ueberpruefbar", "Ortsname mehrdeutig (mehrere Gemeinden) – Werte gelten für den ersten Treffer " + o.kennung, "wikidata", wu, null, w);
+    if (o.einwohner != null) add(o.stand ? "fakt" : "nicht_ueberpruefbar", "Einwohner: " + o.einwohner.toLocaleString("de-DE") + (o.stand ? " (Stand " + o.stand + ")" : " (ohne Stichtag)"), "wikidata", wu, o.stand, w);
     if (o.flaecheKm2 != null) {
-      add("fakt", "Fläche: " + o.flaecheKm2.toLocaleString("de-DE") + " km²", "wikidata", wu);
-      if (o.einwohner) add("annahme", "Bevölkerungsdichte rund " + Math.round(o.einwohner / o.flaecheKm2).toLocaleString("de-DE") + " Einwohner/km² (berechnet aus den beiden Werten oben)", "berechnet", null);
+      add("fakt", "Fläche: " + o.flaecheKm2.toLocaleString("de-DE") + " km²", "wikidata", wu, null, w);
+      if (o.einwohner) add("annahme", "Bevölkerungsdichte rund " + Math.round(o.einwohner / o.flaecheKm2).toLocaleString("de-DE") + " Einwohner/km² (berechnet aus den beiden Werten oben)", "berechnet", null, null, w);
     }
   }
   if (o && o.nuts && o.nuts.length === 5) {
     const eu = eurostatBevoelkerungUrl(o.nuts);
-    const e = await abrufen("eurostat", eu, { fetchFn, zaehler, now });
+    const e = await abrufen("eurostat", eu, opt);
+    zaehle(e);
     const v = e.ok ? eurostatLesen(e.j) : null;
     if (v) {
       quelleMerken("eurostat", eu);
-      add("fakt", "Bevölkerung der Region " + o.nuts + " (Kreis/kreisfreie Stadt): " + v.wert.toLocaleString("de-DE") + " (Stand " + v.zeitraum + ")", "eurostat", eu, v.zeitraum);
-    } else if (!e.ok) P.fehler.push("Eurostat: " + e.grund);
+      add("fakt", "Bevölkerung der Region " + o.nuts + " (Kreis/kreisfreie Stadt): " + v.wert.toLocaleString("de-DE") + " (Stand " + v.zeitraum + ")", "eurostat", eu, v.zeitraum, e);
+    } else if (!e.ok) stoerung(P, "eurostat", "Eurostat", e);
+    else P.stoerungen.push({ quelle: "eurostat", art: "keine_daten", grund: "kein Wert für " + o.nuts, versuche: e.versuche || 0 });
   }
   if (o && o.lat != null && o.lon != null) {
-    for (const kat of kategorien.filter((k) => OSM_KATEGORIEN[k]).slice(0, 5)) {
-      const body = overpassAnfrage(kat, o.lat, o.lon, radiusM);
+    const A = overpassSammelAnfrage(kategorien, o.lat, o.lon, radiusM);
+    if (A) {
       const url = "https://overpass-api.de/api/interpreter";
-      const r = await abrufen("osm", url, { fetchFn, zaehler, now, methode: "POST", body });
-      const n = r.ok ? overpassLesen(r.j) : null;
-      if (n != null) {
+      const r = await abrufen("osm", url, { ...opt, methode: "POST", body: A.body });
+      zaehle(r);
+      const m = r.ok ? overpassSammelLesen(r.j, A.kats) : null;
+      if (m) {
         quelleMerken("osm", "https://www.openstreetmap.org/?mlat=" + o.lat.toFixed(4) + "&mlon=" + o.lon.toFixed(4) + "#map=14/" + o.lat.toFixed(4) + "/" + o.lon.toFixed(4));
-        add("annahme", "OpenStreetMap verzeichnet " + n + " Einträge „" + kat + "“ im Umkreis von " + radiusM / 1000 + " km um den Ortsmittelpunkt (Vollständigkeit unbekannt)", "osm", url);
-      } else if (!r.ok) {
-        P.fehler.push("OpenStreetMap: " + r.grund);
-        break;
-      }
+        for (const kat of A.kats) add("annahme", "OpenStreetMap verzeichnet " + m[kat] + " Einträge „" + kat + "“ im Umkreis von " + radiusM / 1000 + " km um den Ortsmittelpunkt (Vollständigkeit unbekannt)", "osm", url, null, r);
+      } else if (!r.ok) stoerung(P, "osm", "OpenStreetMap", r);
+      else stoerung(P, "osm", "OpenStreetMap", { grund: "Antwort unlesbar", art: "keine_daten", versuche: r.versuche });
     }
   }
-  return { ...P, ok: P.befunde.some((b) => b.kategorie === "fakt" || b.kategorie === "annahme") };
+  return { ...P, ok: P.befunde.some((b) => b.kategorie === "fakt" || b.kategorie === "annahme"), nurVoruebergehend: P.stoerungen.length > 0 && P.stoerungen.every((x) => x.art === "voruebergehend") };
 }
 
-export async function wirtschaftslage({ fetchFn, zaehler, now = Date.now() } = {}) {
-  const P = { befunde: [], quellen: [], fehler: [] };
-  const merken = (titel, v, quelle, url) => {
+export async function wirtschaftslage({ fetchFn, zaehler, now = Date.now(), cache = null, lauf = new Map(), warte } = {}) {
+  const P = { befunde: [], quellen: [], fehler: [], stoerungen: [] };
+  const opt = { fetchFn, zaehler, now, cache, lauf, warte };
+  const merken = (titel, v, quelle, url, r) => {
     const alt = veraltet(v.zeitraum, now);
     P.befunde.push({
       kategorie: v.zeitraum && !alt ? "fakt" : "nicht_ueberpruefbar",
-      text: titel + ": " + v.wert.toLocaleString("de-DE") + (v.zeitraum ? " (" + v.zeitraum + (alt ? ", veraltet – kein aktueller Wert verfügbar" : "") + ")" : ""),
+      text: titel + ": " + v.wert.toLocaleString("de-DE") + (v.zeitraum ? " (" + v.zeitraum + (alt ? ", veraltet – kein aktueller Wert verfügbar" : "") + ")" : "") + herkunft(r),
       quelle,
       url,
       stand: v.zeitraum,
+      abgerufen: r && r.abgerufen ? tagIso(r.abgerufen) : tagIso(now),
+      ...(r && r.reserve ? { reserve: true } : {}),
     });
     P.quellen.push({ quelle: QUELLEN[quelle].name, url, lizenz: QUELLEN[quelle].lizenz });
   };
-  const i = await abrufen("eurostat", INFLATION_REIHE.url, { fetchFn, zaehler, now });
+  const i = await abrufen("eurostat", INFLATION_REIHE.url, opt);
   const iv = i.ok ? eurostatLesen(i.j) : null;
-  if (iv) merken(INFLATION_REIHE.titel, iv, "eurostat", INFLATION_REIHE.url);
-  else P.fehler.push("Eurostat (Inflation): " + (i.grund || "unlesbar"));
+  if (iv) merken(INFLATION_REIHE.titel, iv, "eurostat", INFLATION_REIHE.url, i);
+  else stoerung(P, "eurostat", "Eurostat (Inflation)", i.ok ? { grund: "unlesbar", art: "keine_daten", versuche: i.versuche } : i);
   for (const reihe of ["leitzins_einlage"]) {
     const u = ezbUrl(reihe);
-    const r = await abrufen("ezb", u, { fetchFn, zaehler, now });
+    const r = await abrufen("ezb", u, opt);
     const v = r.ok ? ezbLesen(r.j) : null;
-    if (v) merken(EZB_REIHEN[reihe].titel, v, "ezb", u);
-    else P.fehler.push("EZB: " + (r.grund || "unlesbar"));
+    if (v) merken(EZB_REIHEN[reihe].titel, v, "ezb", u, r);
+    else stoerung(P, "ezb", "EZB", r.ok ? { grund: "unlesbar", art: "keine_daten", versuche: r.versuche } : r);
   }
   return { ...P, ok: P.befunde.length > 0 };
 }

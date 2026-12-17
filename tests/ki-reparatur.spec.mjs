@@ -123,13 +123,17 @@ test("2.48 Kreislauf: 1. Vorschlag passt nicht → genau eine Überarbeitung mit
   }
 });
 
-test("2.48 Grenzen: höchstens 2 Versuche/KI-Aufrufe; KI nicht verfügbar → sofort Ende; unsicher → kein Zweig; Laufzeitgrenze", async () => {
+test("2.48/2.49 Grenzen: höchstens 2 fachliche Versuche + 1 Formatwiederholung (3 KI-Aufrufe); KI nicht verfügbar → sofort Ende; unsicher → kein Zweig; Laufzeitgrenze", async () => {
   const id = "grenze-" + Date.now().toString(36);
   const kaputt = "--- a/docs/AGENT.md\n+++ b/docs/AGENT.md\n@@ -1,1 +1,1 @@\n-gibt es nicht\n+x\n";
   let a = attrappe([{ ok: true, text: antwort(kaputt) }]);
   let B = await reparieren({ root, stoerung: stoer(id), ki: a.ki, testsAusfuehren: false });
   expect(B.ergebnis).toBe("fehlgeschlagen");
-  expect(a.gesendet.length).toBe(GRENZEN.versuche);
+  // ab 2.49: passt ein Vorschlag nicht zum Code (Klasse „kontext“), ist genau ein zusätzlicher Aufruf erlaubt – nie mehr
+  expect(GRENZEN.versuche).toBe(2);
+  expect(GRENZEN.kiAufrufe).toBe(3);
+  expect(a.gesendet.length).toBe(GRENZEN.kiAufrufe);
+  expect(B.versuche.every((v) => v.klasse === "kontext")).toBe(true);
   expect(zweige()).not.toContain("ki/korrektur-" + id);
   a = attrappe([{ ok: false, fehler: "KI-Worker 429 (budget)" }]);
   B = await reparieren({ root, stoerung: stoer(id + "b"), ki: a.ki, testsAusfuehren: false });

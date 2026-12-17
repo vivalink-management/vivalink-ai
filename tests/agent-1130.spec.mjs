@@ -49,8 +49,10 @@ function fakeNet(z) {
     if (url === OIDC.jwks) return new Response(JSON.stringify({ keys: [z.jwk] }), { status: 200, headers: { "content-type": "application/json" } });
     const host = new URL(url).hostname;
     const J = (o) => new Response(JSON.stringify(o), { status: 200, headers: { "content-type": "application/json" } });
+    if (z.quellenWeg && /wikidata|overpass|europa/.test(host)) return new Response("busy", { status: 503 });
     if (host === "query.wikidata.org") return J({ results: { bindings: [{ ort: { value: "http://www.wikidata.org/entity/Q999" }, einw: { value: "48000" }, stand: { value: "2023-12-31T00:00:00Z" }, flaeche: { value: "80" }, koord: { value: "Point(9.0 48.0)" } }] } });
-    if (host === "overpass-api.de") return J({ elements: [{ type: "count", tags: { total: "7" } }] });
+    // ab 1.14.0 eine gebündelte Abfrage: je „out count;“ eine Zählung (wie die echte Overpass-API)
+    if (host === "overpass-api.de") return J({ elements: Array.from({ length: (decodeURIComponent(String(init.body || "").replace(/^data=/, "")).match(/out count;/g) || []).length || 1 }, () => ({ type: "count", tags: { total: "7" } })) });
     const p = pages[url];
     const [status, body] = p ? p() : [404, ""];
     return new Response(body, { status });
@@ -121,7 +123,7 @@ const ablauf = (S, was, tok, body = {}, now = T0) => handleAgent({ method: "POST
 const STOERUNG = { id: "sync-merge-1", fehlerkennung: "sync_konflikt", komponente: "sync", version: "2.48.0", titel: "Konflikt bleibt", beschreibung: "Fehler bei kunde" + "@" + "firma.de, token=abcdefgh1234" };
 
 test("1.13.0 Version, neue Schalter standardmäßig aus; nur gesetzt, wenn eingeschaltet (Rückweg 1.12.0 unverändert); Protokoll nennt die Freigabe", async () => {
-  expect(AGENT_VERSION).toBe("1.13.0");
+  expect(AGENT_VERSION).toBe("1.14.0");
   const S = await setup({ text: KI_JSON, jwk: JWK });
   const g = await S.call("einstellungen");
   expect(g.j.einstellungen.korrekturAktiv).toBeUndefined();
@@ -290,4 +292,27 @@ test("1.13.0 Wartung: Claude-Auftrag 72 h nicht angenommen → mit Begründung b
   // Wartung greift nie auf verschlüsselte Unternehmensdaten zu (kein Zugriff auf die Synchronisierung)
   const quelle = readFileSync(new URL("../server/agent-wartung.mjs", import.meta.url), "utf8");
   expect(quelle).not.toMatch(/vaultStore|decrypt|entschl[uü]ssel\(/i);
+});
+
+test("1.14.0 Recherche: Quellen nur vorübergehend nicht erreichbar → Schritt verschoben (höchstens 3×), kein Claude-Auftrag; Ergebnisse zwischengespeichert", async () => {
+  const S = await setup({ text: KI_JSON, jwk: JWK, quellenWeg: true });
+  await schalten(S, { rechercheAktiv: true });
+  await zfSetzen(S, zfBasis(), T0);
+  await S.cron(T0);
+  const [a] = await oberste(S, "zf_befund");
+  const sr = a.plan.find((x) => x.args && x.args.art === "startregion_markteinfuehrung");
+  expect(sr.status).toBe("offen");
+  expect(sr.rechercheWarten).toBe(1);
+  expect(sr.ergebnis).toMatch(/vorübergehend nicht erreichbar.*neuer Versuch in 6 Std\. \(1\/3\)/);
+  expect(await claudeAuftraege(S)).toEqual([]);
+  // Wikidata wurde genau zweimal versucht (eine Wiederholung), danach nichts weiter
+  expect(S.net.calls.filter((c) => /wikidata/.test(c.url)).length).toBe(2);
+  // Quellen wieder da → beim nächsten fälligen Lauf erledigt, Ergebnis im Zwischenspeicher
+  S.z.quellenWeg = false;
+  await S.cron(T0 + 6 * H + 60e3);
+  const [a2] = (await oberste(S, "zf_befund")).filter((x) => x.id === a.id);
+  const sr2 = a2.plan.find((x) => x.args && x.args.art === "startregion_markteinfuehrung");
+  expect(sr2.status).toBe("erledigt");
+  expect(await claudeAuftraege(S)).toEqual([]);
+  expect(S.net.calls.filter((c) => /overpass/.test(c.url)).length).toBe(1); // alle Kategorien in einer Abfrage
 });
