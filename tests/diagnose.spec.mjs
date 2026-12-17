@@ -60,13 +60,18 @@ test("Fehler werden protokolliert, persönliche Daten unkenntlich gemacht, als B
 
 test("Gleiche Fehler werden zusammengefasst, Protokoll ist begrenzt", async ({ page }) => {
   await open(page);
-  await page.evaluate(() => {
+  // Schreiben und Auswerten in einem synchronen Schritt: Sonst kann die App (v. a. WebKit) zwischen zwei
+  // evaluate-Aufrufen selbst einen Eintrag protokollieren und den ältesten Testeintrag verdrängen (199 statt 200).
+  const r = await page.evaluate(() => {
     for (let i = 0; i < 5; i++) logEvent("error", "test.repeat", "gleich");
+    const wdh = LOG.find((e) => e.code === "test.repeat")?.n;
     for (let i = 0; i < 260; i++) logEvent("info", "test.many", "Nr " + i);
+    return { wdh, laenge: LOG.length, many: LOG.filter((e) => e.code === "test.many").length, letzte: LOG[LOG.length - 1].msg };
   });
-  const n = await page.evaluate(() => [LOG.find((e) => e.code === "test.repeat")?.n, LOG.length]);
-  expect(n[1]).toBeLessThanOrEqual(200);
-  expect(await page.evaluate(() => LOG.filter((e) => e.code === "test.many").length)).toBe(200);
+  expect(r.wdh).toBe(5);
+  expect(r.laenge).toBeLessThanOrEqual(200);
+  expect(r.many).toBe(200);
+  expect(r.letzte).toBe("Nr 259");
 });
 
 test("Speicherfehler wird erkannt, gemeldet und protokolliert", async ({ page }) => {
