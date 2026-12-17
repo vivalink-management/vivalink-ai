@@ -18,7 +18,7 @@
 // - Kein Zugriff auf den verschlüsselten Tresor; an Claude gehen nur feste Vorlagen mit Kategorien und Zahlen.
 
 import { messen, claudeGrund, messungLesen } from "./agent-messung.mjs";
-import { ortsprofil, ortsName, speicherZaehler, alsDaten } from "./recherche.mjs";
+import { ortsprofil, ortsName, speicherZaehler, speicherCache, alsDaten } from "./recherche.mjs";
 import { zfLesen, zfBefunde } from "./zusammenfassung.mjs";
 
 /* ---------- Auftragsmodell ---------- */
@@ -1253,6 +1253,15 @@ async function schritteAusfuehren(c, a, s, deps, kit, st) {
           await c.protokoll({ art: "werkzeug", was: "Analyse durch eigenen KI-Worker (statt Claude)", ref: a.id, ergebnis: "erledigt", grund: str(ki.text, 120) });
           continue;
         }
+        // ab 1.14.0: Quellen nur vorübergehend weg → höchstens 3× nach 6 Std. erneut, erst dann Rückgriff wie bisher
+        if (ki.voruebergehend && (x.rechercheWarten || 0) < 3) {
+          x.rechercheWarten = (x.rechercheWarten || 0) + 1;
+          x.ergebnis = str("zurückgestellt: " + ki.why + " – neuer Versuch in 6 Std. (" + x.rechercheWarten + "/3)", 300);
+          naechste = Math.min(naechste || Infinity, c.now + 6 * 3600e3);
+          zaehle(c, "rechercheVerschoben", 1, a);
+          await c.protokoll({ art: "werkzeug", was: "Recherche verschoben (Quelle vorübergehend nicht erreichbar)", ref: a.id, ergebnis: "offen", grund: str(ki.why, 120) });
+          continue;
+        }
         if (claudeAbgeschaltet(c, s)) {
           x.status = "fehler";
           x.ergebnis = str("nicht ausführbar ohne Claude: " + ki.why, 300);
@@ -1375,8 +1384,10 @@ export const RECHERCHE_ARTEN = Object.freeze(["meetup_ort", "startregion_marktei
 async function kiMitRecherche(c, a, x, kit, art) {
   const region = (x.kontext || {}).region;
   if (!ortsName(region)) return { ok: false, why: "Recherche mit belegten Quellen nötig – Region fehlt oder ist kein Ortsname" };
-  const p = await (kit.ortsprofil || ortsprofil)(region, { fetchFn: c.fetch, zaehler: speicherZaehler(c.store), now: c.now });
-  if (!p.ok) return { ok: false, why: "Recherche mit belegten Quellen nötig – eigene Datenrecherche ohne verwertbares Ergebnis (" + str(p.fehler.join("; ") || "keine Daten", 100) + ")" };
+  // ab 1.14.0: öffentliche Ergebnisse zwischengespeichert (keine doppelten Abfragen); vorübergehender Ausfall der Quellen
+  // → später erneut (kein sofortiger Rückgriff auf Claude), dauerhaft fehlende Daten → wie bisher
+  const p = await (kit.ortsprofil || ortsprofil)(region, { fetchFn: c.fetch, zaehler: speicherZaehler(c.store), now: c.now, cache: speicherCache(c.store) });
+  if (!p.ok) return { ok: false, voruebergehend: !!p.nurVoruebergehend, why: (p.nurVoruebergehend ? "Datenquellen vorübergehend nicht erreichbar" : "Recherche mit belegten Quellen nötig – eigene Datenrecherche ohne verwertbares Ergebnis") + " (" + str(p.fehler.join("; ") || "keine Daten", 100) + ")" };
   await messen(c, "rechercheOk", 1);
   const aufgabe = CLAUDE_VORLAGEN[art] ? CLAUDE_VORLAGEN[art](x.kontext || {}) : "Bewerte den Ort für Vivalink.";
   const k = await kit.kiAgent(c, "analyse", [

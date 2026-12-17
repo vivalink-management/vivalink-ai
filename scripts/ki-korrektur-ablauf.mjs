@@ -17,6 +17,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { GRENZEN, githubOidc, abschluss } from "./ki-reparatur.mjs";
 import { schwaerzen } from "./ki-analyse.mjs";
+import { diagnoseText } from "./ki-antwort.mjs";
 import { sh, vorschlagEinspielen, vorschlagLesen, KORREKTUR } from "./ki-korrektur.mjs";
 
 export const ZWEIG_RE = /^ki\/korrektur-[a-z0-9-]{3,40}$/;
@@ -222,7 +223,11 @@ export function zusammenfassung(bericht, A) {
   const z = ["## KI-Korrektur – Ergebnis: `" + bericht.ergebnis + "`", ""];
   if (bericht.stoerung) z.push("Störung: `" + bericht.stoerung.fehlerkennung + "` (" + bericht.stoerung.id + ")");
   z.push("KI-Aufrufe: " + (bericht.kiAufrufe || 0) + " · Neurons: " + (bericht.neurons || 0) + " · Dauer: " + (bericht.dauerSek || 0) + " s");
-  for (const v of bericht.versuche || []) z.push("- Versuch " + v.nr + ": " + (v.ok ? "bestanden" : "gescheitert – " + schwaerzen(String(v.grund || "")).text));
+  const modelle = [...new Set((bericht.diagnose || []).map((d) => d.modell).filter(Boolean))];
+  if (modelle.length) z.push("Modell: " + modelle.map((m) => "`" + m + "`").join(", "));
+  for (const v of bericht.versuche || []) z.push("- Versuch " + v.nr + ": " + (v.ok ? "bestanden" : "gescheitert" + (v.klasse ? " [" + v.klasse + "]" : "") + " – " + schwaerzen(String(v.grund || "")).text));
+  // ab 2.49: Diagnose je KI-Antwort (nur technische Metadaten; Auszüge stehen – nur bei Übungen – im Vorschlagsauftrag)
+  if ((bericht.diagnose || []).length) z.push("", "**Diagnose der KI-Antworten**", "", ...bericht.diagnose.map((d) => diagnoseText({ ...d, auszug: null })), "");
   if (A) for (const [n, ok, h] of A.schritte) z.push("- " + (ok ? "✓ " : "✗ ") + n + (h ? " – " + h : ""));
   if (A && A.pr) z.push("", "Entwurfs-Pull-Request: " + A.pr.url + " (nur Entwurf; Zusammenführen ausschließlich durch den Gründer)");
   else if (A && A.vergleich) z.push("", "Vergleich: " + A.vergleich);

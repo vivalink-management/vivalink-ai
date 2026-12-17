@@ -1,0 +1,8 @@
+{
+  "titel": "Parallelbetrieb der Kennzahlen wird nach sieben geprüften Tagen nicht als bestanden gewertet",
+  "fehlerkennung": "kpi.parallelbetrieb",
+  "komponente": "Kennzahlen aus der Verwaltung, Parallelbetrieb (Kontrollabruf v2)",
+  "beschreibung": "Nach sieben aufeinanderfolgenden Kalendertagen mit jeweils vollständigem, fehlerfreiem Kontrollabruf zeigt der Parallelbetrieb „Tag 7/7“, gilt aber weiterhin nicht als bestanden. Lücken und Abweichungen werden richtig erkannt.",
+  "erwartet": "Sieben geprüfte Tage in Folge (Kalendertage Europe/Berlin): Tag 7/7 und Parallelbetrieb bestanden.",
+  "tatsaechlich": "Tag 7/7, Parallelbetrieb nicht bestanden."
+}

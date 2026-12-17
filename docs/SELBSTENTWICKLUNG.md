@@ -214,3 +214,105 @@ Anzeige: Hintergrund-Agent › Aufträge › „Messung Echtbetrieb“. Das ist 
 - Repository-Einstellung „Actions darf Pull Requests anlegen“
 - `KORREKTUR_AKTIV`, `korrekturAktiv`, `rechercheAktiv`
 - Erneuerung des KI-Tokens vor dem 10.01.2027 (nur durch den Gründer)
+
+## 9. Ab 2.49.0 (KI-Worker 1.4.0, vorbereitet): Antwortformat, Diagnose, Modellwahl, Übungsfälle
+
+### 9.1 Ursache des gescheiterten Übungsversuchs vom 17.12.2026 (Lauf 50042378333)
+
+Beide KI-Antworten wurden als „keine gültige JSON-Antwort“ abgelehnt (2 Aufrufe, 578 Neurons, kein Pull Request).
+- **Wahrscheinlichste Ursache:** Das alte Format verlangte einen mehrzeiligen Unified Diff **innerhalb** einer
+  JSON-Zeichenkette. Modelle schreiben dort echte Zeilenumbrüche statt `\n` – das ist kein gültiges JSON.
+- **Nicht bewiesen:** Die Rohantwort wurde damals nicht gespeichert.
+- **Wahrscheinlich keine Abschneidung:** Der Verbrauch (rund 289 Neurons je Aufruf) spricht dagegen.
+- **Test:** Diese Fehlerart wird jetzt als Formatfehler erkannt (`tests/ki-antwort-249.spec.mjs`).
+
+### 9.2 Neues Antwortformat (modellunabhängig, `scripts/ki-antwort.mjs`)
+
+- **Kopfzeilen für Metadaten** (`URSACHE:`, `WAHRSCHEINLICHKEIT:`, `RISIKO:`, `BEGRUENDUNG:`, `TESTS:`).
+- **Code in eindeutig begrenzten Blöcken:**
+  - `<<<<<<< ERSETZEN <pfad>` … `=======` … `>>>>>>> ENDE` ersetzt vorhandenen Code.
+  - `<<<<<<< NEUE_DATEI tests/….spec.mjs` legt eine neue Testdatei an (nur unter `tests/`).
+- **Pflicht-Schlusszeile** `=== ANTWORT ENDE ===`; fehlt sie, gilt die Antwort als abgeschnitten.
+- **Diff erzeugt das Werkzeug selbst:**
+  - Grundlage sind die echten Dateien (`git diff --no-index`).
+  - Der Suchtext muss genau einmal vorkommen; Überlappungen und Änderungen ohne Wirkung werden abgelehnt.
+  - Danach prüft der unveränderte, strenge Diff-Leser das Ergebnis erneut.
+- **Kein JSON-Modus:**
+  - Er ist laut Cloudflare-Dokumentation nur für wenige Modelle zugesichert.
+  - Er kann mit „JSON Mode couldn't be met“ scheitern.
+  - Er löst das Problem mehrzeiligen Codes nicht.
+- **Tolerierte Formfehler** (jeweils im Ergebnis vermerkt): Windows-Zeilenenden, `<think>`-Abschnitte, Codezäune,
+  Markdown-Zierrat, Leerzeichen am Zeilenende des Suchtexts, Text nach der Schlusszeile.
+  - Diese Toleranzen ändern **nie** den Inhalt der Lösung.
+  - Mehrdeutiges, Gefährliches und Unvollständiges wird abgelehnt.
+- **Fehlerklassen:** `modell`, `abgeschnitten`, `format`, `kontext`, `sicherheit`, `fachlich`, `kontingent`.
+  - Die Überarbeitung bekommt einen neutralen, zur Klasse passenden Hinweis, nie die Lösung.
+  - Höchstens 2 fachliche Versuche.
+  - Ein dritter KI-Aufruf ist nur für reine Form-, Abschneide- oder Kontextfehler erlaubt.
+  - Die Tagesgrenzen bleiben unverändert (6 Aufrufe, 2.400 Neurons).
+- **Gegentest:** Ein neuer Regressionstest zählt nur, wenn er **ohne** die Korrektur scheitert. Ein Test, der immer
+  besteht, wird als „erkennt den Fehler nicht“ abgelehnt.
+
+### 9.3 Diagnose (öffentliches Repository)
+
+- **Je KI-Antwort im Protokoll und in der Zusammenfassung:**
+  - Modell
+  - Eingabe- und Ausgabezeichen bzw. -Token
+  - Grenze und Abbruchgrund (`stop`/`laenge`)
+  - Dauer und Neurons
+  - Formatart, Schlusszeile, Blöcke, Toleranzen
+  - fehlende Teile, Fehlerklasse, Versuch
+- **Auszug aus der Antwort:**
+  - nur bei Übungsläufen
+  - nur geschwärzt (Zugangsdaten, E-Mail-Adressen, Telefonnummern, lange Kennungen)
+  - höchstens 1.200 Zeichen
+  - steuerzeichen- und Protokollbefehl-frei
+- Bei echten Störungen gibt es **nur** technische Metadaten.
+
+### 9.4 Kontext: 23.345 → rund 11.900 Zeichen
+
+- **Verkleinerung:**
+  - Schwache Nachbardateien bekommen nur noch ±12 Zeilen um einen starken Treffer oder gar keinen Ausschnitt.
+  - Neu ist ein kurzes Testmuster aus der passendsten bestehenden Testdatei.
+- **Komponentenerkennung neu gewichtet:**
+  - Funktions-**Definitionen**, passender Dateiname und das Modulkürzel der Fehlerkennung zählen mehr als bloße Aufrufe.
+  - Fließtext wie „Parallelbetrieb (…)“ zählt nicht als Aufruf.
+- **Testauswahl:** gewichtet nach dem Rang der Kandidatendatei.
+- **Ergebnis:** In allen fünf Übungsfällen stehen die betroffene Datei vorn und die erkennenden Tests in der Auswahl. Das
+  prüft ein Test und ist keine Anpassung an die Übungen: Die Regeln sind allgemein.
+
+### 9.5 Modelle (nur kostenlose Workers-AI-Modelle; Stand Cloudflare-Dokumentation 12/2026)
+
+| Modell (`@cf/…`) | Kontext | Neurons je 1 Mio. Token (Eingabe / Ausgabe) | Einschätzung für Codekorrekturen |
+| --- | --- | --- | --- |
+| meta/llama-3.3-70b-instruct-fp8-fast (Standard) | 24.000 | 26.668 / 204.805 | bisher genutzt; teure Ausgabe, kleiner Kontext |
+| qwen/qwen2.5-coder-32b-instruct | 32.768 | 60.000 / 90.909 | auf Code spezialisiert; teure Eingabe |
+| mistralai/mistral-small-3.1-24b-instruct | 128.000 | 31.876 / 50.488 | günstig, solide |
+| openai/gpt-oss-120b | 128.000 | 31.818 / 68.182 | stark im Schlussfolgern, günstige Ausgabe |
+| deepseek-ai/deepseek-v4.1-flash-1214 | 1 Mio. | 27.273 / 109.091 | stark bei Code, Denkmodus auf „niedrig“ |
+| google/gemma-4-26b-a4b-it | 256.000 | 9.091 / 27.273 | am günstigsten |
+
+- **Modellwahl ist austauschbar** (feste Liste im KI-Worker, `CODE_MODELLE`):
+  - Workflow-Eingabe `modell` für einzelne Läufe.
+  - Worker-Variable `CODE_MODELL` als Vorgabe.
+  - Ohne Angabe gilt der unveränderte Standard.
+- **Kein produktiver Wechsel ohne Messung:** Der Vergleich braucht echte Läufe nach Freigabe und Bereitstellung von KI-Worker
+  1.4.0, innerhalb des Tageskontingents. Plan: dieselbe Übung mit je einem Modell, Kennzahlen aus der Diagnose
+  (Format gültig?, Tests bestanden?, Neurons, Dauer).
+- Modelle mit angekündigter Abkündigung (20.11.2026) sind ausgeschlossen.
+
+### 9.6 Übungsfälle (`scripts/ki-uebung/`, nie in `main`)
+
+| Übung | Bereich | Symptom (nur das sieht die KI) | erkennender Test |
+| --- | --- | --- | --- |
+| fehler-1 | Datenverarbeitung (CSV-Kontoauszug) | Einnahmen/Ausgaben vertauscht | finanzen |
+| fehler-2 | Kennzahlen (Parallelbetrieb) | 7/7 Tage, aber nicht bestanden | kpi-v2 |
+| fehler-3 | Aufgabenplanung (Wochenplan) | überfällige Aufgaben fehlen | monat |
+| fehler-4 | Geschäftslogik (Entscheidungsvorlage) | Amortisationsdauer viel zu kurz | entscheidungen |
+| fehler-5 | Oberfläche (Zeitanzeige) | „60 Min.“ statt „1 Std.“ | monat |
+
+- **Geprüft:** Jeder Fehler wird von den genannten Tests erkannt, und ohne Fehler bestehen sie.
+- **Keine Lösungshinweise:** Die Beschreibungen enthalten keine Bezeichner aus dem geänderten Code (automatisch geprüft).
+- **Durchführung:** Übungen laufen nur innerhalb des kostenlosen Tageskontingents und getrennt von echten Störungen.
+  Übungs-PRs heißen „ÜBUNG – NICHT ZUSAMMENFÜHREN“.
+- Ein einzelner Erfolg ist kein allgemeiner Nachweis.

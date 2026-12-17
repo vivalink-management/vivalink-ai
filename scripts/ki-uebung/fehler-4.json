@@ -1,0 +1,8 @@
+{
+  "titel": "Entscheidungsvorlage: Amortisationsdauer viel zu kurz",
+  "fehlerkennung": "dec.vorlage",
+  "komponente": "Entscheidungen, Vorlage mit Szenarien",
+  "beschreibung": "In der Entscheidungsvorlage wird für Optionen mit einmaligen Kosten eine viel zu kurze Amortisationsdauer angezeigt. Punktzahl, Veränderung des Monatsergebnisses und Jahreswirkung stimmen.",
+  "erwartet": "Option mit 300 € einmaligen Kosten und +150 € Monatsergebnis im erwarteten Szenario: „amortisiert nach etwa 2 Monaten“.",
+  "tatsaechlich": "Dieselbe Option: „amortisiert nach etwa 0,2 Monaten“."
+}

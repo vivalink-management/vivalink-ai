@@ -89,7 +89,7 @@ async function claudeAusSchalten(S, aus, now = T0 - 60e3) {
 }
 
 test("1.12.0 Version und Grenzen: KI-Tagesgrenze 12 (statt 6), Analyse- und Quellen-Arten getrennt, keine Überschneidung", () => {
-  expect(AGENT_VERSION).toBe("1.13.0"); // 1.13.0: Messung, Wartung, technische Warteschlange – Grenzen von 1.12.0 unverändert
+  expect(AGENT_VERSION).toBe("1.14.0"); // 1.14.0: Recherche robuster (Zeitgrenzen, Wiederholung, Zwischenspeicher); 1.13.0: Messung, Wartung, technische Warteschlange – Grenzen von 1.12.0 unverändert
   expect(GRENZEN.kiJeTag).toBe(12);
   expect(KI_AGENT.maxJeTag).toBe(12);
   for (const a of NUR_MIT_QUELLEN) expect(KI_ANALYSE_ARTEN).not.toContain(a);

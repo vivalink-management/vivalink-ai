@@ -23,6 +23,9 @@ AGENT_URL = "https://vivalink-agent.hidden-art-0326.workers.dev"
 # im manuellen Modus). Antwortet trotzdem NUR auf einen einmaligen OIDC-Nachweis des Ablaufs ki-korrektur.yml auf main;
 # der Ablauf selbst startet nur mit der Repository-Variable KI_KORREKTUR=1 (automatischer Start zusätzlich KI_KORREKTUR_AUTO).
 KORREKTUR_AKTIV = "1"
+# ab 1.4.0: Standardmodell des Korrekturablaufs (nur Modelle aus CODE_MODELLE in ki-core.mjs; leer/unbekannt → llama-3.3).
+# Ein Wechsel ist eine produktive Modelländerung: nur nach Modellvergleich (docs/SELBSTENTWICKLUNG.md) und Freigabe.
+# CODE_MODELL = ""
 
 [ai]
 binding = "AI"

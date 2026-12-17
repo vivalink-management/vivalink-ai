@@ -1,0 +1,13 @@
+diff --git a/js/decide.js b/js/decide.js
+index e7f864c..bf40aa1 100644
+--- a/js/decide.js
++++ b/js/decide.js
+@@ -92,7 +92,7 @@ function decOption(d, o, fin) {
+   for (const k of Object.keys(DEC_SZ)) {
+     const delta = Math.round((o.ertrag[k] - o.monatlich) * 100) / 100; // Veränderung des Monatsergebnisses
+     const jahr = Math.round((12 * delta - o.einmalig) * 100) / 100;
+-    const amort = o.einmalig > 0 ? (delta > 0 ? Math.round((o.einmalig / delta) * 10) / 10 : null) : 0;
++    const amort = o.einmalig > 0 ? (delta > 0 ? Math.round((o.einmalig / (12 * delta)) * 10) / 10 : null) : 0;
+     let reich = null;
+     if (fin && fin.stand != null) {
+       // fin.burn ist das durchschnittliche Monatsergebnis aus „Finanzen“ (negativ = Abfluss), wie bei der dortigen Reichweite

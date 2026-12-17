@@ -1,0 +1,13 @@
+diff --git a/js/woche.js b/js/woche.js
+index 541dc9b..8115553 100644
+--- a/js/woche.js
++++ b/js/woche.js
+@@ -29,7 +29,7 @@ function wochenplan(T = S, woche = 0, t = today(), kapStd = null) {
+     }
+     if (x.d > so) continue;
+     if (woche > 0 && x.d < mo) continue; // Überfälliges steht in dieser Woche
+-    const tag = tage.find((y) => y.d === (x.d < start ? start : x.d));
++    const tag = tage.find((y) => y.d === x.d);
+     if (tag) tag.L.push(eintrag(x));
+   }
+   for (const g of tage) g.min = g.L.reduce((s, x) => s + x.min, 0);

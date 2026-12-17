@@ -1,0 +1,13 @@
+diff --git a/js/woche.js b/js/woche.js
+index 541dc9b..5bbe1cd 100644
+--- a/js/woche.js
++++ b/js/woche.js
+@@ -61,7 +61,7 @@ function wochenplan(T = S, woche = 0, t = today(), kapStd = null) {
+     volleTage: tage.filter((g) => g.min > WP_TAG_WARN).map((g) => g.d),
+   };
+ }
+-const wpStd = (min) => (min >= 60 ? (Math.round((min / 60) * 10) / 10).toString().replace(".", ",") + " Std." : min + " Min.");
++const wpStd = (min) => (min > 60 ? (Math.round((min / 60) * 10) / 10).toString().replace(".", ",") + " Std." : min + " Min.");
+ 
+ /* Text für Wochenbericht und Assistent: eigene Titel; Agent-Eingang und Belege nur als Anzahl */
+ function wochenplanText(p) {
