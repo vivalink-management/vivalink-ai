@@ -721,8 +721,25 @@ function chatUrsachen(text) {
   }
   const U = key ? ursachenAnalyse(key) : null;
   if (!U) return [{ k: "hinweis", t: "Zu welcher Kennzahl? Ohne Werte kann ich keine Ursachen abwägen – fehlende Daten sind kein Rückgang." }];
+  // ab 2.53: ohne Wert keine Ursachen (vorher „Mögliche Ursachen: undefined“)
+  if (U.ohneWert) return [{ k: "hinweis", t: "Für „" + U.name + "“ liegt kein aktueller Wert vor. Ohne Werte kann ich keine Ursachen abwägen – fehlende Daten sind kein Rückgang und keine 0." }];
   B.push({ k: "h", t: "Mögliche Ursachen: " + U.name });
-  for (const a of U.bewertung.aussagen.filter((a) => a.art !== "fakt")) B.push(a.art === "prognose" ? { k: "annahme", t: "Prognose: " + a.t } : { k: "hinweis", t: "Schlussfolgerung aus den Daten: " + a.t });
+  // ab 2.53: Prämisse prüfen – „Warum sinkt …?“, obwohl die Daten keinen Rückgang zeigen
+  const W = U.bewertung;
+  if (/sink|fall|f[äa]llt|zur[üu]ckg|r[üu]ckl[äa]uf|weniger|bricht/i.test(text) && W.dir !== "neutral") {
+    const ab = W.dir === "down" ? -1 : 1;
+    const c30 = W.c30 && W.c30.p != null ? W.c30.p * ab : null;
+    // Richtung aus der Trendlinie über alle letzten Werte (robust gegen Hin-und-her wie 9 ↔ 10); sonst 30-Tage-Vergleich
+    // kleine Zahlen: weniger als 1 Einheit Veränderung in 4 Wochen ist kein Trend
+    const einheiten = W.steigung != null ? W.steigung * 28 * ab : null;
+    const trend = einheiten != null && Math.abs(einheiten) < 1 ? 0 : einheiten != null && W.ist ? (einheiten / Math.max(1, W.ist)) * 100 : c30;
+    const richtung = W.serie.schlecht >= 2 || (trend != null && trend <= -5) ? "sinkt" : W.serie.gut >= 2 || (trend != null && trend >= 5) ? "steigt" : W.n >= 3 ? "stagniert" : null;
+    const beleg = einheiten != null ? "Trend über die letzten " + Math.min(8, W.n) + " Werte: etwa " + (einheiten * ab > 0 ? "+" : "") + num(Math.round(einheiten * ab * 10) / 10) + " in 4 Wochen" : c30 != null ? (W.c30.tage || 30) + " Tage " + anProz(W.c30.p) : "";
+    if (richtung && richtung !== "sinkt")
+      B.push({ k: "hinweis", t: "Laut den vorhandenen Werten " + (W.dir === "down" ? (richtung === "steigt" ? "verbessert sich" : "stagniert") : richtung) + " „" + U.name + "“ derzeit" + (beleg ? " (" + beleg + ")" : "") + " – ein Rückgang ist in den Daten nicht erkennbar." + (W.abweichung != null && W.abweichung * ab < 0 ? " Das Problem ist der Abstand zum Ziel (" + anProz(W.abweichung) + "), nicht ein Rückgang; die folgenden Erklärungen beziehen sich darauf." : "") });
+    else if (!richtung) B.push({ k: "hinweis", t: "Für eine Aussage über einen Rückgang gibt es zu wenige Werte (" + W.n + ")." });
+  }
+  for (const a of U.bewertung.aussagen.filter((a) => a.art !== "fakt")) B.push(a.art === "prognose" ? { k: "annahme", t: "Prognose: " + a.t } : a.art === "widerspruch" ? { k: "hinweis", t: "WIDERSPRUCH: " + a.t } : { k: "hinweis", t: "Schlussfolgerung aus den Daten: " + a.t });
   for (const h of U.hypothesen.slice(0, 4)) B.push({ k: "annahme", t: h.t + " – " + h.urteil + (h.fuer.length ? ". Dafür: " + h.fuer.join(" ") : "") + (h.gegen.length ? " Dagegen: " + h.gegen.join(" ") : "") });
   if (typeof zusammenhaenge === "function") for (const z of zusammenhaenge(S).filter((z) => z.ziel === key || z.quelle === key).slice(0, 2)) B.push({ k: "hinweis", t: z.text });
   if (U.fehlt.length) B.push({ k: "hinweis", t: "Für ein sichereres Urteil fehlt: " + U.fehlt.slice(0, 3).join("; ") + "." });
@@ -778,6 +795,13 @@ async function localAnswer(chat, text) {
     } else if (k === "kennzahlen") {
       head("Kennzahlen");
       blocks.push(...TOOLS.kennzahlen.run());
+      // ab 2.53: Widersprüche in Gesamtzahlen offen nennen; Registrierungen nie mit Meetup- oder Forms-Anmeldungen vermischen
+      if (typeof kennzahlBewertung === "function")
+        for (const m of S.metrics.filter((x) => typeof AN_BESTAND !== "undefined" && AN_BESTAND.includes(x.key) && cur(x))) {
+          const w = kennzahlBewertung(m);
+          if (w.widerspruch) blocks.push({ k: "hinweis", t: "WIDERSPRUCH bei " + m.name + ": " + w.widerspruch });
+        }
+      if (/registr|neue nutzer/i.test(text) && !S.metrics.some((m) => ["reg_week", "reg_total"].includes(m.key) && cur(m))) blocks.push({ k: "hinweis", t: "Für Registrierungen in der neuen App liegt kein Wert vor (keine Daten, nicht 0). Meetup-Anmeldungen und frühere Forms-Anmeldungen sind keine Registrierungen der neuen App und werden nicht als solche gezählt." });
       // ab 2.52: „Warum …?“ – konkurrierende Erklärungen mit Belegen dafür/dagegen statt nur Zahlen
       if (/\b(warum|wieso|weshalb|ursache|woran liegt)\b/i.test(text) && typeof ursachenAnalyse === "function") blocks.push(...chatUrsachen(text));
     } else if (k === "probleme") {
