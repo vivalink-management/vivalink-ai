@@ -1,0 +1,61 @@
+# Geschützte Bereitstellung des Hintergrund-Agenten „vivalink-agent“ (ab Agent 1.16.0) – VORBEREITET, NICHT AKTIVIERT.
+# - Wirksam erst, wenn der Gründer das Environment „agent-bereitstellung“ (Pflicht-Freigabe, nur Zweig main) und darin das
+#   Secret CLOUDFLARE_AGENT_API_TOKEN anlegt (Anleitung: docs/AGENT-BEREITSTELLUNG.md). Ohne Secret bricht das Skript vor
+#   jedem Cloudflare-Aufruf ab.
+# - Nur manueller Start, nur vom Zweig main, nur im Environment „agent-bereitstellung“; das Token liegt ausschließlich als
+#   Environment-Secret vor und wird nur als Umgebungsvariable an Node und wrangler übergeben.
+# - Ablauf (scripts/agent-bereitstellung.mjs): Konfiguration prüfen → Token-Berechtigungen prüfen (nur vivalink-agent) →
+#   vorherige Version festhalten → Bindungen (D1) und Zeitplan abgleichen → neue Version hochladen (noch nicht aktiv) →
+#   aktivieren → Gesundheitsprüfung (/v1/agent/health, Version) → bei Fehler automatische Rückkehr.
+# - Modus „probe“: nur Prüfungen und Bündel-Test, nichts wird hochgeladen oder aktiviert. Erster Lauf immer „probe“.
+name: Hintergrund-Agent bereitstellen (geschützt)
+
+on:
+  workflow_dispatch:
+    inputs:
+      modus:
+        description: "probe = nur prüfen (nichts hochladen) · bereitstellen = hochladen, aktivieren, prüfen, bei Fehler zurück"
+        required: true
+        default: "probe"
+        type: choice
+        options: [probe, bereitstellen]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-bereitstellung
+  cancel-in-progress: false
+
+jobs:
+  bereitstellen:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: agent-bereitstellung
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Browser für die Tests installieren (Chromium, mit Zeitgrenze)
+        timeout-minutes: 10
+        run: |
+          printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' | sudo tee /etc/apt/apt.conf.d/80-vl-netz
+          npx playwright install --with-deps chromium
+      - name: Prüfungen ohne Zugang (Syntax, Bereitstellungssperre, Tests des Agenten und dieses Ablaufs)
+        run: |
+          npm run check:syntax
+          npm run check:deploy
+          npx playwright test --project=node agent-
+          npx playwright test tests/agent-bereitstellung.spec.mjs --project=chromium-desktop
+      - name: Bereitstellung (${{ inputs.modus }})
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_AGENT_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ vars.CF_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          if [ -n "$CF_ACCOUNT_ID" ]; then echo "::add-mask::$CF_ACCOUNT_ID"; fi
+          if [ "${{ inputs.modus }}" = "bereitstellen" ]; then node scripts/agent-bereitstellung.mjs; else node scripts/agent-bereitstellung.mjs --probe; fi
