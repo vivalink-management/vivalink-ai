@@ -4,5 +4,11 @@
   "komponente": "Finanzen, CSV-Kontoauszug",
   "beschreibung": "Nach dem Einlesen eines CSV-Kontoauszugs (Mehr › Finanzen › CSV) stimmt die Art der übernommenen Buchungen nicht. Datum, Betrag und Text sind richtig, die Kategorie passt aber nicht zum Vorgang.",
   "erwartet": "Gutschrift mit positivem Betrag (z. B. 245,50 von Stripe) wird als Einnahme mit Kategorie Meetup-Tickets übernommen; Lastschrift mit negativem Betrag (z. B. -120,00 Raummiete) als Ausgabe.",
-  "tatsaechlich": "Gutschrift 245,50 erscheint als Ausgabe (Sonstige Ausgaben), Lastschrift -120,00 als Einnahme (Sonstige Einnahmen)."
+  "tatsaechlich": "Gutschrift 245,50 erscheint als Ausgabe (Sonstige Ausgaben), Lastschrift -120,00 als Einnahme (Sonstige Einnahmen).",
+  "abnahme": [
+    {
+      "datei": "tests/finanzen.spec.mjs",
+      "titel": "CSV-Kontoauszug: nur auf dem Gerät"
+    }
+  ]
 }

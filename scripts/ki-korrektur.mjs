@@ -15,7 +15,7 @@
        [--tests tests/a.spec.mjs,tests/b.spec.mjs]                       gezielte Tests (sonst nur Syntax- und Datenschutzprüfung)
 */
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync, mkdtempSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdtempSync, existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -295,7 +295,7 @@ export function gegentest(cwd, diffText, regression, { testZeitMs = 6 * 60e3, pw
   }
 }
 
-export function anwendenIn(cwd, diffText, tests = [], { testZeitMs = 12 * 60e3, diffDatei, pwConfig, regression = [] } = {}) {
+export function anwendenIn(cwd, diffText, tests = [], { testZeitMs = 12 * 60e3, diffDatei, pwConfig, regression = [], abnahme = [] } = {}) {
   let gt = null;
   // Gegentest nur, wenn der Vorschlag Programmcode ändert (bei reinen Test-/Dokumentationsänderungen gibt es nichts,
   // was ohne Korrektur fehlen könnte)
@@ -318,6 +318,9 @@ export function anwendenIn(cwd, diffText, tests = [], { testZeitMs = 12 * 60e3, 
   schritt("Datenschutzprüfung (keine Geheimnisse, keine personenbezogenen Daten)", sen.ok, sen.ok ? "" : sen.out.slice(-300));
   let ausgabe = (syn.ok ? "" : syn.out) + (sen.ok ? "" : sen.out);
   const ergebnisse = [];
+  // ab 2.53: die neuen Regressionstests laufen immer auch MIT der Korrektur (vorher nur ohne, im Gegentest) – vorne,
+  // damit die Grenze von 6 Dateien sie nie verdrängt
+  if (tests.length || regression.length) tests = [...new Set([...regression.map((r) => r.datei), ...tests])].slice(0, 6);
   if (tests.length && syn.ok && sen.ok) {
     const t = sh("npx", ["playwright", "test", ...tests, ...(pwConfig ? ["--config", pwConfig] : []), "--project=node", "--project=chromium-iphone", "--reporter=line"], { cwd, env: { ...env, PW_EIGENER_SERVER: "1" }, timeout: testZeitMs });
     const zahlen = (t.out.match(/\d+ (passed|failed|flaky|skipped)[^\n]*/g) || []).join(", ");
@@ -326,7 +329,44 @@ export function anwendenIn(cwd, diffText, tests = [], { testZeitMs = 12 * 60e3, 
     ergebnisse.push({ tests, ok: t.ok, zahlen, ...(portBelegt ? { portBelegt: true } : {}) });
     if (!t.ok) ausgabe += testAusgabeKern(t.out);
   }
+  // ab 2.53: fachliche Ergebnisprüfung – feste Abnahmetests der Übung (für die KI unsichtbar, von ihr nicht wählbar).
+  // Sie laufen in der unveränderten Fassung aus dem Ausgangsstand (HEAD): ein Vorschlag, der den Abnahmetest selbst
+  // ändert oder abschwächt, ändert das Urteil nicht.
+  if (abnahme.length) {
+    const a = syn.ok && sen.ok ? abnahmeTesten(cwd, abnahme, { testZeitMs, pwConfig, env }) : { ok: false, zahlen: "", grund: "nicht ausgeführt (Syntax- oder Datenschutzprüfung gescheitert)" };
+    schritt("Fachliche Ergebnisprüfung (Abnahmetest der Übung)", a.ok, a.ok ? a.zahlen : a.grund + (a.zahlen ? " (" + a.zahlen + ")" : ""));
+    if (a.portBelegt) ergebnisse.push({ tests: [], ok: false, zahlen: "", portBelegt: true });
+    if (!a.ok && a.out) ausgabe += testAusgabeKern(a.out);
+  }
   return { ok: S.every((x) => x[1]), schritte: S, pruefung: p, tests: ergebnisse, ausgabe: ausgabe.slice(-6000) };
+}
+
+/* Abnahmetests einer Übung: [{datei, titel}] – nur bestehende Testdateien, in der Fassung aus HEAD. Bestanden nur, wenn
+   mindestens ein Test lief und keiner scheiterte. Die Fassung des Vorschlags wird danach wiederhergestellt. */
+export const abnahmeGueltig = (L) => (Array.isArray(L) ? L : []).filter((x) => x && /^tests\/[\w.-]+\.spec\.mjs$/.test(x.datei) && typeof x.titel === "string" && x.titel.length >= 3 && x.titel.length <= 160).slice(0, 4);
+export function abnahmeTesten(cwd, abnahme, { testZeitMs = 6 * 60e3, pwConfig, env = umgebungOhneZugang() } = {}) {
+  const L = abnahmeGueltig(abnahme);
+  if (!L.length) return { ok: false, grund: "keine gültigen Abnahmetests", zahlen: "" };
+  const dateien = [...new Set(L.map((x) => x.datei))];
+  const vorher = new Map();
+  for (const d of dateien) {
+    const h = sh("git", ["show", "HEAD:" + d], { cwd });
+    if (!h.ok) return { ok: false, grund: "Abnahmetest im Ausgangsstand nicht vorhanden: " + d, zahlen: "" };
+    const f = join(cwd, d);
+    vorher.set(f, existsSync(f) ? readFileSync(f) : null);
+    writeFileSync(f, h.out);
+  }
+  try {
+    const g = L.map((x) => reEsc(x.titel)).join("|");
+    const t = sh("npx", ["playwright", "test", ...dateien, "-g", g, ...(pwConfig ? ["--config", pwConfig] : []), "--project=node", "--project=chromium-iphone", "--reporter=line"], { cwd, env: { ...env, PW_EIGENER_SERVER: "1" }, timeout: testZeitMs });
+    const zahlen = (t.out.match(/\d+ (passed|failed|flaky|skipped)[^\n]*/g) || []).join(", ");
+    if (!t.ok && /is already used/.test(t.out)) return { ok: false, portBelegt: true, grund: "nicht ausgeführt: Testserver-Port belegt", zahlen, out: "" };
+    const lief = /\d+ passed/.test(t.out);
+    const ok = t.ok && lief && !/\d+ (failed|flaky)/.test(t.out);
+    return { ok, grund: ok ? "" : /\d+ (failed|flaky)/.test(t.out) ? "Abnahmetest scheitert – das erwartete Verhalten ist nicht hergestellt" : /No tests found/i.test(t.out) || !lief ? "Abnahmetest nicht gefunden" : "Abnahmetest fehlgeschlagen oder Zeitgrenze", zahlen, out: ok ? "" : t.out };
+  } finally {
+    for (const [f, inhalt] of vorher) inhalt === null ? rmSync(f, { force: true }) : writeFileSync(f, inhalt);
+  }
 }
 
 const istCli = process.argv[1] && import.meta.url === new URL("file://" + process.argv[1]).href;
