@@ -1,5 +1,22 @@
 # Änderungsprotokoll
 
+## 2.53.0 (18.12.2026, vorbereitet) – Bearbeitungsstand je Problem, Agent-Vorbericht in der App, fachliche Ergebnisprüfung der KI-Korrektur, Szenarien, Modellwahl
+
+Keine neuen Kosten, keine neuen Datenempfänger, keine neuen Berechtigungen, kein neues Datenformat (`SCHEMA` bleibt 8).
+Keine Änderung an den Workern (Agent bleibt 1.16.0, KI-Worker 1.5.0). `KI_KORREKTUR_AUTO` bleibt aus. Veröffentlichung nur nach Freigabe.
+
+- **Bearbeitungsstand je Problem** (`js/fortschritt.js`, neu): Stufe (neu, in Bearbeitung, wartet auf dich, Prüfung fällig, wiederkehrend, erledigt), was erledigt ist, was fehlt, wer handelt, was unwirksam war, nächste Prüfung – im Arbeitspaket sichtbar.
+  - Wiederkehrende Probleme: Nach 2 Wochen ohne Umsetzung keine identische Empfehlung mehr, sondern die nächste Option oder die Frage nach dem Hindernis. Gespeichert wird nur ein kleiner Merker im bestehenden, verschlüsselten Feld.
+- **Wochen-Vorbericht des Agenten in der App:** Karte auf der Startseite beim Öffnen (solange ungelesen, höchstens 8 Tage alt), Fenster mit jedem Punkt im Abgleich mit dem heutigen Stand (offen, schon im Arbeitspaket, inzwischen erledigt, besser/schlechter). Kein neuer Menüpunkt, keine Doppelung mit Paketen; Wächter-Hinweise werden dem passenden Paket zugeordnet. Der Agent sieht weiterhin nur die freigegebene Zusammenfassung; Titel ergänzt nur die App auf dem Gerät.
+- **Entlastung:** Vorbericht zählt einmal als „vorbereitet“, nie als „erledigt“.
+- **KI-Korrektur – fachliche Ergebnisprüfung** (`scripts/ki-korrektur.mjs`, `scripts/ki-reparatur.mjs`): Jede Übung hat einen Abnahmetest, der im vertrauenswürdigen Schritt geladen und in der unveränderten Fassung aus dem Repository ausgeführt wird. Ohne bestandene Abnahme kein Erfolg; Regressionstests laufen immer mit der Korrektur. Gegentests (`tests/ki-abnahme-253.spec.mjs`): falsche Korrekturen, geschwächte Tests und manipulierte Arbeitskopien werden abgelehnt, die richtige Korrektur angenommen.
+- **Modellwahl** (`docs/KI-MODELLWAHL.md`): Korrekturläufe bevorzugen gpt-oss-120b (auch geplante Läufe); Festlegung je Aufgabenart mit gemessenen Daten und Kennzeichnung unzureichender Daten.
+- **Szenarien** (`tests/szenarien-253.spec.mjs`, 9 Fälle): Der Chat prüft die Annahme einer Frage („warum sinkt …?“) gegen die Daten; kein Trend aus kleinen Schwankungen; sinkende Gesamtzahlen werden als Widerspruch gemeldet; fehlende Werte sind keine 0; Registrierungen der neuen App sind getrennt von Meetup- und früheren Forms-Anmeldungen (werden nie als Registrierungen gezählt); „Mögliche Ursachen: undefined“ behoben.
+- **Gedächtnis:** Einträge, deren angekündigte Termine mehr als 7 Tage vorbei sind, gelten als „vielleicht veraltet“ (nur Hinweis in der bestehenden Pflegekarte und für die KI, keine Änderung).
+- **Agent-Bereitstellung ohne Claude:** Ein Token nur für den einzelnen Worker `vivalink-agent` ist möglich und angeleitet (`docs/AGENT-BEREITSTELLUNG.md`); nichts angelegt, nichts aktiviert.
+- **VL Test ohne Claude:** sicheres Abgleichskript `scripts/vl-test-sync.mjs` (kein pauschales Löschen, Zielprüfung, Symbole geschützt) und Anleitung `docs/VL-TEST-OHNE-CLAUDE.md`; Workflow-Vorlage inaktiv.
+- **Tests:** Layoutprüfung für den Vorbericht; Testserver-Port über `PW_PORT` wählbar.
+
 ## 2.52.0 (18.12.2026) – Kennzahlen richtig bewerten, Ursachen mit Belegarten, fertige Arbeitsergebnisse, Entlastung nach Kategorien, Agent 1.16.0 (vorbereitet)
 
 Keine neuen Kosten, keine neuen Datenempfänger, keine neuen Berechtigungen, kein neues Datenformat (`SCHEMA` bleibt 8).
