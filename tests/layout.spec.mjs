@@ -166,6 +166,13 @@ for (const small of [false, 375, 320]) {
       await page.evaluate(() => document.querySelectorAll("#sheet details.ap").forEach((x) => (x.open = true)));
       await expect(page.locator("#sheet .ap").first()).toBeVisible();
       await chk("Arbeitspakete", "#sheet");
+      // ab 2.52: fertiges Arbeitsergebnis (Textfeld + Kopieren) und Entlastungskarte (7 Tage)
+      await expect(page.locator("#sheet .ap-ergebnis").first()).toBeAttached();
+      await page.locator("#sheet .ap-ergebnis").first().scrollIntoViewIfNeeded();
+      await chk("Arbeitspakete/Ergebnis", "#sheet");
+      await expect(page.locator("#apEntlastung")).toBeAttached();
+      await page.locator("#apEntlastung").scrollIntoViewIfNeeded();
+      await chk("Arbeitspakete/Entlastung", "#sheet");
       await page.locator("#sheet > div").evaluate((d) => (d.scrollTop = d.scrollHeight));
       await chk("Arbeitspakete unten", "#sheet");
       await page.click('#sheet button[data-a="close"]');

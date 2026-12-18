@@ -1,5 +1,34 @@
 # Änderungsprotokoll
 
+## 2.52.0 (18.12.2026) – Kennzahlen richtig bewerten, Ursachen mit Belegarten, fertige Arbeitsergebnisse, Entlastung nach Kategorien, Agent 1.16.0 (vorbereitet)
+
+Keine neuen Kosten, keine neuen Datenempfänger, keine neuen Berechtigungen, kein neues Datenformat (`SCHEMA` bleibt 8).
+`KI_KORREKTUR_AUTO` bleibt aus. Veröffentlichung, Agent-Bereitstellung und Aktivierung des neuen Bereitstellungsablaufs nur nach Freigabe.
+
+- **Kennzahlbewertung** (`js/analyse.js`, neu): Ist, Ziel, Abweichung, Serie, 7/30 Tage, Steigung, 14-Tage-Fortschreibung (keine Vorhersage), Datenqualität, Dringlichkeit 0–5.
+  - Fehlender Wert oder fehlendes Ziel zählt nie als 0 und nie als Rückgang („unbekannt“).
+  - Das Lagebild meldet nicht mehr „in Ordnung“, wenn eine Kennzahl weit unter dem Ziel liegt und sinkt.
+- **Zusammenhänge und Ursachen:** Wochenänderungen vorgelagerter Kennzahlen (Pearson, mindestens 5 gemeinsame Wochen), immer als „statistischer Zusammenhang, kein Ursachenbeweis“.
+  - Sieben Erklärungen (Reichweite, Marketingpause, Meetup-Angebot, Anmeldeweg, Saison, Ziel zu hoch, Messung) mit Dafür, Dagegen, Fehlt und Urteil.
+  - Kennzeichnung Fakt / Schlussfolgerung / Annahme / Prognose; keine allgemeinen Instagram-Maßnahmen mehr.
+- **PRUEFUNG-2.51 behoben:**
+  - doppelte Pakete je Kennzahl zusammengeführt (ohne Informationsverlust)
+  - „seit N Messungen“ aus den echten Werten
+  - Recherche je Art nur einmal
+  - „fehlend“ im Wochenbericht ohne Dubletten
+  - nahe Entscheidungsfristen vorn (Begründung „Warum diese Rangfolge“)
+  - vorhandene Ort-Aufgabe wird verknüpft statt neu vorgeschlagen
+  - Vorabprüfung vor dem Meetup, getrennt von der Wirkungsprüfung danach
+- **Fertige Arbeitsergebnisse je Paket** (Analyse mit Maßnahmenplan, Entscheidungsvorlage, Ort-Briefing, Plan) zum Kopieren; die App erfindet keine Zahlen.
+- **Entlastung (7 Tage)** getrennt nach erkannt, vorgeschlagen, vorbereitet, erledigt, technische Routine, Tests, Eingriffe und nachgewiesene Wirkung; Zeitersparnis nur aus „erledigt“, keine Doppelzählung.
+- **Chat:** „Warum …?“ zu Kennzahlen beantwortet Ursachen, Prognose, Zusammenhänge und fehlende Angaben.
+- **Agent 1.16.0** (vorbereitet, nicht bereitgestellt): Vorbericht, Fristenwächter, Maßnahmen-Rückblick, Meetup-Vorlauf, Marketing-Lücke, veraltete Kennzahlen.
+- **Geschützter Bereitstellungsablauf für den Agenten** (`.github/workflows/agent-bereitstellung.yml`), vorbereitet und nicht aktiviert:
+  - Environment und Secret legt nur der Gründer an
+  - Ablauf: Probe, Token-Prüfung, Hochladen, Aktivieren, Gesundheitsprüfung, automatische Rückkehr
+- **Testkorrektur:** `tests/ki-ablauf.spec.mjs` funktioniert auch mit einer vom Original abweichenden, gleichwertigen KI-Korrektur.
+  - Das war der Grund, warum der richtige Vorschlag am 18.12.2026 abgelehnt wurde.
+
 ## 2.51.0 (17.12.2026) – KI-Worker 1.5.0 (vorbereitet): Kontingent richtig zählen, alternative Korrekturverfahren, neutrale Formatprobe, Pakete mit Kreislauf und Lernen
 
 Keine neuen Kosten, keine neuen Datenempfänger, keine neuen Berechtigungen, kein neues Datenformat (`SCHEMA` bleibt 8).

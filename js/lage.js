@@ -89,14 +89,21 @@ function lageBereiche(T = S, t = today(), now = Date.now()) {
     add("dec", "Entscheidungen", f || D.some((d) => d.status === "offen" && lageAgo(d.erstellt, t) > 14) ? "warn" : D.length ? "ok" : "leer", D.length ? o + " offen" + (f ? ", " + f + " auszuwerten" : "") : "noch keine erfasst", "dec");
   }
   // Kennzahlen: Verwaltung (falls eingerichtet), sonst eigene Einträge
+  // ab 2.52: nicht nur die Aktualität, sondern auch der Inhalt (Ist, Ziel, Entwicklung) bestimmt den Zustand
   const K = typeof KPI_STATE !== "undefined" ? KPI_STATE : null;
+  const KL = typeof kennzahlenLage === "function" ? kennzahlenLage(T, t) : null;
+  const RANG = { leer: 0, ok: 1, warn: 2, bad: 3 };
+  const kpiAdd = (st, detail, ziel) => {
+    const inhalt = KL && KL.st !== "leer" && RANG[KL.st] > RANG[st === "leer" ? "ok" : st] ? KL.st : st;
+    add("kpi", "Kennzahlen", inhalt, (KL && KL.text && KL.st !== "ok" ? KL.text + " · " : "") + detail, ziel);
+  };
   if (K && K.revoked) add("kpi", "Kennzahlen", "bad", "Zugang zur Verwaltung widerrufen", "kpi");
   else if (K && K.last) {
     const h = Math.round((now - K.last) / 36e5);
-    add("kpi", "Kennzahlen", K.fails || h > 48 ? "warn" : "ok", "Verwaltung: zuletzt vor " + (h < 1 ? "unter 1 Std." : h < 48 ? h + " Std." : Math.round(h / 24) + " Tagen") + (K.fails ? ", " + pl(K.fails, "Fehlversuch", "Fehlversuche") : ""), "kpi");
+    kpiAdd(K.fails || h > 48 ? "warn" : "ok", "Verwaltung: zuletzt vor " + (h < 1 ? "unter 1 Std." : h < 48 ? h + " Std." : Math.round(h / 24) + " Tagen") + (K.fails ? ", " + pl(K.fails, "Fehlversuch", "Fehlversuche") : ""), "kpi");
   } else {
     const last = (T.metrics || []).flatMap((m) => (m.entries || []).filter((e) => !e.deleted).map((e) => e.date)).sort().pop();
-    add("kpi", "Kennzahlen", !last ? "leer" : lageAgo(last, t) > 14 ? "warn" : "ok", last ? "letzter eigener Wert vom " + fmt(last) : "noch keine Werte", "tab:metrics");
+    kpiAdd(!last ? "leer" : lageAgo(last, t) > 14 ? "warn" : "ok", last ? "letzter eigener Wert vom " + fmt(last) : "noch keine Werte", "tab:metrics");
   }
   // Instagram
   if (T.studio && typeof livePosts === "function") {

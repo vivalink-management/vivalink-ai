@@ -1,0 +1,252 @@
+/* ab Agent 1.16.0: Arbeit bei ausgeschalteten Geräten (Plan docs/PRUEFUNG-2.51.md §2) – Wochen-Vorbericht und Wächter.
+
+   AUSSCHLIESSLICH aus den Feldern der freigegebenen Zusammenfassung v2 (server/zusammenfassung.mjs: phase, ziele,
+   schwerpunkte, aufgaben je Kategorie, fristen (Kategorie, Datum, Priorität), zaehler, kennzahlen inkl. trend, marketing,
+   massnahmen (Anzahlen), meetup (Datum, ob ein Ort feststeht), aktualitaet). Keine neuen Datenfelder, keine Titel, keine
+   freien Texte, keine Beträge, kein Schlüssel, keine neuen Empfänger. Alle Texte hier sind feste Vorlagen, in die nur
+   Kategorien, Zahlen und Daten eingesetzt werden. Die App ergänzt Titel lokal.
+
+   Was entsteht
+   - Wochen-Vorbericht (gespeichert im Agenten, abrufbar über die Auftragsübersicht als Feld „vorbericht“): Tempo,
+     Fristen-Ballung, Trendwarnung, Stand der Maßnahmen, Marketing-Lücke, Meetup ohne Ort, Datenaktualität. Jede Aussage
+     ist gekennzeichnet: „fakt“ (steht so in der Zusammenfassung), „schluss“ (Regel des Agenten), „prognose“ (Fortschreibung,
+     unsicher). Höchstens einmal je Kalenderwoche neu – kein tägliches Neuschreiben ohne neue Information (keine
+     Scheinaktivität; zählt nicht als erledigte Arbeit).
+   - Eingangshinweise (nur Aktion „hinweis“ – Vorbereitung ohne Außenwirkung):
+       Fristenwächter (Priorität „hoch“, in ≤ 2 Tagen oder überfällig) – ein Hinweis je (Kategorie, Datum), nie ein zweiter;
+       Marketing-Lücke (keine geplanten Entwürfe bei Ziel Anmeldungen/Meetup-Teilnahme) – mit Optionen;
+       Kennzahlen veraltet (Stand älter als 3 Tage).
+     Jeder Hinweis erledigt sich selbst, sobald die Ursache nicht mehr in der Zusammenfassung steht. Bei fehlender oder
+     veralteter Zusammenfassung wird nichts angelegt und nichts geschlossen (Zustand unbekannt). */
+import { pruefsumme } from "./zusammenfassung.mjs";
+
+export const VORBERICHT = Object.freeze({
+  version: 1,
+  schluessel: "vorbericht:letzter",
+  aufbewahrungMs: 21 * 864e5,
+  veraltetTage: 3, // wie ZF_MAX_ALTER: älter als 3 Tage → veraltet
+  ballungTage: 7,
+  ballungAb: 3, // ab so vielen Fristen an einem Tag bzw. „hoch“ in 7 Tagen → Ballung
+  fristWaechterTage: 2,
+  meetupVorlaufTage: 14,
+  marketingZiele: Object.freeze(["anmeldungen", "meetup_teilnahme"]),
+  hinweiseJeLauf: 6,
+  merkerMs: 30 * 864e5, // so lange gilt ein gemeldeter Zustand als gemeldet (danach höchstens eine Erinnerung)
+});
+export const AUSSAGE_ARTEN = Object.freeze(["fakt", "schluss", "prognose"]);
+const KENNZAHL_NAME = Object.freeze({ registrierungenEcht: "echte Registrierungen", aktiveNutzer: "aktive Nutzer", meetupAnmeldungen: "Meetup-Anmeldungen" });
+
+/* ISO-Kalenderwoche (Montag–Sonntag, UTC) eines Datums JJJJ-MM-TT → „JJJJ-Www“ */
+export function kalenderwoche(heute) {
+  const d = new Date(heute + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() + 3 - ((d.getUTCDay() + 6) % 7)); // Donnerstag derselben Woche bestimmt das Jahr
+  const jahr = d.getUTCFullYear();
+  const w1 = new Date(Date.UTC(jahr, 0, 4, 12));
+  w1.setUTCDate(w1.getUTCDate() + 3 - ((w1.getUTCDay() + 6) % 7));
+  return jahr + "-W" + String(1 + Math.round((d - w1) / (7 * 864e5))).padStart(2, "0");
+}
+const tageBis = (datum, heute) => Math.round((Date.parse(datum + "T12:00:00Z") - Date.parse(heute + "T12:00:00Z")) / 864e5);
+
+/* Prüfsumme nur über die inhaltlichen Felder (ohne Erstellzeit, Epoche, Prüfsumme, Ortsname) */
+export function vorberichtEingabe(z) {
+  const { phase, ziele, schwerpunkte, aufgaben, fristen, zaehler, kennzahlen, marketing, massnahmen, meetup, aktualitaet } = z || {};
+  return pruefsumme(JSON.stringify({ phase, ziele, schwerpunkte, aufgaben, fristen, zaehler, kennzahlen, marketing, massnahmen, meetup: meetup || null, aktualitaet }));
+}
+
+/* Reine Berechnung des Vorberichts (keine Speicherung). null bei fehlender oder veralteter Zusammenfassung. */
+export function wochenVorbericht(z, heute, now = Date.now()) {
+  if (!z || z.veraltet) return null;
+  const A = [];
+  const sag = (art, thema, t) => A.push({ art, thema, t });
+  const fr = (z.fristen || []).map((f) => ({ ...f, tage: tageBis(f.datum, heute) }));
+  const zl = z.zaehler || {};
+
+  // Tempo: fällig in 7 Tagen gegenüber offen/überfällig
+  const faellig7 = fr.filter((f) => f.tage >= 0 && f.tage <= 7).length;
+  const offen = zl.aufgabenOffen || 0,
+    ueberfaellig = zl.aufgabenUeberfaellig || 0;
+  const einschaetzung = ueberfaellig >= 3 || (ueberfaellig >= 1 && faellig7 >= 3) ? "kritisch" : ueberfaellig >= 1 || faellig7 >= 5 ? "angespannt" : "im_plan";
+  const tempo = { faellig7, offen, ueberfaellig, einschaetzung };
+  sag("fakt", "tempo", faellig7 + " Frist(en) in den nächsten 7 Tagen, " + offen + " offene und " + ueberfaellig + " überfällige Aufgabe(n).");
+  sag("schluss", "tempo", "Tempo: " + { kritisch: "kritisch", angespannt: "angespannt", im_plan: "im Plan" }[einschaetzung] + " (Regel: kritisch ab 3 überfälligen oder überfällige Aufgaben bei mindestens 3 Fristen in 7 Tagen; angespannt ab 1 überfälligen oder 5 Fristen in 7 Tagen).");
+  if (ueberfaellig + faellig7 > 0) sag("prognose", "tempo", "Werden die Fristen der nächsten 7 Tage nicht rechtzeitig erledigt, sind in einer Woche bis zu " + (ueberfaellig + faellig7) + " Aufgabe(n) überfällig (Obergrenze aus den Fristen, keine Vorhersage).");
+
+  // Fristen-Ballung: Tage mit mehreren Fristen, „hoch“ in 7 Tagen
+  const jeTag = {};
+  for (const f of fr) if (f.tage >= 0 && f.tage <= VORBERICHT.ballungTage) (jeTag[f.datum] = jeTag[f.datum] || []).push(f);
+  const ballung = Object.entries(jeTag)
+    .filter(([, L]) => L.length >= 2)
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([datum, L]) => ({ datum, n: L.length, hoch: L.filter((f) => f.prioritaet === "hoch").length, kategorien: [...new Set(L.map((f) => f.kategorie))].sort() }));
+  const hoch7 = fr.filter((f) => f.prioritaet === "hoch" && f.tage >= 0 && f.tage <= 7).length;
+  for (const b of ballung) sag("fakt", "fristen", b.n + " Fristen am " + b.datum + " (" + b.kategorien.join(", ") + ")" + (b.hoch ? ", davon " + b.hoch + " mit Priorität hoch" : "") + ".");
+  const geballt = hoch7 >= VORBERICHT.ballungAb || ballung.some((b) => b.n >= VORBERICHT.ballungAb);
+  if (geballt) sag("schluss", "fristen", "Fristen-Ballung: " + hoch7 + " Frist(en) mit Priorität hoch in 7 Tagen" + (ballung.length ? ", höchstens " + Math.max(...ballung.map((b) => b.n)) + " an einem Tag" : "") + " – Termine entzerren oder vorziehen prüfen.");
+
+  // Trend: die Zusammenfassung v2 enthält einen gemeinsamen Trend für alle Kennzahlen (kein Trend je Kennzahl)
+  const kz = z.kennzahlen || {};
+  const werte = Object.fromEntries(Object.keys(KENNZAHL_NAME).map((k) => [k, kz[k] ?? null]));
+  const bekannt = Object.entries(werte).filter(([, v]) => v != null);
+  const trend = { richtung: kz.trend || "unbekannt", stand: kz.stand || null, werte, warnungen: [] };
+  sag("fakt", "trend", "Kennzahlen" + (trend.stand ? " (Stand " + trend.stand + ")" : "") + ": " + (bekannt.length ? bekannt.map(([k, v]) => KENNZAHL_NAME[k] + " " + v).join(", ") : "keine bestätigten Werte") + "; Trend " + trend.richtung + ".");
+  if (trend.richtung === "fallend") {
+    trend.warnungen = bekannt.map(([k, v]) => ({ kennzahl: k, wert: v }));
+    for (const w of trend.warnungen) sag("schluss", "trend", "Trendwarnung: " + KENNZAHL_NAME[w.kennzahl] + " (" + w.wert + ") im fallenden Gesamttrend – Ursache in der App prüfen.");
+    sag("prognose", "trend", "Bleibt der Trend fallend, sinken die Kennzahlen weiter; die Größe ist unbekannt (kein Verlauf auf dem Server).");
+  }
+
+  // Maßnahmen
+  const m = { wirksam: 0, unwirksam: 0, offen: 0, ohneBewertung: 0, ...(z.massnahmen || {}) };
+  const massnahmen = { ...m, ueberpruefen: m.unwirksam >= 2 && m.unwirksam > m.wirksam };
+  sag("fakt", "massnahmen", "Maßnahmen: " + m.wirksam + " wirksam, " + m.unwirksam + " unwirksam, " + m.offen + " offen, " + m.ohneBewertung + " ohne Bewertung.");
+  if (massnahmen.ueberpruefen) sag("schluss", "massnahmen", "Mehr unwirksame als wirksame Maßnahmen – Vorgehen überprüfen statt wiederholen.");
+  if (m.ohneBewertung > 0) sag("schluss", "massnahmen", m.ohneBewertung + " Maßnahme(n) ohne Bewertung – Wirkung unbekannt, Bewertung in der App nachtragen.");
+
+  // Marketing-Lücke
+  const mk = z.marketing || {};
+  const marketing = { ziel: mk.ziel || "unbekannt", entwuerfeGeplant14: mk.entwuerfeGeplant14 ?? null, veroeffentlicht30: mk.veroeffentlicht30 ?? null, luecke: mk.entwuerfeGeplant14 === 0 && VORBERICHT.marketingZiele.includes(mk.ziel) };
+  sag("fakt", "marketing", "Marketing: Ziel " + marketing.ziel + ", " + (marketing.entwuerfeGeplant14 ?? "?") + " geplante Entwürfe (14 Tage), " + (marketing.veroeffentlicht30 ?? "?") + " veröffentlicht (30 Tage).");
+  if (marketing.luecke) sag("schluss", "marketing", "Marketing-Lücke: keine geplanten Entwürfe für die nächsten 14 Tage, obwohl das Ziel " + marketing.ziel + " ist.");
+
+  // Meetup
+  let meetup = null;
+  if (z.meetup) {
+    const t = tageBis(z.meetup.datum, heute);
+    meetup = { datum: z.meetup.datum, tage: t, ortBekannt: !!z.meetup.ortBekannt, ohneOrt: !z.meetup.ortBekannt && t >= 0 };
+    if (t < 0) sag("fakt", "meetup", "Das eingetragene Meetup-Datum " + z.meetup.datum + " liegt " + tageBis(heute, z.meetup.datum) + " Tag(e) zurück.");
+    else sag("fakt", "meetup", "Nächstes Meetup am " + z.meetup.datum + " (in " + t + " Tag(en)), Ort " + (meetup.ortBekannt ? "festgelegt" : "nicht festgelegt") + ".");
+    if (meetup.ohneOrt && t <= VORBERICHT.meetupVorlaufTage) sag("schluss", "meetup", "Meetup in " + t + " Tag(en) ohne Ort – Ort klären oder Termin verschieben.");
+  }
+
+  // Datenaktualität (älter als 3 Tage = veraltet)
+  const ak = z.aktualitaet || {};
+  const alter = (d) => (d ? tageBis(heute, d) : null); // heute − Stand (nie −0)
+  const aktualitaet = { kennzahlen: ak.kennzahlen || null, kennzahlenTage: alter(ak.kennzahlen), aufgaben: ak.aufgaben || null, aufgabenTage: alter(ak.aufgaben), veraltet: [] };
+  if (aktualitaet.kennzahlenTage != null && aktualitaet.kennzahlenTage > VORBERICHT.veraltetTage) aktualitaet.veraltet.push("kennzahlen");
+  if (aktualitaet.aufgabenTage != null && aktualitaet.aufgabenTage > VORBERICHT.veraltetTage) aktualitaet.veraltet.push("aufgaben");
+  sag("fakt", "aktualitaet", "Stand der Kennzahlen: " + (aktualitaet.kennzahlen || "unbekannt") + (aktualitaet.kennzahlenTage != null ? " (vor " + aktualitaet.kennzahlenTage + " Tag(en))" : "") + "; Stand der Aufgaben: " + (aktualitaet.aufgaben || "unbekannt") + ".");
+  if (aktualitaet.veraltet.length) sag("schluss", "aktualitaet", "Veraltet (älter als " + VORBERICHT.veraltetTage + " Tage): " + aktualitaet.veraltet.join(", ") + " – Aussagen dazu sind unsicher.");
+
+  return {
+    v: VORBERICHT.version,
+    woche: kalenderwoche(heute),
+    tag: heute,
+    erstellt: now,
+    eingabe: vorberichtEingabe(z),
+    zfErstellt: z.erstellt || null,
+    phase: z.phase,
+    tempo,
+    fristen: { hoch7, ballung, geballt },
+    trend,
+    massnahmen,
+    marketing,
+    meetup,
+    aktualitaet,
+    aussagen: A,
+    hinweis: "Nur Kategorien, Zahlen und Daten aus der freigegebenen Zusammenfassung – Titel ergänzt die App lokal. fakt = steht so in der Zusammenfassung, schluss = Regel des Agenten, prognose = unsichere Fortschreibung.",
+  };
+}
+
+/* Vorbericht höchstens einmal je Kalenderwoche neu speichern. Ändert sich die Eingabe innerhalb der Woche, wird das nur
+   vermerkt (neuereEingabe), nicht neu geschrieben. Ohne aktuelle Zusammenfassung: nichts. */
+export async function vorberichtLauf(c, st) {
+  if (!st.zf || st.zf.veraltet) return { neu: false, grund: "keine aktuelle Zusammenfassung" };
+  const woche = kalenderwoche(st.heute);
+  const eingabe = vorberichtEingabe(st.zf);
+  const alt = ((await c.store.getMeta(VORBERICHT.schluessel, c.now)) || {}).v || null;
+  if (alt && alt.woche === woche) {
+    if (alt.eingabe !== eingabe && !alt.neuereEingabe) await c.store.putMeta(VORBERICHT.schluessel, { ...alt, neuereEingabe: true }, c.now + VORBERICHT.aufbewahrungMs);
+    return { neu: false, grund: "diese Woche bereits erstellt", zustand: alt.woche + ":" + alt.eingabe };
+  }
+  const B = wochenVorbericht(st.zf, st.heute, c.now);
+  B.zustand = woche + ":" + eingabe;
+  B.vorwocheGleich = !!(alt && alt.eingabe === eingabe); // gleiche Eingabe wie in der Vorwoche → keine neue Information der App
+  await c.store.putMeta(VORBERICHT.schluessel, B, c.now + VORBERICHT.aufbewahrungMs);
+  if (c.protokoll) await c.protokoll({ art: "vorbericht", was: "Wochen-Vorbericht erstellt", grund: B.zustand });
+  return { neu: true, zustand: B.zustand, aussagen: B.aussagen.length };
+}
+
+/* ---------- Wächter: Eingangshinweise aus der Zusammenfassung ---------- */
+const optionenText = (opt) => (opt || []).map((o, i) => String.fromCharCode(65 + i) + ") " + o.name + " – " + o.vorgehen + " Aufwand " + o.aufwand + "; " + (o.kosten === "0 €" ? "0 € Kosten" : "Kosten " + o.kosten) + "; Risiko " + o.risiko + "; Wirkung: " + o.wirkung + ".").join("\n");
+const QUELLE_TXT = "Grundlage: freigegebene Zusammenfassung (nur Kategorie, Datum und Zahlen – keine Titel auf dem Server). Der Agent handelt nicht nach außen; Umsetzung nur durch dich in der App.";
+
+/* Hinweis höchstens einmal je Zustand: Merker „wache:gemeldet:<schlüssel>“ hält den gemeldeten Zustand fest. */
+async function melden(c, kit, idem, zustand, it) {
+  const mk = "wache:gemeldet:" + idem;
+  const m = ((await c.store.getMeta(mk, c.now)) || {}).v;
+  if (m && m.zustand === zustand) return { neu: false };
+  const r = await kit.createItem(c, { area: "management", sev: 1, action: { type: "hinweis" }, quelle: "agent", ...it, idem });
+  if (r.ok || r.dup) await c.store.putMeta(mk, { zustand, at: c.now }, c.now + VORBERICHT.merkerMs);
+  return { neu: !!r.ok, verboten: !!r.verboten };
+}
+async function schliessen(c, kit, idem, grund, mitMerker = false) {
+  if (mitMerker) await c.store.putMeta("wache:gemeldet:" + idem, null, c.now); // sofort abgelaufen: tritt die Ursache neu auf, wird wieder gemeldet
+  return kit.vorgangErledigen ? kit.vorgangErledigen(c, idem, grund) : false;
+}
+
+/* optionen: OPTIONEN.marketing_luecke aus agent-auftrag.mjs (vorhandene Struktur, keine erfundenen Fakten);
+   ohneMarketingHinweis: true, wenn der bestehende Befund „marketing_stillstand“ (oder seine Ursache) die Lücke abdeckt */
+export async function waechterLauf(c, st, kit, { optionen = [], ohneMarketingHinweis = false } = {}) {
+  const out = { fristen: 0, geschlossen: 0, marketing: 0, kennzahlen: 0 };
+  if (!st.zf || st.zf.veraltet || !kit || !kit.createItem) return { ...out, aus: true }; // Zustand unbekannt: nichts anlegen, nichts schließen
+  const z = st.zf,
+    heute = st.heute;
+  let n = 0;
+
+  // b) Fristenwächter: Priorität hoch, in ≤ 2 Tagen oder überfällig → ein Hinweis je (Kategorie, Datum)
+  const jetzt = new Map();
+  for (const f of z.fristen || []) {
+    const t = tageBis(f.datum, heute);
+    if (f.prioritaet !== "hoch" || t > VORBERICHT.fristWaechterTage) continue;
+    const k = "wache:frist:" + f.kategorie + ":" + f.datum;
+    const x = jetzt.get(k) || { kategorie: f.kategorie, datum: f.datum, tage: t, n: 0 };
+    x.n++;
+    jetzt.set(k, x);
+  }
+  for (const [idem, f] of jetzt) {
+    if (n >= VORBERICHT.hinweiseJeLauf) break;
+    const wann = f.tage < 0 ? "überfällig seit " + tageBis(heute, f.datum) + " Tag(en)" : f.tage === 0 ? "heute fällig" : "fällig in " + f.tage + " Tag(en)";
+    const r = await melden(c, kit, idem, f.datum, {
+      titel: "Frist mit Priorität hoch: Kategorie „" + f.kategorie + "“, " + f.datum + " – " + wann + (f.n > 1 ? " (" + f.n + " Fristen)" : ""),
+      detail: "Fristenwächter: " + f.n + " Frist(en) mit Priorität hoch in der Kategorie „" + f.kategorie + "“ am " + f.datum + " (" + wann + "). Welche Aufgabe gemeint ist, zeigt die App.\n\n" + QUELLE_TXT + " Erledigt sich, sobald die Frist nicht mehr in der Zusammenfassung steht.",
+      sev: 2,
+      due: Date.parse(f.datum + "T12:00:00Z"),
+    });
+    if (r.neu) (out.fristen++, n++);
+  }
+  for (const it of st.items || []) {
+    if (it.status !== "offen" || !/^wache:frist:/.test(it.idem || "") || jetzt.has(it.idem)) continue;
+    const [, , kat, datum] = it.idem.split(":");
+    const steht = (z.fristen || []).some((f) => f.kategorie === kat && f.datum === datum && f.prioritaet === "hoch");
+    if (!steht && (await schliessen(c, kit, it.idem, "Frist steht nicht mehr (mit Priorität hoch) in der Zusammenfassung – erledigt, verschoben oder abgelaufen"))) out.geschlossen++;
+  }
+
+  // e) Marketing-Lücke: keine geplanten Entwürfe (14 Tage) bei Ziel Anmeldungen oder Meetup-Teilnahme → Hinweis mit Optionen
+  const mk = z.marketing || {};
+  const luecke = mk.entwuerfeGeplant14 === 0 && VORBERICHT.marketingZiele.includes(mk.ziel) && !ohneMarketingHinweis;
+  if (luecke && n < VORBERICHT.hinweiseJeLauf) {
+    const r = await melden(c, kit, "wache:marketing_luecke", mk.ziel, {
+      titel: "Marketing-Lücke: keine geplanten Entwürfe in den nächsten 14 Tagen (Ziel: " + mk.ziel + ")",
+      detail: "Fakt: 0 geplante Entwürfe für 14 Tage, " + (mk.veroeffentlicht30 ?? "?") + " veröffentlichte Beiträge in 30 Tagen, Marketingziel „" + mk.ziel + "“.\nSchluss: Ohne geplante Beiträge fehlt dem Ziel in den nächsten zwei Wochen jede Marketingunterstützung.\n\nOptionen (allgemeine Vorgehensweisen, keine erfundenen Fakten):\n" + optionenText(optionen) + "\n\n" + QUELLE_TXT + " Die Entwürfe selbst entstehen in der App.",
+    });
+    if (r.neu) (out.marketing++, n++);
+  } else if (!luecke && (mk.entwuerfeGeplant14 > 0 || !VORBERICHT.marketingZiele.includes(mk.ziel))) {
+    if (await schliessen(c, kit, "wache:marketing_luecke", "Entwürfe geplant oder anderes Marketingziel", true)) out.geschlossen++;
+  }
+
+  // f) Kennzahlen veraltet (Stand älter als 3 Tage, obwohl die Zusammenfassung selbst aktuell ist)
+  const ak = (z.aktualitaet || {}).kennzahlen;
+  const alt = ak ? tageBis(heute, ak) : null;
+  if (alt != null && alt > VORBERICHT.veraltetTage) {
+    if (n < VORBERICHT.hinweiseJeLauf) {
+      const r = await melden(c, kit, "wache:kennzahlen_veraltet", ak, {
+        titel: "Kennzahlen veraltet: Stand " + ak + " (vor " + alt + " Tagen)",
+        detail: "Fakt: Der Stand der Kennzahlen in der Zusammenfassung ist " + ak + " (vor " + alt + " Tagen).\nSchluss: Trend- und Zielaussagen sind dadurch unsicher. In der App die Kennzahlen aktualisieren; die nächste Zusammenfassung erledigt diesen Hinweis.\n\n" + QUELLE_TXT,
+      });
+      if (r.neu) (out.kennzahlen++, n++);
+    }
+  } else if (alt != null) {
+    if (await schliessen(c, kit, "wache:kennzahlen_veraltet", "Kennzahlen wieder aktuell", true)) out.geschlossen++;
+  }
+  return out;
+}

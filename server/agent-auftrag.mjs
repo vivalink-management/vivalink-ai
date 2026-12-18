@@ -20,6 +20,7 @@
 import { messen, claudeGrund, messungLesen } from "./agent-messung.mjs";
 import { ortsprofil, ortsName, speicherZaehler, speicherCache, alsDaten, QUELLEN } from "./recherche.mjs";
 import { zfLesen, zfBefunde } from "./zusammenfassung.mjs";
+import { vorberichtLauf, waechterLauf, VORBERICHT } from "./agent-vorbericht.mjs";
 
 /* ---------- Auftragsmodell ---------- */
 export const AUFTRAG_STATUS = Object.freeze(["erkannt", "geplant", "freigegeben", "wartet_ausfuehrung", "in_bearbeitung", "wartet_info", "wartet_freigabe", "ausgefuehrt", "ueberprueft", "erfolgreich", "fehlgeschlagen", "abgebrochen", "nicht_mehr_noetig"]);
@@ -329,6 +330,12 @@ export const OPTIONEN = Object.freeze({
     O("wenige_starke", "Weniger, dafür gezielte Maßnahmen", "Unwirksame Maßnahmen beenden, eine bis zwei mit messbarer Wirkung fortsetzen.", "gering", "gering", "weniger Aufwand, klarere Wirkung"),
     O("messung", "Messung verbessern", "Für jede Maßnahme vorab eine Messgröße festlegen (z. B. Registrierungen pro Woche).", "gering", "gering", "Entscheidungen auf Grundlage von Daten"),
   ],
+  // ab 1.16.0: Marketing-Lücke (Wächter aus der Zusammenfassung, server/agent-vorbericht.mjs) – Entwürfe entstehen in der App
+  marketing_luecke: [
+    O("entwuerfe_app", "Entwürfe in der App vorbereiten", "Zwei bis drei Beitragsentwürfe für die nächsten 14 Tage im Marketing-Bereich der App anlegen; veröffentlicht wird nur nach deiner Freigabe.", "gering", "gering", "Lücke im Plan geschlossen; Wirkung auf das Ziel erst nach Veröffentlichung messbar"),
+    O("wiederverwenden", "Früheren Beitrag wiederverwenden", "Einen bereits veröffentlichten Beitrag aktualisieren und erneut einplanen.", "gering", "gering (Wiederholung bekommt oft weniger Aufmerksamkeit)", "Präsenz ohne neue Inhalte"),
+    O("bewusst_pause", "Bewusst pausieren", "Marketing für 14 Tage bewusst aussetzen und das Marketingziel in der App anpassen, wenn andere Aufgaben Vorrang haben.", "gering", "mittel (weniger Anmeldungen möglich)", "klarer Stand statt unbeabsichtigter Lücke"),
+  ],
 });
 /* Empfehlung: erste Option; wurden Vorschläge dieser Art bisher meist abgelehnt, die Option mit dem geringsten Aufwand */
 function empfehlung(opt, L = {}) {
@@ -338,6 +345,12 @@ function empfehlung(opt, L = {}) {
   }
   return { o: opt[0], grund: "größte erwartete Wirkung bei vertretbarem Aufwand (Einschätzung, keine Messung)" };
 }
+/* ab 1.16.0: Maßnahmen-Rückblick nur bei verändertem Stand der Maßnahmen erneut (vorher: jeden Monat bei gleicher Phase,
+   auch mit unveränderten Anzahlen). Gleicher Stand nach erledigtem Rückblick → „bereits erledigt“ (Gedächtnis fertigMs). */
+export const massnahmenZustand = (zf) => {
+  const m = (zf && zf.massnahmen) || {};
+  return "massnahmen:" + [m.wirksam || 0, m.unwirksam || 0, m.offen || 0, m.ohneBewertung || 0].join("/");
+};
 const stoerCode = (idem) => str(idem.replace(/^(gesundheit|web):/, ""), 60);
 export const PROBLEME = Object.freeze({
   stoerung: {
@@ -436,7 +449,7 @@ export const PROBLEME = Object.freeze({
       const monat = st.heute.slice(0, 7),
         woche = st.heute.slice(0, 8) + Math.floor(Number(st.heute.slice(8)) / 7);
       return B.filter((b) => !(ZF_SYMPTOM[b.art] || []).some((u) => arten.has(u))) // Ursache erkannt → Symptom nicht extra bearbeiten
-        .map((b) => ({ schluessel: "zf:" + b.art + (b.kategorie ? ":" + b.kategorie : ""), zustand: ZF_EBENE[b.art] === "strategisch" ? monat + ":" + st.zf.phase : woche, ziel: ZF_ZIEL[b.art] || "organisation", titel: b.t, dringlichkeit: b.art === "meetup_ohne_ort" && b.tage <= 7 ? "hoch" : ZF_EBENE[b.art] === "strategisch" ? "hoch" : "mittel", ausloeser: { art: "zusammenfassung", befund: b.art, ursacheVon: Object.entries(ZF_SYMPTOM).filter(([sy, us]) => us.includes(b.art) && arten.has(sy)).map(([sy]) => sy) }, kontext: { befund: b.art, ...(b.kategorie ? { kategorie: b.kategorie } : {}), ...(b.tage != null ? { tage: b.tage } : {}), ...(b.n != null ? { anzahl: b.n } : {}), ...(st.zf.region ? { region: st.zf.region.name } : {}), phase: st.zf.phase } }));
+        .map((b) => ({ schluessel: "zf:" + b.art + (b.kategorie ? ":" + b.kategorie : ""), zustand: b.art === "massnahmen_unwirksam" ? massnahmenZustand(st.zf) : ZF_EBENE[b.art] === "strategisch" ? monat + ":" + st.zf.phase : woche, ziel: ZF_ZIEL[b.art] || "organisation", titel: b.t, dringlichkeit: b.art === "meetup_ohne_ort" && b.tage <= 7 ? "hoch" : ZF_EBENE[b.art] === "strategisch" ? "hoch" : "mittel", ausloeser: { art: "zusammenfassung", befund: b.art, ursacheVon: Object.entries(ZF_SYMPTOM).filter(([sy, us]) => us.includes(b.art) && arten.has(sy)).map(([sy]) => sy) }, kontext: { befund: b.art, ...(b.kategorie ? { kategorie: b.kategorie } : {}), ...(b.tage != null ? { tage: b.tage } : {}), ...(b.n != null ? { anzahl: b.n } : {}), ...(st.zf.region ? { region: st.zf.region.name } : {}), phase: st.zf.phase } }));
     },
     // fehlt die Zusammenfassung oder ist sie veraltet, ist der Befund unbekannt – nicht „erledigt“
     besteht: (st, a) => !st.zf || st.zf.veraltet || zfBefunde(st.zf, st.heute).some((b) => a.schluessel.startsWith("zf:" + b.art)),
@@ -1056,6 +1069,8 @@ export async function kreislauf(c, s, deps, kit) {
   //     (Praxisbefund 15.12.: Agent zeigte nach dem Update auf 1.10.0 weiter „6 unwirksam“ aus der Auswertung vom 14.12.).
   //     Nur Neubewertung vorhandener Daten mit der aktuellen Regel – keine Ergebnisse werden erfunden oder verändert.
   out.lernKorrektur = await lernstandAktualisieren(c, st);
+  // 1d) ab 1.16.0: Wochen-Vorbericht (höchstens einmal je Kalenderwoche) – nur Kategorien, Zahlen, Daten der Zusammenfassung
+  out.vorbericht = await vorberichtLauf(c, st).catch((e) => ({ neu: false, fehler: str(e && e.message, 120) }));
   // 2) Erkennen: nur echte Veränderungen und Befunde (keine künstlichen Aufträge)
   for (const [typ, P] of Object.entries(PROBLEME)) {
     for (const k of P.erkennen(st, c.now)) {
@@ -1067,6 +1082,15 @@ export async function kreislauf(c, s, deps, kit) {
       }
       if (r.why === "Grenze je Lauf" || r.why === "Tagesgrenze") break;
     }
+  }
+  // 2b) ab 1.16.0: Wächter (Fristen hoch ≤ 2 Tage, Marketing-Lücke, Kennzahlen veraltet) – nur Eingangshinweise ohne Außenwirkung;
+  //     die Marketing-Lücke entfällt, wenn der Befund „marketing_stillstand“ (oder seine Ursache) sie bereits abdeckt
+  try {
+    const stillstand = !!st.zf && !st.zf.veraltet && zfBefunde(st.zf, st.heute).some((b) => b.art === "marketing_stillstand");
+    out.waechter = await waechterLauf(c, st, kit, { optionen: OPTIONEN.marketing_luecke, ohneMarketingHinweis: stillstand });
+    if (out.waechter.geschlossen || out.waechter.fristen || out.waechter.marketing || out.waechter.kennzahlen) st.items = await c.store.listItems({ statuses: ["offen", "freigegeben"], limit: 100 });
+  } catch (e) {
+    await c.protokoll({ art: "auftrag", was: "Wächter fehlgeschlagen", grund: str(e && e.message, 160) });
   }
   // 3) Nicht mehr erforderlich: Problem vor jeder Wirkung verschwunden (ehrlich: kein Erfolg des Systems)
   for (const a of await c.auftraege.liste({ status: ["erkannt", "geplant", "wartet_ausfuehrung", "wartet_info"], ausfuehrer: "agent", limit: 50 })) {
@@ -1766,6 +1790,7 @@ export async function uebersicht(c) {
     zaehler: await c.auftraege.zaehlen(),
     metrik7: metrik,
     lagebild: ((await c.store.getMeta("lagebild:letzter", c.now)) || {}).v || null,
+    vorbericht: ((await c.store.getMeta(VORBERICHT.schluessel, c.now)) || {}).v || null, // ab 1.16.0: Wochen-Vorbericht (nur Kategorien, Zahlen, Daten)
     lernen: ((await c.store.getMeta("lernen:stand", c.now)) || {}).v || null,
     claudeGekoppelt: !!(claudeP && claudeP.k),
     // ab 1.6.1: Nachweise der Zusammenarbeit (nur Zeitpunkte und Zahlen)

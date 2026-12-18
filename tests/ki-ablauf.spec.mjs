@@ -332,6 +332,17 @@ test("Übung: fester künstlicher Fehler nur in der Arbeitskopie; KI sieht Sympt
   execFileSync("git", ["worktree", "add", "-q", "--detach", d, "HEAD"], { cwd: root });
   try {
     for (const f of ["js/finance.js", "js/ursachen.js"]) writeFileSync(join(d, f), readFileSync(join(root, f), "utf8")); // Stand des Arbeitsverzeichnisses
+    // In der Testumgebung eines Korrekturlaufs enthält das Arbeitsverzeichnis den Übungsfehler samt KI-Korrektur; jede
+    // Korrektur, die nicht wortgleich mit dem Original ist, verändert den Kontext des Übungs-Patches. Dann gilt der
+    // eingecheckte Stand (dort ist der Übungsfehler nie eingecheckt) – geprüft wird weiterhin dasselbe.
+    const pf = join(d, ".pruef-uebung.patch");
+    writeFileSync(pf, U.patch);
+    try {
+      execFileSync("git", ["apply", "--check", pf], { cwd: d, stdio: "ignore" });
+    } catch {
+      execFileSync("git", ["checkout", "--", U.datei], { cwd: d });
+    }
+    rmSync(pf, { force: true });
     execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-a", "--allow-empty", "-m", "stand"], { cwd: d });
     const git = (a) => {
       try {

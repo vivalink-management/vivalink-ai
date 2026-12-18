@@ -701,6 +701,35 @@ const dueFrom = (text) => {
 };
 const stripCmd = (text, re) => text.replace(re, "").replace(/^[\s:,–-]+|[\s.!?]+$/g, "").replace(/\b(bis|für) (heute|morgen|übermorgen|nächste woche|ende der woche|diese woche|freitag|\d{1,2}\.\d{1,2}\.(\d{2,4})?)\b/gi, "").trim();
 
+/* ab 2.52: Kennzahl aus der Frage erkennen und die Ursachenanalyse (js/analyse.js) gekennzeichnet ausgeben.
+   Speicherformat bleibt unverändert: Schlussfolgerung → „hinweis“, Prognose → „annahme“ (jeweils mit Vorsatz). */
+const CHAT_KZ = [
+  [/meetup-?anmeld|anmeldungen (zum|fürs|für das) meetup/i, "signups"],
+  [/teilnehm/i, "attend"],
+  [/follower/i, "ig_fol"],
+  [/reichweite/i, "ig_reach"],
+  [/besucher|webseite|website/i, "web"],
+  [/aktive nutzer/i, "active_users"],
+  [/anmeld|registr|neue nutzer/i, "reg_week"],
+];
+function chatUrsachen(text) {
+  const B = [];
+  let key = (CHAT_KZ.find(([re]) => re.test(text)) || [])[1] || null;
+  if (!key && typeof kennzahlenLage === "function") {
+    const w = kennzahlenLage(S).bewertungen.find((b) => b.st === "kritisch" || b.st === "warn");
+    key = w ? w.key : null;
+  }
+  const U = key ? ursachenAnalyse(key) : null;
+  if (!U) return [{ k: "hinweis", t: "Zu welcher Kennzahl? Ohne Werte kann ich keine Ursachen abwägen – fehlende Daten sind kein Rückgang." }];
+  B.push({ k: "h", t: "Mögliche Ursachen: " + U.name });
+  for (const a of U.bewertung.aussagen.filter((a) => a.art !== "fakt")) B.push(a.art === "prognose" ? { k: "annahme", t: "Prognose: " + a.t } : { k: "hinweis", t: "Schlussfolgerung aus den Daten: " + a.t });
+  for (const h of U.hypothesen.slice(0, 4)) B.push({ k: "annahme", t: h.t + " – " + h.urteil + (h.fuer.length ? ". Dafür: " + h.fuer.join(" ") : "") + (h.gegen.length ? " Dagegen: " + h.gegen.join(" ") : "") });
+  if (typeof zusammenhaenge === "function") for (const z of zusammenhaenge(S).filter((z) => z.ziel === key || z.quelle === key).slice(0, 2)) B.push({ k: "hinweis", t: z.text });
+  if (U.fehlt.length) B.push({ k: "hinweis", t: "Für ein sichereres Urteil fehlt: " + U.fehlt.slice(0, 3).join("; ") + "." });
+  const M = typeof anMassnahmen === "function" ? anMassnahmen(key) : null;
+  if (M && M.length) B.push({ k: "empfehlung", t: M[0].t + (M[0].grund ? " – passend zur " + M[0].grund : "") + ". Zusammenhang heißt nicht Ursache: Prüfe die Wirkung nach 14 Tagen." });
+  return B;
+}
 async function localAnswer(chat, text) {
   const blocks = [],
     actions = [];
@@ -749,6 +778,8 @@ async function localAnswer(chat, text) {
     } else if (k === "kennzahlen") {
       head("Kennzahlen");
       blocks.push(...TOOLS.kennzahlen.run());
+      // ab 2.52: „Warum …?“ – konkurrierende Erklärungen mit Belegen dafür/dagegen statt nur Zahlen
+      if (/\b(warum|wieso|weshalb|ursache|woran liegt)\b/i.test(text) && typeof ursachenAnalyse === "function") blocks.push(...chatUrsachen(text));
     } else if (k === "probleme") {
       head("Größte Probleme");
       blocks.push(...TOOLS.probleme.run());

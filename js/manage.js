@@ -285,12 +285,12 @@ function keyDevelopments(T = S, end = today()) {
     const goal = m.goal !== "" && m.goal != null && Number(m.goal) > 0 ? Number(m.goal) : null;
     if (tr && tr.dir !== "stabil" && dir !== "neutral") {
       const bad = (tr.dir === "fallend") === (dir === "up");
-      out.push({ w: Math.abs(tr.rel) * (bad ? 2 : 1), bad, text: `${m.name}: ${tr.dir} über 4 Wochen (${tr.slope > 0 ? "+" : ""}${num(Math.round(tr.slope * 10) / 10)} je Woche, ${tr.n} Werte)` });
+      out.push({ key: m.key, w: Math.abs(tr.rel) * (bad ? 2 : 1), bad, text: `${m.name}: ${tr.dir} über 4 Wochen (${tr.slope > 0 ? "+" : ""}${num(Math.round(tr.slope * 10) / 10)} je Woche, ${tr.n} Werte)` });
     }
-    if (goal && now && dir === "up" && now.value < goal * 0.8) out.push({ w: 1 - now.value / goal, bad: true, text: `${m.name}: ${num(now.value)} von Ziel ${num(goal)} (${Math.round((now.value / goal) * 100)} %)` });
+    if (goal && now && dir === "up" && now.value < goal * 0.8) out.push({ key: m.key, w: 1 - now.value / goal, bad: true, text: `${m.name}: ${num(now.value)} von Ziel ${num(goal)} (${Math.round((now.value / goal) * 100)} %)` });
     if (now && prev && prev.value && now.date !== prev.date && dir !== "neutral") {
       const p = (now.value - prev.value) / Math.abs(prev.value);
-      if (Math.abs(p) >= 0.2) out.push({ w: Math.abs(p), bad: (p < 0) === (dir === "up"), text: `${m.name}: ${p > 0 ? "+" : ""}${Math.round(p * 100)} % gegenüber der Vorwoche` });
+      if (Math.abs(p) >= 0.2) out.push({ key: m.key, w: Math.abs(p), bad: (p < 0) === (dir === "up"), text: `${m.name}: ${p > 0 ? "+" : ""}${Math.round(p * 100)} % gegenüber der Vorwoche` });
     }
   }
   return out.sort((a, b) => b.w - a.w).slice(0, 5);
@@ -357,6 +357,22 @@ function weeklyReport(T = S, end = today()) {
     ...(typeof kpiLageV2 === "function" ? kpiLageV2().map((b) => "- " + b.t) : []),
     typeof KPI_STATE !== "undefined" && KPI_STATE && KPI_STATE.meta && KPI_STATE.meta.excludesTestAccounts && KPI_STATE.meta.testData ? `- Datenbasis: echte Kennzahlen ohne Testkonten. Testdaten getrennt (nicht enthalten): ${num(KPI_STATE.meta.testData.accounts)} Testkonten, ${num(KPI_STATE.meta.testData.bookings)} Buchungen.` : null,
     "",
+    // ab 2.52: Analyse der auffälligen Kennzahlen – Fakten, Schlussfolgerungen, Annahmen und Prognosen gekennzeichnet
+    ...(typeof kennzahlenLage === "function" && typeof ursachenAnalyse === "function"
+      ? (() => {
+          const KL = kennzahlenLage(T, end).bewertungen.filter((b) => b.st === "kritisch" || b.st === "warn").slice(0, 2);
+          if (!KL.length) return [];
+          const Z = ["ANALYSE DER KENNZAHLEN (Zusammenhang heißt nicht Ursache)"];
+          for (const b of KL) {
+            Z.push("- " + b.name + ":");
+            for (const a of b.aussagen) Z.push("  [" + anArt[a.art] + "] " + a.t);
+            const U = T === S ? ursachenAnalyse(b.key) : ursachenCalc(b.key, T, end);
+            for (const x of ursachenText(U).slice(0, 3)) Z.push("  [Annahme] " + x);
+            for (const z of zusammenhaenge(T).filter((z) => z.ziel === b.key)) Z.push("  [Schlussfolgerung aus den Daten] " + z.text);
+          }
+          return [...Z, ""];
+        })()
+      : []),
     "PRIORISIERTE EMPFEHLUNGEN",
     F.length ? F.map((f, i) => `${i + 1}. ${f.title} → ${f.measures[0] ? f.measures[0].t + " (Priorität " + f.measures[0].prio + ", Risiko: " + measureRisk(f.measures[0]) + ")" : f.action}`).join("\n") : "- kein dringender Handlungsbedarf erkannt",
     "",

@@ -115,10 +115,21 @@ function apVollstaendig(p) {
 
 /* P2: Arbeitspakete aus den aktuellen Befunden */
 function arbeitspakete(T = S, t = today()) {
-  const F = (typeof findings === "function" ? findings() : []).filter((f) => f.sev >= 1 && f.g !== "task" && !/^(ms-|sys-|rv-)/.test(f.id) && !f.wait);
+  const F0 = (typeof findings === "function" ? findings() : []).filter((f) => f.sev >= 1 && f.g !== "task" && !/^(ms-|sys-|rv-)/.test(f.id) && !f.wait);
+  // ab 2.52: Dubletten zusammenführen – Befunde zur selben Kennzahl (Ziel verfehlt, Trend, 7 Tage) und vom Regelmotor als
+  // gleichbedeutend erkannte Befunde ergeben EIN Paket; Titel und Belege der anderen bleiben erhalten
+  const E = F0.map(enrich);
+  const gruppen = new Map();
+  for (const f of E) {
+    const k = f.metric ? "m:" + f.metric : f.dupOf && E.some((g) => g.id === f.dupOf) ? "f:" + f.dupOf : "f:" + f.id;
+    (gruppen.get(k) || gruppen.set(k, []).get(k)).push(f);
+  }
+  const F = [...gruppen.values()].map((G) => {
+    G.sort((a, b) => b.sev - a.sev || (b.score || 0) - (a.score || 0));
+    return G.length > 1 ? { ...G[0], zusammen: G.slice(1) } : G[0];
+  });
   const P = [];
-  for (const f0 of F) {
-    const f = enrich(f0);
+  for (const f of F) {
     if (!f.measures.length) continue;
     const L = typeof lsgPlan === "function" ? lsgPlan(f, T) : { ursache: null, wissen: [], vorhanden: null, optionen: [], entscheidung: "" };
     const lauf = liveTasks(T).find((x) => x.fid === f.id && x.src === "massnahme" && !x.done);
@@ -143,8 +154,12 @@ function arbeitspakete(T = S, t = today()) {
       sev: f.sev,
       status: lauf ? "uebernommen" : vorhanden ? "vorhanden" : "offen",
       vorhanden: vorhanden ? { id: vorhanden.id, title: vorhanden.title } : null,
-      ursache: L.ursache ? L.ursache + " (Annahme)" : "Nicht belegt – mögliche Ursachen siehe Optionen; erst nach Prüfung bekannt.",
-      belege: (f.why || []).slice(0, 4),
+      ursache: f.analyse && f.analyse.wahrscheinlichste ? f.analyse.wahrscheinlichste.t + " – " + f.analyse.wahrscheinlichste.urteil + " (Annahme; Dafür: " + f.analyse.wahrscheinlichste.fuer[0] + ")" : L.ursache ? L.ursache + " (Annahme)" : "Nicht belegt – mögliche Ursachen siehe Optionen; erst nach Prüfung bekannt.",
+      belege: [...new Set([...(f.why || []), ...(f.zusammen || []).flatMap((g) => [g.title, ...(g.why || [])])].filter(Boolean))].slice(0, 6),
+      zusammengefasst: (f.zusammen || []).map((g) => g.title),
+      metric: f.metric || null,
+      dringlichkeit: f.analyse ? f.analyse.bewertung.dringlichkeit : 0,
+      unlocks: !!f.unlocks,
       wissen: L.wissen || [],
       recherche: rech,
       optionen: f.measures.slice(0, 3).map((m) => ({ t: m.t, prio: m.prio, nutzen: LV[m.n], aufwand: LV[m.a], risiko: typeof measureRisk === "function" ? measureRisk(m) : "" })),
@@ -192,12 +207,139 @@ function arbeitspakete(T = S, t = today()) {
       vorlage: { titel, frage: x.title, kriterien: AP_KRIT.map(([n, g]) => ({ n, g })), optionen: [], empfehlung: "noch offen – Optionen fehlen, die AI erfindet keine" },
     });
   }
+  apNachbearbeiten(P, T, t);
   for (const p of P) {
     p.vollstaendig = apVollstaendig(p);
     p.kreislauf = apKreislauf(p, T);
     p.wer = apWer(p, T);
   }
-  return P.sort((a, b) => (a.status === "offen" ? 0 : 1) - (b.status === "offen" ? 0 : 1) || b.sev - a.sev).slice(0, AP_MAX);
+  return P.slice(0, AP_MAX);
+}
+
+/* ab 2.52: Priorität (Wirkung, Abhängigkeiten, Kosten des Abwartens), Prüfzeitpunkte, Verknüpfung mit vorhandenen
+   Aufgaben, eine Recherche je Art und ein fertiges Arbeitsergebnis je Paket */
+const apTage = (a, b) => Math.round((new Date(b + "T12:00") - new Date(a + "T12:00")) / 864e5);
+const apMeetupBezug = (p) => /^(mt-|ap-mt)/.test(p.fid || "") || p.metric === "signups" || p.metric === "attend";
+function apNachbearbeiten(P, T = S, t = today()) {
+  const u = T.meetup || {};
+  const mtTage = u.date && u.date >= t ? apTage(t, u.date) : null;
+  for (const p of P) {
+    const G = [];
+    let s = p.sev * 10;
+    if (p.task) {
+      const x = liveTasks(T).find((y) => y.id === p.task);
+      const d = x && x.due ? apTage(t, x.due) : null;
+      if (d != null && d <= 3) (s += 15), G.push(d < 0 ? "Entscheidung überfällig" : "Entscheidung fällig in " + pl(d, "Tag", "Tagen") + " – Abwarten verschiebt alles, was davon abhängt");
+      else if (d != null && d <= 7) (s += 8), G.push("Entscheidung fällig in " + d + " Tagen");
+    }
+    if (apMeetupBezug(p) && mtTage != null && mtTage <= 7) (s += 6), G.push("Meetup in " + pl(mtTage, "Tag", "Tagen"));
+    if (p.unlocks) (s += 4), G.push("Voraussetzung für andere Schritte");
+    if (p.dringlichkeit) (s += p.dringlichkeit * 2), G.push("Kennzahl-Dringlichkeit " + p.dringlichkeit + "/5");
+    if (p.fid === "g-gap") (s -= 5), G.push("Grundwissen – wichtig, aber nicht zeitkritisch");
+    p.prio = s;
+    p.prioGrund = G.length ? G.join(" · ") : "nach Schwere des Befunds";
+    // Vorhandene Aufgabe zum Ort: kein zweiter Vorschlag, sondern Verweis auf die Aufgabe
+    if (/^mt-(ms|no)$/.test(p.fid || "") && (p.fid === "mt-no" || /Ort/.test(p.titel))) {
+      const x = liveTasks(T).find((y) => !y.done && /\bort\b|location|raum|lokal/i.test(y.title));
+      if (x) {
+        p.verknuepft = { id: x.id, title: x.title, due: x.due || "" };
+        if (p.status === "offen") (p.status = "vorhanden"), (p.vorhanden = { id: x.id, title: x.title });
+        p.empfehlung = { t: "Vorhandene Aufgabe „" + x.title.slice(0, 60) + "“ erledigen" + (x.due ? " (Frist " + fmt(x.due) + ")" : ""), warum: "Die Aufgabe deckt das Problem schon ab – kein zweiter Vorschlag." + (mtTage != null ? " Das Meetup ist in " + pl(mtTage, "Tag", "Tagen") + "; ohne Ort wirken Einladungen kaum." : "") };
+      }
+    }
+    // Prüfzeitpunkte: Vorabprüfung VOR dem Meetup, Wirkungsprüfung danach bzw. nach 14 Tagen
+    if (apMeetupBezug(p) && mtTage != null) {
+      const am = mtTage <= 2 ? t : addDays(u.date, -2) < addDays(t, 7) ? addDays(u.date, -2) : addDays(t, 7);
+      const g = Number(u.goal);
+      p.pruef.vorab = {
+        am,
+        text: "Vorabprüfung am " + fmt(am) + " (vor dem Meetup am " + fmt(u.date) + "): " + (p.metric === "signups" && g > 0 ? "mindestens " + num(Math.ceil(g * (mtTage <= 7 ? 0.9 : 0.75))) + " Anmeldungen (Richtwert, Annahme)" : u.place ? "Einladung verschickt, Anmeldungen steigen" : "Ort steht fest, Einladung kann raus"),
+      };
+      if (p.metric === "signups" || p.metric === "attend") {
+        p.pruef.bis = addDays(u.date, 1);
+        p.pruef.text = "Wirkungsprüfung am " + fmt(p.pruef.bis) + ": „" + p.pruef.kennzahl + "“ beim Meetup gegenüber dem Ausgangswert" + (typeof metricNow === "function" && p.metric && metricNow(p.metric, T) ? " (" + num(metricNow(p.metric, T).value) + ")" : "") + " – zeitlicher Zusammenhang, kein Ursachenbeweis";
+      }
+      p.schritte = p.schritte.map((x) => (/^Ergebnis am .* prüfen$/.test(x) ? "Vorabprüfung am " + fmt(am) + ", Wirkungsprüfung am " + fmt(p.pruef.bis) : x));
+    }
+  }
+  // Bereits übernommene Pakete rücken nach hinten; ein Paket mit vorhandener, verknüpfter Aufgabe bleibt sichtbar
+  const rang = (p) => p.prio - (p.status === "uebernommen" ? 20 : p.status === "vorhanden" && !p.verknuepft ? 8 : 0);
+  P.sort((a, b) => rang(b) - rang(a));
+  // Recherche je Art nur einmal (im wichtigsten Paket), die anderen verweisen darauf
+  const rech = new Map();
+  for (const p of P) {
+    const r = p.recherche;
+    if (!r || !r.art || !(r.noetig || r.laufend)) continue;
+    const erst = rech.get(r.art);
+    if (!erst) rech.set(r.art, p);
+    else {
+      p.recherche = { noetig: false, art: r.art, verweis: erst.id, text: "Dieselbe Recherche gehört zum Paket „" + erst.titel.slice(0, 60) + "“ – kein zweiter Auftrag." };
+      p.entwuerfe = p.entwuerfe.filter((x) => !/^Rechercheauftrag/.test(x));
+      p.schritte = p.schritte.filter((x) => !/^Recherche durchführen/.test(x));
+    }
+  }
+  for (const p of P) p.ergebnis = apErgebnis(p, T, t);
+}
+
+/* Fertiges Arbeitsergebnis zum Kopieren: Analyse mit Maßnahmenplan, Entscheidungsvorlage oder Recherche-Briefing.
+   Jede Aussage gekennzeichnet; nichts erfunden – fehlende Angaben stehen als „fehlt“ darin. */
+function apErgebnis(p, T = S, t = today()) {
+  const Z = [];
+  const k = (a, x) => Z.push("[" + (typeof anArt !== "undefined" ? anArt[a] : a) + "] " + x);
+  const u = T.meetup || {};
+  const plan = (L) => L.map((o, i) => (i + 1) + ". " + o.t + (o.frist ? " – bis " + fmt(o.frist) : "") + (o.grund ? " (" + o.grund + ")" : ""));
+  if (p.metric && typeof ursachenAnalyse === "function") {
+    const U = ursachenAnalyse(p.metric, T, t);
+    if (U && U.bewertung.ist != null) {
+      Z.push("Analyse: " + U.name + " (Stand " + fmt(U.bewertung.stand) + ")");
+      for (const a of U.bewertung.aussagen) k(a.art, a.t);
+      const zh = typeof zusammenhaenge === "function" ? zusammenhaenge(T).filter((z) => z.ziel === p.metric || z.quelle === p.metric) : [];
+      for (const z of zh) k("schluss", z.text);
+      if (U.hypothesen.length) {
+        Z.push("Mögliche Erklärungen (nach Gewicht der Belege):");
+        for (const x of ursachenText(U)) k("annahme", x);
+      }
+      if (U.fehlt.length) Z.push("Fehlende Informationen: " + U.fehlt.join("; ") + ".");
+      const M = (typeof anMassnahmen === "function" ? anMassnahmen(p.metric, T) : null) || [];
+      if (M.length) {
+        Z.push("Maßnahmenplan:");
+        Z.push(...plan(M.slice(0, 3).map((m) => ({ ...m, frist: m.d >= 3 ? addDays(t, 2) : m.d === 2 ? addDays(t, 7) : addDays(t, 14) }))));
+      }
+      if (p.pruef.vorab) Z.push(p.pruef.vorab.text);
+      Z.push("Prüfung: " + p.pruef.text);
+      return { art: "analyse", titel: "Analyse und Maßnahmenplan", text: Z.join("\n") };
+    }
+  }
+  if (p.vorlage) {
+    const x = p.task ? liveTasks(T).find((y) => y.id === p.task) : null;
+    Z.push("Entscheidungsvorlage: " + p.vorlage.frage);
+    if (x && x.due) Z.push("Frist: " + fmt(x.due) + " (" + (apTage(t, x.due) < 0 ? "überfällig" : "noch " + pl(apTage(t, x.due), "Tag", "Tagen")) + ")");
+    Z.push("Kriterien (Gewicht 1–5): " + p.vorlage.kriterien.map((c) => c.n + " " + c.g).join(", "));
+    if (p.vorlage.optionen.length) Z.push("Optionen:", ...p.vorlage.optionen.map((o, i) => String.fromCharCode(65 + i) + ") " + o.n + (o.risiko ? " – Risiko: " + o.risiko : "")));
+    else Z.push("Optionen: A) …  B) …  C) Nicht entscheiden / verschieben – Folgen: … (trägst du ein; die AI erfindet keine Zahlen)");
+    Z.push("Empfehlung: " + (p.vorlage.empfehlung || "offen"));
+    Z.push("Was fehlt für die Entscheidung: Kosten und erwartete Wirkung je Option (deine Angaben).");
+    return { art: "vorlage", titel: "Entscheidungsvorlage", text: Z.join("\n") };
+  }
+  if (/^mt-/.test(p.fid || "") && (p.recherche.art === "ort" || /Ort/.test(p.titel))) {
+    const g = Number(u.goal),
+      su = T.metrics.find((x) => x.key === "signups"),
+      sc = su && cur(su);
+    Z.push("Recherche-Briefing: Ort für das Meetup" + (u.date ? " am " + fmt(u.date) : ""));
+    k("fakt", "Datum: " + (u.date ? fmt(u.date) : "fehlt") + "; Ziel: " + (g > 0 ? num(g) + " Teilnehmende" : "fehlt") + "; aktuelle Anmeldungen: " + (sc ? num(sc.value) + " (" + fmt(sc.date) + ")" : "unbekannt") + ".");
+    Z.push("Anforderungen (aus deinen Daten abgeleitet): Platz für mindestens " + (g > 0 ? num(Math.ceil(g * 1.2)) + " Personen (Ziel + 20 % Puffer)" : "… Personen (Ziel fehlt)") + "; am " + (u.date ? fmt(u.date) : "Termin") + " verfügbar; gut erreichbar; Kosten im Rahmen deines Budgets; passt zum Format.");
+    if (p.verknuepft) Z.push("Vorhandene Aufgabe: „" + p.verknuepft.title + "“" + (p.verknuepft.due ? " (Frist " + fmt(p.verknuepft.due) + ")" : ""));
+    if (p.recherche.vorhanden) Z.push("Vorhandene Recherche: " + p.recherche.text);
+    else if (p.recherche.auftrag) Z.push("Rechercheauftrag (nur mit Quellen):", p.recherche.auftrag);
+    Z.push("Entscheidung: Ort wählen – deine Entscheidung" + (u.date ? "; spätestens " + fmt(addDays(u.date, -5) < t ? t : addDays(u.date, -5)) + ", damit die Einladung rechtzeitig rausgeht" : "") + ".");
+    if (p.pruef.vorab) Z.push(p.pruef.vorab.text);
+    return { art: "briefing", titel: "Recherche-Briefing", text: Z.join("\n") };
+  }
+  Z.push("Plan: " + p.titel);
+  Z.push(...plan([{ t: p.empfehlung.t, frist: p.pruef.vorab && p.pruef.vorab.am < addDays(t, 7) ? p.pruef.vorab.am : addDays(t, 7) }, ...p.optionen.filter((o) => o.t !== p.empfehlung.t).slice(0, 2).map((o) => ({ t: "Alternative: " + o.t }))]));
+  if (p.pruef.vorab) Z.push(p.pruef.vorab.text);
+  Z.push("Prüfung: " + p.pruef.text);
+  return { art: "plan", titel: "Umsetzungsplan", text: Z.join("\n") };
 }
 
 /* Bündelfreigabe: EIN Tipp des Gründers übernimmt das ganze Paket (Rückgängig-Punkt; Ergebnis im Aktionsprotokoll) */
@@ -262,6 +404,58 @@ function wirkung(T = S, t = today()) {
   return { pakete30, n: M.length, wirksam: z("wirksam"), unklar: z("unklar"), nicht: z("nicht-wirksam"), offen: M.filter((x) => !x.measure.outcome).length, faellig: M.filter((x) => !x.measure.outcome && x.measure.checkAt <= t).length, mitDelta, belege };
 }
 
+/* ab 2.52: Entlastung messbar und ohne Doppelzählung – getrennt nach erkannt, vorgeschlagen, vorbereitet, erledigt,
+   technische Routine, Tests, Eingriffe des Gründers und nachgewiesene Wirkung. Zeit nur aus „erledigt“ (je Vorgang
+   einmal, Mehrfachausführung am selben Tag zählt einfach). Die 7-Tage-Messung des Agenten bleibt unverändert. */
+const ENTL_MIN = { geschaeft: 4, intern: 3, agent: 5 };
+function entlastungGeschaeft(T = S, tage = 7, now = Date.now(), au = null) {
+  const seit = now - tage * 864e5,
+    t = today();
+  const A = (T === S && typeof ACTIONS !== "undefined" && Array.isArray(ACTIONS) ? ACTIONS : []).filter((a) => a.at >= seit);
+  const tag = (ms) => new Date(ms).toLocaleDateString("sv-SE");
+  const einmal = new Set();
+  const Z = { erkannt: 0, vorgeschlagen: 0, vorbereitet: 0, erledigt: 0, technisch: 0, tests: 0, eingriffe: 0, wirkung: 0 };
+  let min = 0;
+  for (const a of A) {
+    if (!a.ok) continue;
+    const routine = /^(snapshot|sync|kpi|task\.fetch|repair\.technik|agent\.zf_senden|agent\.auftrag_app|lauf\.run)/.test(a.name);
+    if (routine) {
+      Z.technisch++;
+      continue;
+    }
+    if (a.by === "gruender") {
+      Z.eingriffe++;
+      continue;
+    }
+    if (a.by !== "auto") continue;
+    const k = a.name + "|" + (a.detail || "") + "|" + tag(a.at);
+    if (einmal.has(k)) continue;
+    einmal.add(k);
+    if (a.name === "chat.drafts" || a.name === "studio.check") Z.vorbereitet++;
+    else {
+      Z.erledigt++;
+      min += a.name === "kat.fristen" || a.name === "fin.entwurf" || a.name === "repair.auto" ? ENTL_MIN.intern : ENTL_MIN.geschaeft;
+    }
+  }
+  // Agent (Gerät aus): selbst erledigt zählt als erledigt, Routine als technisch, Tests getrennt – keine Doppelung mit der App
+  const a7 = au && au.tage7;
+  if (a7) {
+    Z.erledigt += a7.selbstErledigt || 0;
+    min += (a7.selbstErledigt || 0) * ENTL_MIN.agent;
+    Z.technisch += a7.routineErledigt || 0;
+    Z.tests += Object.values(a7.test || {}).reduce((x, y) => x + (Number(y) || 0), 0);
+  }
+  // Aktueller Stand (keine Protokollsumme): erkannte Probleme je Kennzahl einmal, offene Vorschläge, fertige Ergebnisse
+  const F = (typeof findings === "function" ? findings() : []).filter((f) => f.sev >= 2);
+  Z.erkannt = new Set(F.map((f) => (/^m-(tr|7|go)-/.test(f.id) ? "m:" + f.id.replace(/^m-(tr|7|go)-/, "") : f.dupOf || f.id))).size;
+  const P = arbeitspakete(T, t);
+  Z.vorgeschlagen = P.filter((p) => p.status === "offen").length;
+  Z.vorbereitet += P.filter((p) => p.ergebnis).length;
+  Z.wirkung = liveTasks(T).filter((x) => x.measure && x.measure.outcome === "wirksam" && x.measure.checkAt && x.measure.checkAt >= tag(seit)).length;
+  return { Z, min, tage };
+}
+const ENTL_G_NAME = { erkannt: "Probleme erkannt (aktuell, je Kennzahl einmal)", vorgeschlagen: "Pakete vorgeschlagen (offen)", vorbereitet: "Ergebnisse vorbereitet (Analysen, Vorlagen, Entwürfe)", erledigt: "Selbst erledigt (ohne Routine, je Vorgang einmal)", technisch: "Technische Routine", tests: "Tests (kein Geschäftsnutzen)", eingriffe: "Deine Eingriffe (Bestätigungen, Änderungen)", wirkung: "Nachgewiesene Wirkung (deine Bewertung „wirksam“)" };
+
 /* P1: acht Abschnitte für den Wochenbericht */
 function wbAbschnitte(T = S, end = today()) {
   const start = addDays(end, -6);
@@ -277,7 +471,14 @@ function wbAbschnitte(T = S, end = today()) {
     "Aufgaben: " + offen.length + " offen, davon " + over.length + " überfällig",
     "Hinweise der AI: " + F.length + (F.some((f) => f.sev >= 3) ? " (davon " + F.filter((f) => f.sev >= 3).length + " dringend)" : ""),
   ].filter(Boolean);
-  const probleme = F.filter((f) => f.sev >= 2).slice(0, 4).map((f) => f.title);
+  const probleme = [];
+  const probKz = new Set();
+  for (const f of F.filter((f) => f.sev >= 2)) {
+    const mk = /^m-(tr|7|go)-/.test(f.id) ? f.id.replace(/^m-(tr|7|go)-/, "") : null;
+    if (mk && probKz.has(mk)) continue; // ab 2.52: dieselbe Kennzahl nur einmal
+    if (mk) probKz.add(mk);
+    if (probleme.length < 4) probleme.push(f.title);
+  }
   if (over.length && !F.some((f) => f.id === "t-od")) probleme.push(pl(over.length, "überfällige Aufgabe", "überfällige Aufgaben"));
   const done = L.filter((x) => x.done && dayOf(x.doneAt) >= start && dayOf(x.doneAt) <= end);
   const W = wirkung(T, end);
@@ -293,7 +494,7 @@ function wbAbschnitte(T = S, end = today()) {
   const fristDec = apEntscheidungFristen(T, end);
   const risiken = [
     ...F.filter((f) => f.sev >= 3 && !probleme.includes(f.title)).slice(0, 3).map((f) => f.title),
-    ...K.filter((k) => k.bad).slice(0, 2).map((k) => k.text),
+    ...K.filter((k) => k.bad && !(k.key && probKz.has(k.key))).slice(0, 2).map((k) => k.text), // ab 2.52: Kennzahl schon unter „Probleme“
     ...fristDec.map((x) => "Entscheidung „" + x.title.slice(0, 60) + "“ fällig " + fmt(x.due) + " – ohne Vorlage"),
     W.faellig ? pl(W.faellig, "Maßnahme", "Maßnahmen") + " ohne Auswertung trotz Prüftermin – Wirkung unbekannt" : null,
   ].filter(Boolean);
@@ -306,7 +507,11 @@ function wbAbschnitte(T = S, end = today()) {
   const selbst = Object.entries(sel).map(([k, n]) => (POLICY[k] ? POLICY[k].n : k) + " (" + n + "×)");
   const AP = arbeitspakete(T, end).filter((p) => p.status === "offen");
   const naechste = [...AP.slice(0, 3).map((p) => p.empfehlung.t + " – Paket „" + p.titel.slice(0, 50) + "“ ist vorbereitet"), ...(mk ? mk.schritte.slice(0, 2) : [])];
-  const fehlend = [...(ph && ph.unbekannt ? ph.unbekannt.slice(0, 4) : []), ...AP.filter((p) => p.recherche.noetig).slice(0, 2).map((p) => p.recherche.text)];
+  // ab 2.52: jede fehlende Information nur einmal; dazu, was die Ursachenanalyse für die wichtigsten Kennzahlen vermisst
+  const KL = typeof kennzahlenLage === "function" ? kennzahlenLage(T, end) : null;
+  const anFehlt = KL && typeof ursachenAnalyse === "function" ? KL.bewertungen.filter((b) => b.st === "kritisch" || b.st === "warn").slice(0, 2).flatMap((b) => (ursachenAnalyse(b.key, T, end) || { fehlt: [] }).fehlt.slice(0, 2)) : [];
+  const fehlend = [...new Set([...(ph && ph.unbekannt ? ph.unbekannt.slice(0, 4) : []), ...AP.filter((p) => p.recherche.noetig).slice(0, 2).map((p) => p.recherche.text), ...anFehlt])];
+  if (KL && KL.text && KL.st !== "ok") lage.splice(1, 0, "Kennzahlen: " + KL.text);
   if (W.mitDelta.length === 0 && W.n) fehlend.push("Kennzahlenwerte nach Start der Maßnahmen (ohne sie keine Wirkungsprüfung)");
   // ab 2.51: Einordnung (Erkenntnisse statt Zähler) – regelbasiert, Prognosen als Einschätzung gekennzeichnet
   const einordnung = wbEinordnung(T, end, { F, offen, done, W, AP });
@@ -372,15 +577,18 @@ function paketHtml(p) {
   const li = (L) => `<ul>${L.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
   const stat = p.status === "offen" ? "" : p.status === "uebernommen" ? '<span class="chip">übernommen</span>' : '<span class="chip">schon als Aufgabe</span>';
   return `<details class="card ap" data-id="${esc(p.id)}"><summary><b>${esc(p.titel)}</b> ${stat}<div class="mut">Empfehlung: ${esc(p.empfehlung.t)}</div></summary>
-${z("ursache", esc(p.ursache))}${p.belege.length ? z("belege", li(p.belege)) : ""}${p.wissen.length ? z("wissen", esc(p.wissen.join(" · "))) : ""}${z("recherche", esc(p.recherche.text) + (p.recherche.noetig && p.recherche.auftrag ? `<textarea readonly class="ap-auftrag" rows="4">${esc(p.recherche.auftrag)}</textarea>` : ""))}${p.optionen.length ? z("optionen", li(p.optionen.map((o) => o.t + " (Priorität " + o.prio + ", Aufwand " + o.aufwand + ", Risiko: " + o.risiko + ")"))) : ""}${z("empfehlung", esc(p.empfehlung.t + " – " + p.empfehlung.warum))}${z("entwuerfe", li(p.entwuerfe))}${z("schritte", li(p.schritte))}${z("pruef", esc(p.pruef.text))}${p.vollstaendig ? z("vollstaendig", esc("bereit: " + (p.vollstaendig.bereit.join(", ") || "–") + (p.vollstaendig.fehlt.length ? " · fehlt: " + p.vollstaendig.fehlt.join(", ") : " · vollständig"))) : ""}${p.kreislauf ? z("kreislauf", esc(AP_STUFEN.map((k) => k + (p.kreislauf.st[k] ? " ✓" : " ·")).join(" → ") + (p.kreislauf.naechste ? " | nächste Stufe: " + p.kreislauf.naechste : ""))) : ""}${p.wer ? z("wer", li(p.wer.map((w) => w.s + " – " + AP_WER[w.art] + (w.warum ? " (" + w.warum + ")" : "")))) : ""}
+${p.prioGrund ? z("prio", esc(p.prioGrund)) : ""}${p.zusammengefasst && p.zusammengefasst.length ? z("zusammen", esc(p.zusammengefasst.join(" · "))) : ""}${z("ursache", esc(p.ursache))}${p.belege.length ? z("belege", li(p.belege)) : ""}${p.wissen.length ? z("wissen", esc(p.wissen.join(" · "))) : ""}${z("recherche", esc(p.recherche.text) + (p.recherche.noetig && p.recherche.auftrag ? `<textarea readonly class="ap-auftrag" rows="4">${esc(p.recherche.auftrag)}</textarea>` : ""))}${p.optionen.length ? z("optionen", li(p.optionen.map((o) => o.t + " (Priorität " + o.prio + ", Aufwand " + o.aufwand + ", Risiko: " + o.risiko + ")"))) : ""}${z("empfehlung", esc(p.empfehlung.t + " – " + p.empfehlung.warum))}${z("entwuerfe", li(p.entwuerfe))}${z("schritte", li(p.schritte))}${p.pruef.vorab ? z("vorab", esc(p.pruef.vorab.text)) : ""}${z("pruef", esc(p.pruef.text))}${p.ergebnis ? z("ergebnis", `<textarea readonly class="ap-ergebnis" rows="8" data-id="${esc(p.id)}">${esc(p.ergebnis.text)}</textarea><div class="row"><button class="s" data-a="apKopie" data-id="${esc(p.id)}">${esc(p.ergebnis.titel)} kopieren</button></div>`) : ""}${p.vollstaendig ? z("vollstaendig", esc("bereit: " + (p.vollstaendig.bereit.join(", ") || "–") + (p.vollstaendig.fehlt.length ? " · fehlt: " + p.vollstaendig.fehlt.join(", ") : " · vollständig"))) : ""}${p.kreislauf ? z("kreislauf", esc(AP_STUFEN.map((k) => k + (p.kreislauf.st[k] ? " ✓" : " ·")).join(" → ") + (p.kreislauf.naechste ? " | nächste Stufe: " + p.kreislauf.naechste : ""))) : ""}${p.wer ? z("wer", li(p.wer.map((w) => w.s + " – " + AP_WER[w.art] + (w.warum ? " (" + w.warum + ")" : "")))) : ""}
 ${p.status === "offen" ? `<div class="row"><button class="s p" data-a="paketOk" data-id="${esc(p.id)}">Paket übernehmen</button></div><div class="mut">Legt nur interne Entwürfe an (Rückgängig möglich). Veröffentlichen, Senden und Bezahlen bleiben bei dir.</div>` : p.vorhanden ? `<div class="row"><button class="s" data-a="editTask" data-id="${esc(p.vorhanden.id)}">Aufgabe öffnen</button></div>` : ""}</details>`;
 }
-const AP_NAME = { ursache: "Ursache", belege: "Vorhandene Informationen", wissen: "Bezug im Gedächtnis", recherche: "Erforderliche Recherche", optionen: "Lösungsoptionen", empfehlung: "Empfehlung", entwuerfe: "Fertige Entwürfe beim Übernehmen", schritte: "Umsetzungsschritte", pruef: "Prüfkriterium", vollstaendig: "Vollständigkeit", kreislauf: "Führungskreislauf", wer: "Wer handelt" };
+const AP_NAME = { prio: "Warum diese Rangfolge", zusammen: "Zusammengefasst", vorab: "Vorabprüfung", ergebnis: "Fertiges Arbeitsergebnis", ursache: "Ursache", belege: "Vorhandene Informationen", wissen: "Bezug im Gedächtnis", recherche: "Erforderliche Recherche", optionen: "Lösungsoptionen", empfehlung: "Empfehlung", entwuerfe: "Fertige Entwürfe beim Übernehmen", schritte: "Umsetzungsschritte", pruef: "Prüfkriterium", vollstaendig: "Vollständigkeit", kreislauf: "Führungskreislauf", wer: "Wer handelt" };
 function arbeitSheet() {
   const P = arbeitspakete();
   const mk = marketingWoche();
   const W = wirkung();
   sheet(`<h1>Arbeitspakete</h1><p class="mut">Vorbereitet aus deinen Daten (keine KI). Ein Paket bündelt zusammengehörende Schritte; „Paket übernehmen“ ist eine einzige Bestätigung mit Rückgängig-Punkt.</p><div id="apListe">${P.length ? P.map(paketHtml).join("") : '<p class="mut">Zurzeit kein Paket nötig.</p>'}</div>${
     mk ? `<h3>Marketing-Woche</h3><div class="card" id="apMarketing"><div class="mut">Nächste 7 Tage: ${mk.geplant} geplant (Ziel ${mk.ziel}), ${mk.frei} freigegeben, ${mk.entwurf} Entwürfe</div>${mk.schritte.length ? `<ul>${mk.schritte.map((s) => `<li>${esc(s)}</li>`).join("")}</ul>` : '<div class="mut">Alles im Plan.</div>'}</div>` : ""
-  }<h3>Wirkung (30 Tage)</h3><div class="card" id="apWirkung"><div class="mut">${W.n ? `${pl(W.n, "Maßnahme", "Maßnahmen")}: ${W.wirksam} wirksam, ${W.unklar} unklar, ${W.nicht} nicht wirksam, ${W.offen} offen${W.faellig ? " – " + W.faellig + " zur Auswertung fällig" : ""}. Zeitlicher Zusammenhang, kein Ursachenbeweis.` : "Noch keine Maßnahmen in den letzten 30 Tagen."}</div>${W.belege.length ? `<ul class="ap-belege">${W.belege.map((b) => `<li>${esc(b.t.slice(0, 70) + ": " + b.kennzahl + " " + (b.vorher != null ? num(b.vorher) + " → " + num(b.vorher + b.delta) : "") + " (" + (b.delta > 0 ? "+" : "") + num(b.delta) + ")" + (b.outcome ? " – deine Bewertung: " + b.outcome : " – noch nicht bewertet"))}</li>`).join("")}</ul>` : ""}<div class="mut">Übernommene Arbeitspakete (30 Tage, dieses Gerät): ${W.pakete30}</div></div><div class="card" id="apKi"><div class="mut">KI-Einschätzung: Zusammenhänge, wiederkehrende Ursachen, Prioritäten, Optionenvergleich und Risiken. Nutzt nur die in den KI-Einstellungen freigegebenen Bereiche; das Ergebnis ist als KI-Schlussfolgerung gekennzeichnet.</div><div class="row"><button class="s" data-a="kiEinschaetzung">KI-Einschätzung im Chat</button></div></div><div class="row"><button data-a="close">Schließen</button></div>`);
+  }<h3>Wirkung (30 Tage)</h3><div class="card" id="apWirkung"><div class="mut">${W.n ? `${pl(W.n, "Maßnahme", "Maßnahmen")}: ${W.wirksam} wirksam, ${W.unklar} unklar, ${W.nicht} nicht wirksam, ${W.offen} offen${W.faellig ? " – " + W.faellig + " zur Auswertung fällig" : ""}. Zeitlicher Zusammenhang, kein Ursachenbeweis.` : "Noch keine Maßnahmen in den letzten 30 Tagen."}</div>${W.belege.length ? `<ul class="ap-belege">${W.belege.map((b) => `<li>${esc(b.t.slice(0, 70) + ": " + b.kennzahl + " " + (b.vorher != null ? num(b.vorher) + " → " + num(b.vorher + b.delta) : "") + " (" + (b.delta > 0 ? "+" : "") + num(b.delta) + ")" + (b.outcome ? " – deine Bewertung: " + b.outcome : " – noch nicht bewertet"))}</li>`).join("")}</ul>` : ""}<div class="mut">Übernommene Arbeitspakete (30 Tage, dieses Gerät): ${W.pakete30}</div></div>${(() => {
+    const E = entlastungGeschaeft(S, 7, Date.now(), typeof AUF !== "undefined" && AUF.daten ? AUF.daten.autonomie : null);
+    return `<h3>Entlastung (7 Tage)</h3><div class="card" id="apEntlastung">${Object.keys(ENTL_G_NAME).map((k) => `<div class="kv" data-entl-g="${k}"><span class="lbl">${ENTL_G_NAME[k]}</span><b class="zahl">${E.Z[k]}</b></div>`).join("")}<div class="mut">Zeitersparnis nur aus „selbst erledigt“: ${E.min ? "geschätzt ~" + E.min + " Min." : "noch keine"} (Schätzung je Vorgang). Vorbereitet heißt nicht erledigt.</div></div>`;
+  })()}<div class="card" id="apKi"><div class="mut">KI-Einschätzung: Zusammenhänge, wiederkehrende Ursachen, Prioritäten, Optionenvergleich und Risiken. Nutzt nur die in den KI-Einstellungen freigegebenen Bereiche; das Ergebnis ist als KI-Schlussfolgerung gekennzeichnet.</div><div class="row"><button class="s" data-a="kiEinschaetzung">KI-Einschätzung im Chat</button></div></div><div class="row"><button data-a="close">Schließen</button></div>`);
 }

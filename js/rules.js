@@ -248,14 +248,17 @@ function findingsCalc() {
         dn = l[0] > l[1] && l[1] > l[2] && l[2] > l[3],
         up = l[0] < l[1] && l[1] < l[2] && l[2] < l[3];
       if ((m.dir === "up" && dn) || (m.dir === "down" && up)) {
+        // ab 2.52: tatsächliche Zahl der ungünstigen Schritte in Folge (vorher fest „seit 3 Messungen“)
+        let n = 0;
+        for (let i = v.length - 1; i > 0 && (dn ? v[i].value < v[i - 1].value : v[i].value > v[i - 1].value); i--) n++;
         add(
           "m-tr-" + m.key,
           "metric",
           2,
           "fakt",
-          `${m.name}: ${dn ? "sinkt" : "steigt"} seit 3 Messungen`,
+          `${m.name}: ${dn ? "sinkt" : "steigt"} ${n}× in Folge (${n + 1} Messungen)`,
           "Prüfe, was sich in dieser Zeit geändert hat. Für die Ursache nutze die Tiefenanalyse.",
-          [`Letzte Werte: ${l.map(num).join(" → ")}.`, "Das Muster ist belegt, der Grund ist unbekannt."],
+          [`Letzte Werte: ${v.slice(-(n + 1)).map((e) => num(e.value)).join(" → ")}.`, "Das Muster ist belegt, der Grund ist unbekannt."],
           "ai",
         );
         continue;
