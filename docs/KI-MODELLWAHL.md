@@ -1,0 +1,54 @@
+# Modellwahl je Aufgabenart (ab 2.53.0)
+
+Stand: 18.12.2026. Gilt nur für kostenlose Workers-AI-Modelle im Tageskontingent (10.000 Neurons/Tag, Cloudflare).
+Keine kostenpflichtigen Kontingente, keine neuen externen Datenempfänger.
+
+## 1. Gemessene Grundlage (nur echte Läufe)
+
+| Lauf | Aufgabe | Modell | Ergebnis | Dauer / Neurons |
+|---|---|---|---|---|
+| 50079453482 (17.12.) | Korrektur fehler-1 | llama-3.3-70b | 3× Formfehler (Suchen/Ersetzen nicht eingehalten), keine prüfbare Korrektur | – |
+| 50259203667 (18.12.) | Formatprobe form-1, `bloecke` | llama-3.3-70b | Format ✓, Syntax ✓, Inhalt ✓ | 6,3 s / 47 N |
+| 50259203667 (18.12.) | Formatprobe form-1, `bloecke` | gpt-oss-120b | Format ✓, Syntax ✓, Inhalt ✓ | 8,7 s / 40 N |
+| 50259203667 (18.12.) | Formatprobe form-1, `bloecke` | qwen2.5-coder-32b | Format ✓, Syntax ✓, Inhalt ✓ | 7,0 s / 49 N |
+| 50259356434 (18.12.) | Korrektur fehler-1 | gpt-oss-120b | In beiden Versuchen fachlich richtige eigene Korrektur; abgelehnt nur wegen eines Fehlers der Testinfrastruktur (in 2.52 behoben) | – |
+
+Für den Chat (Unternehmensfragen) liegen Messungen aus den Live-Prüfungen seit 2.13 vor: llama-3.3 mit Werkzeugen,
+ca. 40–65 Neurons je Aufruf, Ausweichmodell gemma-4-26b (`docs/ENTWICKLUNGSPLAN-KI.md`).
+
+**Datenlage ehrlich:** Eine Formatprobe und ein echter Korrekturfall sind **keine belastbare Statistik**. Für
+qwen2.5-coder, mistral-small und deepseek gibt es **keinen** echten Korrekturfall. Für Rechercheauswertung,
+Textentwürfe und Entscheidungsvorbereitung gibt es **keinen Modellvergleich** – dort gilt das bisherige Chatmodell.
+
+## 2. Festlegung je Aufgabenart
+
+| Aufgabenart | Erste Wahl | Zweite Wahl | Begründung | Datenlage |
+|---|---|---|---|---|
+| Programmierung (Korrekturvorschlag) | gpt-oss-120b | qwen2.5-coder-32b | Einziges Modell mit nachgewiesen richtiger eigener Korrektur; günstige Ausgabe, 128k Kontext | gering (1 Fall) |
+| Fehleranalyse (Ursache aus Symptom) | gpt-oss-120b | llama-3.3 | Analyse ist Teil des Korrekturlaufs; gpt-oss erkannte die Ursache von fehler-1 | gering (1 Fall) |
+| Unternehmensanalyse (Chat mit Werkzeugen) | llama-3.3 (unverändert) | gemma-4-26b | Werkzeugaufrufe auf Deutsch seit 2.13 geprüft; Kennzahlen, Ursachen und Widersprüche rechnet die App **ohne Modell** | ausreichend für den Betrieb, kein Vergleich |
+| Rechercheauswertung | llama-3.3 (unverändert) | – | kein Vergleich vorhanden | **unzureichend** |
+| Textentwürfe | llama-3.3 (unverändert) | – | kein Vergleich vorhanden | **unzureichend** |
+| Entscheidungsvorbereitung | App-Regeln ohne Modell (Rechenwege, Bewertung) + llama-3.3 für Formulierung | – | Rechnung und Bewertung sind geprüft (Tests), das Modell formuliert nur | Rechenteil getestet, Modellteil **unzureichend** |
+
+Der Server-Agent (Vorbericht, Fristen, Messung) nutzt **kein** Sprachmodell; er arbeitet regelbasiert und kostet keine Neurons.
+
+## 3. Umsetzung in 2.53.0
+
+- `ki-korrektur.yml`: geplante Läufe und die Voreinstellung beim manuellen Start verwenden `@cf/openai/gpt-oss-120b`.
+  „standard“ nutzt weiter die Voreinstellung des KI-Workers (llama-3.3). Der KI-Worker selbst bleibt unverändert (1.5.0);
+  er nimmt nur Modelle aus seiner festen Liste `CODE_MODELLE` an.
+- Chatmodell unverändert – kein Wechsel ohne Vergleich mit eigenem Testset.
+
+## 4. Kontingentregeln (gegen doppelte Anfragen)
+
+1. Höchstens 6 Code-Aufrufe und 2.400 Neurons je Tag, 3 Korrekturläufe je Tag (Grenze im KI-Worker, nicht abschaltbar über den Workflow).
+2. Ein Fall wird pro Tag höchstens mit **einem** Modell bearbeitet. Ein zweites Modell kommt nur nach einem Formfehler oder einer fachlichen Ablehnung zum Einsatz – nie für denselben, bereits erfolgreichen Fall.
+3. Keine Wiederholung eines Laufs, der an einer Grenze oder an der Testinfrastruktur scheiterte, bevor die Ursache behoben ist.
+4. Formatproben nur, wenn sich das Antwortformat ändert.
+
+## 5. Nächste Messungen (innerhalb des kostenlosen Kontingents)
+
+- gpt-oss-120b mit der neuen fachlichen Ergebnisprüfung an fehler-1 und am echten Chatfehler „diese Woche fällig“.
+- qwen2.5-coder-32b an einem zweiten echten Fall (fehler-3), um die zweite Wahl zu belegen.
+- Erst nach mindestens 3 echten Fällen je Modell wird die Festlegung als „belegt“ bezeichnet.
