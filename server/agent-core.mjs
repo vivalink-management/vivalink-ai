@@ -27,7 +27,7 @@ import { technikMelden, technikAuftrag, technikErgebnis, technikAufraeumen, tech
 import { messungStarten } from "./agent-messung.mjs";
 import { pushStatus, pushAbo, pushAbmelden, pushPruefen, pushBereit } from "./agent-push.mjs";
 import { zfStatus, zfFreigeben, zfSpeichern, zfWiderrufen, ZF_AKTIV } from "./zusammenfassung.mjs";
-export const AGENT_VERSION = "1.15.0";
+export const AGENT_VERSION = "1.16.0";
 
 /* Bereiche: Standardstufe und Obergrenze */
 export const AREAS = {
