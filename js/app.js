@@ -469,7 +469,17 @@ document.addEventListener("click", async (e) => {
   else if (a === "snaps") snapSheet();
   else if (a === "report") reportSheet();
   else if (a === "pakete") arbeitSheet();
-  else if (a === "paketOk") {
+  else if (a === "apKopie") {
+    const t = document.querySelector('.ap-ergebnis[data-id="' + CSS.escape(id) + '"]');
+    if (!t) return;
+    try {
+      await navigator.clipboard.writeText(t.value);
+      toast("Kopiert");
+    } catch (x) {
+      t.select();
+      toast("Markiert. Bitte manuell kopieren.");
+    }
+  } else if (a === "paketOk") {
     const r = await paketUebernehmen(id);
     if (!r || !r.ok) return toast((r && r.error) || "Nicht übernommen");
     toast("Übernommen: " + r.teile.join(", ") + " – rückgängig unter „Sicherungspunkte“");

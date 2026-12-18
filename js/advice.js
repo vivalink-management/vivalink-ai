@@ -20,10 +20,11 @@ const EXPLAIN = {
   "g-eo": { mean: "Alte Einschätzungen können überholt sein.", causes: [], measures: [{ t: "Einschätzungen prüfen und bestätigen oder ändern", n: 1, d: 1, a: 1 }] },
   "m-trend": {
     mean: "Die Kennzahl entwickelt sich ungünstig. Bleibt das so, wirkt es sich auf Wachstum und Meetups aus.",
-    causes: ["Saisonale Schwankung", "Weniger Sichtbarkeit, z. B. weniger Beiträge", "Veränderung im Angebot oder Ablauf"],
-    measures: [{ t: "Zusätzlichen Instagram-Beitrag zum Thema vorbereiten", n: 2, d: 2, a: 1, studio: "post" }, { t: "Ursachen per Tiefenanalyse untersuchen", n: 2, d: 2, a: 2 }, { t: "Kennzahl in 14 Tagen erneut prüfen", n: 1, d: 1, a: 1 }],
+    // ab 2.52: Ursachen und Maßnahmen kommen aus der Ursachenanalyse (js/analyse.js); dies ist nur der Rückfall ohne Daten
+    causes: [],
+    measures: [{ t: "Ursachen per Tiefenanalyse untersuchen", n: 2, d: 2, a: 2 }, { t: "Kennzahl in 14 Tagen erneut prüfen", n: 1, d: 1, a: 1 }],
   },
-  "m-go": { mean: "Die Kennzahl liegt unter deinem Ziel.", causes: ["Ziel ambitioniert gewählt", "Zu wenig Reichweite", "Angebot noch wenig bekannt"], measures: [{ t: "Zusätzlichen Instagram-Beitrag mit Handlungsaufforderung vorbereiten", n: 2, d: 2, a: 1, studio: "post" }, { t: "Ziel überprüfen (Geschäftsentscheidung)", n: 1, d: 1, a: 1 }] },
+  "m-go": { mean: "Die Kennzahl liegt unter deinem Ziel.", causes: [], measures: [{ t: "Ursachen per Tiefenanalyse untersuchen", n: 2, d: 2, a: 2 }, { t: "Ziel überprüfen (Geschäftsentscheidung)", n: 1, d: 1, a: 1 }] },
   "m-stale": { mean: "Veraltete Zahlen führen zu ungenauen Empfehlungen.", causes: ["Noch keine automatische Übernahme aus der Verwaltung"], measures: [{ t: "Wert aktualisieren", n: 2, d: 1, a: 1 }] },
   "mt-pace": {
     mean: "Bei zu wenigen Anmeldungen kurz vor dem Treffen kann das Meetup klein ausfallen oder muss abgesagt werden.",
@@ -67,8 +68,14 @@ function enrich(f) {
   const k = explainKey(f.id),
     e = k ? EXPLAIN[k] : null;
   const metric = (e && e.metric) || (/^m-(tr|7|go)-/.test(f.id) ? f.id.replace(/^m-(tr|7|go)-/, "") : null);
-  const measures = (e ? e.measures : [{ t: f.action, n: 2, d: Math.max(1, f.sev), a: 1 }]).map((m) => ({ ...m, prio: mPrio(m), score: mScore(m) })).sort((a, b) => b.score - a.score);
-  return { ...f, mean: e && e.mean, causes: (e && e.causes) || [], measures, metric };
+  // ab 2.52: Kennzahl-Befunde nutzen die Ursachenanalyse – Maßnahmen folgen den durch Daten gestützten Erklärungen,
+  // Ursachen sind gekennzeichnete Erklärungen mit Urteil (gestützt / widerlegt / offen) statt eines festen Katalogs
+  const U = metric && /^m-(tr|7|go)-/.test(f.id) && typeof ursachenAnalyse === "function" ? ursachenAnalyse(metric) : null;
+  const AM = U && typeof anMassnahmen === "function" ? anMassnahmen(metric) : null;
+  const basis = AM ? [...AM, ...(e ? e.measures.filter((m) => !AM.some((a) => a.t === m.t)) : [])] : e ? e.measures : [{ t: f.action, n: 2, d: Math.max(1, f.sev), a: 1 }];
+  const measures = basis.map((m) => ({ ...m, prio: mPrio(m), score: mScore(m) })).sort((a, b) => b.score - a.score);
+  const causes = U && U.hypothesen.length ? U.hypothesen.slice(0, 4).map((h) => h.t + " (" + h.urteil + ")") : (e && e.causes) || [];
+  return { ...f, mean: e && e.mean, causes, measures, metric, ...(U ? { analyse: U } : {}) };
 }
 
 /* ---------- Darstellung eines Befunds ---------- */

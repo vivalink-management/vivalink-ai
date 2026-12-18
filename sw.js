@@ -32,6 +32,7 @@ const F = [
   "js/rules.js",
   "js/studio.js",
   "js/advice.js",
+  "js/analyse.js",
   "js/manage.js",
   "js/render.js",
   "js/prompts.js",
