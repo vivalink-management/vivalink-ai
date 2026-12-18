@@ -1,0 +1,122 @@
+# VL Test ohne Claude aktualisieren (ab 2.53, vorbereitet) – Vorlage für das Repository vivalink-management/vivalink-ai-test.
+# In DIESEM Repository (vivalink-ai) ist die Datei NICHT aktiv: Sie liegt unter tools/ und wird einmalig nach
+# .github/workflows/vl-test-aktualisieren.yml im Test-Repository kopiert (Anleitung: docs/VL-TEST-OHNE-CLAUDE.md).
+# - Holt-Prinzip: Das Test-Repository liest den öffentlichen Stand von vivalink-ai (nur main) und baut daraus die
+#   Testversion. Kein Secret, kein persönliches Token, kein Deploy-Key, kein Zugang zu einem anderen Repository.
+#   Geschrieben wird nur ins eigene Repository über das automatische GITHUB_TOKEN dieses Laufs.
+# - Nur manueller Start. Standard „pruefen“: Build und Plan anzeigen, nichts ändern.
+# - „aktualisieren“: Abgleich (scripts/vl-test-sync.mjs: Ziel geprüft, Symbole unverändert, nur einzelne Dateien
+#   entfernt, Obergrenzen), Commit und Push ohne Zwang, danach Veröffentlichung über GitHub Pages in einem eigenen Job.
+#   Commits mit dem GITHUB_TOKEN lösen laut GitHub-Dokumentation keinen Pages-Build aus; deshalb veröffentlicht der
+#   zweite Job selbst (Voraussetzung: Settings › Pages › Source „GitHub Actions“).
+name: VL Test aktualisieren (aus vivalink-ai, ohne Secret)
+
+on:
+  workflow_dispatch:
+    inputs:
+      modus:
+        description: "pruefen = Build und Plan anzeigen, nichts ändern · aktualisieren = übernehmen, Commit, Veröffentlichung"
+        required: true
+        default: "pruefen"
+        type: choice
+        options: [pruefen, aktualisieren]
+      quelle_ref:
+        description: "Stand von vivalink-ai: main oder eine vollständige Commit-Kennung (40 Zeichen), die in main enthalten ist"
+        required: true
+        default: "main"
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: vl-test-aktualisieren
+  cancel-in-progress: false
+
+jobs:
+  abgleich:
+    if: github.repository == 'vivalink-management/vivalink-ai-test' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Eingaben prüfen
+        env:
+          QUELLE_REF: ${{ inputs.quelle_ref }}
+        run: |
+          if ! printf '%s' "$QUELLE_REF" | grep -Eq '^(main|[0-9a-f]{40})$'; then
+            echo "::error::quelle_ref nur „main“ oder eine 40-stellige Commit-Kennung"
+            exit 2
+          fi
+      - name: Test-Repository auschecken (ohne gespeicherte Zugangsdaten)
+        uses: actions/checkout@v5
+        with:
+          path: ziel
+          persist-credentials: false
+      - name: vivalink-ai auschecken (öffentlich, nur lesen)
+        uses: actions/checkout@v5
+        with:
+          repository: vivalink-management/vivalink-ai
+          ref: ${{ inputs.quelle_ref }}
+          path: quelle
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Nur Stände aus main zulassen
+        working-directory: quelle
+        run: |
+          git fetch --quiet origin main
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::Dieser Stand ist nicht in main von vivalink-ai enthalten – keine Übernahme"
+            exit 2
+          fi
+          echo "QUELLE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Abhängigkeiten ohne Installationsskripte, Sicherheitsprüfung, Build der Testversion
+        working-directory: quelle
+        run: |
+          npm ci --ignore-scripts
+          npm run check:sensitive
+          node scripts/build-test.mjs
+      - name: Abgleich (${{ inputs.modus }})
+        env:
+          MODUS: ${{ inputs.modus }}
+        run: |
+          node quelle/scripts/vl-test-sync.mjs --quelle quelle/dist-test --ziel ziel --modus "$MODUS"
+      - name: Commit und Push (nur „aktualisieren“, nie erzwungen)
+        if: inputs.modus == 'aktualisieren'
+        working-directory: ziel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --cached --quiet; then
+            echo "Keine Änderungen – nichts zu übertragen."
+            exit 0
+          fi
+          VERSION=$(node -p "require('../quelle/package.json').version")
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "VL Test $VERSION (künstliche Daten; Symbole unverändert; Quelle vivalink-ai@${QUELLE_SHA:0:7})"
+          # Zugang nur für diesen einen Befehl (nicht in .git/config, nicht in der Befehlszeile)
+          AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $AUTH" git push origin HEAD:main
+      - name: Inhalt für GitHub Pages vorbereiten (ohne .git und .github)
+        if: inputs.modus == 'aktualisieren'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: ziel
+
+  veroeffentlichen:
+    needs: abgleich
+    if: inputs.modus == 'aktualisieren'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - name: Auf GitHub Pages veröffentlichen
+        id: pages
+        uses: actions/deploy-pages@v4
