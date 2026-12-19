@@ -70,9 +70,9 @@ on:
         type: choice
         options: [keine, fehler-1, fehler-2, fehler-3, fehler-4, fehler-5]
       modell:
-        description: "Codemodell des KI-Workers (ab 1.4.0; nur Modelle aus seiner festen Liste – Modellvergleich). standard = Voreinstellung des KI-Workers"
+        description: "Codemodell des KI-Workers (nur Modelle aus seiner festen Liste). Ab 2.53 bevorzugt gpt-oss-120b (auch für geplante Läufe, docs/KI-MODELLWAHL.md); standard = Voreinstellung des KI-Workers"
         required: false
-        default: "standard"
+        default: "@cf/openai/gpt-oss-120b"
         type: choice
         options:
           - standard
@@ -253,7 +253,7 @@ jobs:
         timeout-minutes: 8
         env:
           KK_UEBUNG: ${{ github.event_name == 'workflow_dispatch' && inputs.uebung || 'keine' }}
-          KI_MODELL: ${{ github.event_name == 'workflow_dispatch' && inputs.modell != 'standard' && inputs.modell || '' }}
+          KI_MODELL: ${{ github.event_name != 'workflow_dispatch' && '@cf/openai/gpt-oss-120b' || (inputs.modell != 'standard' && inputs.modell || '') }}
           KK_VERFAHREN: ${{ github.event_name == 'workflow_dispatch' && inputs.verfahren || 'bloecke' }}
         run: |
           node scripts/ki-reparatur.mjs vorschlagen --stoerung ki-stoerung.json --aus "$RUNNER_TEMP/zustand.json"
@@ -330,7 +330,7 @@ jobs:
         timeout-minutes: 8
         env:
           KK_UEBUNG: ${{ github.event_name == 'workflow_dispatch' && inputs.uebung || 'keine' }}
-          KI_MODELL: ${{ github.event_name == 'workflow_dispatch' && inputs.modell != 'standard' && inputs.modell || '' }}
+          KI_MODELL: ${{ github.event_name != 'workflow_dispatch' && '@cf/openai/gpt-oss-120b' || (inputs.modell != 'standard' && inputs.modell || '') }}
           KK_VERFAHREN: ${{ github.event_name == 'workflow_dispatch' && inputs.verfahren || 'bloecke' }}
           KK_ZUSTAND: ${{ needs.vorschlag1.outputs.zustand }}
           KK_TEST: ${{ needs.test1.outputs.ergebnis }}

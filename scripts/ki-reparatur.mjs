@@ -36,7 +36,19 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { analysieren, kiAnfrage, kiAnalyseAnfrage, kiAnalyseLesen, kiAntwortLesen, risikoBewerten, schwaerzen } from "./ki-analyse.mjs";
 import { diagnose, diagnoseText, neueTestTitel, protokollSicher, VERFAHREN } from "./ki-antwort.mjs";
-import { anwendenIn, vorschlagEinspielen, sh } from "./ki-korrektur.mjs";
+import { anwendenIn, vorschlagEinspielen, sh, abnahmeGueltig } from "./ki-korrektur.mjs";
+
+/* ab 2.53: Abnahmetests einer Übung (Feld „abnahme“ in scripts/ki-uebung/<name>.json). Nur der vertrauenswürdige
+   Vorschlagsschritt liest sie; sie gelangen nie in eine KI-Anfrage. */
+export function abnahmeLaden(name, { dir = new URL("./ki-uebung/", import.meta.url).pathname } = {}) {
+  if (!/^fehler-[0-9]{1,2}$/.test(String(name || ""))) return [];
+  try {
+    return abnahmeGueltig(JSON.parse(readFileSync(join(dir, name + ".json"), "utf8")).abnahme);
+  } catch {
+    return [];
+  }
+}
+const ABNAHME_SCHRITT = /^Fachliche Ergebnisprüfung/;
 
 export const GRENZEN = Object.freeze({
   versuche: 2, // erster Vorschlag + genau eine fachliche Überarbeitung (nach einem Testergebnis)
@@ -141,6 +153,11 @@ export function testAuswerten(Z, test) {
   if (Z.ende || !Z.offen) return Z;
   const o = Z.offen;
   const t = testErgebnisLesen(test);
+  // Übung mit Abnahmetest: ohne bestandene fachliche Ergebnisprüfung gilt kein Testergebnis als Erfolg
+  if (t.ok && (Z.abnahme || []).length && !t.schritte.some((x) => ABNAHME_SCHRITT.test(x[0]) && x[1])) {
+    t.ok = false;
+    t.schritte.push(["Fachliche Ergebnisprüfung (Abnahmetest der Übung) fehlt im Testergebnis", false, ""]);
+  }
   const grund = t.fehlt ? "Testauftrag ohne Ergebnis" : t.ok ? null : (t.schritte.find((x) => !x[1]) || ["unbekannt"])[0];
   Z.versuche.push({ nr: o.nr, ok: t.ok, klasse: t.ok ? null : t.fehlt || t.tests.some((x) => x.portBelegt) ? "modell" : "fachlich", ursache: o.ursache, wahrscheinlichkeit: o.wahrscheinlichkeit, schritte: t.schritte, tests: t.tests, risiko: o.risiko, grund });
   Z.offen = null;
@@ -156,14 +173,14 @@ export function testAuswerten(Z, test) {
 }
 
 /* Vorschlagsschritt: führt NIE vorgeschlagenen Code aus (nur KI-Aufruf, Textprüfung, git apply --check). */
-export async function vorschlagen({ root, stoerung = null, zustand = null, test, ki, uhr = () => Date.now(), grenzen = GRENZEN, zeitGrenze = grenzen.laufzeitMs, auszugErlaubt = false, verfahren = "bloecke" }) {
+export async function vorschlagen({ root, stoerung = null, zustand = null, test, ki, uhr = () => Date.now(), grenzen = GRENZEN, zeitGrenze = grenzen.laufzeitMs, auszugErlaubt = false, verfahren = "bloecke", abnahme = [] }) {
   let Z = zustand ? JSON.parse(JSON.stringify(zustand)) : null;
   let a;
   if (!Z) {
     // auszugErlaubt: nur bei einer Übung (alle Eingaben stammen aus dem öffentlichen Repository) – vom vertrauenswürdigen
     // Ablauf gesetzt, wandert im Zustand mit; ein Testergebnis kann es nicht verändern.
     // ab 2.51: Verfahren wandert im Zustand mit (vom vertrauenswürdigen Ablauf gesetzt; nur bekannte Werte)
-    Z = { version: 3, start: uhr(), stoerung: null, versuche: [], kiAufrufe: 0, neurons: 0, vorher: null, offen: null, ende: null, diagnose: [], auszugErlaubt: !!auszugErlaubt, verfahren: VERFAHREN.includes(verfahren) ? verfahren : "bloecke" };
+    Z = { version: 3, start: uhr(), stoerung: null, versuche: [], kiAufrufe: 0, neurons: 0, vorher: null, offen: null, ende: null, diagnose: [], auszugErlaubt: !!auszugErlaubt, verfahren: VERFAHREN.includes(verfahren) ? verfahren : "bloecke", abnahme: abnahmeGueltig(abnahme) };
     a = analysieren(root, stoerung);
     if (!a.stoerung) return Object.assign(Z, { ende: "ungueltig", fehler: a.fehler });
     Z.stoerung = a.stoerung;
@@ -259,7 +276,8 @@ export function testen({ cwd, zustand, testsAusfuehren = true, grenzen = GRENZEN
   if (!o || typeof o.diff !== "string") return { ok: false, schritte: [["Vorschlag vorhanden", false, ""]], tests: [], ausgabe: "" };
   const tests = (o.tests || []).filter((t) => /^tests\/[\w.-]+\.spec\.mjs$/.test(t)).slice(0, 5);
   const regression = (Array.isArray(o.regression) ? o.regression : []).filter((x) => x && /^tests\/[\w.-]+\.spec\.mjs$/.test(x.datei) && typeof x.titel === "string").slice(0, 5);
-  const r = anwendenIn(cwd, o.diff, testsAusfuehren ? tests : [], { testZeitMs: grenzen.testZeitMs, pwConfig, regression: testsAusfuehren ? regression : [] });
+  const abnahme = testsAusfuehren ? abnahmeGueltig(zustand.abnahme) : [];
+  const r = anwendenIn(cwd, o.diff, testsAusfuehren ? tests : [], { testZeitMs: grenzen.testZeitMs, pwConfig, regression: testsAusfuehren ? regression : [], abnahme });
   return { nr: o.nr, ok: r.ok, schritte: r.schritte, tests: r.tests || [], ausgabe: r.ausgabe || "" };
 }
 
@@ -283,7 +301,7 @@ export function abschluss(zustand, test, { uhr = () => Date.now() } = {}) {
 }
 
 /* Der Kreislauf lokal in einem Prozess (gleiche Schritte wie im Ablauf). ki: async (messages) => {ok, text, neurons}. */
-export async function reparieren({ root, stoerung, ki, probe = false, uhr = () => Date.now(), testsAusfuehren = true, grenzen = GRENZEN, pwConfig }) {
+export async function reparieren({ root, stoerung, ki, probe = false, uhr = () => Date.now(), testsAusfuehren = true, grenzen = GRENZEN, pwConfig, abnahme = [] }) {
   if (probe) {
     const t0 = uhr();
     const a = analysieren(root, stoerung);
@@ -293,7 +311,7 @@ export async function reparieren({ root, stoerung, ki, probe = false, uhr = () =
     if (!a.ok) return Object.assign(B, { ergebnis: "keine_kandidaten", fehler: a.fehler });
     return Object.assign(B, { ergebnis: "probe", hinweis: "nur Analyse – kein KI-Aufruf, kein Zweig" });
   }
-  let Z = await vorschlagen({ root, stoerung, ki, uhr, grenzen });
+  let Z = await vorschlagen({ root, stoerung, ki, uhr, grenzen, abnahme });
   let wt = null,
     zweig = null;
   try {
@@ -399,7 +417,7 @@ if (istCli) {
   if (modus === "vorschlagen" && aus) {
     const uebung = /^fehler-[0-9]{1,2}$/.test(process.env.KK_UEBUNG || "");
     const verfahren = VERFAHREN.includes(process.env.KK_VERFAHREN || "") ? process.env.KK_VERFAHREN : "bloecke";
-    const Z = await vorschlagen({ root: process.cwd(), stoerung: lies(arg("--stoerung")), zustand: lies(arg("--zustand")), test: liesOpt(arg("--test")), ki: kiAusUmgebung(), zeitGrenze: GRENZEN.ablaufMs, auszugErlaubt: uebung, verfahren });
+    const Z = await vorschlagen({ root: process.cwd(), stoerung: lies(arg("--stoerung")), zustand: lies(arg("--zustand")), test: liesOpt(arg("--test")), ki: kiAusUmgebung(), zeitGrenze: GRENZEN.ablaufMs, auszugErlaubt: uebung, verfahren, abnahme: uebung ? abnahmeLaden(process.env.KK_UEBUNG) : [] });
     writeFileSync(aus, JSON.stringify(Z));
     console.log(JSON.stringify({ ende: Z.ende, offen: Z.offen ? { nr: Z.offen.nr, dateien: Z.offen.pruefung, tests: Z.offen.tests, regression: (Z.offen.regression || []).length } : null, versuche: Z.versuche.map((v) => ({ nr: v.nr, ok: v.ok, klasse: v.klasse || null, grund: v.grund })), kiAufrufe: Z.kiAufrufe }));
     // Diagnose dieses Auftrags (nur technische Metadaten; Auszug nur bei Übung, geschwärzt und entschärft)

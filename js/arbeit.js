@@ -132,7 +132,8 @@ function arbeitspakete(T = S, t = today()) {
   for (const f of F) {
     if (!f.measures.length) continue;
     const L = typeof lsgPlan === "function" ? lsgPlan(f, T) : { ursache: null, wissen: [], vorhanden: null, optionen: [], entscheidung: "" };
-    const lauf = liveTasks(T).find((x) => x.fid === f.id && x.src === "massnahme" && !x.done);
+    // ab 2.53: auch über die Kennzahl erkennen (zusammengeführte Befunde: die Maßnahme kann an einem anderen Befund derselben Kennzahl hängen)
+    const lauf = liveTasks(T).find((x) => x.src === "massnahme" && !x.done && (x.fid === f.id || (f.metric && x.measure && x.measure.metric === f.metric) || (f.zusammen || []).some((g) => g.id === x.fid)));
     const vorhanden = lauf || L.vorhanden || null;
     // ab 2.51: bereits als „nicht wirksam“ bewertete Maßnahmen nicht erneut empfehlen (gelernt)
     const U = apUnwirksam(T);
@@ -159,6 +160,7 @@ function arbeitspakete(T = S, t = today()) {
       zusammengefasst: (f.zusammen || []).map((g) => g.title),
       metric: f.metric || null,
       dringlichkeit: f.analyse ? f.analyse.bewertung.dringlichkeit : 0,
+      fehlt: f.analyse ? (f.analyse.fehlt || []).slice(0, 4) : [],
       unlocks: !!f.unlocks,
       wissen: L.wissen || [],
       recherche: rech,
@@ -208,10 +210,13 @@ function arbeitspakete(T = S, t = today()) {
     });
   }
   apNachbearbeiten(P, T, t);
+  if (typeof pbAnwenden === "function") pbAnwenden(P, T, t); // ab 2.53: Agent-Hinweise verknüpfen, Weiterbearbeitung
   for (const p of P) {
     p.vollstaendig = apVollstaendig(p);
     p.kreislauf = apKreislauf(p, T);
     p.wer = apWer(p, T);
+    if (p.weiter) p.wer.push({ s: "Hindernis benennen oder Problem bewusst zurückstellen", art: "gruender" });
+    if (typeof pbStand === "function") p.stand = pbStand(p, T, t); // ab 2.53: Bearbeitungsstand je Problem
   }
   return P.slice(0, AP_MAX);
 }
@@ -451,6 +456,8 @@ function entlastungGeschaeft(T = S, tage = 7, now = Date.now(), au = null) {
   const P = arbeitspakete(T, t);
   Z.vorgeschlagen = P.filter((p) => p.status === "offen").length;
   Z.vorbereitet += P.filter((p) => p.ergebnis).length;
+  // ab 2.53: Wochen-Vorbericht des Agenten (höchstens einer je Woche, nur wenn in diesen Tagen erstellt) = vorbereitet, nie erledigt
+  if (typeof VB !== "undefined" && VB.v && VB.v.erstellt && now - VB.v.erstellt <= tage * 864e5) Z.vorbereitet++;
   Z.wirkung = liveTasks(T).filter((x) => x.measure && x.measure.outcome === "wirksam" && x.measure.checkAt && x.measure.checkAt >= tag(seit)).length;
   return { Z, min, tage };
 }
@@ -577,17 +584,22 @@ function paketHtml(p) {
   const li = (L) => `<ul>${L.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
   const stat = p.status === "offen" ? "" : p.status === "uebernommen" ? '<span class="chip">übernommen</span>' : '<span class="chip">schon als Aufgabe</span>';
   return `<details class="card ap" data-id="${esc(p.id)}"><summary><b>${esc(p.titel)}</b> ${stat}<div class="mut">Empfehlung: ${esc(p.empfehlung.t)}</div></summary>
-${p.prioGrund ? z("prio", esc(p.prioGrund)) : ""}${p.zusammengefasst && p.zusammengefasst.length ? z("zusammen", esc(p.zusammengefasst.join(" · "))) : ""}${z("ursache", esc(p.ursache))}${p.belege.length ? z("belege", li(p.belege)) : ""}${p.wissen.length ? z("wissen", esc(p.wissen.join(" · "))) : ""}${z("recherche", esc(p.recherche.text) + (p.recherche.noetig && p.recherche.auftrag ? `<textarea readonly class="ap-auftrag" rows="4">${esc(p.recherche.auftrag)}</textarea>` : ""))}${p.optionen.length ? z("optionen", li(p.optionen.map((o) => o.t + " (Priorität " + o.prio + ", Aufwand " + o.aufwand + ", Risiko: " + o.risiko + ")"))) : ""}${z("empfehlung", esc(p.empfehlung.t + " – " + p.empfehlung.warum))}${z("entwuerfe", li(p.entwuerfe))}${z("schritte", li(p.schritte))}${p.pruef.vorab ? z("vorab", esc(p.pruef.vorab.text)) : ""}${z("pruef", esc(p.pruef.text))}${p.ergebnis ? z("ergebnis", `<textarea readonly class="ap-ergebnis" rows="8" data-id="${esc(p.id)}">${esc(p.ergebnis.text)}</textarea><div class="row"><button class="s" data-a="apKopie" data-id="${esc(p.id)}">${esc(p.ergebnis.titel)} kopieren</button></div>`) : ""}${p.vollstaendig ? z("vollstaendig", esc("bereit: " + (p.vollstaendig.bereit.join(", ") || "–") + (p.vollstaendig.fehlt.length ? " · fehlt: " + p.vollstaendig.fehlt.join(", ") : " · vollständig"))) : ""}${p.kreislauf ? z("kreislauf", esc(AP_STUFEN.map((k) => k + (p.kreislauf.st[k] ? " ✓" : " ·")).join(" → ") + (p.kreislauf.naechste ? " | nächste Stufe: " + p.kreislauf.naechste : ""))) : ""}${p.wer ? z("wer", li(p.wer.map((w) => w.s + " – " + AP_WER[w.art] + (w.warum ? " (" + w.warum + ")" : "")))) : ""}
+${p.stand ? z("stand", esc(pbStandText(p.stand))) : ""}${p.weiter ? z("weiter", esc("Seit " + p.weiter.wochen + " Wochen offen – bisherige Empfehlung „" + p.weiter.vorher + "“ wird nicht wiederholt.")) : ""}${p.agent && p.agent.length ? z("agent", esc(p.agent.map((a) => a.titel).join(" · ") + " – derselbe Vorgang, nicht doppelt")) : ""}${p.prioGrund ? z("prio", esc(p.prioGrund)) : ""}${p.zusammengefasst && p.zusammengefasst.length ? z("zusammen", esc(p.zusammengefasst.join(" · "))) : ""}${z("ursache", esc(p.ursache))}${p.belege.length ? z("belege", li(p.belege)) : ""}${p.wissen.length ? z("wissen", esc(p.wissen.join(" · "))) : ""}${z("recherche", esc(p.recherche.text) + (p.recherche.noetig && p.recherche.auftrag ? `<textarea readonly class="ap-auftrag" rows="4">${esc(p.recherche.auftrag)}</textarea>` : ""))}${p.optionen.length ? z("optionen", li(p.optionen.map((o) => o.t + " (Priorität " + o.prio + ", Aufwand " + o.aufwand + ", Risiko: " + o.risiko + ")"))) : ""}${z("empfehlung", esc(p.empfehlung.t + " – " + p.empfehlung.warum))}${z("entwuerfe", li(p.entwuerfe))}${z("schritte", li(p.schritte))}${p.pruef.vorab ? z("vorab", esc(p.pruef.vorab.text)) : ""}${z("pruef", esc(p.pruef.text))}${p.ergebnis ? z("ergebnis", `<textarea readonly class="ap-ergebnis" rows="8" data-id="${esc(p.id)}">${esc(p.ergebnis.text)}</textarea><div class="row"><button class="s" data-a="apKopie" data-id="${esc(p.id)}">${esc(p.ergebnis.titel)} kopieren</button></div>`) : ""}${p.vollstaendig ? z("vollstaendig", esc("bereit: " + (p.vollstaendig.bereit.join(", ") || "–") + (p.vollstaendig.fehlt.length ? " · fehlt: " + p.vollstaendig.fehlt.join(", ") : " · vollständig"))) : ""}${p.kreislauf ? z("kreislauf", esc(AP_STUFEN.map((k) => k + (p.kreislauf.st[k] ? " ✓" : " ·")).join(" → ") + (p.kreislauf.naechste ? " | nächste Stufe: " + p.kreislauf.naechste : ""))) : ""}${p.wer ? z("wer", li(p.wer.map((w) => w.s + " – " + AP_WER[w.art] + (w.warum ? " (" + w.warum + ")" : "")))) : ""}
 ${p.status === "offen" ? `<div class="row"><button class="s p" data-a="paketOk" data-id="${esc(p.id)}">Paket übernehmen</button></div><div class="mut">Legt nur interne Entwürfe an (Rückgängig möglich). Veröffentlichen, Senden und Bezahlen bleiben bei dir.</div>` : p.vorhanden ? `<div class="row"><button class="s" data-a="editTask" data-id="${esc(p.vorhanden.id)}">Aufgabe öffnen</button></div>` : ""}</details>`;
 }
-const AP_NAME = { prio: "Warum diese Rangfolge", zusammen: "Zusammengefasst", vorab: "Vorabprüfung", ergebnis: "Fertiges Arbeitsergebnis", ursache: "Ursache", belege: "Vorhandene Informationen", wissen: "Bezug im Gedächtnis", recherche: "Erforderliche Recherche", optionen: "Lösungsoptionen", empfehlung: "Empfehlung", entwuerfe: "Fertige Entwürfe beim Übernehmen", schritte: "Umsetzungsschritte", pruef: "Prüfkriterium", vollstaendig: "Vollständigkeit", kreislauf: "Führungskreislauf", wer: "Wer handelt" };
+const AP_NAME = { stand: "Bearbeitungsstand", weiter: "Weiterbearbeitung", agent: "Auch vom Hintergrund-Agenten erkannt", prio: "Warum diese Rangfolge", zusammen: "Zusammengefasst", vorab: "Vorabprüfung", ergebnis: "Fertiges Arbeitsergebnis", ursache: "Ursache", belege: "Vorhandene Informationen", wissen: "Bezug im Gedächtnis", recherche: "Erforderliche Recherche", optionen: "Lösungsoptionen", empfehlung: "Empfehlung", entwuerfe: "Fertige Entwürfe beim Übernehmen", schritte: "Umsetzungsschritte", pruef: "Prüfkriterium", vollstaendig: "Vollständigkeit", kreislauf: "Führungskreislauf", wer: "Wer handelt" };
 function arbeitSheet() {
-  const P = arbeitspakete();
+  let P = arbeitspakete();
+  // ab 2.53: Wochen ohne Fortschritt je Problem fortschreiben (höchstens +1 je Woche); danach neu berechnen
+  if (typeof pbMerken === "function" && pbMerken(P, S)) {
+    save().catch(() => {});
+    P = arbeitspakete();
+  }
   const mk = marketingWoche();
   const W = wirkung();
   sheet(`<h1>Arbeitspakete</h1><p class="mut">Vorbereitet aus deinen Daten (keine KI). Ein Paket bündelt zusammengehörende Schritte; „Paket übernehmen“ ist eine einzige Bestätigung mit Rückgängig-Punkt.</p><div id="apListe">${P.length ? P.map(paketHtml).join("") : '<p class="mut">Zurzeit kein Paket nötig.</p>'}</div>${
     mk ? `<h3>Marketing-Woche</h3><div class="card" id="apMarketing"><div class="mut">Nächste 7 Tage: ${mk.geplant} geplant (Ziel ${mk.ziel}), ${mk.frei} freigegeben, ${mk.entwurf} Entwürfe</div>${mk.schritte.length ? `<ul>${mk.schritte.map((s) => `<li>${esc(s)}</li>`).join("")}</ul>` : '<div class="mut">Alles im Plan.</div>'}</div>` : ""
-  }<h3>Wirkung (30 Tage)</h3><div class="card" id="apWirkung"><div class="mut">${W.n ? `${pl(W.n, "Maßnahme", "Maßnahmen")}: ${W.wirksam} wirksam, ${W.unklar} unklar, ${W.nicht} nicht wirksam, ${W.offen} offen${W.faellig ? " – " + W.faellig + " zur Auswertung fällig" : ""}. Zeitlicher Zusammenhang, kein Ursachenbeweis.` : "Noch keine Maßnahmen in den letzten 30 Tagen."}</div>${W.belege.length ? `<ul class="ap-belege">${W.belege.map((b) => `<li>${esc(b.t.slice(0, 70) + ": " + b.kennzahl + " " + (b.vorher != null ? num(b.vorher) + " → " + num(b.vorher + b.delta) : "") + " (" + (b.delta > 0 ? "+" : "") + num(b.delta) + ")" + (b.outcome ? " – deine Bewertung: " + b.outcome : " – noch nicht bewertet"))}</li>`).join("")}</ul>` : ""}<div class="mut">Übernommene Arbeitspakete (30 Tage, dieses Gerät): ${W.pakete30}</div></div>${(() => {
+  }${typeof VB !== "undefined" && VB.v ? `<h3>Wochen-Vorbericht des Agenten</h3><div class="card" id="apVorbericht">${vorberichtHtml()}</div>` : ""}<h3>Wirkung (30 Tage)</h3><div class="card" id="apWirkung"><div class="mut">${W.n ? `${pl(W.n, "Maßnahme", "Maßnahmen")}: ${W.wirksam} wirksam, ${W.unklar} unklar, ${W.nicht} nicht wirksam, ${W.offen} offen${W.faellig ? " – " + W.faellig + " zur Auswertung fällig" : ""}. Zeitlicher Zusammenhang, kein Ursachenbeweis.` : "Noch keine Maßnahmen in den letzten 30 Tagen."}</div>${W.belege.length ? `<ul class="ap-belege">${W.belege.map((b) => `<li>${esc(b.t.slice(0, 70) + ": " + b.kennzahl + " " + (b.vorher != null ? num(b.vorher) + " → " + num(b.vorher + b.delta) : "") + " (" + (b.delta > 0 ? "+" : "") + num(b.delta) + ")" + (b.outcome ? " – deine Bewertung: " + b.outcome : " – noch nicht bewertet"))}</li>`).join("")}</ul>` : ""}<div class="mut">Übernommene Arbeitspakete (30 Tage, dieses Gerät): ${W.pakete30}</div></div>${(() => {
     const E = entlastungGeschaeft(S, 7, Date.now(), typeof AUF !== "undefined" && AUF.daten ? AUF.daten.autonomie : null);
     return `<h3>Entlastung (7 Tage)</h3><div class="card" id="apEntlastung">${Object.keys(ENTL_G_NAME).map((k) => `<div class="kv" data-entl-g="${k}"><span class="lbl">${ENTL_G_NAME[k]}</span><b class="zahl">${E.Z[k]}</b></div>`).join("")}<div class="mut">Zeitersparnis nur aus „selbst erledigt“: ${E.min ? "geschätzt ~" + E.min + " Min." : "noch keine"} (Schätzung je Vorgang). Vorbereitet heißt nicht erledigt.</div></div>`;
   })()}<div class="card" id="apKi"><div class="mut">KI-Einschätzung: Zusammenhänge, wiederkehrende Ursachen, Prioritäten, Optionenvergleich und Risiken. Nutzt nur die in den KI-Einstellungen freigegebenen Bereiche; das Ergebnis ist als KI-Schlussfolgerung gekennzeichnet.</div><div class="row"><button class="s" data-a="kiEinschaetzung">KI-Einschätzung im Chat</button></div></div><div class="row"><button data-a="close">Schließen</button></div>`);
