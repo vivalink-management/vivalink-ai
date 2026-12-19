@@ -290,7 +290,7 @@ function finParseCsv(text) {
     }
     if (cS >= 0 && /^s/i.test(c[cS] || "")) b = -Math.abs(b);
     const text = finClean([cN >= 0 ? c[cN] : "", cT >= 0 ? c[cT] : ""].filter(Boolean).join(" – "));
-    const art = b > 0 ? "einnahme" : "ausgabe";
+    const art = b < 0 ? "einnahme" : "ausgabe";
     const g = art === "ausgabe" ? (FIN_GUESS.find(([re]) => re.test(text)) || [0, "Sonstige Ausgaben"])[1] : /ticket|meetup|stripe|paypal/i.test(text) ? "Meetup-Tickets" : "Sonstige Einnahmen";
     rows.push({ art, betrag: Math.round(Math.abs(b) * 100) / 100, datum, kat: g, text });
   }
