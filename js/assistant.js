@@ -238,7 +238,9 @@ const TOOLS = {
       const open = orderTasks(S.tasks.filter((x) => !x.done && !x.deleted));
       if (!open.length) return [{ k: "fakt", t: "Keine offenen Aufgaben." }];
       const od = open.filter((x) => x.due && x.due < t),
-        wk = open.filter((x) => x.due && x.due >= Math.max(t, mo) && x.due <= so),
+        // Claude-Korrektur (19.12.2026, nach gescheiterten KI-Versuchen): Math.max auf Datums-Zeichenketten ergab NaN – „diese Woche fällig“ war immer leer
+        ab = t > mo ? t : mo,
+        wk = open.filter((x) => x.due && x.due >= ab && x.due <= so),
         rest = open.length - od.length - wk.length;
       const L = (l, n = 6) => l.slice(0, n).map((x) => x.title + (x.due ? " (bis " + fmt(x.due) + ")" : "")).join("; ") + (l.length > n ? " … und " + (l.length - n) + " weitere" : "");
       const B = [{ k: "fakt", t: `${open.length} offene Aufgaben${od.length ? `, davon ${od.length} überfällig` : ""}.` }];

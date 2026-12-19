@@ -13,6 +13,14 @@ Keine kostenpflichtigen Kontingente, keine neuen externen Datenempfänger.
 | 50259203667 (18.12.) | Formatprobe form-1, `bloecke` | qwen2.5-coder-32b | Format ✓, Syntax ✓, Inhalt ✓ | 7,0 s / 49 N |
 | 50259356434 (18.12.) | Korrektur fehler-1 | gpt-oss-120b | In beiden Versuchen fachlich richtige eigene Korrektur; abgelehnt nur wegen eines Fehlers der Testinfrastruktur (in 2.52 behoben) | – |
 
+| 50458359279 (19.12.) | Korrektur fehler-1 (Übung) | gpt-oss-120b | Entwurfs-PR #82 (Übung, nicht zusammenführen). Codekorrektur fachlich richtig, Abnahmetest besteht; der eigene Regressionstest ist aber defekt (liest ein nicht vorhandenes Feld) und lief im Ablauf von 2.52 nicht mit der Korrektur – ab 2.53 würde das abgelehnt. **Teilerfolg** | 1 Aufruf / 195 N |
+| 50458742885 (19.12.) | echter Chat-Fehler „diese Woche fällig“ (nur Symptom) | gpt-oss-120b | Versuch 1: bestehende Chat-Tests rot; Versuch 2: neuer Testdateiname mit Umlaut (Pfadregel) – abgelehnt | 2 Aufrufe / 647 N |
+| 50459158462 (19.12.) | echter Chat-Fehler (nur Symptom) | qwen2.5-coder-32b, `funktion` | 2× Formfehler (Funktion nicht deklariert), 1× bestehende Tests rot – abgelehnt | 3 Aufrufe / 1.388 N |
+
+Ergebnis 19.12.: Die KI hat den echten Chat-Fehler **nicht** behoben. Claude hat ihn behoben (gekennzeichnete Claude-Korrektur, `tests/chat-woche-253.spec.mjs`).
+Erkenntnis: gpt-oss-120b ist bei einer Übung mit eng umrissenem Fehler brauchbar, bei einem echten Fehler ohne Hinweis noch nicht.
+qwen2.5-coder hält das Verfahren `funktion` nicht zuverlässig ein und ist als zweite Wahl damit **nicht belegt**.
+
 Für den Chat (Unternehmensfragen) liegen Messungen aus den Live-Prüfungen seit 2.13 vor: llama-3.3 mit Werkzeugen,
 ca. 40–65 Neurons je Aufruf, Ausweichmodell gemma-4-26b (`docs/ENTWICKLUNGSPLAN-KI.md`).
 
@@ -24,7 +32,7 @@ Textentwürfe und Entscheidungsvorbereitung gibt es **keinen Modellvergleich** �
 
 | Aufgabenart | Erste Wahl | Zweite Wahl | Begründung | Datenlage |
 |---|---|---|---|---|
-| Programmierung (Korrekturvorschlag) | gpt-oss-120b | qwen2.5-coder-32b | Einziges Modell mit nachgewiesen richtiger eigener Korrektur; günstige Ausgabe, 128k Kontext | gering (1 Fall) |
+| Programmierung (Korrekturvorschlag) | gpt-oss-120b | offen (qwen2.5-coder 19.12. gescheitert) | Einziges Modell mit richtiger eigener Codekorrektur (2× fehler-1); echter Fehler ohne Hinweis gescheitert | gering (3 Fälle) |
 | Fehleranalyse (Ursache aus Symptom) | gpt-oss-120b | llama-3.3 | Analyse ist Teil des Korrekturlaufs; gpt-oss erkannte die Ursache von fehler-1 | gering (1 Fall) |
 | Unternehmensanalyse (Chat mit Werkzeugen) | llama-3.3 (unverändert) | gemma-4-26b | Werkzeugaufrufe auf Deutsch seit 2.13 geprüft; Kennzahlen, Ursachen und Widersprüche rechnet die App **ohne Modell** | ausreichend für den Betrieb, kein Vergleich |
 | Rechercheauswertung | llama-3.3 (unverändert) | – | kein Vergleich vorhanden | **unzureichend** |

@@ -12,7 +12,10 @@ Stand: 18.12.2026 · **Produktion seit 18.12.2026: App 2.52.0 (PR #80, Merge `39
     - Gegentests zeigen: falsche Lösungen werden weiterhin abgelehnt.
     - Wirkt erst nach dem Merge, weil der Ablauf nur von `main` läuft.
     - Korrekturläufe bevorzugen gpt-oss-120b.
-  - **Chat-Fehler „diese Woche fällig“:** weiterhin für den KI-Versuch reserviert. Läufe ab 19.12.2026 07:10 UTC im kostenlosen Kontingent geplant.
+  - **Echte KI-Läufe 19.12.2026 (Kontingent 6/6 verbraucht, kostenlos), Einzelheiten `docs/KI-MODELLWAHL.md`:**
+    - fehler-1 mit gpt-oss-120b: erster eigener Entwurfs-PR der KI (#82, Übung, nicht zusammenführen). Die Codekorrektur ist richtig und der Abnahmetest besteht. Der eigene Regressionstest ist defekt; der Ablauf von 2.52 auf main prüft ihn nicht mit der Korrektur, der Ablauf von 2.53 lehnt so etwas ab. Bewertung: Teilerfolg, kein vollständiger Durchlauf.
+    - Chat-Fehler „diese Woche fällig“ (nur Symptom): gpt-oss-120b und qwen2.5-coder gescheitert (Tests rot, Formfehler, Pfadregel).
+    - **Claude-Korrektur** (ausdrücklich keine KI-Leistung): `Math.max` auf Datums-Zeichenketten ergab NaN → Liste immer leer. Behoben in `js/assistant.js`, Test `tests/chat-woche-253.spec.mjs` (scheitert ohne die Korrektur).
   - **Agent-Bereitstellung:** Ein Token nur für den Worker `vivalink-agent` (Rolle Bearbeiten) ist technisch möglich und empfohlen. Nichts angelegt; Freigabe des Gründers fehlt.
   - **VL Test ohne Claude:** Abgleichskript und Anleitung vorhanden. Die Workflow-Vorlage ist inaktiv und braucht eine Pages-Umstellung im Test-Repository (nur durch den Gründer).
   - **Release 2.52.0 (Freigabe 18.12.2026):**
