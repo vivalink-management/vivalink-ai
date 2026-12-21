@@ -92,7 +92,7 @@ const oberste = async (S, typ) => (await S.alle()).filter((a) => a.typ === typ &
 const wache = async (S, re, st) => (await S.items(st)).filter((i) => re.test(i.idem));
 
 test("1.16.0 Version und Kalenderwoche (ISO, Montag–Sonntag, Jahreswechsel)", () => {
-  expect(AGENT_VERSION).toBe("1.16.0");
+  expect(AGENT_VERSION).toBe("1.17.0");
   expect(kalenderwoche("2026-12-03")).toBe("2026-W49");
   expect(kalenderwoche("2026-12-06")).toBe("2026-W49"); // Sonntag
   expect(kalenderwoche("2026-12-07")).toBe("2026-W50"); // Montag

@@ -3,7 +3,7 @@
 ## 2.54.0 (21.12.2026, vorbereitet) – Qualitätssicherung KI-erzeugter Tests, Erfahrungswissen, Rückgabewerte in Abläufen, Übung fehler-6
 
 Keine neuen Kosten, keine neuen Datenempfänger, keine neuen Berechtigungen, kein neues Datenformat (`SCHEMA` bleibt 8).
-Keine Änderung an den bereitgestellten Workern (Agent bleibt 1.16.0 live, KI-Worker 1.5.0). `KI_KORREKTUR_AUTO` bleibt aus. Veröffentlichung nur nach Freigabe.
+**Agent 1.17.0 vorbereitet, nicht bereitgestellt** (live bleibt 1.16.0 bis zur Freigabe); KI-Worker unverändert 1.5.0. `KI_KORREKTUR_AUTO` bleibt aus. Veröffentlichung nur nach Freigabe.
 
 - **Anlass Übungs-PR #82 (Teilerfolg, nie zusammenführen):** Codekorrektur fachlich richtig, eigener Regressionstest defekt (las ein nicht vorhandenes Feld → TypeError mit und ohne Korrektur). Der Gegentest von 2.52 zählte jedes Scheitern als Nachweis.
 - **Prüfung KI-erzeugter Tests** (`scripts/ki-testpruefung.mjs`, neu):
@@ -16,6 +16,13 @@ Keine Änderung an den bereitgestellten Workern (Agent bleibt 1.16.0 live, KI-Wo
 - **Rückgabewerte in Abläufen:** Schritte mit `| tee`/`| tail` ohne `pipefail` meldeten Erfolg trotz Fehler. Behoben in `ki-korrektur.yml` (Isolationsprüfung – echter Mangel), `dns-stand.yml`, `tests.yml` (Leistung); neue Prüfregel `tests/ci-254.spec.mjs` erkennt solche Schritte.
 - **Übung fehler-6:** der echte, behobene Chatfehler „diese Woche fällig“ als isolierte Übung (nur Symptom, Korrekturkommentar entfernt); Abnahmetest scheitert nachweislich mit dem Fehler aus fachlichem Grund.
 - **KI-Läufe 21.12.2026 (gpt-oss-120b, kostenloses Kontingent):** fehler-1 → Entwurfs-PR #83, fehler-3 → Entwurfs-PR #84 (beide bestehen auch die 2.54-Prüfungen), fehler-2 → richtig abgelehnt (bestehende Tests rot). Übungs-PRs #82–#84 werden nie zusammengeführt.
+- **Verbesserungspotenziale** (`js/fortschritt.js`): erkennt Reparaturen ohne Wirkung, wochenlang unbearbeitete oder wiederholt unwirksame Maßnahmen, mehrfach gescheiterte Aktionen, mangels Freigabe zurückgehaltene Arbeit, wiederholt gleiche Gründer-Eingriffe, blockierte Recherchen, Claude-Rückgriffe und KI-Fehlerquote, KI-Tagesgrenze, Doppelungen – je Ursache einmal, gereiht nach Nutzen, Dringlichkeit, Aufwand, Risiko, Umsetzbarkeit; mit Verweis auf den zuständigen Kreislauf. Nur Erkennung und Rangfolge, keine eigenmächtige Änderung.
+- **Gedächtnis-Doppelungen** (`g-dup`): vollständig vorbereitete Zusammenführung, Übernahme nur mit einem Tippen des Gründers (Rückgängig-Punkt); Widersprüche werden nie zusammengeführt. Doppelte Aufgaben und Entscheidungsvorlagen werden nur erkannt.
+- **Lernbuch:** Maßnahmen nach wirksam / unwirksam / unklar / fällig / ohne Daten / laufend / abgelehnt / korrigiert – **fehlende Ergebnisdaten gelten nie als unwirksam**; Ablehnungen und Korrekturen des Gründers ändern die nächste Empfehlung; jedes Paket erklärt, warum ein Ansatz wiederverwendet oder gewechselt wird. Behoben: Merker „Wochen ohne Fortschritt“ wurden seit 2.53 als „mehrfach zurückgestellt“ gezählt.
+- **Bearbeitungsstand:** echter Abschluss (abgeschlossen / wieder offen / unbestätigt verschwunden), Doppelungen von Aufgaben, Entscheidungsvorlagen und Maßnahmen je Kennzahl; Vorbericht ohne neue Information wird so benannt.
+- **Agent 1.17.0 (Geräte aus):** Vorbericht enthält eigene technische Verbesserungspotenziale (nur aus eigenen Zählern) und die festen Grenzen der Verschlüsselung (was der Agent nicht kann); feste Auswertung des Messzeitraums (Beginn + 7 Tage, Beginn wird nie verändert; Tage ohne Aufzeichnung „unbekannt, nicht 0“; Routine und Simulation getrennt).
+- **Entlastung:** Zeiten ausdrücklich als geschätzt gekennzeichnet (nicht gemessen); vorgeschlagen und vorbereitet sind getrennte Sichten, keine Summe.
+- **Szenarien** (`tests/selbst-254.spec.mjs`, `tests/agent-254.spec.mjs`, gekennzeichnet TESTSZENARIO): gescheiterte Reparaturen, unwirksames Marketing, fehlende Ergebnisdaten, Korrekturen und Ablehnungen, mehrere und wiederkehrende Probleme, abgeschlossene Probleme, stagnierende Follower, Meetup ohne Anmeldungen; frühere Forms-Anmeldungen nie als Registrierungen.
 - **Anleitungen:** Erneuerung des KI-Tokens vor dem 10.01.2027 (`docs/AGENT-BEREITSTELLUNG.md`); VL-Test-Ablauf im Testrepository eingerichtet, Prüflauf grün (`docs/VL-TEST-OHNE-CLAUDE.md`).
 
 ## 2.53.0 (18.12.2026, vorbereitet) – Bearbeitungsstand je Problem, Agent-Vorbericht in der App, fachliche Ergebnisprüfung der KI-Korrektur, Szenarien, Modellwahl
