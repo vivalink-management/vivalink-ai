@@ -337,10 +337,21 @@ test("Übung: fester künstlicher Fehler nur in der Arbeitskopie; KI sieht Sympt
     // eingecheckte Stand (dort ist der Übungsfehler nie eingecheckt) – geprüft wird weiterhin dasselbe.
     const pf = join(d, ".pruef-uebung.patch");
     writeFileSync(pf, U.patch);
-    try {
-      execFileSync("git", ["apply", "--check", pf], { cwd: d, stdio: "ignore" });
-    } catch {
-      execFileSync("git", ["checkout", "--", U.datei], { cwd: d });
+    const passt = () => {
+      try {
+        execFileSync("git", ["apply", "--check", pf], { cwd: d, stdio: "ignore" });
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    if (!passt()) execFileSync("git", ["checkout", "--", U.datei], { cwd: d });
+    // ab 2.54: Auf dem Zweig eines KI-Korrektur-PRs (z. B. #83) enthält auch HEAD bereits die KI-Korrektur. Der Übungs-Patch
+    // ist immer gegen main definiert → dann gilt der Stand am Abzweigpunkt von main (Merge-Basis). Passt er auch dort nicht,
+    // schlägt der Test weiterhin fehl (keine Abschwächung).
+    if (!passt()) {
+      const basis = execFileSync("git", ["merge-base", "HEAD", "origin/main"], { cwd: root, encoding: "utf8" }).trim();
+      execFileSync("git", ["checkout", basis, "--", U.datei], { cwd: d });
     }
     rmSync(pf, { force: true });
     execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-a", "--allow-empty", "-m", "stand"], { cwd: d });
