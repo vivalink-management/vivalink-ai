@@ -42,6 +42,23 @@ Das Token geht nur an `api.cloudflare.com`.
 
 **Einschränkung der Quellenlage:** Die Seiten von `developers.cloudflare.com` waren aus der Claude-Umgebung nicht direkt abrufbar (Netzwerk gesperrt). Die Angaben stammen aus den Auszügen der Websuche vom 18.12.2026. Die genaue Beschriftung im Dashboard kann abweichen, etwa „Individual Workers“ oder „Specified Workers“.
 
+**Nachprüfung 21.12.2026 (2.55, erneut über die Websuche; Seiten weiterhin nicht direkt abrufbar):** Die Aussagen gelten unverändert. Neu ausdrücklich dokumentiert:
+- Kontoeigenes Token mit Bereich **„Specified Workers“** und Rolle: Manage Account → Account API Tokens. So heißt die Auswahl derzeit im Dashboard.
+- **Editor** darf aktualisieren und bereitstellen, aber **nicht löschen**. Löschen braucht Admin.
+- Eine Bereitstellung mit **D1-, KV- oder R2-Bindungen** braucht nur Editor für den Worker. Rechte an der Datenbank selbst sind nur für direkten Zugriff nötig; das Token erhält sie nicht, die Datenbank bleibt also gesperrt.
+- **Routen und eigene Domains** zu ändern, bräuchte zusätzlich „Workers Routes Write“ für die Zone. Das erhält das Token nicht. Der Agent nutzt nur `workers.dev` (`workers_dev = true`), keine Route.
+- wrangler nutzt die granularen Rechte nur mit einem kontoeigenen Token, nicht mit der OAuth-Anmeldung.
+
+**Kurz-Prüfliste vor dem Anlegen (alle Punkte müssen zutreffen):**
+1. nur ein Worker (`vivalink-agent`), Rolle Editor;
+2. keine anderen Worker, keine Datenbank, keine Abrechnung, keine Domains/Zonen, keine Token-Verwaltung, kein Mitglieder-Recht;
+3. Ablauf ≤ 92 Tage;
+4. Secret nur im geschützten Environment `agent-bereitstellung`, mit persönlicher Freigabe je Lauf und nur `main`;
+5. erster Lauf `probe`;
+6. jede Bereitstellung mit Gesundheitsprüfung und automatischer Rückkehr.
+
+Welche dieser Grenzen Cloudflare durchsetzt und welche nur die Software, steht in der Tabelle „Ausgeschlossen“ unten.
+
 **Belegt aus diesem Repository (Praxis):**
 - Das Token „twilight-paper-5357“ (04.12.2026) war kontoeigen und nur auf `vivalink-agent` begrenzt. Die Token-Prüfung hat es bestanden: In der Worker-Liste war nur dieser Worker sichtbar, alles andere war gesperrt.
 - Mit solchen Einzel-Worker-Tokens hat Claude seit Agent 1.1.0 jede Agent-Version bereitgestellt. Verwendet wurden dieselben Befehle (`versions upload`, `versions deploy`, `-c agent-wrangler.toml`), ohne D1-Recht und ohne Ablehnung wegen fehlender Rechte.

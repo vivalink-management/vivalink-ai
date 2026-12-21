@@ -11,6 +11,7 @@ import { uebungLaden, stoerungHolen } from "../scripts/ki-korrektur-ablauf.mjs";
 import { abnahmeGueltig, pruefeVorschlag, ABNAHME_QUELLE_RE } from "../scripts/ki-korrektur.mjs";
 import { abnahmeLaden, testAuswerten } from "../scripts/ki-reparatur.mjs";
 import { stoerungLesen, kiAnfrage, analysieren } from "../scripts/ki-analyse.mjs";
+import { zweitbewertungErlaubt, zweitAnfrage, zweitAntwortLesen, zweitZusammenfuehren } from "../scripts/ki-zweitbewertung.mjs";
 
 const root = new URL("..", import.meta.url).pathname;
 const VERBORGEN = readFileSync(join(root, "scripts/ki-uebung/verbesserung-1.abnahme.spec.mjs"), "utf8");
@@ -136,4 +137,46 @@ test("Verbesserung gilt nur als Erfolg mit Vorab-Prüfung UND bestandener Abnahm
   delete Zf.stoerung.art;
   Zf.abnahme = [];
   expect(testAuswerten(Zf, { ok: true, schritte: pflicht.filter((x) => !/^Fachliche/.test(x[0])) }).ende).toBe("korrektur_bereit");
+});
+
+test("Zweitbewertung (beratend): überschreibt nie eine gescheiterte Pflichtprüfung, schont das Kontingent, liest streng", () => {
+  // nie über eine gescheiterte verbindliche Prüfung hinweg
+  const passt = zweitAntwortLesen('{"urteil":"passt","punkte":[]}');
+  expect(passt).toEqual({ gueltig: true, urteil: "passt", punkte: [] });
+  const r1 = zweitZusammenfuehren({ ok: false }, passt);
+  expect(r1.ok).toBe(false);
+  expect(r1.beratend).toBe(true);
+  expect(r1.hinweis).toMatch(/ohne Einfluss/);
+  // Bedenken stufen ein bestandenes Ergebnis nicht still herab, werden aber ausgewiesen
+  const bed = zweitAntwortLesen('Antwort: {"urteil":"bedenken","punkte":[{"art":"randfall","text":"Leere Kopfzeile nicht behandelt"},{"art":"xyz","text":"anderes"}]}');
+  expect(bed.urteil).toBe("bedenken");
+  expect(bed.punkte.map((p) => p.art)).toEqual(["randfall", "sonstiges"]);
+  const r2 = zweitZusammenfuehren({ ok: true }, bed);
+  expect(r2.ok).toBe(true);
+  expect(r2.hinweis).toMatch(/2 Bedenken/);
+  // widersprüchlich („passt“ mit Punkten) → Bedenken; Unlesbares → nie „passt“
+  expect(zweitAntwortLesen('{"urteil":"passt","punkte":[{"text":"x fehlt"}]}').urteil).toBe("bedenken");
+  for (const kaputt of ["", "passt", "{urteil:passt}", '{"urteil":"ok"}', null])
+    expect(zweitAntwortLesen(kaputt)).toEqual({ gueltig: false, urteil: null, punkte: [] });
+  expect(zweitZusammenfuehren({ ok: true }, zweitAntwortLesen("Müll")).hinweis).toBe("keine verwertbare Zweitbewertung");
+  // höchstens 5 Punkte, je höchstens 200 Zeichen
+  const viele = zweitAntwortLesen(JSON.stringify({ urteil: "bedenken", punkte: Array.from({ length: 9 }, () => ({ art: "randfall", text: "y".repeat(500) })) }));
+  expect(viele.punkte.length).toBe(5);
+  expect(viele.punkte.every((p) => p.text.length === 200)).toBe(true);
+  // Kontingent: nur nach bestandener Pflichtprüfung und mit Reserve im kostenlosen Tageskontingent
+  expect(zweitbewertungErlaubt({ pflichtOk: false, kiHeute: 0, kiGrenzeTag: 6 }).ok).toBe(false);
+  expect(zweitbewertungErlaubt({ pflichtOk: true, kiHeute: 4, kiGrenzeTag: 6 }).ok).toBe(true);
+  expect(zweitbewertungErlaubt({ pflichtOk: true, kiHeute: 5, kiGrenzeTag: 6 }).ok).toBe(false);
+  expect(zweitbewertungErlaubt({ pflichtOk: true, kiHeute: undefined, kiGrenzeTag: 6 }).ok).toBe(false);
+  // Anfrage: keine Lösung erbeten, geschwärzt, nur bestandene Schrittnamen, keine Testausgaben
+  const adr = ["kontakt", "beispiel-firma.de"].join("@"); // zur Laufzeit zusammengesetzt (check:sensitive bleibt streng)
+  const sch = ["sk", "abcdefghijklmnopqrstuvwxyz0123456789"].join("-"); // ebenso zur Laufzeit zusammengesetzt
+  const a = zweitAnfrage({ diff: "+const k = '" + sch + "';\n+// " + adr, anforderung: "Meldung verbessern", kriterien: ["k1"], schritte: [["Syntaxprüfung", true, "ok"], ["Gegentest", false, "geheime Ausgabe"]] });
+  expect(a.system).toMatch(/KEINEN Code/);
+  expect(a.user).not.toContain(sch);
+  expect(a.user).not.toContain(adr);
+  expect(a.user).toContain("[GESCHWÄRZT:E-Mail-Adresse]");
+  expect(a.user).toContain("[GESCHWÄRZT:Schlüssel/Token]");
+  expect(a.user).not.toMatch(/geheime Ausgabe|Gegentest/);
+  expect(JSON.parse(a.user).bestandenePruefungen).toEqual(["Syntaxprüfung"]);
 });
