@@ -1,0 +1,19 @@
+{
+  "art": "verbesserung",
+  "titel": "Finanzen, CSV-Kontoauszug: verständlichere Meldung, wenn Spalten fehlen",
+  "kennung": "fin.csv.meldung",
+  "komponente": "Finanzen, Import eines CSV-Kontoauszugs",
+  "anforderung": "Beim Import eines CSV-Kontoauszugs erscheint heute immer dieselbe Meldung, sobald die Kopfzeile nicht erkannt wird – egal ob nur die Datums- oder nur die Betragsspalte fehlt. Man erfährt weder, welche Spalte fehlt, noch, welche Spalten die Datei tatsächlich hat. Die Meldung soll genau sagen, was fehlt, und die vorhandenen Spaltenüberschriften nennen, damit man den Export der Bank passend einstellen kann.",
+  "nutzen": "Weniger Rätselraten und Fehlversuche beim Import; der Gründer kann den Bankexport selbst anpassen, ohne Hilfe.",
+  "bisher": "Meldung immer: Spalten „Datum“ und „Betrag“ nicht gefunden",
+  "abnahmekriterien": [
+    "Fehlt nur die Datumsspalte, lautet die Meldung: Spalte „Datum“ nicht gefunden – erkannte Spalten: <Liste>",
+    "Fehlt nur die Betragsspalte, lautet sie: Spalte „Betrag“ nicht gefunden – erkannte Spalten: <Liste>",
+    "Fehlen beide: Spalten „Datum“ und „Betrag“ nicht gefunden – erkannte Spalten: <Liste>",
+    "<Liste> = Überschriften der ersten nicht leeren Zeile in Originalschreibweise, ohne Anführungszeichen, durch Komma und Leerzeichen getrennt, höchstens 8",
+    "Alles andere bleibt unverändert: erfolgreicher Import, „Keine Zeilen gefunden“, Zuordnung und Beträge"
+  ],
+  "abnahme": [
+    { "quelle": "scripts/ki-uebung/verbesserung-1.abnahme.spec.mjs", "titel": "Abnahme verbesserung-1: CSV-Meldung nennt die fehlende Spalte und die erkannten Spalten" }
+  ]
+}

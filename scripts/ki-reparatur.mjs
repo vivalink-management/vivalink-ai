@@ -43,7 +43,7 @@ import { erfahrungLaden } from "./ki-erfahrung.mjs";
 /* ab 2.53: Abnahmetests einer Übung (Feld „abnahme“ in scripts/ki-uebung/<name>.json). Nur der vertrauenswürdige
    Vorschlagsschritt liest sie; sie gelangen nie in eine KI-Anfrage. */
 export function abnahmeLaden(name, { dir = new URL("./ki-uebung/", import.meta.url).pathname } = {}) {
-  if (!/^fehler-[0-9]{1,2}$/.test(String(name || ""))) return [];
+  if (!/^(fehler|verbesserung)-[0-9]{1,2}$/.test(String(name || ""))) return [];
   try {
     return abnahmeGueltig(JSON.parse(readFileSync(join(dir, name + ".json"), "utf8")).abnahme);
   } catch {
@@ -165,6 +165,11 @@ export function testAuswerten(Z, test) {
   if (t.ok && (Z.abnahme || []).length && !t.schritte.some((x) => ABNAHME_SCHRITT.test(x[0]) && x[1])) {
     t.ok = false;
     t.schritte.push(["Fachliche Ergebnisprüfung (Abnahmetest der Übung) fehlt im Testergebnis", false, ""]);
+  }
+  // ab 2.55: Verbesserung ohne bestandene Vorab-Prüfung der Abnahmekriterien gilt nie als Erfolg
+  if (t.ok && Z.stoerung && Z.stoerung.art === "verbesserung" && !t.schritte.some((x) => /^Abnahmekriterien vorab/.test(x[0]) && x[1])) {
+    t.ok = false;
+    t.schritte.push(["Vorab-Prüfung der Abnahmekriterien fehlt im Testergebnis", false, ""]);
   }
   // ab 2.54: Codeänderung ohne bestandene Testprüfung, Gegentest oder Regressionstest mit Korrektur gilt nie als Erfolg
   const code = typeof o.diff === "string" && vorschlagLesen(o.diff).some((d) => /^(js|server|css)\//.test(d.datei));
@@ -317,7 +322,9 @@ export function testen({ cwd, zustand, testsAusfuehren = true, grenzen = GRENZEN
   const tests = (o.tests || []).filter((t) => /^tests\/[\w.-]+\.spec\.mjs$/.test(t)).slice(0, 5);
   const regression = (Array.isArray(o.regression) ? o.regression : []).filter((x) => x && /^tests\/[\w.-]+\.spec\.mjs$/.test(x.datei) && typeof x.titel === "string").slice(0, 5);
   const abnahme = testsAusfuehren ? abnahmeGueltig(zustand.abnahme) : [];
-  const r = anwendenIn(cwd, o.diff, testsAusfuehren ? tests : [], { testZeitMs: grenzen.testZeitMs, pwConfig, regression: testsAusfuehren ? regression : [], abnahme });
+  // ab 2.55: bei einer Verbesserung muss der Abnahmetest vorab (ohne Änderung) fachlich scheitern
+  const abnahmeVorher = !!(zustand.stoerung && zustand.stoerung.art === "verbesserung");
+  const r = anwendenIn(cwd, o.diff, testsAusfuehren ? tests : [], { testZeitMs: grenzen.testZeitMs, pwConfig, regression: testsAusfuehren ? regression : [], abnahme, abnahmeVorher });
   return { nr: o.nr, ok: r.ok, schritte: r.schritte, tests: r.tests || [], ausgabe: r.ausgabe || "" };
 }
 
@@ -455,7 +462,7 @@ if (istCli) {
   };
   const aus = arg("--aus");
   if (modus === "vorschlagen" && aus) {
-    const uebung = /^fehler-[0-9]{1,2}$/.test(process.env.KK_UEBUNG || "");
+    const uebung = /^(fehler|verbesserung)-[0-9]{1,2}$/.test(process.env.KK_UEBUNG || "");
     const verfahren = VERFAHREN.includes(process.env.KK_VERFAHREN || "") ? process.env.KK_VERFAHREN : "bloecke";
     const Z = await vorschlagen({ root: process.cwd(), stoerung: lies(arg("--stoerung")), zustand: lies(arg("--zustand")), test: liesOpt(arg("--test")), ki: kiAusUmgebung(), zeitGrenze: GRENZEN.ablaufMs, auszugErlaubt: uebung, verfahren, abnahme: uebung ? abnahmeLaden(process.env.KK_UEBUNG) : [] });
     writeFileSync(aus, JSON.stringify(Z));

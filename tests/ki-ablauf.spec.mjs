@@ -420,7 +420,7 @@ test("Übung: Störung nur aus der festen Beschreibung (quelle=eingabe); Abgabe 
 });
 
 test("Übung im Ablauf: Eingabe nur aus fester Liste, wird in jedem Auftrag vor Analyse bzw. Testumgebung eingespielt, nie im Sicherheits- oder Probeauftrag", () => {
-  expect(wf).toMatch(/uebung:\n(?:.*\n){3}\s+type: choice\n\s+options: \[keine, fehler-1, fehler-2, fehler-3, fehler-4, fehler-5, fehler-6\]/);
+  expect(wf).toMatch(/uebung:\n(?:.*\n){3}\s+type: choice\n\s+options: \[keine, fehler-1, fehler-2, fehler-3, fehler-4, fehler-5, fehler-6, verbesserung-1\]/);
   const J = auftraege();
   const schritt = "node scripts/ki-korrektur-ablauf.mjs uebung";
   for (const n of ["vorschlag1", "vorschlag2", "test1", "test2"]) expect(J[n]).toContain(schritt);
@@ -430,5 +430,43 @@ test("Übung im Ablauf: Eingabe nur aus fester Liste, wird in jedem Auftrag vor 
   for (const n of ["test1", "test2"]) expect(J[n].indexOf(schritt)).toBeLessThan(J[n].indexOf("bash scripts/ki-testumgebung.sh"));
   expect(J.abgeben).toMatch(/KK_UEBUNG: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.uebung \|\| 'keine' \}\}/);
   // Übungsdaten liegen außerhalb des KI-Kontexts und sind für KI-Vorschläge gesperrt
-  expect(readdirSync(new URL("../scripts/ki-uebung/", import.meta.url)).sort()).toEqual([1, 2, 3, 4, 5, 6].flatMap((n) => ["fehler-" + n + ".json", "fehler-" + n + ".patch"]));
+  expect(readdirSync(new URL("../scripts/ki-uebung/", import.meta.url)).sort()).toEqual([...[1, 2, 3, 4, 5, 6].flatMap((n) => ["fehler-" + n + ".json", "fehler-" + n + ".patch"]), "verbesserung-1.abnahme.spec.mjs", "verbesserung-1.json"].sort());
+});
+
+// ab 2.55: Verbesserungsübung – kein künstlicher Fehler, nur EIN Commit (die KI-Änderung) am unveränderten Stand von main
+test("Verbesserungsübung: Abgabe ohne Übungsfehler-Commit, Titel „KI-Verbesserung“, als Übung gekennzeichnet, nie gemeldet, main unverändert", async () => {
+  const { d, w, g, git } = uebungsRepo();
+  mkdirSync(join(w, "js"));
+  writeFileSync(join(w, "js/a.js"), "const x = 1;\n");
+  g(w, "add", "-A");
+  g(w, "commit", "-q", "-m", "js");
+  g(w, "push", "-q", "origin", "main");
+  const dir = mkdtempSync(join(tmpdir(), "ki-verb-"));
+  writeFileSync(join(dir, "verbesserung-1.json"), JSON.stringify({ art: "verbesserung", titel: "t", kennung: "a.x", anforderung: "Die Meldung soll genauer sagen, was fehlt (Übung).", abnahmekriterien: ["k1"], abnahme: [{ quelle: "scripts/ki-uebung/verbesserung-1.abnahme.spec.mjs", titel: "Abnahme v1" }] }));
+  writeFileSync(join(dir, "verbesserung-1.abnahme.spec.mjs"), "// verborgen\n");
+  const U = uebungLaden("verbesserung-1", { dir });
+  expect(U).toMatchObject({ ok: true, art: "verbesserung", patch: null });
+  // Arbeitskopie muss unverändert sein; nichts wird eingespielt
+  expect(uebungEinspielen(w, U, git)).toEqual({ ok: true, nichts: true });
+  writeFileSync(join(w, "js/a.js"), "const x = 9;\n");
+  expect(uebungEinspielen(w, U, git)).toMatchObject({ ok: false });
+  g(w, "checkout", "--", "js/a.js");
+  const a = api({ "POST https://api.github.com/repos/vivalink-management/vivalink-ai/pulls": { status: 201, j: { number: 6, html_url: "https://github.com/x/pull/6" } }, "/actions/workflows/tests.yml/dispatches": { status: 204, j: null } });
+  const bericht = { ergebnis: "korrektur_bereit", zweig: "ki/korrektur-uebung-verbesserung-1-77", ursache: "Meldung genauer", prText: "## Vorschlag", diff: "--- a/js/a.js\n+++ b/js/a.js\n@@ -1 +1 @@\n-const x = 1;\n+const x = 3;\n--- /dev/null\n+++ b/tests/a.spec.mjs\n@@ -0,0 +1 @@\n+// Test\n", commitNachricht: "KI-Korrektur uebung-verbesserung-1-77: Meldung", stoerung: { id: "uebung-verbesserung-1-77", fehlerkennung: "a.x" } };
+  const A = await abgeben({ bericht, env: ENV, fetchFn: a.fetchFn, git, cwd: w, oidc: async () => "n", uebung: U });
+  expect(A.schritte.filter((x) => !x[1])).toEqual([]);
+  expect(A.schritte.map((x) => x[0])).not.toContain("Übungsfehler als eigener Commit");
+  const log = g(d + "/origin.git", "log", "--format=%s", "main..ki/korrektur-uebung-verbesserung-1-77").trim().split("\n");
+  expect(log).toEqual(["KI-Korrektur uebung-verbesserung-1-77: Meldung"]);
+  expect(g(d + "/origin.git", "show", "main:js/a.js")).toBe("const x = 1;\n"); // main unverändert
+  const pr = a.aufrufe.find((x) => x.url.endsWith("/pulls"));
+  expect(pr.body.title).toMatch(/^ÜBUNG – NICHT ZUSAMMENFÜHREN – KI-Verbesserung \(Entwurf\)/);
+  expect(pr.body.draft).toBe(true);
+  expect(pr.body.body).toMatch(/funktionale Verbesserung/);
+  expect(pr.body.body).toMatch(/Abnahmetest war für die KI unsichtbar und unveränderbar/);
+  expect(pr.body.body).toMatch(/wird \*\*nicht zusammengeführt\*\*/);
+  expect(a.aufrufe.some((x) => x.url.includes("technik/ergebnis"))).toBe(false);
+  expect(a.aufrufe.some((x) => /merge|reviews/.test(x.url))).toBe(false);
+  rmSync(dir, { recursive: true, force: true });
+  rmSync(d, { recursive: true, force: true });
 });

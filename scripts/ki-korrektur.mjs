@@ -35,6 +35,8 @@ export const KORREKTUR = Object.freeze({
     // Recherche (externe Datenübermittlung), E-Mail und Push (Außenwirkung), Testkonfiguration und Sicherheitsdokumentation
     /^js\/(actions|autonomy|sync|incident)\.js$/,
     /^server\/(ki-core|agent-core|agent-technik|agent-auftrag|agent-email|agent-push|oidc|vault-core|recherche)\.mjs$/,
+    // ab 2.55: Name, unter dem der verborgene Abnahmetest einer Verbesserungsübung nur zur Testzeit eingesetzt wird
+    /^tests\/ki-abnahme-/,
     /^playwright\.config/, /^tests\/(server|testports)\b/, /^docs\/(SELBSTENTWICKLUNG|SICHERHEIT[\w-]*|AUTONOMIE[\w-]*|UNABHAENGIGKEIT)\.md$/i,
   ],
   // Inhalte, die in einem Vorschlag nie vorkommen dürfen (Sicherheitsabbau, Netz nach außen, Geheimnisse)
@@ -306,8 +308,21 @@ export function gegentest(cwd, diffText, regression, { testZeitMs = 6 * 60e3, pw
   }
 }
 
-export function anwendenIn(cwd, diffText, tests = [], { testZeitMs = 12 * 60e3, diffDatei, pwConfig, regression = [], abnahme = [] } = {}) {
+export function anwendenIn(cwd, diffText, tests = [], { testZeitMs = 12 * 60e3, diffDatei, pwConfig, regression = [], abnahme = [], abnahmeVorher = false } = {}) {
   let gt = null;
+  // ab 2.55 (Verbesserungsübung): Die Abnahmekriterien stehen VOR der Entwicklung fest. Bevor der Vorschlag angewendet wird,
+  // muss der unveränderte Ausgangsstand den Abnahmetest aus fachlichem Grund verfehlen – sonst wäre die Anforderung schon
+  // erfüllt (Übung ungültig) oder der Test kaputt (technischer Fehlschlag zählt nie als Nachweis).
+  let vorab = null;
+  if (abnahmeVorher && abnahme.length) {
+    const a0 = abnahmeTesten(cwd, abnahme, { testZeitMs, pwConfig });
+    const g0 = a0.ok ? null : fehlschlagGrund(a0.out || "");
+    vorab = a0.portBelegt ? { ok: false, portBelegt: true, d: "nicht ausgeführt: Testserver-Port belegt" } : a0.ok ? { ok: false, d: "Abnahmetest besteht schon ohne Änderung – Anforderung bereits erfüllt, Übung ungültig" } : !g0.fachlich ? { ok: false, d: "Abnahmetest scheitert ohne Änderung aus technischem Grund (" + g0.grund + ") – kein gültiges Abnahmekriterium" } : { ok: true, d: a0.zahlen || "scheitert fachlich" };
+    if (!vorab.ok) {
+      const S0 = [["Abnahmekriterien vorab: Abnahmetest scheitert ohne Änderung fachlich", false, vorab.d]];
+      return { ok: false, schritte: S0, pruefung: null, tests: vorab.portBelegt ? [{ tests: [], ok: false, zahlen: "", portBelegt: true }] : [], ausgabe: "" };
+    }
+  }
   // Gegentest nur, wenn der Vorschlag Programmcode ändert (bei reinen Test-/Dokumentationsänderungen gibt es nichts,
   // was ohne Korrektur fehlen könnte)
   const code = vorschlagLesen(diffText).some((d) => /^(js|server|css)\//.test(d.datei));
@@ -326,6 +341,7 @@ export function anwendenIn(cwd, diffText, tests = [], { testZeitMs = 12 * 60e3, 
   const S = e.schritte;
   const p = e.pruefung;
   const schritt = (n, ok, d = "") => (S.push([n, ok, d]), ok);
+  if (vorab) schritt("Abnahmekriterien vorab: Abnahmetest scheitert ohne Änderung fachlich", true, vorab.d);
   const env = umgebungOhneZugang();
   if (vorschlagLesen(diffText).some((d) => /^tests\//.test(d.datei))) schritt("Neue Tests geprüft (Dateiname, Importe, Erwartungen, Aktionen)", true, tp.tests.map((x) => x.titel.length + " Test(s) in " + x.datei).join(", "));
   if (gt) {
@@ -377,15 +393,27 @@ export function anwendenIn(cwd, diffText, tests = [], { testZeitMs = 12 * 60e3, 
 
 /* Abnahmetests einer Übung: [{datei, titel}] – nur bestehende Testdateien, in der Fassung aus HEAD. Bestanden nur, wenn
    mindestens ein Test lief und keiner scheiterte. Die Fassung des Vorschlags wird danach wiederhergestellt. */
-export const abnahmeGueltig = (L) => (Array.isArray(L) ? L : []).filter((x) => x && /^tests\/[\w.-]+\.spec\.mjs$/.test(x.datei) && typeof x.titel === "string" && x.titel.length >= 3 && x.titel.length <= 160).slice(0, 4);
+/* ab 2.55: Verbesserungsübungen – der Abnahmetest liegt verborgen unter scripts/ki-uebung/ (für die KI gesperrt und nie in
+   ihrem Kontext) und wird nur zur Testzeit aus dem Ausgangsstand (HEAD) unter tests/ki-abnahme-<übung>.spec.mjs eingesetzt. */
+export const ABNAHME_QUELLE_RE = /^scripts\/ki-uebung\/(verbesserung-[0-9]{1,2})\.abnahme\.spec\.mjs$/;
+const abnahmeEintrag = (x) => {
+  if (!x || typeof x.titel !== "string" || x.titel.length < 3 || x.titel.length > 160) return null;
+  if (typeof x.quelle === "string") {
+    const m = ABNAHME_QUELLE_RE.exec(x.quelle);
+    return m ? { datei: "tests/ki-abnahme-" + m[1] + ".spec.mjs", titel: x.titel, quelle: x.quelle } : null;
+  }
+  return /^tests\/[\w.-]+\.spec\.mjs$/.test(x.datei) && !/^tests\/ki-abnahme-/.test(x.datei) ? { datei: x.datei, titel: x.titel } : null;
+};
+export const abnahmeGueltig = (L) => (Array.isArray(L) ? L : []).map(abnahmeEintrag).filter(Boolean).slice(0, 4);
 export function abnahmeTesten(cwd, abnahme, { testZeitMs = 6 * 60e3, pwConfig, env = umgebungOhneZugang() } = {}) {
   const L = abnahmeGueltig(abnahme);
   if (!L.length) return { ok: false, grund: "keine gültigen Abnahmetests", zahlen: "" };
   const dateien = [...new Set(L.map((x) => x.datei))];
   const vorher = new Map();
   for (const d of dateien) {
-    const h = sh("git", ["show", "HEAD:" + d], { cwd });
-    if (!h.ok) return { ok: false, grund: "Abnahmetest im Ausgangsstand nicht vorhanden: " + d, zahlen: "" };
+    const q = (L.find((x) => x.datei === d && x.quelle) || {}).quelle || d;
+    const h = sh("git", ["show", "HEAD:" + q], { cwd });
+    if (!h.ok) return { ok: false, grund: "Abnahmetest im Ausgangsstand nicht vorhanden: " + q, zahlen: "" };
     const f = join(cwd, d);
     vorher.set(f, existsSync(f) ? readFileSync(f) : null);
     writeFileSync(f, h.out);

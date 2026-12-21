@@ -29,12 +29,18 @@ const API = "https://api.github.com";
    die Störungsmeldung (Symptom) und die Codeausschnitte – scripts/ liegt außerhalb ihres Kontexts, die Patch-Datei
    (und damit die Lösung) bekommt sie nie. Der Entwurfs-PR enthält Übungsfehler + KI-Korrektur als zwei Commits und
    ist als Übung gekennzeichnet; er wird nicht zusammengeführt und nicht als echte Korrektur gezählt. */
-export const UEBUNG_RE = /^fehler-[0-9]{1,2}$/;
+export const UEBUNG_RE = /^(fehler|verbesserung)-[0-9]{1,2}$/;
+/* ab 2.55: Verbesserungsübung (verbesserung-N): KEIN künstlicher Fehler, sondern eine kleine funktionale Verbesserung am
+   unveränderten Stand von main. scripts/ki-uebung/verbesserung-N.json enthält Anforderung, Nutzen, die vorab festgelegten
+   Abnahmekriterien (Text, für die KI sichtbar) und den Verweis auf den verborgenen Abnahmetest
+   scripts/ki-uebung/verbesserung-N.abnahme.spec.mjs (für die KI unsichtbar und gesperrt; die KI kann ihn weder lesen noch
+   abschwächen). Eine Patch-Datei darf es dafür nicht geben. */
 const UEBUNG_DIR = join(dirname(fileURLToPath(import.meta.url)), "ki-uebung");
 export function uebungLaden(name, { dir = UEBUNG_DIR } = {}) {
   const n = String(name || "");
   if (!n || n === "keine") return { ok: true, keine: true };
   if (!UEBUNG_RE.test(n)) return { ok: false, grund: "Übungsname ungültig" };
+  if (n.startsWith("verbesserung-")) return verbesserungLaden(n, dir);
   const pf = join(dir, n + ".patch"),
     jf = join(dir, n + ".json");
   if (!existsSync(pf) || !existsSync(jf)) return { ok: false, grund: "Übung nicht vorhanden" };
@@ -52,9 +58,38 @@ export function uebungLaden(name, { dir = UEBUNG_DIR } = {}) {
   if (!ok) return { ok: false, grund: "Übungsfehler außerhalb der Grenzen" };
   return { ok: true, name: n, patch, datei: d.datei, stoerung: { titel: st.titel, fehlerkennung: st.fehlerkennung, komponente: st.komponente, beschreibung: st.beschreibung, erwartet: st.erwartet, tatsaechlich: st.tatsaechlich } };
 }
-/* Übungsfehler in die Arbeitskopie einspielen (nur git apply, genau die eine Datei) */
+function verbesserungLaden(n, dir) {
+  const jf = join(dir, n + ".json"),
+    af = join(dir, n + ".abnahme.spec.mjs");
+  if (existsSync(join(dir, n + ".patch"))) return { ok: false, grund: "Verbesserungsübung darf keinen Patch enthalten" };
+  if (!existsSync(jf) || !existsSync(af)) return { ok: false, grund: "Übung nicht vorhanden" };
+  let st;
+  try {
+    st = JSON.parse(readFileSync(jf, "utf8"));
+  } catch {
+    return { ok: false, grund: "Übungsbeschreibung unlesbar" };
+  }
+  const L = Array.isArray(st.abnahme) ? st.abnahme : [];
+  const kriterien = Array.isArray(st.abnahmekriterien) ? st.abnahmekriterien.filter((x) => typeof x === "string" && x.trim()) : [];
+  const ok = st.art === "verbesserung" && typeof st.anforderung === "string" && st.anforderung.length >= 20 && kriterien.length >= 1 && L.length >= 1 && L.every((x) => x && x.quelle === "scripts/ki-uebung/" + n + ".abnahme.spec.mjs" && typeof x.titel === "string");
+  if (!ok) return { ok: false, grund: "Verbesserungsübung unvollständig (Anforderung, Abnahmekriterien, verborgener Abnahmetest)" };
+  return {
+    ok: true,
+    name: n,
+    art: "verbesserung",
+    patch: null,
+    datei: null,
+    stoerung: { art: "verbesserung", titel: st.titel, fehlerkennung: st.kennung, komponente: st.komponente, beschreibung: st.anforderung, nutzen: st.nutzen || "", erwartet: kriterien.map((k, i) => i + 1 + ") " + k).join(" "), tatsaechlich: st.bisher || "" },
+  };
+}
+/* Übungsfehler in die Arbeitskopie einspielen (nur git apply, genau die eine Datei). Verbesserungsübung: nichts einzuspielen,
+   die Arbeitskopie muss unverändert sein. */
 export function uebungEinspielen(cwd, U, git = (a) => sh("git", a, { cwd })) {
   if (!U || U.keine) return { ok: true, keine: true };
+  if (U.art === "verbesserung") {
+    const st = git(["status", "--porcelain"]);
+    return st.ok && !st.out.trim() ? { ok: true, nichts: true } : { ok: false, grund: "Arbeitskopie nicht unverändert" };
+  }
   const f = join(cwd, ".ki-uebung.patch");
   writeFileSync(f, U.patch);
   const c = git(["apply", "--check", f]);
@@ -175,7 +210,7 @@ export async function abgeben({ bericht, env = process.env, fetchFn = fetch, git
       return A;
     }
     const wer = ["-c", "user.name=vivalink-ki-korrektur", "-c", "user.email=ki-korrektur@users.noreply.github.com"];
-    if (uebung && !uebung.keine) {
+    if (uebung && !uebung.keine && uebung.art !== "verbesserung") {
       // Übung: zuerst der künstliche Fehler als eigener Commit (vertrauenswürdig, aus main), dann die KI-Korrektur
       const u = uebungEinspielen(cwd, uebung, git);
       const uc = u.ok ? git([...wer, "commit", "-q", "-a", "-m", "ÜBUNG " + uebung.name + ": künstlicher Fehler (nicht zusammenführen)"]) : { ok: false };
@@ -202,8 +237,13 @@ export async function abgeben({ bericht, env = process.env, fetchFn = fetch, git
     A.zweig = z;
     A.vergleich = "https://github.com/" + env.GITHUB_REPOSITORY + "/compare/main..." + z;
     const ueb = uebung && !uebung.keine;
-    const titel = (ueb ? "ÜBUNG – NICHT ZUSAMMENFÜHREN – " : "") + "KI-Korrektur (Entwurf): " + schwaerzen(String(bericht.ursache || bericht.stoerung.fehlerkennung)).text.slice(0, 70);
-    const vorspann = ueb ? "> **Übung (" + uebung.name + "):** Der erste Commit spielt einen künstlichen Fehler ein, der zweite ist die Korrektur des eigenen KI-Workers – ohne Vorgabe der Lösung. Dieser Pull Request dient nur der Auswertung und wird **nicht zusammengeführt**.\n\n" : "";
+    const verb = ueb && uebung.art === "verbesserung";
+    const titel = (ueb ? "ÜBUNG – NICHT ZUSAMMENFÜHREN – " : "") + (verb ? "KI-Verbesserung (Entwurf): " : "KI-Korrektur (Entwurf): ") + schwaerzen(String(bericht.ursache || bericht.stoerung.fehlerkennung)).text.slice(0, 70);
+    const vorspann = verb
+      ? "> **Übung (" + uebung.name + ", funktionale Verbesserung):** Einziger Commit ist die Änderung des eigenen KI-Workers am unveränderten Stand von main – ohne Vorgabe der Lösung. Anforderung und unabhängiger Abnahmetest standen vor der Entwicklung fest; der Abnahmetest war für die KI unsichtbar und unveränderbar. Dieser Pull Request dient nur der Auswertung und wird **nicht zusammengeführt**.\n\n"
+      : ueb
+        ? "> **Übung (" + uebung.name + "):** Der erste Commit spielt einen künstlichen Fehler ein, der zweite ist die Korrektur des eigenen KI-Workers – ohne Vorgabe der Lösung. Dieser Pull Request dient nur der Auswertung und wird **nicht zusammengeführt**.\n\n"
+        : "";
     const pr = await api("POST", "/pulls", { title: titel, head: z, base: "main", draft: true, maintainer_can_modify: true, body: vorspann + bericht.prText + "\n\n---\nAblauf: " + env.GITHUB_SERVER_URL + "/" + env.GITHUB_REPOSITORY + "/actions/runs/" + env.GITHUB_RUN_ID });
     // Ohne die Repository-Einstellung „Allow GitHub Actions to create … pull requests“ → 403; dann bleibt der Vergleichslink
     A.schritte.push(["Entwurfs-Pull-Request", pr.ok, pr.ok ? "" : "HTTP " + pr.status + (pr.status === 403 ? " – Einstellung „Actions dürfen Pull Requests anlegen“ ist aus; Vergleichslink nutzen" : "")]);
@@ -293,7 +333,7 @@ if (istCli) {
     }
     if (U.keine) process.exit(0);
     const r = uebungEinspielen(process.cwd(), U);
-    console.log(r.ok ? "Übungsfehler " + U.name + " eingespielt (" + U.datei + ", nur in dieser Arbeitskopie)" : "Übung: " + r.grund);
+    console.log(r.ok ? (r.nichts ? "Verbesserungsübung " + U.name + ": nichts einzuspielen (unveränderter Stand von main)" : "Übungsfehler " + U.name + " eingespielt (" + U.datei + ", nur in dieser Arbeitskopie)") : "Übung: " + r.grund);
     process.exit(r.ok ? 0 : 1);
   } else if (schritt === "zustand") {
     // Zustand des Vorschlagsauftrags als Ausgabe: base64, höchstens 300 kB; dazu Steuerwerte für die nächsten Aufträge
