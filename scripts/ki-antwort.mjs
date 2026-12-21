@@ -278,7 +278,7 @@ export function antwortZerlegen(text, { abbruch = null, testPflicht = true } = {
   if (r.wahrscheinlichkeit == null || r.wahrscheinlichkeit < 0 || r.wahrscheinlichkeit > 1) fehlend.push("WAHRSCHEINLICHKEIT");
   if (!aenderungen.length) fehlend.push("Änderungsblock");
   for (const a of aenderungen) {
-    if (!PFAD_RE.test(a.datei) || /(^|\/)\.\.(\/|$)/.test(a.datei)) F.push(a.datei + ": ungültiger Pfad");
+    if (!PFAD_RE.test(a.datei) || /(^|\/)\.\.(\/|$)/.test(a.datei)) F.push(a.datei + ": ungültiger Pfad" + (/[^\x00-\x7f]|\s/.test(a.datei) ? " (ungültiger Dateiname: nur ASCII-Buchstaben, Ziffern, Punkt, Bindestrich, Unterstrich; keine Umlaute)" : ""));
     if (a.art === "ersetzen" && !a.suchen.join("\n").trim()) F.push(a.datei + ": leerer Suchtext");
     if (a.art === "neu" && !TEST_RE.test(a.datei)) F.push(a.datei + ": neue Dateien nur als Test (tests/*.spec.mjs)");
   }

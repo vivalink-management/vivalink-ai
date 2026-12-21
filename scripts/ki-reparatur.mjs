@@ -36,7 +36,9 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { analysieren, kiAnfrage, kiAnalyseAnfrage, kiAnalyseLesen, kiAntwortLesen, risikoBewerten, schwaerzen } from "./ki-analyse.mjs";
 import { diagnose, diagnoseText, neueTestTitel, protokollSicher, VERFAHREN } from "./ki-antwort.mjs";
-import { anwendenIn, vorschlagEinspielen, sh, abnahmeGueltig } from "./ki-korrektur.mjs";
+import { anwendenIn, vorschlagEinspielen, sh, abnahmeGueltig, vorschlagLesen } from "./ki-korrektur.mjs";
+import { testDateienPruefen, diagnoseFuer, bezugPruefen } from "./ki-testpruefung.mjs";
+import { erfahrungLaden } from "./ki-erfahrung.mjs";
 
 /* ab 2.53: Abnahmetests einer Übung (Feld „abnahme“ in scripts/ki-uebung/<name>.json). Nur der vertrauenswürdige
    Vorschlagsschritt liest sie; sie gelangen nie in eine KI-Anfrage. */
@@ -49,6 +51,12 @@ export function abnahmeLaden(name, { dir = new URL("./ki-uebung/", import.meta.u
   }
 }
 const ABNAHME_SCHRITT = /^Fachliche Ergebnisprüfung/;
+// ab 2.54: bei einer Codeänderung Pflicht im Testergebnis (vom vertrauenswürdigen Auftrag verlangt, nicht vom Testauftrag)
+const PFLICHT_CODE = [
+  [/^Neue Tests geprüft/, "Prüfung der neuen Tests"],
+  [/^Gegentest/, "Gegentest"],
+  [/^Neue Regressionstests bestehen mit Korrektur/, "Regressionstest mit Korrektur"],
+];
 
 export const GRENZEN = Object.freeze({
   versuche: 2, // erster Vorschlag + genau eine fachliche Überarbeitung (nach einem Testergebnis)
@@ -142,7 +150,7 @@ function analyseKurz(a) {
    begrenzte Längen; ein fehlendes oder kaputtes Ergebnis zählt als „nicht ausgeführt“, nie als bestanden. */
 export function testErgebnisLesen(o) {
   if (!o || typeof o !== "object") return { ok: false, fehlt: true, schritte: [], tests: [], ausgabe: "" };
-  const schritte = (Array.isArray(o.schritte) ? o.schritte : []).slice(0, 12).map((x) => [kurz(Array.isArray(x) ? x[0] : "", 160), !!(Array.isArray(x) && x[1] === true), kurz(Array.isArray(x) ? x[2] : "", 400)]);
+  const schritte = (Array.isArray(o.schritte) ? o.schritte : []).slice(0, 16).map((x) => [kurz(Array.isArray(x) ? x[0] : "", 160), !!(Array.isArray(x) && x[1] === true), kurz(Array.isArray(x) ? x[2] : "", 400)]);
   const tests = (Array.isArray(o.tests) ? o.tests : []).slice(0, 5).map((t) => ({ tests: (Array.isArray(t && t.tests) ? t.tests : []).slice(0, 5).map((x) => kurz(x, 120)), ok: !!(t && t.ok === true), zahlen: kurz(t && t.zahlen, 200), ...(t && t.portBelegt === true ? { portBelegt: true } : {}) }));
   const ok = o.ok === true && schritte.length > 0 && schritte.every((x) => x[1]);
   return { nr: Number.isInteger(o.nr) ? o.nr : null, ok, schritte, tests, ausgabe: kurz(o.ausgabe, 6000) };
@@ -158,6 +166,14 @@ export function testAuswerten(Z, test) {
     t.ok = false;
     t.schritte.push(["Fachliche Ergebnisprüfung (Abnahmetest der Übung) fehlt im Testergebnis", false, ""]);
   }
+  // ab 2.54: Codeänderung ohne bestandene Testprüfung, Gegentest oder Regressionstest mit Korrektur gilt nie als Erfolg
+  const code = typeof o.diff === "string" && vorschlagLesen(o.diff).some((d) => /^(js|server|css)\//.test(d.datei));
+  if (t.ok && code)
+    for (const [re, was] of PFLICHT_CODE)
+      if (!t.schritte.some((x) => re.test(x[0]) && x[1])) {
+        t.ok = false;
+        t.schritte.push([was + " fehlt im Testergebnis", false, ""]);
+      }
   const grund = t.fehlt ? "Testauftrag ohne Ergebnis" : t.ok ? null : (t.schritte.find((x) => !x[1]) || ["unbekannt"])[0];
   Z.versuche.push({ nr: o.nr, ok: t.ok, klasse: t.ok ? null : t.fehlt || t.tests.some((x) => x.portBelegt) ? "modell" : "fachlich", ursache: o.ursache, wahrscheinlichkeit: o.wahrscheinlichkeit, schritte: t.schritte, tests: t.tests, risiko: o.risiko, grund });
   Z.offen = null;
@@ -168,7 +184,13 @@ export function testAuswerten(Z, test) {
     // Tests konnten gar nicht laufen: kein Urteil über den Vorschlag, keine weiteren KI-Aufrufe
     Z.testsNichtAusfuehrbar = true;
     Z.ende = "tests_nicht_ausfuehrbar";
-  } else Z.vorher = { klasse: "fachlich", grund: (t.schritte.find((x) => !x[1]) || ["unbekannt", false, ""]).slice(0, 3).join(": "), ausgabe: t.ausgabe };
+  } else {
+    const f = t.schritte.find((x) => !x[1]) || ["unbekannt", false, ""];
+    // ab 2.54: nachvollziehbare Diagnose (Kategorie + allgemeiner Hinweis) für die gezielte Überarbeitung
+    const dg = diagnoseFuer(f);
+    Z.versuche[Z.versuche.length - 1].kategorie = dg.kategorie;
+    Z.vorher = { klasse: "fachlich", kategorie: dg.kategorie, hinweis: dg.hinweis, grund: f.slice(0, 3).join(": "), ausgabe: t.ausgabe };
+  }
   return Z;
 }
 
@@ -205,7 +227,7 @@ export async function vorschlagen({ root, stoerung = null, zustand = null, test,
     }
     if (Z.kiAufrufe >= grenzen.kiAufrufe) break;
     // eine Formatwiederholung nur, wenn noch kein fachlicher Versuch die Überarbeitung verbraucht hat
-    if (nr === grenzen.kiAufrufe && !Z.versuche.some((v) => ["format", "abgeschnitten", "kontext"].includes(v.klasse))) break;
+    if (nr === grenzen.kiAufrufe && !Z.versuche.some((v) => ["format", "abgeschnitten", "kontext", "testdatei"].includes(v.klasse))) break;
     const verf = VERFAHREN.includes(Z.verfahren) ? Z.verfahren : "bloecke";
     // ab 2.51: zweistufig – zuerst eine reine Analyse (Datei, Funktion, Ursache; kein Code). Sie zählt als KI-Aufruf,
     // aber nicht als fachlicher Versuch. Scheitert sie, folgt die Korrektur mit den gewöhnlichen Ausschnitten.
@@ -224,7 +246,8 @@ export async function vorschlagen({ root, stoerung = null, zustand = null, test,
       continue;
     }
     const fokus = verf === "zweistufig" && Z.analyseKi && Z.analyseKi.ok ? Z.analyseKi.fokus : null;
-    const nachricht = kiAnfrage(a.stoerung, a.kandidaten, a.ausschnitte, a.tests, Z.vorher, a.muster, { verfahren: verf, fokus });
+    // ab 2.54: allgemeines Erfahrungswissen aus früheren Läufen (nie Lösungen einzelner Übungen; scripts/ki-erfahrung.mjs)
+    const nachricht = kiAnfrage(a.stoerung, a.kandidaten, a.ausschnitte, a.tests, Z.vorher, a.muster, { verfahren: verf, fokus, erfahrung: erfahrungLaden().regeln });
     // letzte Prüfung direkt vor dem Senden: darf nichts Vertrauliches mehr enthalten (alles ist bereits geschwärzt)
     const rest = nachricht.reduce((n, m) => n + schwaerzen(m.content).geschwaerzt, 0);
     if (rest) {
@@ -245,7 +268,9 @@ export async function vorschlagen({ root, stoerung = null, zustand = null, test,
     if (!ant.ok) {
       const grund = "Antwort unbrauchbar [" + ant.klasse + "]: " + ant.fehler.slice(0, 4).join(", ");
       Z.versuche.push({ nr, ok: false, klasse: ant.klasse || "format", grund });
-      Z.vorher = { klasse: ant.klasse, grund: ant.fehler.slice(0, 4).join("; "), ausgabe: "" };
+      const dgA = /Dateiname/.test(ant.fehler.join(" ")) ? diagnoseFuer(["Umfang und Inhalt geprüft", false, "Dateiname"]) : ant.klasse === "format" || ant.klasse === "abgeschnitten" ? { kategorie: "antwortformat", hinweis: null } : { kategorie: null, hinweis: null };
+      Z.versuche[Z.versuche.length - 1].kategorie = dgA.kategorie || ant.klasse;
+      Z.vorher = { klasse: ant.klasse, kategorie: dgA.kategorie, hinweis: dgA.hinweis, grund: ant.fehler.slice(0, 4).join("; "), ausgabe: "" };
       continue;
     }
     if (ant.wahrscheinlichkeit < grenzen.mindestWahrscheinlichkeit) {
@@ -259,10 +284,23 @@ export async function vorschlagen({ root, stoerung = null, zustand = null, test,
       const f = e.schritte.find((x) => !x[1]) || ["?", false, ""];
       const kl = /Umfang und Inhalt/.test(f[0]) ? "sicherheit" : "kontext";
       Z.versuche.push({ nr, ok: false, klasse: kl, ursache: ant.ursache, wahrscheinlichkeit: ant.wahrscheinlichkeit, schritte: e.schritte, tests: [], risiko: null, grund: f[0] + (f[2] ? ": " + String(f[2]).slice(0, 200) : "") });
-      Z.vorher = { klasse: kl, grund: f.slice(0, 3).join(": "), ausgabe: e.ausgabe };
+      const dgE = diagnoseFuer(f);
+      Z.versuche[Z.versuche.length - 1].kategorie = dgE.kategorie;
+      Z.vorher = { klasse: kl, kategorie: dgE.kategorie, hinweis: dgE.hinweis, grund: f.slice(0, 3).join(": "), ausgabe: e.ausgabe };
       continue;
     }
+    // ab 2.54: neue Tests statisch prüfen, bevor ein Testauftrag Zeit kostet (führt nichts aus)
+    const tp = testDateienPruefen(root, ant.diff);
+    if (!tp.ok) {
+      const kat = tp.fehler[0].kategorie;
+      const dg = diagnoseFuer(["Neue Tests geprüft", false, tp.fehler.map((f) => f.text).join("; ")]);
+      Z.versuche.push({ nr, ok: false, klasse: "testdatei", kategorie: dg.kategorie || kat, ursache: ant.ursache, wahrscheinlichkeit: ant.wahrscheinlichkeit, schritte: [...e.schritte, ["Neue Tests geprüft (Dateiname, Importe, Erwartungen, Aktionen)", false, tp.fehler.map((f) => f.text).join("; ").slice(0, 400)]], tests: [], risiko: null, grund: "Neue Tests geprüft: " + tp.fehler.map((f) => f.text).join("; ").slice(0, 300) });
+      Z.vorher = { klasse: "testdatei", kategorie: dg.kategorie, hinweis: dg.hinweis, grund: tp.fehler.map((f) => f.text).join("; ").slice(0, 400), ausgabe: "" };
+      continue;
+    }
+    const bz = bezugPruefen(root, ant.diff);
     const tests = [...new Set([...ant.tests, ...a.tests])].filter((t) => /^tests\/[\w.-]+\.spec\.mjs$/.test(t)).slice(0, 5);
+    Z.bezug = bz;
     Z.offen = { nr, diff: ant.diff, ursache: ant.ursache, wahrscheinlichkeit: ant.wahrscheinlichkeit, begruendung: ant.begruendung, tests, risiko: risikoBewerten(e.pruefung, a._karte), pruefung: e.pruefung.dateien, regression: neueTestTitel(ant.diff).slice(0, 5) };
     return Z;
   }
