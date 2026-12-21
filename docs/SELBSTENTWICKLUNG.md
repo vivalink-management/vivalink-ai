@@ -373,3 +373,58 @@ Beide KI-Antworten wurden als „keine gültige JSON-Antwort“ abgelehnt (2 Auf
 4. Die beste Kombination auf fehler-1 bis fehler-5.
 
 Ein einzelner Erfolg zählt nicht als Nachweis; Übungs-PRs werden nie zusammengeführt.
+
+## 12. Ab 2.55.0: von der Fehlerbehebung zur kleinen funktionalen Verbesserung
+
+### 12.1 Drei Arten von Änderungen – getrennt behandelt
+| Art | Beispiel | Wer legt das Ziel fest | Was die KI darf | Stand |
+|---|---|---|---|---|
+| **Fehlerbehebung** | fehler-1 … fehler-6 | ein beobachtetes Fehlverhalten (Symptom) | Ursache finden, korrigieren, Regressionstest schreiben | entwickelt, getestet, aktiviert (nur von Hand gestartet); vollständiger unabhängiger Nachweis steht aus |
+| **funktionale Verbesserung** | verbesserung-1 (CSV-Meldung) | Anforderung, Nutzen und **Abnahmekriterien vorab** (fest in der Übung) | umsetzen und eigenen Test schreiben; die Kriterien selbst nicht ändern | entwickelt, getestet (ohne KI); wirkt erst nach Merge von 2.55 |
+| **strategische Weiterentwicklung** | neue Bereiche, neue Datenempfänger, Geschäftsregeln | nur der Gründer | nichts – höchstens ein beschreibender Vorschlag | bewusst nicht automatisiert |
+
+### 12.2 Ablauf einer Verbesserungsübung (`verbesserung-N`)
+1. **Potenzial erkennen und Anforderung festlegen** (heute: von Hand in `scripts/ki-uebung/verbesserung-N.json`). Sie enthält:
+   - Titel, Anforderung (mind. 20 Zeichen), Nutzen;
+   - mindestens ein Abnahmekriterium;
+   - das bisherige Verhalten.
+2. **Abnahmekriterien vorab festlegen:** Ein verborgener Abnahmetest `scripts/ki-uebung/verbesserung-N.abnahme.spec.mjs` wird vor der Entwicklung geschrieben.
+   - Er liegt für die KI gesperrt und ist nie in ihrem Kontext.
+   - Zur Testzeit wird er aus dem Ausgangsstand (HEAD) als `tests/ki-abnahme-verbesserung-N.spec.mjs` eingesetzt. Auch dieser Pfad ist für KI-Vorschläge gesperrt.
+3. **Vorab-Prüfung:** Der Abnahmetest muss auf dem unveränderten Stand **aus fachlichem Grund** scheitern. Sonst gilt die Übung als ungültig:
+   - besteht er schon, ist die Anforderung bereits erfüllt;
+   - scheitert er technisch, ist der Test kaputt.
+4. **Entwicklung durch die KI:** Sie erhält den „Verbesserungsauftrag“ mit Anforderung, Nutzen und Kriterien. Den Abnahmetest erhält sie nie.
+5. **Prüfung:** Es gelten dieselben verbindlichen Schritte wie bei Fehlerbehebungen:
+   - Umfang, Pfadsperren, statische Testprüfung;
+   - Gegentest (der neue Test muss ohne Änderung fachlich scheitern);
+   - Syntax, Datenschutz;
+   - Regressionstests mit der Änderung, betroffene Testdateien;
+   - zum Schluss der verborgene Abnahmetest.
+6. **Ergebnisbewertung** (`testAuswerten`): Ohne bestandene Vorab-Prüfung und ohne bestandene Abnahme gibt es nie einen Erfolg.
+7. **Entwurfs-PR** „ÜBUNG – NICHT ZUSAMMENFÜHREN – KI-Verbesserung (Entwurf)“. Er wird nie automatisch zusammengeführt oder veröffentlicht.
+
+### 12.3 Nachweis ohne KI (21.12.2026, nur lokal, echter Prüfpfad `anwendenIn` mit Vorab-Prüfung)
+| Fall | Ergebnis |
+|---|---|
+| (a) unveränderter Stand | Abnahmetest scheitert fachlich („1 failed“). Die Anforderung ist also wirklich noch offen. |
+| (b) Vergleichslösung (nur im Arbeitsordner von Claude, nie eingecheckt, nie an die KI gegeben) mit eigenem Regressionstest | alle 12 Schritte bestanden, darunter Vorab-Prüfung, Gegentest, Regressionstest mit Änderung, `finanzen.spec` (9 Tests) und Abnahmetest. Die Kriterien sind also erfüllbar. |
+| (c) unvollständige Lösung (unterscheidet „Datum“/„Betrag“ nicht) | abgelehnt, und zwar von drei Schritten unabhängig: Regressionstest, Testdatei, Abnahmetest. Der falsche eigene Test wurde nicht akzeptiert. |
+| (d) Lösung auf bereits geändertem Stand | vor jeder Anwendung abgelehnt: „Anforderung bereits erfüllt, Übung ungültig“. |
+
+**Ehrliche Einordnung:**
+- Der Nachweis zeigt, dass die Prüfkette richtig urteilt.
+- Er zeigt **nicht**, dass die KI die Verbesserung selbst schafft. Das belegt erst ein echter Lauf nach dem Merge von 2.55 (der Ablauf läuft aus `main`).
+- Die Vergleichslösung ist kein Lösungshinweis. Sie ist nirgends gespeichert, auf das die KI Zugriff hat.
+
+### 12.4 Zweitbewertung (`scripts/ki-zweitbewertung.mjs`) – entwickelt und getestet, **nicht aktiviert**
+- Eine zweite KI-Anfrage nennt nach bestandener Pflichtprüfung mögliche Bedenken: Randfälle, unbeabsichtigte Änderungen, Widersprüche zwischen Test und Verhalten, unvollständige Umsetzung.
+- **Rein beratend:** Das verbindliche Ergebnis bestimmt immer das Urteil. Ein positives Urteil der Zweitbewertung kann eine gescheiterte Prüfung nie überschreiben.
+  - Ein Test belegt das.
+  - Eine Mutation, die das zuließe, wird vom Test erkannt.
+- Unlesbare Antworten gelten nie als „passt“. „Passt“ mit Bedenken wird als Bedenken gewertet.
+- Sie läuft nur, wenn im kostenlosen Tageskontingent danach noch ein Aufruf frei bleibt.
+- Empfänger ist derselbe KI-Worker wie beim Vorschlag, also kein neuer Datenempfänger. Der Text wird vorher geschwärzt, Testausgaben werden nicht mitgesendet.
+- **Nutzen unbelegt:** Es gibt keinen echten Lauf.
+  - Bei heute 6 Aufrufen pro Tag (davon bis zu 3 pro Korrekturlauf) kostet sie Kontingent, das für eigene Versuche fehlt.
+  - Empfehlung: erst einschalten, wenn mehrere echte Läufe zeigen, dass bestandene Vorschläge noch Mängel hatten, die die Pflichtprüfung nicht findet.
