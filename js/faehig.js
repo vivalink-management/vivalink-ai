@@ -202,7 +202,56 @@ function faehigHtml() {
       const E = L.filter((e) => e.k === k);
       return E.length ? `<details class="austufe"><summary>${esc(FAEHIG_KAT[k].n)} (${E.length})</summary><ul class="austl">${E.map(row).join("")}</ul></details>` : "";
     })
-    .join("")}</div>`;
+    .join("")}${unabhaengigkeitHtml()}</div>`;
+}
+/* ab 2.55: Unabhängigkeit von Claude je Arbeitsbereich – Einstufung nach dem Stand der Technik (21.12.2026), Beleg nur aus
+   echten Daten (Aktionsprotokoll, 7-Tage-Messung des Agenten, gemeinsames Wissen). Ohne Daten steht „unbelegt“ – die
+   Einstufung ist dann eine Aussage über die Technik, nicht über den Betrieb. */
+const UNABH_KLASSE = {
+  ohne: "vollständig ohne Claude",
+  rueckfall: "Claude nur als Rückfall",
+  zwingend: "Claude zwingend",
+  vorbereitet: "vorbereitet, nicht aktiviert",
+  nicht: "derzeit nicht lösbar",
+};
+const UNABH_BEREICHE = [
+  ["unternehmen", "Unternehmensarbeit", "rueckfall", "Arbeitspakete, fertige Entwürfe, Fristen und Gedächtnis in der App ohne Claude; Instagram-Entwürfe und Wochenanalyse zusätzlich über die geplante Claude-Aufgabe"],
+  ["recherche", "Recherche", "rueckfall", "eigene Recherche des Agenten (öffentliche Quellen, KI-Worker); Claude nur, wenn die eigene Recherche nicht reicht"],
+  ["analyse", "Analyse", "rueckfall", "KI-Worker (kostenloses Kontingent) und regelbasierte Ursachenanalyse; Claude-Analyse als Rückfall"],
+  ["fehler", "Fehlerbehebung", "rueckfall", "bekannte Ursachen repariert der Agent selbst; Codekorrekturen unbekannter Fehler durch die eigene KI bisher nur in Übungen nachgewiesen"],
+  ["weiter", "Weiterentwicklung", "zwingend", "neue Funktionen entwickelt Claude; die App bereitet Entwicklungsaufträge vor, startet sie aber nicht (KI_KORREKTUR_AUTO aus)"],
+  ["tests", "Tests", "ohne", "automatische Prüfungen in GitHub Actions bei jeder Änderung"],
+  ["qs", "Qualitätssicherung", "rueckfall", "automatische Prüfung KI-erzeugter Tests und Abnahmetests; Release-Prüfung bisher durch Claude"],
+  ["pr", "Pull Requests", "ohne", "Entwurfs-PRs der eigenen KI (bisher nur Übungen); Zusammenführen nur durch dich"],
+  ["release", "Veröffentlichungen", "zwingend", "Merge nach deiner Freigabe führt bisher Claude aus (main-Schutz bleibt)"],
+  ["agent", "Agent-Bereitstellung", "vorbereitet", "Ablauf ohne Claude vorhanden; braucht Umgebung und Token, die nur du anlegst"],
+  ["kiworker", "KI-Worker-Bereitstellung", "zwingend", "Bereitstellung bisher nur über Claude"],
+  ["vltest", "VL Test", "vorbereitet", "Ablauf im Testrepository eingerichtet; Umstellung der Pages-Quelle durch dich offen"],
+];
+function unabhaengigkeit(ctx = {}) {
+  const now = ctx.now || Date.now();
+  const m = ctx.messung && ctx.messung.laeuft ? ctx.messung.echt || {} : null;
+  const A = (ctx.actions || []).filter((a) => a && a.at >= now - 30 * 864e5);
+  const W = ctx.wissen || [];
+  const autoOk = A.filter((a) => a.by === "auto" && a.ok && !(typeof VP_ROUTINE !== "undefined" && VP_ROUTINE.test(a.name || ""))).length; // Routine zählt nicht
+  const claude = m ? m.claudeRueckgriffe || 0 : null;
+  const gr = m ? m.claudeGruende || {} : {};
+  const grText = (re) => Object.entries(gr).filter(([k]) => re.test(k)).reduce((x, [, v]) => x + v, 0);
+  const B = {
+    unternehmen: autoOk ? autoOk + " selbstständige Handlungen der App ohne Routine in 30 Tagen (Aktionsprotokoll)" : null,
+    recherche: W.length ? W.filter((w) => w.quelle === "recherche").length + " eigene Recherche(n), " + W.filter((w) => w.quelle !== "recherche").length + " über Claude (gemeinsames Wissen)" : null,
+    analyse: m && (m.kiAnalysenOk || m.kiAnalysenFehl) ? m.kiAnalysenOk + " KI-Analysen erfolgreich, " + (m.kiAnalysenFehl || 0) + " fehlgeschlagen (Messung)" : null,
+    fehler: m && (m.serverReparaturen || m.korrekturenVorbereitet || m.korrekturenFehlgeschlagen) ? (m.serverReparaturen || 0) + " Serverreparaturen (" + (m.stoerungenSelbstBehoben || 0) + " wirksam), " + (m.korrekturenVorbereitet || 0) + " Codekorrekturen vorbereitet (Messung)" : null,
+    tests: m && m.actionsMinuten ? m.actionsMinuten + " Minuten GitHub Actions (Messung)" : null,
+  };
+  return UNABH_BEREICHE.map(([k, n, kl, t]) => {
+    const r = grText(new RegExp(k === "recherche" ? "recherche" : k === "analyse" ? "analyse" : k === "fehler" ? "korrektur|fehler|stoerung" : "^$"));
+    return { k, n, klasse: kl, text: t, beleg: B[k] || null, claude: claude === null ? null : r || 0 };
+  });
+}
+function unabhaengigkeitHtml() {
+  const U = unabhaengigkeit({ messung: typeof AUF !== "undefined" && AUF && AUF.daten ? AUF.daten.messung : null, actions: typeof ACTIONS !== "undefined" ? ACTIONS : [], wissen: typeof AUF_WISSEN !== "undefined" && AUF_WISSEN ? AUF_WISSEN.liste || [] : [] });
+  return `<details class="austufe" id="unabh"><summary>Unabhängigkeit von Claude (${U.filter((u) => u.klasse === "ohne").length} von ${U.length} Bereichen ohne Claude)</summary><ul class="austl">${U.map((u) => `<li data-bereich="${u.k}" data-klasse="${u.klasse}"><b>${esc(u.n)}</b> – ${esc(UNABH_KLASSE[u.klasse])}<div class="mut">${esc(u.text)}</div><div class="mut" data-beleg="${u.beleg ? "ja" : "nein"}">Beleg: ${u.beleg ? esc(u.beleg) : "unbelegt (keine Betriebsdaten auf diesem Gerät)"}${u.claude ? " · Rückgriffe auf Claude: " + esc(String(u.claude)) : ""}</div></li>`).join("")}</ul><div class="mut">Einstufung = Stand der Technik (21.12.2026); „Beleg“ nur aus echten Daten. Ohne Beleg ist nichts im Betrieb nachgewiesen.</div></details>`;
 }
 /* Prüft eine Behauptung „das erledige ich selbstständig“ gegen den Katalog (für KI-Antworten) */
 const FAEHIG_SELBST_RE = /(vollständig |komplett |ganz )?(selbstständig|selbständig|eigenständig|ohne (deine|dich|dein) (bestätigung|freigabe|zutun|zustimmung)|automatisch)/i;

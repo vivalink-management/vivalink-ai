@@ -544,7 +544,7 @@ ${typeof lernBuchHtml === "function" ? lernBuchHtml(T) : ""}
    tritt er nach über einem Tag erneut auf, gilt die Lösung als nicht dauerhaft wirksam). Abgelehnt heißt nicht „falsch“:
    Ein abgelehnter Hinweis kommt nur zurück, wenn er dringender wird, und wird dann ausdrücklich so gekennzeichnet. */
 /* ab 2.54: interne Merker der App in S.suggest (keine Rückmeldung des Gründers): Lernnotiz und Bearbeitungsstand */
-const lernInternerMerker = (k) => /^(lrn_|pb_)/.test(String(k));
+const lernInternerMerker = (k) => /^(lrn_|pb_|vp_)/.test(String(k)); // ab 2.55: vp_ = Bearbeitungsstand der Verbesserungspotenziale
 const LERN_KEY = (fid) => "lrn_" + String(fid).replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 70);
 function lernNotiz(fid, sev, T = S) {
   T.suggest = T.suggest || {};

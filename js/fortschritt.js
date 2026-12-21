@@ -211,8 +211,24 @@ function vorberichtHtml(T = S, t = today()) {
   return `<div id="vbInhalt"><div class="mut">${esc(V.woche || "")} · erstellt ${esc(fmt(V.tag))}${vbAktuell(V, t) ? "" : " – älter als eine Woche"} · nur Kategorien, Zahlen und Daten; Titel ergänzt die App auf diesem Gerät</div>${
     R.length ? `<ul class="vb-liste">${R.map((r) => `<li data-vb="${esc(r.thema)}" data-stand="${esc(r.stand)}"><b>${esc(r.agent)}</b> <span class="chip">${esc(VB_STAND[r.stand] || r.stand)}</span>${r.lokal ? `<div class="mut">${esc(r.lokal)}</div>` : ""}${r.paket ? `<div class="mut">Arbeitspaket: ${esc(r.paket)}</div>` : ""}</li>`).join("")}</ul>` : '<p class="mut">Keine Auffälligkeiten im Vorbericht.</p>'
   }${V.vorwocheGleich ? '<div class="mut" id="vbGleich">Gleiche Eingabe wie in der Vorwoche – keine neue Information, nur fortgeschrieben.</div>' : ""}${
-    V.technik && (V.technik.verbesserungen || []).length ? `<details class="agd" id="vbTechnik"><summary class="mut">Technische Verbesserungspotenziale des Agenten (${V.technik.verbesserungen.length})</summary><ul class="mut" style="font-size:13px">${V.technik.verbesserungen.map((v) => `<li>${esc(v.t)} – ${esc(v.beleg)}</li>`).join("")}</ul></details>` : ""
-  }${(V.grenzen || []).length ? `<details class="agd" id="vbGrenzen"><summary class="mut">Was der Agent bei ausgeschalteten Geräten nicht kann (Verschlüsselung)</summary><ul class="mut" style="font-size:13px">${V.grenzen.map((g) => `<li>${esc(g)}</li>`).join("")}</ul></details>` : ""}${F.length ? `<details class="agd"><summary class="mut">Fakten aus der Zusammenfassung (${F.length})</summary><ul class="mut" style="font-size:13px">${F.map((a) => `<li>${esc(a.t)}</li>`).join("")}</ul></details>` : ""}<div class="mut" style="font-size:13px">Agent-Aussagen sind gekennzeichnet: Fakt (Zusammenfassung), Schluss (feste Regel), Prognose (unsichere Fortschreibung). Der Vorbericht ist vorbereitete Arbeit, keine erledigte.</div></div>`;
+    V.technik && (V.technik.verbesserungen || []).length ? `<details class="agd" id="vbTechnik"><summary class="mut">Technische Verbesserungspotenziale des Agenten (${V.technik.verbesserungen.length})</summary><ul class="mut" style="font-size:13px">${V.technik.verbesserungen.map((v) => `<li data-vbp="${esc(v.id || "")}">${esc(v.t)} – ${esc(v.beleg)}${vbPotenzialStand(V, v)}</li>`).join("")}</ul></details>` : ""
+  }${vbGeruesteHtml(V)}${(V.grenzen || []).length ? `<details class="agd" id="vbGrenzen"><summary class="mut">Was der Agent bei ausgeschalteten Geräten nicht kann (Verschlüsselung)</summary><ul class="mut" style="font-size:13px">${V.grenzen.map((g) => `<li>${esc(g)}</li>`).join("")}</ul></details>` : ""}${F.length ? `<details class="agd"><summary class="mut">Fakten aus der Zusammenfassung (${F.length})</summary><ul class="mut" style="font-size:13px">${F.map((a) => `<li>${esc(a.t)}</li>`).join("")}</ul></details>` : ""}<div class="mut" style="font-size:13px">Agent-Aussagen sind gekennzeichnet: Fakt (Zusammenfassung), Schluss (feste Regel), Prognose (unsichere Fortschreibung). Der Vorbericht ist vorbereitete Arbeit, keine erledigte.</div></div>`;
+}
+/* ab 2.55 (Agent 1.18): Bearbeitungsstand je technischem Potenzial (seit wann, erneut aufgetreten) – nie doppelt erzeugt */
+const VB_POT_STUFE = { erkannt: "neu erkannt", weiterhin: "weiterhin offen", nicht_mehr: "nicht mehr aufgetreten" };
+function vbPotenzialStand(V, v) {
+  const st = V.technik && V.technik.stand && v.id ? V.technik.stand[v.id] : null;
+  if (!st) return "";
+  return ` <span class="chip vb-pstand" data-pstufe="${esc(st.stufe)}">${esc(VB_POT_STUFE[st.stufe] || st.stufe)}${st.wochen > 1 ? " · seit " + esc(String(st.wochen)) + " Wochen" : ""}${st.wieder ? " · erneut" : ""}</span>`;
+}
+/* Arbeitsgerüste des Agenten: die Termine stecken bereits in den fertigen Ergebnissen (Meetup-Vorbereitung, Marketingplan) –
+   hier nur die Prüftermine, damit nichts doppelt erscheint */
+function vbGeruesteHtml(V) {
+  const G = V.gerueste;
+  if (!G) return "";
+  const P = (G.pruefTermine || []).slice(0, 8);
+  const teile = [G.meetupVorlauf ? "Meetup-Zeitplan → im Ergebnis „Meetup-Vorbereitung“" : "", G.marketingRaster ? "Beitragsraster → im Ergebnis „Marketingplan-Entwurf“" : ""].filter(Boolean);
+  return `<details class="agd" id="vbGerueste"><summary class="mut">Vom Agenten vorbereitet (bei ausgeschalteten Geräten)${P.length ? " · " + P.length + " Prüftermine" : ""}</summary>${teile.length ? `<div class="mut" style="font-size:13px">Übernommen, nicht doppelt: ${esc(teile.join(" · "))}</div>` : ""}${P.length ? `<ul class="mut" style="font-size:13px">${P.map((x) => `<li>${esc(fmt(x.am))}: ${esc(x.was)}</li>`).join("")}</ul>` : ""}</details>`;
 }
 async function vorberichtSheet() {
   const V = VB.v;
@@ -272,6 +288,11 @@ const LB_ART = {
   laufend: "läuft noch",
   abgelehnt: "Empfehlung von dir abgelehnt",
   korrigiert: "von dir korrigiert (gelöscht bzw. rückgängig gemacht)",
+  // ab 2.55: Entwürfe und Recherchen als Erfahrungswissen
+  entwurfHilfreich: "Entwurf der App von dir freigegeben bzw. veröffentlicht",
+  entwurfAbgelehnt: "Entwurf der App von dir abgelehnt bzw. gelöscht",
+  rechercheOk: "Recherche mit Quellen (verwendbar)",
+  rechercheOhne: "Recherche ohne Quellen bzw. mit Lücken",
 };
 function lernBuch(T = S, t = today(), now = Date.now()) {
   const seit = addDays(t, -90);
@@ -297,8 +318,38 @@ function lernBuch(T = S, t = today(), now = Date.now()) {
   // Rückgängig gemacht (Protokoll dieses Geräts): Korrektur eines übernommenen Ergebnisses
   const L = T === S && typeof LOG !== "undefined" && Array.isArray(LOG) ? LOG : [];
   for (const e of L.filter((e) => e.code === "undo.import" && e.at >= now - 90 * 864e5)) E.push({ art: "korrigiert", t: "Übernahme rückgängig gemacht", am: new Date(e.at).toLocaleDateString("sv-SE") });
+  // ab 2.55: Entwürfe der App (Studio, Regel-Entwürfe) – freigegeben/veröffentlicht = hilfreich, abgelehnt/gelöscht = nicht hilfreich
+  if (T.studio && Array.isArray(T.studio.posts))
+    for (const x of T.studio.posts.filter((y) => y.auto && !y.demo && (y.date || "") >= seit)) {
+      const art = x.deleted || x.status === "abgelehnt" ? "entwurfAbgelehnt" : x.status === "freigegeben" || x.status === "veroeffentlicht" ? "entwurfHilfreich" : null;
+      if (art) E.push({ art, t: x.title || "Entwurf", thema: "marketing", kind: x.kind || x.pillar || "", am: x.date || "" });
+    }
+  // ab 2.55: Recherchen (gemeinsames Wissen des Agenten) – mit Quellen verwendbar, ohne Quellen nur Hinweis
+  const W = T === S && typeof AUF_WISSEN !== "undefined" && AUF_WISSEN && Array.isArray(AUF_WISSEN.liste) ? AUF_WISSEN.liste : [];
+  for (const w of W.filter((y) => y && y.at >= now - 90 * 864e5)) {
+    const q = (w.quellen || []).filter((u) => /^https:\/\//.test(u)).length;
+    E.push({ art: q && !(w.unvollstaendig || []).length ? "rechercheOk" : "rechercheOhne", t: "Recherche „" + ((typeof WISSEN_NAME !== "undefined" && WISSEN_NAME[w.art]) || w.art || "?") + "“" + (q ? " (" + q + " Quellen)" : ""), recherche: w.art || "", am: new Date(w.at).toLocaleDateString("sv-SE") });
+  }
   return E;
 }
+/* ab 2.55: Übertragung auf NEUE, ähnliche Aufgaben – über das Thema (Kennzahl oder Wörter in Titel/Maßnahme). Regelbasiert,
+   nachvollziehbar; kein Modelltraining. */
+const LERN_THEMEN = [
+  ["marketing", "Marketing/Instagram", /instagram|beitr|reichweite|follower|marketing|studio|kampagne|werbung|story|reel/i, ["ig_fol", "ig_reach", "web", "mkt"]],
+  ["meetup", "Meetups", /meetup|treffen|einladung|anmeld|teilnehm|\bort\b|location|erinnerung/i, ["signups", "attend", "noshow", "util", "rating"]],
+  ["nutzer", "Nutzergewinnung", /registr|nutzer|kunden|zielgruppe|startregion|app-store|weiterempf/i, ["reg_week", "reg_total", "active_users", "customers", "invites", "invite_rate"]],
+  ["finanzen", "Finanzen", /preis|kosten|einnahm|ausgab|zahlung|budget|beitrag zahlen/i, ["inc", "exp", "payments", "refunds"]],
+];
+function lernThema(text, metric) {
+  if (metric) {
+    const m = LERN_THEMEN.find((x) => x[3].includes(metric));
+    if (m) return m[0];
+  }
+  const t = String(text || "");
+  const h = LERN_THEMEN.find((x) => x[2].test(t));
+  return h ? h[0] : null;
+}
+const lernThemaName = (k) => (LERN_THEMEN.find((x) => x[0] === k) || [0, k])[1];
 function lernBuchZahlen(B) {
   const Z = Object.fromEntries(Object.keys(LB_ART).map((k) => [k, 0]));
   for (const e of B) Z[e.art]++;
@@ -336,9 +387,31 @@ function lernBegruendung(p, T = S, B = lernBuch(T)) {
   if (uk) R.push({ k: "unklar", t: "„" + uk.t + "“ war unklar – keine Aussage über die Wirkung; der Ansatz bleibt möglich." });
   const ab = p.fid && B.find((e) => e.art === "abgelehnt" && e.fid === p.fid);
   if (ab) R.push({ k: "abgelehnt", t: "Du hattest diesen Hinweis als „nicht relevant“ markiert – er erscheint nur, weil er dringender wurde." });
+  // ab 2.55: Übertragung aus ÄHNLICHEN Aufgaben (gleiches Thema, andere Kennzahl bzw. anderer Hinweis) – nur wenn es zu
+  // diesem Paket keine direkte Erfahrung gibt; jede Übertragung nennt ihre Quelle
+  const th = lernThema(p.titel + " " + (p.empfehlung ? p.empfehlung.t : ""), p.metric);
+  if (th) {
+    const fremd = B.filter((e) => !rel.includes(e) && !(p.metric && e.metric === p.metric) && (e.thema || lernThema(e.t, e.metric)) === th);
+    const uw = fremd.find((e) => e.art === "wirksam");
+    if (uw && !w) R.push({ k: "uebertragen", t: "Übertragen aus einer ähnlichen Aufgabe (Thema " + lernThemaName(th) + "): „" + uw.t + "“ hat nach deiner Bewertung gewirkt – ein ähnlicher Ansatz ist hier eine Option." });
+    const uu = fremd.find((e) => e.art === "unwirksam" && !(u && u.t === e.t));
+    if (uu) R.push({ k: "uebertragen", t: "Übertragen (Thema " + lernThemaName(th) + "): „" + uu.t + "“ war nach deiner Bewertung nicht wirksam – ähnliche Maßnahmen werden hier nicht bevorzugt." });
+    const kk = fremd.filter((e) => e.art === "korrigiert" || e.art === "abgelehnt");
+    if (kk.length >= 2) R.push({ k: "uebertragen", t: "Bei ähnlichen Vorschlägen (Thema " + lernThemaName(th) + ") hast du " + kk.length + "× abgelehnt oder korrigiert – diese Empfehlung bitte besonders kritisch prüfen." });
+    const eh = fremd.filter((e) => e.art === "entwurfHilfreich").length,
+      ea = fremd.filter((e) => e.art === "entwurfAbgelehnt").length;
+    if (th === "marketing" && eh + ea >= 2) R.push({ k: "uebertragen", t: "Entwürfe der App: " + eh + " von dir freigegeben, " + ea + " abgelehnt – " + (eh >= ea ? "Entwürfe als Hilfe einplanen." : "Entwürfe waren selten hilfreich; eigene Texte einplanen.") });
+  }
+  if (p.recherche && p.recherche.art) {
+    const RA = typeof WISSEN_ARTEN !== "undefined" ? WISSEN_ARTEN[p.recherche.art] || [p.recherche.art] : [p.recherche.art];
+    const rr = B.filter((e) => (e.art === "rechercheOk" || e.art === "rechercheOhne") && RA.includes(e.recherche));
+    if (rr.length) R.push({ k: "recherche", t: rr[0].art === "rechercheOk" ? "Recherche dieser Art war zuletzt erfolgreich (" + rr[0].t + ", " + fmt(rr[0].am) + ") – wird wiederverwendet statt neu beauftragt." : "Recherche dieser Art brachte zuletzt keine belegten Quellen (" + fmt(rr[0].am) + ") – zuerst eigene Angaben nutzen; ein neuer Auftrag lohnt nur mit anderer Frage." });
+  }
   if (!R.length) R.push({ k: "neu", t: "Keine früheren Ergebnisse zu diesem Ansatz – erste Anwendung; das Ergebnis wird nach der Prüfung festgehalten." });
   return R;
 }
+/* Woher das Gelernte stammt (sichtbar unterschieden): feste Regel, gespeichertes Erfahrungswissen, Übertragung – nie Training */
+const LERN_QUELLE = { gewechselt: "Regel + deine Bewertung", wiederverwendet: "Erfahrung", erfahrung: "Erfahrung", ohneDaten: "Regel", unklar: "Erfahrung", abgelehnt: "Erfahrung", uebertragen: "Übertragung aus ähnlicher Aufgabe", recherche: "Erfahrung (Recherche)", neu: "–" };
 const lernBegruendungText = (R) => (R || []).map((r) => r.t).join(" ");
 
 /* ---------- D) Abschluss: Wann ist ein Problem wirklich erledigt? ----------
@@ -423,7 +496,9 @@ function verbesserungspotenziale(T = S, t = today(), ctx = {}) {
   const add = (v) => {
     if (M.has(v.id)) return; // je Ursache einmal
     const [u, wer] = VP_UMSETZ[v.umsetzbar];
-    M.set(v.id, { ...v, wer, score: 2 * v.nutzen + 2 * v.dringlichkeit + u - v.aufwand - v.risiko });
+    // ab 2.55: Ressourcenverbrauch (1–5) fließt ein – KI-Kontingent und Korrekturläufe kosten Kontingent bzw. Actions-Minuten
+    const ressource = v.ressource || (/^(res:|agent:ki_)/.test(v.id) ? 3 : v.umsetzbar === "korrektur" ? 2 : 1);
+    M.set(v.id, { ...v, wer, ressource, score: 2 * v.nutzen + 2 * v.dringlichkeit + u - v.aufwand - v.risiko - ressource });
   };
 
   // 1) Wiederholt erfolglose Reparaturen – im Fehlerkreislauf (js/incident.js)
@@ -471,7 +546,7 @@ function verbesserungspotenziale(T = S, t = today(), ctx = {}) {
     const ki = (e.kiAnalysenOk || 0) + (e.kiAnalysenFehl || 0);
     if (ki >= 3 && e.kiAnalysenFehl > e.kiAnalysenOk) add({ id: "agent:ki_fehlerquote", art: "ressource", titel: "KI-Analysen scheitern überwiegend – Kontingent ohne Ergebnis verbraucht", beleg: e.kiAnalysenFehl + " von " + ki + " fehlgeschlagen" + (e.kiNeurons ? ", " + e.kiNeurons + " Neuronen" : ""), nutzen: 4, dringlichkeit: 3, aufwand: 2, risiko: 1, umsetzbar: "korrektur", kreislauf: "7-Tage-Messung › KI-Fehler", naechster: "Fehlerklassen auswerten (Format, Zeit, Modell) statt erneut anzufragen" });
   }
-  for (const v of (vb && vb.technik && vb.technik.verbesserungen) || []) add({ id: "agent:" + v.id, art: /^claude_/.test(v.id) ? "faehigkeit" : /^ki_/.test(v.id) ? "ressource" : /eingriffe/.test(v.id) ? "eingriff" : "reparatur", titel: v.t, beleg: v.beleg + " (Hintergrund-Agent, Vorbericht)", nutzen: v.nutzen || 3, dringlichkeit: 2, aufwand: v.aufwand || 3, risiko: 1, umsetzbar: "korrektur", kreislauf: "Wochen-Vorbericht › Technik", naechster: "Im nächsten Entwicklungsschritt prüfen" });
+  for (const v of (vb && vb.technik && vb.technik.verbesserungen) || []) add({ id: "agent:" + v.id, art: /^claude_/.test(v.id) ? "faehigkeit" : /^ki_/.test(v.id) ? "ressource" : /eingriffe/.test(v.id) ? "eingriff" : "reparatur", titel: v.t, beleg: v.beleg + " (Hintergrund-Agent, Vorbericht" + (vb.technik.stand && vb.technik.stand[v.id] && vb.technik.stand[v.id].wochen > 1 ? ", seit " + vb.technik.stand[v.id].wochen + " Wochen" : "") + ")", nutzen: v.nutzen || 3, dringlichkeit: 2, aufwand: v.aufwand || 3, risiko: 1, umsetzbar: "korrektur", kreislauf: "Wochen-Vorbericht › Technik", naechster: "Im nächsten Entwicklungsschritt prüfen" });
   const z = au && au.zusammenarbeit && au.zusammenarbeit.ki;
   if (z && z.heute != null && Number(z.heute) >= (z.maxJeTag || 6)) add({ id: "res:ki_tageslimit", art: "ressource", titel: "KI-Tageslimit des Agenten heute ausgeschöpft", beleg: z.heute + " von " + (z.maxJeTag || 6) + " Anfragen" + (z.heuteOk != null ? ", davon erfolgreich " + z.heuteOk : ""), nutzen: 2, dringlichkeit: z.heuteOk != null && z.heuteOk < z.heute / 2 ? 3 : 1, aufwand: 2, risiko: 1, umsetzbar: "korrektur", kreislauf: "Hintergrund-Agent › Kontingente", naechster: "Wiederholte Anfragen ohne Ergebnis vermeiden (Grenze bleibt unverändert)" });
   // 5) Doppelungen
@@ -479,6 +554,135 @@ function verbesserungspotenziale(T = S, t = today(), ctx = {}) {
   const L = [...M.values()].sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
   return L;
 }
+/* ---------- ab 2.55: Bearbeitungsstand je Verbesserungspotenzial (A) ----------
+   Zehn Stufen. Je Ursache EIN Eintrag (Kennung wie in verbesserungspotenziale()); bekannte Potenziale werden fortgeschrieben,
+   nie neu vorgeschlagen. Gespeichert im bestehenden, Ende-zu-Ende-verschlüsselt synchronisierten Feld S.suggest unter
+   „vp_<Kennung>“ – nur in den Feldern, die die Synchronisierung kennt (kein neues Datenformat, SCHEMA unverändert):
+     until = Tag der ersten Erkennung, at = letzte Änderung, sev/n = Stufe (Index = sev·4 + n − 1).
+   Nichts wird automatisch umgesetzt: „selbstständig lösbar“ bekommt einen vorbereiteten Entwicklungsauftrag, der NIE von
+   selbst startet (KI_KORREKTUR_AUTO bleibt aus) – Stand dann „Freigabe erforderlich“. Sicherheits-, Berechtigungs-, Kosten-,
+   Verschlüsselungs- und Not-Aus-Bereiche sind nie selbstständig lösbar. */
+const VP_STUFEN = [
+  ["erkannt", "erkannt"],
+  ["untersucht", "untersucht"],
+  ["priorisiert", "priorisiert"],
+  ["loesbar", "selbstständig lösbar"],
+  ["vorbereitet", "Lösung vorbereitet"],
+  ["getestet", "getestet"],
+  ["freigabe", "Freigabe erforderlich"],
+  ["abgeschlossen", "abgeschlossen"],
+  ["blockiert", "technisch blockiert"],
+  ["zurueck", "zurückgestellt"],
+];
+const VP_STUFE_NAME = Object.fromEntries(VP_STUFEN);
+const VP_ZURUECK_AB = 5; // Punktzahl bis einschließlich 5: geringer Nutzen gegenüber Aufwand, Risiko und Ressourcen
+const VP_SCHUTZ_RE = /(sync|crypt|verschl|schlüssel|schluessel|token|notaus|not-aus|grant|berecht|freigabe|kosten|limit|kontingent|auth|passw|policy|richtlinie)/i;
+function vpHash(x) {
+  let h = 5381;
+  for (const c of String(x)) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0;
+  return h.toString(36);
+}
+const vpSchluessel = (id) => "vp_" + String(id).replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 50) + "_" + vpHash(id);
+const vpKodieren = (i) => ({ sev: Math.floor(i / 4), n: (i % 4) + 1 });
+const vpDekodieren = (m) => (m && m.sev != null ? m.sev * 4 + (m.n || 1) - 1 : -1);
+/* Klasse: code (selbstständig lösbar – nur App-Code), daten (Lösung vorbereitet, ein Tipp), schutz (geschützter Bereich),
+   gruender (geschäftliche Entscheidung), server (Agent-Code: Bereitstellung nur mit Freigabe), blockiert (technisch) */
+function vpKlasse(v) {
+  const id = v.id;
+  if (/^dop:(aufgabe|vorlage)/.test(id)) return "daten";
+  if (/^(frei:|res:|agent:ki_)/.test(id) || VP_SCHUTZ_RE.test(id + " " + v.titel)) return "schutz";
+  if (/^fae:recherche/.test(id) || /^agent:claude_quellen/.test(id)) return "blockiert";
+  if (/^agent:/.test(id)) return "server";
+  if (/^(rep:|fehl:|wdh:)/.test(id)) return "code";
+  return "gruender";
+}
+const VP_KLASSE_TEXT = { code: "nur App-Code – selbstständig lösbar", daten: "Daten – Lösung vorbereitet, ein Tipp von dir", schutz: "geschützter Bereich (Sicherheit, Berechtigung, Kosten, Verschlüsselung, Not-Aus) – nie selbstständig", gruender: "geschäftliche Entscheidung – nur du", server: "Agent-Code – Bereitstellung nur mit deiner Freigabe", blockiert: "technisch blockiert" };
+const vpAbgrenzung = (v) => (/^(rep:|fehl:)/.test(v.id) || v.art === "reparatur" ? "Fehlerbehebung" : /^(emp:|unw:|gleich:|frei:)/.test(v.id) ? "strategische Weiterentwicklung" : "funktionale Verbesserung");
+/* Vorbereiteter Entwicklungsauftrag (nur für „code“): Anforderung, Nutzen, VORAB festgelegte Abnahmekriterien, Abgrenzung */
+function vpEntwicklungsauftrag(v) {
+  if (vpKlasse(v) !== "code") return null;
+  const abg = vpAbgrenzung(v);
+  const anforderung = /^rep:/.test(v.id) ? "Ursache der wiederkehrenden Störung beheben, sodass keine Reparatur mehr nötig ist: " + v.titel.replace(/^Wiederholt erfolglose Reparatur: /, "") : /^fehl:/.test(v.id) ? "Die wiederholt fehlschlagende Aktion zuverlässig machen: " + v.titel.replace(/^Wiederholt fehlgeschlagen: /, "") : "Das Ergebnis soll halten, statt täglich erneut erledigt zu werden: " + v.titel.replace(/^Dieselbe Arbeit an \d+ Tagen erneut erledigt: /, "");
+  const abnahme = [
+    "Ein neuer Regressionstest stellt die Bedingungen aus dem Beleg nach („" + str(v.beleg, 120) + "“) und scheitert ohne die Änderung aus fachlichem Grund (Erwartung nicht erfüllt – kein Syntax-, Import- oder Zeitfehler).",
+    "Derselbe Test besteht mit der Änderung; alle bestehenden Tests bleiben grün (keiner abgeschwächt, übersprungen oder gelöscht).",
+    "Geändert wird nur App-Code; keine Änderung an Sicherheits-, Berechtigungs-, Kosten-, Verschlüsselungs-, Not-Aus- oder Freigabecode, an Abläufen, Regelwerken oder Versionsnummern.",
+    "Nach der Übernahme tritt der Beleg in 7 Tagen nicht erneut auf (Prüfung durch die App).",
+  ];
+  const text = ["ENTWICKLUNGSAUFTRAG (vorbereitet, nicht gestartet)", "Art: " + abg, "Anforderung: " + anforderung, "Nutzen: " + v.nutzen + "/5 – " + v.beleg, "Abnahmekriterien (vorab festgelegt, von der programmierenden KI nicht änderbar):", ...abnahme.map((a, i) => i + 1 + ". " + a), "Bereich: nur App-Code. Start nur durch dich (KI_KORREKTUR_AUTO bleibt aus); Ergebnis höchstens als Entwurfs-Pull-Request, nie automatisch zusammengeführt."].join("\n");
+  return { abgrenzung: abg, anforderung, nutzen: v.nutzen, abnahme, text };
+}
+/* Trockenlauf für vorbereitete Datenlösungen (nur doppelte Aufgaben): auf einer Kopie anwenden, Ergebnis prüfen – nichts ändern */
+function vpTrockenlauf(v, T = S) {
+  if (!/^dop:aufgabe:/.test(v.id) || typeof clone !== "function") return null;
+  try {
+    const ids = v.id.slice("dop:aufgabe:".length).split("|");
+    const K = clone(T);
+    const L = K.tasks.filter((x) => ids.includes(x.id));
+    if (L.length !== 2) return null;
+    const rang = (y) => (y.due ? 2 : 0) + (y.prio === "hoch" ? 1 : 0);
+    const weg = rang(L[0]) > rang(L[1]) ? L[1] : rang(L[1]) > rang(L[0]) ? L[0] : L[1];
+    weg.done = true;
+    const ok = !pbDoppelungen(K).some((d) => d.id === v.id) && K.tasks.filter((x) => !x.deleted && !x.done).length === T.tasks.filter((x) => !x.deleted && !x.done).length - 1;
+    return { ok, text: ok ? "Trockenlauf auf einer Kopie: Doppelung verschwindet, sonst keine Änderung" : "Trockenlauf ohne eindeutiges Ergebnis" };
+  } catch (e) {
+    return null;
+  }
+}
+/* Zielstufe nach festen Regeln (nichts erfunden) */
+function vpZielstufe(v, T = S) {
+  const k = vpKlasse(v);
+  if (k === "blockiert") return { stufe: "blockiert", grund: "Dafür fehlt eine technische Fähigkeit (z. B. Internetquellen ohne Claude)" };
+  if (v.score <= VP_ZURUECK_AB && v.dringlichkeit <= 2) return { stufe: "zurueck", grund: "Geringer Nutzen im Verhältnis zu Aufwand, Risiko und Ressourcen (Punktzahl " + v.score + ") – wird bei Veränderung neu bewertet" };
+  if (k === "daten") {
+    const tl = vpTrockenlauf(v, T);
+    return tl && tl.ok ? { stufe: "freigabe", grund: tl.text + " – übernehmen nur mit deinem Tipp", getestet: true } : { stufe: "vorbereitet", grund: "Vorschlag liegt bereit: " + v.beleg };
+  }
+  if (k === "code") return { stufe: "freigabe", grund: "Entwicklungsauftrag vorbereitet – startet nie von selbst", loesbar: true };
+  return { stufe: "freigabe", grund: VP_KLASSE_TEXT[k] };
+}
+/* Liste mit Stand: aktuelle Potenziale + gespeicherte, die nicht mehr auftreten (abgeschlossen) */
+function vpStandListe(V, T = S, t = today()) {
+  const sg = T.suggest || {};
+  const R = V.map((v) => {
+    const z = vpZielstufe(v, T);
+    const m = sg[vpSchluessel(v.id)];
+    const alt = vpDekodieren(m);
+    const wieder = alt === 7; // war abgeschlossen und tritt wieder auf: derselbe Eintrag, weiterbearbeitet
+    return { ...v, klasse: vpKlasse(v), abgrenzung: vpAbgrenzung(v), stufe: z.stufe, grund: z.grund, getestet: !!z.getestet, loesbar: !!z.loesbar, auftrag: vpEntwicklungsauftrag(v), seit: (m && m.until) || t, bekannt: !!m, wieder, vorher: alt >= 0 ? VP_STUFEN[alt][0] : null };
+  });
+  const aktiv = new Set(V.map((v) => vpSchluessel(v.id)));
+  const fertig = Object.entries(sg)
+    .filter(([k, m]) => k.startsWith("vp_") && !aktiv.has(k) && m)
+    .map(([k, m]) => ({ key: k, stufe: "abgeschlossen", seit: m.until || "", at: m.at || 0, vorher: VP_STUFEN[vpDekodieren(m)] ? VP_STUFEN[vpDekodieren(m)][0] : null }));
+  return { aktuell: R, abgeschlossen: fertig };
+}
+/* Stand fortschreiben (beim Ansehen des Paket-Fensters): neue Stufe speichern, nicht mehr auftretende → abgeschlossen,
+   nach 60 Tagen „abgeschlossen“ entfernen. Gibt true zurück, wenn sich etwas änderte. */
+function vpMerken(V, T = S, t = today(), now = Date.now()) {
+  T.suggest = T.suggest || {};
+  const L = vpStandListe(V, T, t);
+  let ch = false;
+  for (const v of L.aktuell) {
+    const k = vpSchluessel(v.id);
+    const i = VP_STUFEN.findIndex(([s]) => s === v.stufe);
+    const m = T.suggest[k];
+    if (vpDekodieren(m) === i) continue;
+    T.suggest[k] = { until: (m && m.until) || t, mode: "later", at: now, ...vpKodieren(i) };
+    ch = true;
+  }
+  for (const a of L.abgeschlossen) {
+    const m = T.suggest[a.key];
+    if (vpDekodieren(m) !== 7) (T.suggest[a.key] = { until: m.until || t, mode: "later", at: now, ...vpKodieren(7) }), (ch = true);
+    else if ((m.at || 0) < now - 60 * 864e5) (delete T.suggest[a.key]), (ch = true);
+  }
+  return ch;
+}
+const vpPfad = (stufe, v) => {
+  const weg = stufe === "blockiert" ? ["erkannt", "untersucht", "blockiert"] : stufe === "zurueck" ? ["erkannt", "untersucht", "priorisiert", "zurueck"] : v && v.klasse === "daten" ? ["erkannt", "untersucht", "priorisiert", "vorbereitet", "getestet", "freigabe", "abgeschlossen"] : v && v.klasse === "code" ? ["erkannt", "untersucht", "priorisiert", "loesbar", "freigabe", "abgeschlossen"] : ["erkannt", "untersucht", "priorisiert", "freigabe", "abgeschlossen"];
+  const bis = stufe === "freigabe" && v && v.klasse === "daten" && !v.getestet ? weg.indexOf("vorbereitet") : weg.indexOf(stufe);
+  return weg.map((s, i) => VP_STUFE_NAME[s] + (i <= bis ? " ✓" : " (offen)")).join(" → ");
+};
 function verbesserungHtml(T = S, P = null) {
   let V = [];
   try {
@@ -486,10 +690,13 @@ function verbesserungHtml(T = S, P = null) {
   } catch (e) {
     return "";
   }
-  const kopf = `<div class="mut">Aus deinen Daten erkannt (keine KI), nach Nutzen, Dringlichkeit, Aufwand, Risiko und Umsetzbarkeit geordnet. Erkannt heißt nicht behoben.</div>`;
-  if (!V.length) return `<h3>Verbesserungspotenziale</h3><div class="card" id="apVerbesserung">${kopf}<p class="mut">Zurzeit nichts erkannt.</p></div>`;
-  const li = (v) => `<li data-vp="${esc(v.id)}"><b>${esc(v.titel)}</b> <span class="chip">${esc(VP_ART[v.art])}</span><div class="mut">${esc(v.beleg)}</div><div class="mut">Nutzen ${v.nutzen}/5 · Dringlichkeit ${v.dringlichkeit}/5 · Aufwand ${v.aufwand}/5 · Risiko ${v.risiko}/5 · Wer: ${esc(v.wer)}</div><div class="mut">${esc(v.kreislauf)} → ${esc(v.naechster)}</div></li>`;
-  return `<h3>Verbesserungspotenziale</h3><div class="card" id="apVerbesserung">${kopf}<ul class="vb-liste">${V.slice(0, 6).map(li).join("")}</ul>${V.length > 6 ? `<details class="agd"><summary class="mut">${V.length - 6} weitere</summary><ul class="vb-liste">${V.slice(6).map(li).join("")}</ul></details>` : ""}</div>`;
+  const L = vpStandListe(V, T);
+  const kopf = `<div class="mut">Aus deinen Daten erkannt (keine KI), nach Nutzen, Dringlichkeit, Aufwand, Risiko, Ressourcenverbrauch und vorhandenen Berechtigungen geordnet. Erkannt heißt nicht behoben; bekannte Potenziale werden weiterbearbeitet, nie neu vorgeschlagen.</div>`;
+  const fertig = L.abgeschlossen.length ? `<details class="agd" id="vpFertig"><summary class="mut">Abgeschlossen – nicht mehr aufgetreten (${L.abgeschlossen.length})</summary><ul class="mut" style="font-size:13px">${L.abgeschlossen.map((a) => `<li data-vpk="${esc(a.key)}">erkannt seit ${esc(fmt(a.seit))}${a.vorher && a.vorher !== "abgeschlossen" ? " · zuletzt: " + esc(VP_STUFE_NAME[a.vorher]) : ""}</li>`).join("")}</ul></details>` : "";
+  if (!V.length) return `<h3>Verbesserungspotenziale</h3><div class="card" id="apVerbesserung">${kopf}<p class="mut">Zurzeit nichts erkannt.</p>${fertig}</div>`;
+  const li = (v) => `<li data-vp="${esc(v.id)}" data-stufe="${esc(v.stufe)}"><b>${esc(v.titel)}</b> <span class="chip">${esc(VP_ART[v.art])}</span> <span class="chip vp-stufe">${esc(VP_STUFE_NAME[v.stufe])}</span><div class="mut">${esc(v.beleg)}</div><div class="mut">Nutzen ${v.nutzen}/5 · Dringlichkeit ${v.dringlichkeit}/5 · Aufwand ${v.aufwand}/5 · Risiko ${v.risiko}/5 · Ressourcen ${v.ressource}/5 · Wer: ${esc(v.wer)}</div><div class="mut">${esc(v.kreislauf)} → ${esc(v.naechster)}</div><div class="mut vp-stand">Stand: ${esc(vpPfad(v.stufe, v))} · ${esc(v.grund)} · ${v.bekannt ? "bekannt seit " + esc(fmt(v.seit)) + (v.wieder ? " – wieder aufgetreten, derselbe Eintrag" : " – weiterbearbeitet") : "neu erkannt"} · ${esc(v.abgrenzung)}</div>${v.auftrag ? `<textarea readonly class="ap-ergebnis vp-auftrag" rows="6" data-id="vp-${esc(vpSchluessel(v.id))}">${esc(v.auftrag.text)}</textarea><div class="row"><button class="s" data-a="erKopie" data-id="vp-${esc(vpSchluessel(v.id))}">Entwicklungsauftrag kopieren</button></div>` : ""}</li>`;
+  const A = L.aktuell;
+  return `<h3>Verbesserungspotenziale</h3><div class="card" id="apVerbesserung">${kopf}<ul class="vb-liste">${A.slice(0, 6).map(li).join("")}</ul>${A.length > 6 ? `<details class="agd"><summary class="mut">${A.length - 6} weitere</summary><ul class="vb-liste">${A.slice(6).map(li).join("")}</ul></details>` : ""}${fertig}</div>`;
 }
 function abschlussHtml(T = S, P = null) {
   const R = pbAbschluss(T, today(), P);
@@ -500,5 +707,18 @@ function lernBuchHtml(T = S) {
   const B = lernBuch(T);
   const Z = lernBuchZahlen(B);
   const z = Object.keys(LB_ART).filter((k) => Z[k]);
-  return `<div id="lernBuch"><div class="lsh">Ergebnisbuch (90 Tage)</div>${z.length ? z.map((k) => `<div class="lsz" data-lb="${k}"><span>${esc(LB_ART[k])}</span><b>${Z[k]}</b></div>`).join("") : '<div class="mut">Noch keine Maßnahmen oder Rückmeldungen.</div>'}<div class="mut" style="margin-top:6px">Fehlende Ergebnisdaten zählen nie als „unwirksam“ – unwirksam ist nur, was du so bewertet hast. Abgelehnte Empfehlungen und deine Korrekturen ändern die nächste Empfehlung (siehe „Warum dieser Ansatz“ im Arbeitspaket).</div></div>`;
+  return `<div id="lernBuch"><div class="lsh">Ergebnisbuch (90 Tage)</div>${z.length ? z.map((k) => `<div class="lsz" data-lb="${k}"><span>${esc(LB_ART[k])}</span><b>${Z[k]}</b></div>`).join("") : '<div class="mut">Noch keine Maßnahmen oder Rückmeldungen.</div>'}<div class="mut" style="margin-top:6px">Fehlende Ergebnisdaten zählen nie als „unwirksam“ – unwirksam ist nur, was du so bewertet hast. Abgelehnte Empfehlungen und deine Korrekturen ändern die nächste Empfehlung (siehe „Warum dieser Ansatz“ im Arbeitspaket).</div>${lernArtenHtml(B)}</div>`;
+}
+/* ab 2.55: drei Arten von „Lernen“ sichtbar getrennt */
+function lernArten(B) {
+  const erfahrung = B.length;
+  const themen = [...new Set(B.map((e) => e.thema || lernThema(e.t, e.metric)).filter(Boolean))];
+  return [
+    { k: "regel", n: "Regelbasiertes Lernen", t: "Feste, nachvollziehbare Regeln im Code: unwirksam Bewertetes nicht wiederholen, nach 2 Wochen ohne Umsetzung die nächste Option, Abgelehntes nur bei höherer Dringlichkeit, fehlende Daten ≠ unwirksam.", aktiv: true },
+    { k: "erfahrung", n: "Gespeichertes Erfahrungswissen", t: erfahrung ? erfahrung + " Einträge (deine Bewertungen, Ablehnungen, Korrekturen, Entwürfe, Recherchen)" + (themen.length ? "; übertragbar auf ähnliche Aufgaben in: " + themen.map(lernThemaName).join(", ") : "") + "." : "Noch keine Einträge – es gibt nichts zu übertragen (das ist kein Mangel an Wirkung).", aktiv: erfahrung > 0 },
+    { k: "training", n: "Modelltraining", t: "Nicht vorhanden. Das Sprachmodell lernt nicht dazu; „gelernt“ heißt hier nur: Regeln und gespeicherte Ergebnisse ändern Rangfolge und Empfehlungen.", aktiv: false },
+  ];
+}
+function lernArtenHtml(B) {
+  return `<div id="lernArten" style="margin-top:6px">${lernArten(B).map((a) => `<div class="mut" data-lernart="${a.k}"><b>${esc(a.n)}${a.k === "training" ? "" : a.aktiv ? " – aktiv" : " – noch leer"}:</b> ${esc(a.t)}</div>`).join("")}</div>`;
 }
