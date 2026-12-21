@@ -99,7 +99,7 @@ async function zfSetzen(S, z, t) {
 const meetupErgebnis = (x) => ({ zusammenfassung: "Recherche " + x.art + " (künstlich): In Musterstadt gibt es zwei öffentliche Räume mit Tischen; Bedingungen und Kosten sind öffentlich nicht angegeben und müssten erfragt werden.", befunde: ["Kein Spielecafé in Musterstadt gefunden", "Bürgerhaus Musterstadt vermietet Räume – Bedingungen unbekannt"], vorschlaege: [{ titel: "Bürgerhaus Musterstadt anfragen", begruendung: "zentrale Lage" }], quellen: ["https://example.invalid/buergerhaus"] });
 
 test("1.8.0 Version", () => {
-  expect(AGENT_VERSION).toBe("1.18.0");
+  expect(AGENT_VERSION).toBe("1.19.0");
 });
 
 test("1.8.0 KI-Fehlerklassen: nicht erreichbar, Rückweg blockiert, Anmeldung, Agent-Modus aus, Kontingent, Modell – eindeutig getrennt", () => {
