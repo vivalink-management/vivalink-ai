@@ -28,6 +28,12 @@ function wochenplan(T = S, woche = 0, t = today(), kapStd = null) {
       continue;
     }
     if (x.d > so) continue;
+    // überfällige Aufgaben (Datum vor heute) sollen heute angezeigt werden
+    if (woche === 0 && x.d < start) {
+      const heuteTag = tage.find((y) => y.d === t);
+      if (heuteTag) heuteTag.L.push(eintrag(x));
+      continue;
+    }
     if (woche > 0 && x.d < mo) continue; // Überfälliges steht in dieser Woche
     const tag = tage.find((y) => y.d === x.d);
     if (tag) tag.L.push(eintrag(x));
