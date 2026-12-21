@@ -215,3 +215,26 @@ test("Alle Abläufe mit Cloudflare-Zugang: nur manuell, nur main, eigenes Enviro
   const env = mitCf.map(([, y]) => y.match(/environment: ([a-z-]+)/)[1]);
   expect(new Set(env).size).toBe(env.length);
 });
+
+test("Rechte-Zuordnung: jeder Cloudflare-Aufruf und jeder wrangler-Befehl des Ablaufs steht mit seinem Recht in docs/AGENT-BEREITSTELLUNG.md", async () => {
+  // ab 2.53: Ein neuer API-Aufruf ohne dokumentiertes Recht würde unbemerkt ein weiteres Token-Recht verlangen – das soll
+  // auffallen, bevor jemand das Token erweitert. Erfasst werden alle Pfade über alle Verzweigungen (Erfolg, Rückkehr, Probe,
+  // ungültiges Token mit Rückfall auf /user/tokens/verify, Konto ohne CF_ACCOUNT_ID).
+  const doku = readFileSync(new URL("../docs/AGENT-BEREITSTELLUNG.md", import.meta.url), "utf8");
+  const pfade = new Set(),
+    befehle = new Set();
+  const varianten = [[{}, {}], [{ gesundNach: "1.15.0" }, {}], [{}, { probe: true }], [{ tokenOk: false }, {}], [{}, { accountId: KONTO }]];
+  for (const [opt, zusatz] of varianten) {
+    const cf = cloudflare(opt);
+    await bereitstellen({ fetchFn: cf.fetchFn, run: cf.run, token: "t", log: leise, warten: sofort, ...zusatz });
+    for (const a of cf.aufrufe) if (a.url !== GESUNDHEIT_URL) pfade.add(a.url.replace("https://api.cloudflare.com/client/v4", "").replace(/\/accounts\/[0-9a-f]{32}/, "/accounts/{konto}"));
+    for (const b of cf.befehle) befehle.add(b.split(" ").slice(0, 2).join(" "));
+  }
+  expect(pfade.size).toBeGreaterThan(15);
+  for (const p of pfade) expect(doku, p).toContain("`GET " + p + "`");
+  for (const b of befehle) expect(doku, b).toContain("`wrangler " + b);
+  expect([...befehle].sort()).toEqual(["deploy -c", "versions deploy", "versions upload"]);
+  // die Gesundheitsprüfung ist ohne Token dokumentiert, das Token-Recht ist genau eines
+  expect(doku).toMatch(/\/v1\/agent\/health`[^\n]*\*\*kein Token\*\*/);
+  expect(doku).toMatch(/genau ein Recht:\*\* Workers, Bereich \*\*einzelner Worker `vivalink-agent`\*\*, Rolle \*\*Editor\*\*/);
+});

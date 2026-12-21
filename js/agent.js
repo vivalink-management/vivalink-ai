@@ -31,6 +31,7 @@ async function agentRefresh() {
     if (typeof agentDatenLaden === "function") await agentDatenLaden().catch(() => null); // ab 2.34: Stripe und Besucherzahlen (höchstens alle 30 Min.)
     if (typeof auftraegeAppAusfuehren === "function" && st.auftraege) await auftraegeAppAusfuehren().catch(() => 0); // ab 2.41: App-Aufträge (höchstens alle 30 Min.)
     if (typeof zfAutoErneuern === "function" && st.auftraege) await zfAutoErneuern().catch(() => 0); // ab 2.41.1: freigegebene Zusammenfassung höchstens alle 12 Std. erneuern
+    if (typeof vorberichtLaden === "function" && st.auftraege) await vorberichtLaden().catch(() => null); // ab 2.53: Wochen-Vorbericht des Agenten (höchstens alle 30 Min.)
   } catch (err) {
     AGENT.error = err.message;
     AGENT.errorCode = err.code || err.status || "";

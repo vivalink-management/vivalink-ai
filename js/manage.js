@@ -183,7 +183,7 @@ function manageHtml(L = todayList()) {
   const DS = D.map((x, i) => ({ x, i, r: reihe.indexOf(art(x)) })).sort((p, q) => p.r - q.r || p.i - q.i).map((p) => p.x);
   const dItem = (x) =>
     `<div class="row sp todo" data-a="${esc(x.a)}" data-id="${esc(x.id)}" data-art="${esc(art(x))}" role="button" tabindex="0" style="flex-wrap:nowrap"><div style="min-width:0"><div class="mut dec-art">${esc(typeof ENTSCH_ART !== "undefined" ? ENTSCH_ART[art(x)] : "")}</div><div>${esc(x.title)}</div><div class="mut">${esc(x.why)}</div></div><span class="chev">${ic("chevron")}</span></div>`;
-  return `${D.length ? `<h2>Entscheidungen für dich</h2><div class="card" id="decide">${DS.map(dItem).join("")}</div>` : ""}${typeof paketeKarteHtml === "function" ? paketeKarteHtml() : ""}<h2>Heute zu tun</h2><div class="card" id="today">${L.length ? L.map(item).join("") : '<div class="mut">Für heute ist nichts Dringendes offen.</div>'}</div>
+  return `${D.length ? `<h2>Entscheidungen für dich</h2><div class="card" id="decide">${DS.map(dItem).join("")}</div>` : ""}${typeof paketeKarteHtml === "function" ? paketeKarteHtml() : ""}${typeof vorberichtKarteHtml === "function" ? vorberichtKarteHtml() : ""}<h2>Heute zu tun</h2><div class="card" id="today">${L.length ? L.map(item).join("") : '<div class="mut">Für heute ist nichts Dringendes offen.</div>'}</div>
 `;
 }
 

@@ -9,3 +9,4 @@ private/
 # Arbeitsdateien des Claude-Kanals (Sitzungskennungen) nie einchecken
 agent-auftrag*.json
 agent-ergebnis*.json
+.claude/worktrees/

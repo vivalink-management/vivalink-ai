@@ -160,6 +160,19 @@ for (const small of [false, 375, 320]) {
       await page.evaluate(() => document.querySelectorAll("#app .card.rec details").forEach((x) => (x.open = true)));
       await expect(page.locator("#app .lsg").first()).toBeVisible();
       await chk("Startseite/Lösungsweg", "#app");
+      // ab 2.53: Wochen-Vorbericht des Agenten (Karte auf der Startseite → Fenster; danach im Paket-Fenster)
+      await page.evaluate(() => {
+        const d = (n) => addDays(today(), n);
+        VB = { at: Date.now(), v: { v: 1, woche: "2026-W51", tag: today(), erstellt: Date.now() - 3600e3, zustand: "2026-W51:layout", tempo: { faellig7: 4, offen: 9, ueberfaellig: 2, einschaetzung: "angespannt" }, fristen: { hoch7: 2, geballt: true, ballung: [{ datum: d(3), n: 3, hoch: 1, kategorien: ["marketing", "meetup"] }] }, trend: { richtung: "fallend", stand: d(0), werte: {}, warnungen: [{ kennzahl: "registrierungenEcht", wert: 7 }] }, massnahmen: { wirksam: 0, unwirksam: 1, offen: 1, ohneBewertung: 0, ueberpruefen: true }, marketing: { ziel: "anmeldungen", entwuerfeGeplant14: 0, veroeffentlicht30: 2, luecke: true }, meetup: { datum: d(6), tage: 6, ortBekannt: false, ohneOrt: true }, aktualitaet: { kennzahlen: d(0), kennzahlenTage: 0, veraltet: [] }, aussagen: [{ art: "fakt", thema: "tempo", t: "4 Frist(en) in den nächsten 7 Tagen, 9 offene und 2 überfällige Aufgabe(n)." }, { art: "prognose", thema: "trend", t: "Bei gleichem Verlauf sinkt die Zahl der Registrierungen weiter (unsichere Fortschreibung)." }] } };
+        render();
+      });
+      await expect(page.locator("#vorbericht")).toBeVisible();
+      await chk("Startseite/Vorbericht", "#app");
+      await page.click('#vorbericht [data-a="vorbericht"]');
+      await page.evaluate(() => document.querySelectorAll("#sheet details").forEach((x) => (x.open = true)));
+      await expect(page.locator("#sheet #vbInhalt")).toBeVisible();
+      await chk("Vorbericht", "#sheet");
+      await page.click('#sheet button[data-a="close"]');
       // ab 2.50: Arbeitspakete (Karte auf der Startseite → Fenster, alle Pakete aufgeklappt)
       await expect(page.locator("#pakete")).toBeVisible();
       await page.click('#pakete [data-a="pakete"]');
@@ -173,6 +186,8 @@ for (const small of [false, 375, 320]) {
       await expect(page.locator("#apEntlastung")).toBeAttached();
       await page.locator("#apEntlastung").scrollIntoViewIfNeeded();
       await chk("Arbeitspakete/Entlastung", "#sheet");
+      await page.locator("#apVorbericht").scrollIntoViewIfNeeded();
+      await chk("Arbeitspakete/Vorbericht", "#sheet");
       await page.locator("#sheet > div").evaluate((d) => (d.scrollTop = d.scrollHeight));
       await chk("Arbeitspakete unten", "#sheet");
       await page.click('#sheet button[data-a="close"]');

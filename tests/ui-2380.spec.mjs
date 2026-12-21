@@ -218,12 +218,13 @@ test("Integrität: gelöschter Eintrag ohne Nachfolger ist kein Fehler; Fehlerzu
 test("Wochenplan: Tag mit Meetup heißt „Termin“ statt „frei“", async ({ page }) => {
   const g = await guard(page);
   await open(page);
-  const r = await page.evaluate(async (d) => {
+  // Meetup am Sonntag dieser Woche: liegt an jedem Wochentag im Plan (vorher „in 2 Tagen“ – samstags und sonntags schon nächste Woche)
+  const r = await page.evaluate(async () => {
     S.tasks = [];
-    S.meetup = { date: d.p2, place: "Testort", goal: "", note: "", updatedAt: 1 };
+    S.meetup = { date: weekBounds(0)[1], place: "Testort", goal: "", note: "", updatedAt: 1 };
     await save();
     return wochenplanText(wochenplan(S, 0, today(), null)).join("\n");
-  }, { p2: day(2) });
+  });
   expect(r).toMatch(/Termin/);
   expect(g.errors).toEqual([]);
 });

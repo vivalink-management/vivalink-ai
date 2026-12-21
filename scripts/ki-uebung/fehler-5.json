@@ -4,5 +4,11 @@
   "komponente": "Wochenplan, Anzeige von Zeitbedarf und Kapazität",
   "beschreibung": "Im Wochenplan wird eine Dauer von genau einer Stunde in Minuten statt in Stunden angezeigt, z. B. bei der Kapazität. Kürzere Dauern (in Minuten) und längere Dauern (in Stunden) erscheinen richtig.",
   "erwartet": "Kapazität 1 Stunde: Kopfzeile „… von 1 Std. verplant“.",
-  "tatsaechlich": "Kopfzeile „… von 60 Min. verplant“."
+  "tatsaechlich": "Kopfzeile „… von 60 Min. verplant“.",
+  "abnahme": [
+    {
+      "datei": "tests/monat.spec.mjs",
+      "titel": "Oberfläche: Monatsabschluss festhalten"
+    }
+  ]
 }

@@ -87,9 +87,18 @@ function kennzahlBewertung(m, T = S, t = today()) {
   if (B.serie.schlecht >= 2) A("fakt", (m.dir === "down" ? "Steigt" : "Sinkt") + " " + B.serie.schlecht + "× in Folge (über " + (B.serie.schlecht + 1) + " Messungen): " + v.slice(-(B.serie.schlecht + 1)).map((e) => num(e.value)).join(" → ") + ".");
   else if (B.serie.gut >= 2) A("fakt", (m.dir === "down" ? "Sinkt" : "Steigt") + " " + B.serie.gut + "× in Folge.");
   if (B.c30 && B.c30.p != null) A("fakt", (B.c30.tage ? B.c30.tage + " Tage" : "30 Tage") + ": " + anProz(B.c30.p) + ".");
+  // ab 2.53: Widerspruch in den Daten – eine Gesamtzahl (Bestand) sinkt nur durch Löschung oder Korrektur
+  if (AN_BESTAND.includes(m.key)) {
+    const r = v.slice(-8).findIndex((e, i, L) => i > 0 && Number(e.value) < Number(L[i - 1].value));
+    if (r > 0) {
+      const L = v.slice(-8);
+      B.widerspruch = "Die Gesamtzahl sinkt (" + num(L[r - 1].value) + " am " + fmt(L[r - 1].date) + " → " + num(L[r].value) + " am " + fmt(L[r].date) + "), obwohl ein Bestand nur durch Löschungen oder Korrekturen kleiner wird – Werte und Quelle prüfen, bevor daraus Schlüsse gezogen werden.";
+      A("widerspruch", B.widerspruch);
+    }
+  }
   // Datenqualität: Anzahl, Aktualität, Schätzungen
   const schaetz = v.slice(-6).filter((e) => e.status === "estimate").length;
-  B.datenqualitaet = v.length >= 4 && alter <= 10 && !schaetz ? "gut" : v.length >= 2 && alter <= 21 ? "mittel" : "schwach";
+  B.datenqualitaet = v.length >= 4 && alter <= 10 && !schaetz && !B.widerspruch ? "gut" : v.length >= 2 && alter <= 21 ? "mittel" : "schwach";
   if (B.datenqualitaet !== "gut") A("fakt", "Datenqualität " + B.datenqualitaet + ": " + pl(v.length, "Wert", "Werte") + (alter > 10 ? ", letzter vor " + alter + " Tagen" : "") + (schaetz ? ", " + pl(schaetz, "Schätzung", "Schätzungen") : "") + ".");
   // Prognose: lineare Fortschreibung bis zur nächsten Prüfung (14 Tage) – nur bei brauchbarer Datenlage
   if (B.steigung != null && v.length >= 4 && B.datenqualitaet !== "schwach") {
@@ -100,7 +109,11 @@ function kennzahlBewertung(m, T = S, t = today()) {
   // Bewertung
   const ung = (x) => (m.dir === "down" ? x > 0 : x < 0);
   const zielLuecke = ziel != null && B.abweichung != null ? (m.dir === "down" ? B.abweichung : -B.abweichung) : null; // > 0 = schlechter als Ziel
-  const fallend7 = B.c7 && B.c7.p != null && (m.dir === "down" ? B.c7.p >= 20 : B.c7.p <= -10);
+  // ab 2.53: bei kleinen Zahlen ist eine Einheit Rauschen (9 ↔ 10) – „deutlich“ nur bei neuem Tief-/Höchststand der
+  // letzten Messungen oder mindestens 3 Einheiten Veränderung
+  const vorher = v.slice(-5, -1).map((e) => Number(e.value));
+  const neuerTiefstand = vorher.length ? (m.dir === "down" ? B.ist > Math.max(...vorher) : B.ist < Math.min(...vorher)) : true;
+  const fallend7 = !!(B.c7 && B.c7.p != null && (m.dir === "down" ? B.c7.p >= 20 : B.c7.p <= -10) && (neuerTiefstand || Math.abs(B.c7.d) >= 3));
   let d = 0;
   if (zielLuecke != null) d += zielLuecke >= 50 ? 3 : zielLuecke >= 25 ? 2 : zielLuecke > 0 ? 1 : 0;
   d += B.serie.schlecht >= 3 ? 2 : B.serie.schlecht === 2 ? 1 : 0;
@@ -187,6 +200,7 @@ function zusammenhaenge(T = S) {
 }
 
 /* ---------- Ursachenanalyse: konkurrierende Erklärungen ---------- */
+const AN_BESTAND = ["reg_total", "reg_hist"];
 const AN_ZIELE = ["reg_week", "reg_total", "signups", "attend", "ig_fol", "ig_reach", "active_users", "web"];
 function anPosts(T, von, bis) {
   if (!T.studio || typeof livePosts !== "function") return null;
@@ -204,7 +218,7 @@ function ursachenCalc(key, T = S, t = today()) {
   const m = T.metrics.find((x) => x.key === key);
   if (!m || !AN_ZIELE.includes(key)) return null;
   const B = kennzahlBewertung(m, T, t);
-  if (B.ist == null) return { key, bewertung: B, hypothesen: [], fehlt: ["aktueller Wert von „" + m.name + "“"] };
+  if (B.ist == null) return { key, name: m.name, ohneWert: true, bewertung: B, hypothesen: [], fehlt: ["aktueller Wert von „" + m.name + "“"] };
   const bw = (k) => {
     const x = T.metrics.find((y) => y.key === k);
     return x ? kennzahlBewertung(x, T, t) : null;

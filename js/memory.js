@@ -28,11 +28,26 @@ function memAgeDays(m) {
   const d = m.date || (m.createdAt ? new Date(m.createdAt).toLocaleDateString("sv-SE") : "");
   return d ? Math.round((new Date(today() + "T12:00") - new Date(d + "T12:00")) / 864e5) : 0;
 }
-/* Prüfbedarf eines Eintrags: veraltet (nach Art), ungeprüft (Einschätzung/unbekannt) */
+/* ab 2.53 (interne Arbeit ohne Freigabe – nur Analyse, keine Änderung): Ein Eintrag kündigt etwas Zukünftiges an
+   („geplant“, „Termin“, „bis“ …), aber alle darin genannten Daten liegen mehr als 7 Tage zurück. Dann ist er vermutlich
+   zeitlich überholt – unabhängig vom Alter des Eintrags. Erfahrungen und Entscheidungen beschreiben Vergangenes und
+   bleiben ausgenommen. Ob die Angabe noch gilt, entscheidet nur der Gründer. */
+const MEM_PLAN_RE = /\b(geplant|plan(?:en|t)|findet|stattfinden|soll(?:en)?|wird|werden|bis zum|bis spätestens|frist|termin|nächste[nrs]?|anstehend|vorgesehen|ab dem|startet|beginnt)\b/i;
+function memTermineVorbei(m, t = today()) {
+  if (["erfahrung", "entscheidung"].includes(memArt(m))) return false;
+  const s = (m.title || "") + " " + (m.text || "");
+  if (!MEM_PLAN_RE.test(s)) return false;
+  const D = [];
+  for (const x of s.matchAll(/\b(\d{1,2})\.(\d{1,2})\.(20\d{2})\b/g)) D.push(x[3] + "-" + x[2].padStart(2, "0") + "-" + x[1].padStart(2, "0"));
+  for (const x of s.matchAll(/\b(20\d{2})-(\d{2})-(\d{2})\b/g)) D.push(x[0]);
+  const ok = D.filter((d) => !isNaN(new Date(d + "T12:00")));
+  return ok.length > 0 && ok.every((d) => d < addDays(t, -7));
+}
+/* Prüfbedarf eines Eintrags: veraltet (nach Art oder weil die genannten Termine vorbei sind), ungeprüft */
 function memCheck(m) {
   const out = [];
   const lim = (m.cat === "Kennzahl" ? 60 : MEM_STALE_DAYS[memArt(m)]) || 180;
-  if (memAgeDays(m) > lim) out.push("veraltet?");
+  if (memAgeDays(m) > lim || memTermineVorbei(m)) out.push("veraltet?");
   if (m.status !== "confirmed") out.push("ungeprüft");
   return out;
 }
