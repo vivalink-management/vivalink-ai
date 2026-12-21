@@ -1,0 +1,14 @@
+{
+  "titel": "KI-Chat: Frage nach den in dieser Woche fälligen Aufgaben liefert keine Aufgaben",
+  "fehlerkennung": "chat.aufgaben",
+  "komponente": "KI-Chat, Auskunft über offene Aufgaben",
+  "beschreibung": "Fragt man im KI-Chat, welche Aufgaben diese Woche fällig sind, nennt die Antwort die Zahl der offenen und der überfälligen Aufgaben richtig, aber keine einzige Aufgabe mit Frist in dieser oder der nächsten Woche – auch wenn solche Aufgaben vorhanden sind. Überfällige Aufgaben werden richtig genannt. Nachgestellt aus einem echten, inzwischen behobenen Fehler (Übung).",
+  "erwartet": "Aufgaben mit Frist von heute bis Sonntag dieser Woche (bzw. in der nächsten Woche, wenn danach gefragt wird) werden in der Antwort genannt; Überfälliges bleibt getrennt.",
+  "tatsaechlich": "Der Teil mit den Aufgaben dieser Woche bleibt immer leer.",
+  "abnahme": [
+    {
+      "datei": "tests/chat-woche-253.spec.mjs",
+      "titel": "Chat-Werkzeug Aufgaben: diese und nächste Woche fällig werden genannt, Überfälliges getrennt"
+    }
+  ]
+}

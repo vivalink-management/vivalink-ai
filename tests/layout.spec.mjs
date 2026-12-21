@@ -163,7 +163,10 @@ for (const small of [false, 375, 320]) {
       // ab 2.53: Wochen-Vorbericht des Agenten (Karte auf der Startseite → Fenster; danach im Paket-Fenster)
       await page.evaluate(() => {
         const d = (n) => addDays(today(), n);
-        VB = { at: Date.now(), v: { v: 1, woche: "2026-W51", tag: today(), erstellt: Date.now() - 3600e3, zustand: "2026-W51:layout", tempo: { faellig7: 4, offen: 9, ueberfaellig: 2, einschaetzung: "angespannt" }, fristen: { hoch7: 2, geballt: true, ballung: [{ datum: d(3), n: 3, hoch: 1, kategorien: ["marketing", "meetup"] }] }, trend: { richtung: "fallend", stand: d(0), werte: {}, warnungen: [{ kennzahl: "registrierungenEcht", wert: 7 }] }, massnahmen: { wirksam: 0, unwirksam: 1, offen: 1, ohneBewertung: 0, ueberpruefen: true }, marketing: { ziel: "anmeldungen", entwuerfeGeplant14: 0, veroeffentlicht30: 2, luecke: true }, meetup: { datum: d(6), tage: 6, ortBekannt: false, ohneOrt: true }, aktualitaet: { kennzahlen: d(0), kennzahlenTage: 0, veraltet: [] }, aussagen: [{ art: "fakt", thema: "tempo", t: "4 Frist(en) in den nächsten 7 Tagen, 9 offene und 2 überfällige Aufgabe(n)." }, { art: "prognose", thema: "trend", t: "Bei gleichem Verlauf sinkt die Zahl der Registrierungen weiter (unsichere Fortschreibung)." }] } };
+        VB = { at: Date.now(), v: { v: 1, woche: "2026-W51", tag: today(), erstellt: Date.now() - 3600e3, zustand: "2026-W51:layout", tempo: { faellig7: 4, offen: 9, ueberfaellig: 2, einschaetzung: "angespannt" }, fristen: { hoch7: 2, geballt: true, ballung: [{ datum: d(3), n: 3, hoch: 1, kategorien: ["marketing", "meetup"] }] }, trend: { richtung: "fallend", stand: d(0), werte: {}, warnungen: [{ kennzahl: "registrierungenEcht", wert: 7 }] }, massnahmen: { wirksam: 0, unwirksam: 1, offen: 1, ohneBewertung: 0, ueberpruefen: true }, marketing: { ziel: "anmeldungen", entwuerfeGeplant14: 0, veroeffentlicht30: 2, luecke: true }, meetup: { datum: d(6), tage: 6, ortBekannt: false, ohneOrt: true }, aktualitaet: { kennzahlen: d(0), kennzahlenTage: 0, veraltet: [] }, aussagen: [{ art: "fakt", thema: "tempo", t: "4 Frist(en) in den nächsten 7 Tagen, 9 offene und 2 überfällige Aufgabe(n)." }, { art: "prognose", thema: "trend", t: "Bei gleichem Verlauf sinkt die Zahl der Registrierungen weiter (unsichere Fortschreibung)." }], vorwocheGleich: true, technik: { messungTag: 5, verbesserungen: [{ id: "claude_quellen_noetig", t: "Fehlende eigene Fähigkeit: wiederholt an Claude übergeben (quellen noetig)", beleg: "3× im Messzeitraum", nutzen: 4, aufwand: 3 }] }, grenzen: ["Keine Titel, Texte oder Beträge: Aufgaben, Gedächtnis, Entwürfe und Finanzen sind verschlüsselt – der Agent sieht nur Kategorien, Zahlen und Daten der freigegebenen Zusammenfassung."] } };
+        // ab 2.54: Verbesserungspotenziale (erfolglose Reparaturen, wiederholte Fehlschläge) im Paket-Fenster
+        INC = { sent: [], items: { "err:sync.merge": { key: "err:sync.merge", title: "Fehler „sync.merge“ bei der Zusammenführung sehr langer Datenstände auf mehreren Geräten", reparaturen: [{ at: Date.now() - 7200e3, ok: false, wie: "erneut versuchen" }, { at: Date.now() - 3600e3, ok: false, wie: "erneut speichern" }], versuche: [], wiederkehrend: 1 } } };
+        for (let i = 0; i < 3; i++) ACTIONS.push({ at: Date.now() - i * 60e3, name: "plan.apply", lvl: 2, by: "auto", ok: false, detail: "Zeitüberschreitung beim Speichern einer sehr langen vorbereiteten Lösung" });
         render();
       });
       await expect(page.locator("#vorbericht")).toBeVisible();
@@ -188,6 +191,10 @@ for (const small of [false, 375, 320]) {
       await chk("Arbeitspakete/Entlastung", "#sheet");
       await page.locator("#apVorbericht").scrollIntoViewIfNeeded();
       await chk("Arbeitspakete/Vorbericht", "#sheet");
+      // ab 2.54: Verbesserungspotenziale (bestehendes Paket-Fenster, kein neuer Menüpunkt)
+      await expect(page.locator("#apVerbesserung li").first()).toBeVisible();
+      await page.locator("#apVerbesserung").scrollIntoViewIfNeeded();
+      await chk("Arbeitspakete/Verbesserungspotenziale", "#sheet");
       await page.locator("#sheet > div").evaluate((d) => (d.scrollTop = d.scrollHeight));
       await chk("Arbeitspakete unten", "#sheet");
       await page.click('#sheet button[data-a="close"]');
@@ -665,7 +672,7 @@ for (const small of [false, 375, 320]) {
         const j = await r.json();
         if (!j.autonomie) return route.fulfill({ response: r, json: j });
         // ab 2.48.0: 7-Tage-Messung mit langen Gründen (Umbruch prüfen)
-        const messung = { laeuft: true, beginn: "2026-12-17", tag: 4, abgeschlossen: false, echt: { selbstErledigt: 12, kiAnalysenOk: 31, kiAnalysenFehl: 2, kiFehlerKlassen: { zeitueberschreitung: 1, ungueltige_antwort: 1 }, claudeRueckgriffe: 1, claudeGruende: { recherche_ohne_freigabe: 1, ki_nicht_ausreichend_fuer_codekorrektur: 1 }, stoerungenSelbstBehoben: 2, serverReparaturen: 3, serverReparaturenWirksam: 2, korrekturenVorbereitet: 1, korrekturenFehlgeschlagen: 1, wirkungBelegt: 1, eingriffe: 2, kiNeurons: 14876, actionsMinuten: 38 }, routine: { routineErledigt: 96 }, simuliert: { simuliertErledigt: 4 }, jeTag: [] };
+        const messung = { laeuft: true, beginn: "2026-12-17", tag: 4, abgeschlossen: false, echt: { selbstErledigt: 12, kiAnalysenOk: 31, kiAnalysenFehl: 2, kiFehlerKlassen: { zeitueberschreitung: 1, ungueltige_antwort: 1 }, claudeRueckgriffe: 1, claudeGruende: { recherche_ohne_freigabe: 1, ki_nicht_ausreichend_fuer_codekorrektur: 1 }, stoerungenSelbstBehoben: 2, serverReparaturen: 3, serverReparaturenWirksam: 2, korrekturenVorbereitet: 1, korrekturenFehlgeschlagen: 1, wirkungBelegt: 1, eingriffe: 2, kiNeurons: 14876, actionsMinuten: 38 }, routine: { routineErledigt: 96 }, simuliert: { simuliertErledigt: 4 }, jeTag: [], auswertung: { fertig: true, von: "2026-12-16", bis: "2026-12-22", tageMitDaten: 6, tageOhneDaten: 1, bewertung: [{ art: "hinweis", t: "1 von 7 Tagen ohne Aufzeichnung – dort ist die Leistung unbekannt, nicht 0.", grundlage: "x" }, { art: "schluss", t: "1 Rückgriff(e) auf Claude – Gründe: recherche ohne freigabe 1, ki nicht ausreichend fuer codekorrektur 1.", grundlage: "x" }], hinweis: "Fester Zeitraum ab Messbeginn; nur echte Arbeit bewertet; Routine und Simulation getrennt; keine Hochrechnung, geschätzte Zeiten sind keine Messung." } }; // ab 2.54: feste Auswertung
         await route.fulfill({ response: r, json: { ...j, messung, eingang: { kurz: "17 offen (6 entscheidung, 4 extern, 3 claude, 3 eigen, 1 sonstiges), 2 doppelte zusammengeführt, 5 länger als 14 Tage offen", klassen: { entscheidung: 6, extern: 4, claude: 3, eigen: 3, sonstiges: 1 }, aeltesteTage: { entscheidung: 21, extern: 9 }, warum: { entscheidung: "wartet auf deine Entscheidung oder Freigabe", extern: "externe Nachricht – Antwort oder Bearbeitung nur durch dich", claude: "Ergebnis von Claude – zur Kenntnis oder Übernahme", eigen: "Hinweis des Agenten – erledigt sich, sobald die Ursache behoben ist", sonstiges: "Meldung der Überwachung oder manuell angelegt" } } } });
       });
       await page.click('#sheet button[data-a="close"]');
@@ -680,6 +687,7 @@ for (const small of [false, 375, 320]) {
       await check("Hintergrund-Agent/Selbstständigkeit");
       await expect(page.locator("#agMessung")).toBeVisible();
       await page.locator("#agMessung").scrollIntoViewIfNeeded();
+      await expect(page.locator("#agMessAusw")).toBeVisible();
       await check("Hintergrund-Agent/Messung Echtbetrieb");
       await page.locator("#agEingangAnalyse").scrollIntoViewIfNeeded();
       await check("Hintergrund-Agent/Eingang geordnet und Benachrichtigungen");

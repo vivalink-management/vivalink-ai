@@ -9,7 +9,7 @@ import { AUFGABEN, probeAnfrage, probeBewerten, probePlan, probeAusfuehren, prob
 
 const root = new URL("..", import.meta.url).pathname.replace(/\/$/, "");
 const KOPF = ["URSACHE: Vergleich vertauscht", "WAHRSCHEINLICHKEIT: 0.8", "RISIKO: gering", "BEGRUENDUNG: kurz", "TESTS:"];
-const TEST = ["<<<<<<< NEUE_DATEI tests/ki-x.spec.mjs", 'import { test, expect } from "@playwright/test";', 'test("x", () => expect(1).toBe(1));', ">>>>>>> ENDE"];
+const TEST = ["<<<<<<< NEUE_DATEI tests/ki-x.spec.mjs", 'import { test, expect } from "@playwright/test";', 'test("probe x", () => expect(1).toBe(1));', ">>>>>>> ENDE"]; // Testtitel ab 2.54 mindestens 3 Zeichen (statische Testprüfung)
 const RECHNER = ["// Rechner", "function summe(a, b) {", "  const x = a;", "  return x - b;", "}", "", "function rest(a) {", "  return a;", "}", ""].join("\n");
 const les = (p) => (p === "js/rechner.js" ? RECHNER : null);
 

@@ -115,6 +115,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 12
         run: |
+          set -o pipefail # ab 2.54: Fehler der Messung nicht hinter „tee“ verbergen (Schritt bleibt nur Bericht: continue-on-error)
           mkdir -p /tmp/vl-alt && git fetch --depth=1 origin main && git archive FETCH_HEAD | tar -x -C /tmp/vl-alt
           node scripts/leistung.mjs /tmp/vl-alt . chromium,webkit | tee leistung.txt
           { echo '### Leistung (ms, Median; alt = main, neu = dieser Stand)'; echo '```'; cat leistung.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

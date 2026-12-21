@@ -1,5 +1,30 @@
 # Änderungsprotokoll
 
+## 2.54.0 (21.12.2026, vorbereitet) – Qualitätssicherung KI-erzeugter Tests, Erfahrungswissen, Rückgabewerte in Abläufen, Übung fehler-6
+
+Keine neuen Kosten, keine neuen Datenempfänger, keine neuen Berechtigungen, kein neues Datenformat (`SCHEMA` bleibt 8).
+**Agent 1.17.0 vorbereitet, nicht bereitgestellt** (live bleibt 1.16.0 bis zur Freigabe); KI-Worker unverändert 1.5.0. `KI_KORREKTUR_AUTO` bleibt aus. Veröffentlichung nur nach Freigabe.
+
+- **Anlass Übungs-PR #82 (Teilerfolg, nie zusammenführen):** Codekorrektur fachlich richtig, eigener Regressionstest defekt (las ein nicht vorhandenes Feld → TypeError mit und ohne Korrektur). Der Gegentest von 2.52 zählte jedes Scheitern als Nachweis.
+- **Prüfung KI-erzeugter Tests** (`scripts/ki-testpruefung.mjs`, neu):
+  - statisch vor jeder Ausführung: Dateiname (nur ASCII), Importe nur aus vorhandenen Dateien und vorhandenen Exporten, Testtitel, `expect` je Test, keine Titel-Doppelung, nur vorhandene App-Aktionen;
+  - Gegentest zählt nur, wenn der neue Test ohne Korrektur **aus fachlichem Grund** scheitert (Erwartung nicht erfüllt). Syntaxfehler, fehlende Datei, falscher Import, TypeError, Zeitüberschreitung oder nicht gefundener Test gelten nie als Nachweis;
+  - neuer Schritt „Neue Regressionstests bestehen mit Korrektur“; bei Codeänderungen sind Testprüfung, Gegentest und dieser Schritt Pflicht (vertrauenswürdige Auswertung) – sonst kein Entwurfs-PR;
+  - nachvollziehbare Diagnose je Fehlerart mit allgemeinem Hinweis für die eine erlaubte Überarbeitung;
+  - Laufbericht nennt die Titel fehlgeschlagener Tests (vorher nur Dateien); Steuerzeichen der Testausgabe werden entfernt.
+- **Erfahrungswissen** (`scripts/ki-erfahrung.json`, `scripts/ki-erfahrung.mjs`): allgemeine, mit Laufnummern belegte Regeln (Antwortformat, Dateinamen, Tests, Grenzfälle) – automatisch geprüft: keine Codeausschnitte, keine Merkmale der Übungslösungen; ungültiges Wissen wird nie verwendet. Kein Modelltraining.
+- **Rückgabewerte in Abläufen:** Schritte mit `| tee`/`| tail` ohne `pipefail` meldeten Erfolg trotz Fehler. Behoben in `ki-korrektur.yml` (Isolationsprüfung – echter Mangel), `dns-stand.yml`, `tests.yml` (Leistung); neue Prüfregel `tests/ci-254.spec.mjs` erkennt solche Schritte.
+- **Übung fehler-6:** der echte, behobene Chatfehler „diese Woche fällig“ als isolierte Übung (nur Symptom, Korrekturkommentar entfernt); Abnahmetest scheitert nachweislich mit dem Fehler aus fachlichem Grund.
+- **KI-Läufe 21.12.2026 (gpt-oss-120b, kostenloses Kontingent):** fehler-1 → Entwurfs-PR #83, fehler-3 → Entwurfs-PR #84 (beide bestehen auch die 2.54-Prüfungen), fehler-2 → richtig abgelehnt (bestehende Tests rot). Übungs-PRs #82–#84 werden nie zusammengeführt. **Volle CI auf dem Zweig von PR #83 rot (1 von 3.356):** Ursache ein Selbsttest des Übungsablaufs (`tests/ki-ablauf.spec.mjs`), der voraussetzte, dass HEAD den main-Stand von `js/finance.js` enthält – auf einem KI-Zweig steht dort schon die (anders formulierte) KI-Korrektur, der Übungs-Patch passt nicht. Kein Fehler der KI-Korrektur, sondern ein Test, der aus dem falschen Grund fehlschlug. Behoben: Rückgriff auf den Stand am Abzweigpunkt von main (Merge-Basis); passt der Patch auch dort nicht, bleibt der Test rot. Nachgewiesen auf dem echten Zweig: alter Test rot mit genau dieser Meldung, neuer grün. PR #84 (volle CI) grün.
+- **Verbesserungspotenziale** (`js/fortschritt.js`): erkennt Reparaturen ohne Wirkung, wochenlang unbearbeitete oder wiederholt unwirksame Maßnahmen, mehrfach gescheiterte Aktionen, mangels Freigabe zurückgehaltene Arbeit, wiederholt gleiche Gründer-Eingriffe, blockierte Recherchen, Claude-Rückgriffe und KI-Fehlerquote, KI-Tagesgrenze, Doppelungen – je Ursache einmal, gereiht nach Nutzen, Dringlichkeit, Aufwand, Risiko, Umsetzbarkeit; mit Verweis auf den zuständigen Kreislauf. Nur Erkennung und Rangfolge, keine eigenmächtige Änderung.
+- **Gedächtnis-Doppelungen** (`g-dup`): vollständig vorbereitete Zusammenführung, Übernahme nur mit einem Tippen des Gründers (Rückgängig-Punkt); Widersprüche werden nie zusammengeführt. Doppelte Aufgaben und Entscheidungsvorlagen werden nur erkannt.
+- **Lernbuch:** Maßnahmen nach wirksam / unwirksam / unklar / fällig / ohne Daten / laufend / abgelehnt / korrigiert – **fehlende Ergebnisdaten gelten nie als unwirksam**; Ablehnungen und Korrekturen des Gründers ändern die nächste Empfehlung; jedes Paket erklärt, warum ein Ansatz wiederverwendet oder gewechselt wird. Behoben: Merker „Wochen ohne Fortschritt“ wurden seit 2.53 als „mehrfach zurückgestellt“ gezählt.
+- **Bearbeitungsstand:** echter Abschluss (abgeschlossen / wieder offen / unbestätigt verschwunden), Doppelungen von Aufgaben, Entscheidungsvorlagen und Maßnahmen je Kennzahl; Vorbericht ohne neue Information wird so benannt.
+- **Agent 1.17.0 (Geräte aus):** Vorbericht enthält eigene technische Verbesserungspotenziale (nur aus eigenen Zählern) und die festen Grenzen der Verschlüsselung (was der Agent nicht kann); feste Auswertung des Messzeitraums (Beginn + 7 Tage, Beginn wird nie verändert; Tage ohne Aufzeichnung „unbekannt, nicht 0“; Routine und Simulation getrennt).
+- **Entlastung:** Zeiten ausdrücklich als geschätzt gekennzeichnet (nicht gemessen); vorgeschlagen und vorbereitet sind getrennte Sichten, keine Summe.
+- **Szenarien** (`tests/selbst-254.spec.mjs`, `tests/agent-254.spec.mjs`, gekennzeichnet TESTSZENARIO): gescheiterte Reparaturen, unwirksames Marketing, fehlende Ergebnisdaten, Korrekturen und Ablehnungen, mehrere und wiederkehrende Probleme, abgeschlossene Probleme, stagnierende Follower, Meetup ohne Anmeldungen; frühere Forms-Anmeldungen nie als Registrierungen.
+- **Anleitungen:** Erneuerung des KI-Tokens vor dem 10.01.2027 (`docs/AGENT-BEREITSTELLUNG.md`); VL-Test-Ablauf im Testrepository eingerichtet, Prüflauf grün (`docs/VL-TEST-OHNE-CLAUDE.md`).
+
 ## 2.53.0 (18.12.2026, vorbereitet) – Bearbeitungsstand je Problem, Agent-Vorbericht in der App, fachliche Ergebnisprüfung der KI-Korrektur, Szenarien, Modellwahl
 
 Keine neuen Kosten, keine neuen Datenempfänger, keine neuen Berechtigungen, kein neues Datenformat (`SCHEMA` bleibt 8).

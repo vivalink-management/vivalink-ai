@@ -364,7 +364,15 @@ function messungHtml(m) {
   return `<details class="card agd" id="agMessung"><summary><b>Messung Echtbetrieb</b> <span class="mut">· Tag ${n(m.tag)} von 7${m.abgeschlossen ? " (abgeschlossen)" : ""}</span></summary>
 ${z("selbstständig erledigt", e.selbstErledigt)}${z("KI-Analysen erfolgreich / fehlgeschlagen", n(e.kiAnalysenOk) + " / " + n(e.kiAnalysenFehl))}${z("Rückgriffe auf Claude", e.claudeRueckgriffe)}${z("Störungen selbst behoben (Wirkung belegt)", e.stoerungenSelbstBehoben)}${z("serverseitige Reparaturversuche", e.serverReparaturen)}${z("Codekorrekturen vorbereitet / gescheitert", n(e.korrekturenVorbereitet) + " / " + n(e.korrekturenFehlgeschlagen))}${z("Maßnahmen mit belegter Wirkung", e.wirkungBelegt)}${z("deine Eingriffe", e.eingriffe)}${z("KI-Verbrauch (Neuronen, kostenloses Kontingent)", e.kiNeurons)}${z("GitHub-Actions-Minuten", e.actionsMinuten)}
 ${Object.keys(e.claudeGruende || {}).length ? `<div class="mut" style="font-size:13px">Gründe für Claude: ${liste(e.claudeGruende)}</div>` : ""}${Object.keys(e.kiFehlerKlassen || {}).length ? `<div class="mut" style="font-size:13px">KI-Fehler: ${liste(e.kiFehlerKlassen)}</div>` : ""}
-<div class="mut" style="font-size:13px">Getrennt und nicht mitgezählt: Routine ${n(summe(m.routine))} · Simulation/Prüfaufrufe ${n(summe(m.simuliert))}. Beginn ${esc(m.beginn || "")}. Vorbereitete Codekorrekturen gelten erst nach deiner Übernahme als behoben.</div></details>`;
+<div class="mut" style="font-size:13px">Getrennt und nicht mitgezählt: Routine ${n(summe(m.routine))} · Simulation/Prüfaufrufe ${n(summe(m.simuliert))}. Beginn ${esc(m.beginn || "")}. Vorbereitete Codekorrekturen gelten erst nach deiner Übernahme als behoben.</div>${messungAuswertungHtml(m.auswertung)}</details>`;
+}
+/* ab 2.54: Auswertung des festen Messzeitraums (Agent ab 2.54-Code; ältere Agenten liefern sie nicht → nichts angezeigt).
+   Nach Ablauf zeigt die Zeile oben ein gleitendes 7-Tage-Fenster; maßgeblich für die Bewertung ist dieser feste Zeitraum. */
+const MESS_ART = { fakt: "Fakt", schluss: "Schluss", hinweis: "Hinweis", keine_aussage: "keine Aussage" };
+function messungAuswertungHtml(a) {
+  if (!a) return "";
+  if (!a.fertig) return a.endetAm ? `<div class="mut" style="font-size:13px" id="agMessAusw">Auswertung des Messzeitraums ${esc(a.von || "")} bis ${esc(a.bis || "")} erst nach dem Ende (${esc(new Date(a.endetAm).toLocaleString("de-DE"))}).</div>` : "";
+  return `<div id="agMessAusw"><div class="mut" style="font-size:13px"><b>Auswertung Messzeitraum ${esc(a.von)} bis ${esc(a.bis)}</b> · ${esc(String(a.tageMitDaten))} von 7 Tagen mit Daten</div><ul class="mut" style="font-size:13px">${(a.bewertung || []).map((b) => `<li data-art="${esc(b.art)}">${esc(MESS_ART[b.art] || b.art)}: ${esc(b.t)}</li>`).join("")}</ul><div class="mut" style="font-size:13px">${esc(a.hinweis || "")}</div></div>`;
 }
 /* ab 2.43: „erfolgreich“ aufgeteilt – Routine (Lagebild, Prüfungen), eigene Erledigung, Claude, App; Tests getrennt.
    Ursache der Verwirrung „16 erfolgreich“ vs. „0 ausgeführte Aktionen“: fast alle Erfolge waren Routine ohne Geschäftswirkung. */

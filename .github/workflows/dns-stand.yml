@@ -37,6 +37,8 @@ jobs:
           cat jetzt.json
           if [ -n "$VORHER" ]; then
             printf '%s' "$VORHER" > vorher.json
+            # ab 2.54: Exit-Code des Vergleichs, nicht von „tee“ (vorher wurde eine Abweichung nie gemeldet)
+            set -o pipefail
             node scripts/dns-stand.mjs vivalink.me --vergleich vorher.json | tee vergleich.txt || status=$?
             { echo '### Vergleich'; echo '```'; cat vergleich.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
             exit ${status:-0}

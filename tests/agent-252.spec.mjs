@@ -92,7 +92,7 @@ const oberste = async (S, typ) => (await S.alle()).filter((a) => a.typ === typ &
 const wache = async (S, re, st) => (await S.items(st)).filter((i) => re.test(i.idem));
 
 test("1.16.0 Version und Kalenderwoche (ISO, Montag–Sonntag, Jahreswechsel)", () => {
-  expect(AGENT_VERSION).toBe("1.16.0");
+  expect(AGENT_VERSION).toBe("1.17.0");
   expect(kalenderwoche("2026-12-03")).toBe("2026-W49");
   expect(kalenderwoche("2026-12-06")).toBe("2026-W49"); // Sonntag
   expect(kalenderwoche("2026-12-07")).toBe("2026-W50"); // Montag
@@ -422,7 +422,10 @@ test("1.16.0 Sicherheit: keine Titel oder Texte aus der App, kein Ortsname, nur 
   const vb = (await S.call("auftraege", {}, { now: T0 + 2 * H })).j.vorbericht;
   expect(JSON.stringify(vb)).not.toMatch(/Musterstadt|region/);
   // nur erlaubte Felder im Vorbericht
-  expect(Object.keys(vb).sort()).toEqual(["aktualitaet", "aussagen", "eingabe", "erstellt", "fristen", "hinweis", "marketing", "massnahmen", "meetup", "phase", "tag", "tempo", "trend", "v", "vorwocheGleich", "woche", "zfErstellt", "zustand"]);
+  // ab 2.54 zusätzlich „technik“ (nur eigene Zähler des Agenten) und „grenzen“ (feste Texte) – beide ohne Daten der App
+  expect(Object.keys(vb).sort()).toEqual(["aktualitaet", "aussagen", "eingabe", "erstellt", "fristen", "grenzen", "hinweis", "marketing", "massnahmen", "meetup", "phase", "tag", "technik", "tempo", "trend", "v", "vorwocheGleich", "woche", "zfErstellt", "zustand"]);
+  expect(Object.keys(vb.technik).sort()).toEqual(["messungTag", "verbesserungen"]);
+  for (const v of vb.technik.verbesserungen) expect(Object.keys(v).sort()).toEqual(["aufwand", "beleg", "id", "nutzen", "t"]);
   // kein Schutz-Eintrag „Untersagte Aktion“ – der Agent versucht nichts Verbotenes
   const log = (await S.call("protokoll", { seit: 0, max: 500 }, { now: T0 + 2 * H })).j.eintraege;
   expect(log.filter((e) => e.art === "schutz" && /Untersagt/.test(e.was || ""))).toEqual([]);

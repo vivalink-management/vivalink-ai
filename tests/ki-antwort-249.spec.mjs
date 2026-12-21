@@ -187,7 +187,7 @@ test("2.49 Grenze: zwei fachlich gescheiterte Versuche → keine dritte Überarb
   // fachlich gescheitert wird hier über ein Testergebnis nachgebildet (Zustand wie zwischen den Aufträgen)
   const id = "grenze249-" + Date.now().toString(36);
   const datei = "tests/ki-probe-" + id + ".spec.mjs";
-  const t = ["URSACHE: x", "WAHRSCHEINLICHKEIT: 0.6", "", neu(datei, ['import { test, expect } from "@playwright/test";', 'test("p", () => expect(1).toBe(1));']), ENDE_ZEILE].join("\n");
+  const t = ["URSACHE: x", "WAHRSCHEINLICHKEIT: 0.6", "", neu(datei, ['import { test, expect } from "@playwright/test";', 'test("probe p", () => expect(1).toBe(1));']), ENDE_ZEILE].join("\n");
   let n = 0;
   const ki = async () => (n++, { ok: true, text: t, neurons: 100, abbruch: "stop" });
   const st = { id, fehlerkennung: "err:sync.merge", komponente: "Synchronisierung" };

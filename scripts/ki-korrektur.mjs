@@ -18,6 +18,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdtempSync, existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { fehlschlagGrund, testDateienPruefen, fehlgeschlageneTests } from "./ki-testpruefung.mjs";
 
 export const KORREKTUR = Object.freeze({
   maxDateien: 6,
@@ -151,6 +152,8 @@ export function pruefeVorschlag(diff) {
     if (/(^|\/)\.\.?(\/|$)|^\/|\\|\0/.test(d.datei)) F.push(d.datei + ": Pfad verlässt das Repository");
     else if (d.art === "loeschen") F.push(d.datei + ": Löschen von Dateien ist nicht erlaubt");
     else if (KORREKTUR.gesperrt.some((r) => r.test(d.datei))) F.push(d.datei + ": gesperrter Bereich");
+    // ab 2.54: eigene, verständliche Meldung für Dateinamen mit Umlauten/Sonderzeichen (Lauf 50458742885)
+    else if (/^tests\//.test(d.datei) && !/^tests\/[\w.-]+$/.test(d.datei)) F.push(d.datei + ": ungültiger Dateiname (nur a–z, A–Z, Ziffern, Punkt, Bindestrich, Unterstrich; keine Umlaute, kein ß, keine Leerzeichen)");
     else if (!KORREKTUR.erlaubt.some((r) => r.test(d.datei))) F.push(d.datei + ": außerhalb des erlaubten Bereichs");
     else if (d.art === "neu" && !KORREKTUR.neuErlaubt.some((r) => r.test(d.datei))) F.push(d.datei + ": neue Dateien nur als Test oder Dokumentation");
     // Bestehende Tests dürfen nur ergänzt werden – nie geändert, abgeschwächt oder gelöscht
@@ -190,6 +193,8 @@ export function pruefeMitGit(cwd, datei, pruefung) {
   return { ok: !F.length, fehler: F, dateien: [...dateienGit] };
 }
 
+// ab 2.54: Steuerzeichen (Farben, Cursorbewegung) der Playwright-Ausgabe entfernen – sonst landen sie in Schrittangaben
+export const ohneSteuer = (t) => String(t || "").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
 export function sh(cmd, args, opt = {}) {
   try {
     return { ok: true, out: execFileSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 32 * 1024 * 1024, ...opt }) };
@@ -219,7 +224,7 @@ export function anwenden(datei, kennung, tests = []) {
   schritt("Datenschutzprüfung (keine Geheimnisse, keine personenbezogenen Daten)", sen.ok, sen.ok ? "" : sen.out.slice(-300));
   if (tests.length) {
     const t = sh("npx", ["playwright", "test", ...tests, "--project=node", "--project=chromium-iphone", "--reporter=line"]);
-    schritt("Tests " + tests.join(", "), t.ok, (t.out.match(/\d+ (passed|failed)[^\n]*/g) || []).join(", "));
+    schritt("Tests " + tests.join(", "), t.ok, (ohneSteuer(t.out).match(/\d+ (passed|failed)[^\n]*/g) || []).join(", "));
   }
   const ok = S.every((s) => s[1]);
   return { ok, zweig, schritte: S, hinweis: "Nichts übertragen. Übertragen und Pull Request nur durch jemanden mit Schreibrecht; Zusammenführen nur nach Freigabe des Gründers (Regelwerk main-schutz)." };
@@ -284,11 +289,17 @@ export function gegentest(cwd, diffText, regression, { testZeitMs = 6 * 60e3, pw
   try {
     const g = regression.filter((r) => dateien.includes(r.datei)).map((r) => reEsc(r.titel)).join("|");
     const t = sh("npx", ["playwright", "test", ...dateien, "-g", g, ...(pwConfig ? ["--config", pwConfig] : []), "--project=node", "--project=chromium-iphone", "--reporter=line"], { cwd, env: { ...env, PW_EIGENER_SERVER: "1" }, timeout: testZeitMs });
-    const zahlen = (t.out.match(/\d+ (passed|failed|flaky|skipped)[^\n]*/g) || []).join(", ");
+    const zahlen = (ohneSteuer(t.out).match(/\d+ (passed|failed|flaky|skipped)[^\n]*/g) || []).join(", ");
     if (!t.ok && /is already used/.test(t.out)) return { ok: false, portBelegt: true, grund: "nicht ausgeführt: Testserver-Port belegt (anderer Testlauf aktiv) – kein Urteil über den Vorschlag", zahlen };
     const gescheitert = !t.ok && /\d+ failed/.test(t.out);
     const keineTests = /No tests found/i.test(t.out);
-    return { ok: gescheitert, grund: gescheitert ? "" : keineTests ? "neuer Test nicht gefunden" : "neuer Test besteht auch ohne Korrektur – er erkennt den Fehler nicht", zahlen };
+    // ab 2.54: Scheitern zählt nur aus dem erwarteten fachlichen Grund (Erwartung verfehlt). Syntaxfehler, fehlende
+    // Datei, falscher Import, TypeError im Test, fehlendes Element, Zeitgrenze: kein Nachweis (Übungs-PR #82).
+    if (gescheitert) {
+      const g = fehlschlagGrund(t.out);
+      if (!g.fachlich) return { ok: false, grund: "neuer Test scheitert ohne Korrektur aus einem falschen Grund (technisch: " + g.grund + ") – kein Nachweis des Fehlers", zahlen, art: g.art, out: testAusgabeKern(t.out) };
+    }
+    return { ok: gescheitert, grund: gescheitert ? "" : keineTests || !/\d+ passed/.test(t.out) ? "neuer Test nicht gefunden" : "neuer Test besteht auch ohne Korrektur – er erkennt den Fehler nicht", zahlen };
   } finally {
     sh("git", ["apply", "-R", f], { cwd });
     sh("git", ["clean", "-fdq", "--", ...dateien.filter((d) => D.find((x) => x.datei === d && x.art === "neu"))], { cwd });
@@ -300,6 +311,14 @@ export function anwendenIn(cwd, diffText, tests = [], { testZeitMs = 12 * 60e3, 
   // Gegentest nur, wenn der Vorschlag Programmcode ändert (bei reinen Test-/Dokumentationsänderungen gibt es nichts,
   // was ohne Korrektur fehlen könnte)
   const code = vorschlagLesen(diffText).some((d) => /^(js|server|css)\//.test(d.datei));
+  // ab 2.54: neue Tests zuerst statisch prüfen (führt nichts aus): Dateiname, Importe, Exporte, Erwartungen, Aktionen
+  const tp = testDateienPruefen(cwd, diffText);
+  if (!tp.ok) {
+    const e0 = vorschlagEinspielen(cwd, diffText, { diffDatei, nurPruefen: true });
+    const S0 = e0.schritte;
+    if (e0.ok) S0.push(["Neue Tests geprüft (Dateiname, Importe, Erwartungen, Aktionen)", false, tp.fehler.map((f) => f.text).join("; ").slice(0, 400)]);
+    return { ok: false, schritte: S0, pruefung: e0.pruefung, tests: [], ausgabe: e0.ok ? tp.fehler.map((f) => f.text).join("\n") : e0.ausgabe, testpruefung: tp };
+  }
   if (code && !regression.length) gt = { ok: false, grund: "kein neuer Regressionstest (test(…)) im Vorschlag erkennbar", zahlen: "" };
   else if (code) gt = gegentest(cwd, diffText, regression, { pwConfig });
   const e = vorschlagEinspielen(cwd, diffText, { diffDatei });
@@ -308,6 +327,7 @@ export function anwendenIn(cwd, diffText, tests = [], { testZeitMs = 12 * 60e3, 
   const p = e.pruefung;
   const schritt = (n, ok, d = "") => (S.push([n, ok, d]), ok);
   const env = umgebungOhneZugang();
+  if (vorschlagLesen(diffText).some((d) => /^tests\//.test(d.datei))) schritt("Neue Tests geprüft (Dateiname, Importe, Erwartungen, Aktionen)", true, tp.tests.map((x) => x.titel.length + " Test(s) in " + x.datei).join(", "));
   if (gt) {
     schritt("Gegentest: neuer Regressionstest scheitert ohne Korrektur", gt.ok, gt.ok ? gt.zahlen : gt.grund + (gt.zahlen ? " (" + gt.zahlen + ")" : ""));
     if (gt.portBelegt) return { ok: false, schritte: S, pruefung: p, tests: [{ tests: [], ok: false, zahlen: "", portBelegt: true }], ausgabe: "" };
@@ -316,16 +336,30 @@ export function anwendenIn(cwd, diffText, tests = [], { testZeitMs = 12 * 60e3, 
   schritt("Syntaxprüfung", syn.ok, syn.ok ? "" : syn.out.slice(-300));
   const sen = sh("node", ["scripts/check-sensitive.mjs"], { cwd, env });
   schritt("Datenschutzprüfung (keine Geheimnisse, keine personenbezogenen Daten)", sen.ok, sen.ok ? "" : sen.out.slice(-300));
-  let ausgabe = (syn.ok ? "" : syn.out) + (sen.ok ? "" : sen.out);
+  let ausgabe = (syn.ok ? "" : syn.out) + (sen.ok ? "" : sen.out) + (gt && !gt.ok && gt.out ? gt.out : "");
   const ergebnisse = [];
+  // ab 2.54: eigener Schritt – jeder neue Regressionstest muss MIT der Korrektur tatsächlich laufen und bestehen
+  // (gezählt, nicht nur „Datei grün“); vorher konnte ein Test, der gar nicht lief, als bestanden durchgehen
+  if (regression.length && syn.ok && sen.ok) {
+    const dat = [...new Set(regression.map((r) => r.datei))];
+    const g = regression.map((r) => reEsc(r.titel)).join("|");
+    const t = sh("npx", ["playwright", "test", ...dat, "-g", g, ...(pwConfig ? ["--config", pwConfig] : []), "--project=node", "--project=chromium-iphone", "--reporter=line"], { cwd, env: { ...env, PW_EIGENER_SERVER: "1" }, timeout: testZeitMs });
+    const zahlen = (ohneSteuer(t.out).match(/\d+ (passed|failed|flaky|skipped)[^\n]*/g) || []).join(", ");
+    const bestanden = Number((/(\d+) passed/.exec(t.out) || [])[1] || 0);
+    const ok = t.ok && bestanden >= regression.length && !/\d+ (failed|flaky|skipped)/.test(t.out);
+    if (!t.ok && /is already used/.test(t.out)) ergebnisse.push({ tests: dat, ok: false, zahlen, portBelegt: true });
+    schritt("Neue Regressionstests bestehen mit Korrektur", ok, ok ? zahlen : (zahlen || "nicht gelaufen") + (t.ok ? " – nicht alle " + regression.length + " neuen Tests liefen" : ""));
+    if (!t.ok) ausgabe += testAusgabeKern(t.out);
+  }
   // ab 2.53: die neuen Regressionstests laufen immer auch MIT der Korrektur (vorher nur ohne, im Gegentest) – vorne,
   // damit die Grenze von 6 Dateien sie nie verdrängt
   if (tests.length || regression.length) tests = [...new Set([...regression.map((r) => r.datei), ...tests])].slice(0, 6);
   if (tests.length && syn.ok && sen.ok) {
     const t = sh("npx", ["playwright", "test", ...tests, ...(pwConfig ? ["--config", pwConfig] : []), "--project=node", "--project=chromium-iphone", "--reporter=line"], { cwd, env: { ...env, PW_EIGENER_SERVER: "1" }, timeout: testZeitMs });
-    const zahlen = (t.out.match(/\d+ (passed|failed|flaky|skipped)[^\n]*/g) || []).join(", ");
+    const zahlen = (ohneSteuer(t.out).match(/\d+ (passed|failed|flaky|skipped)[^\n]*/g) || []).join(", ");
     const portBelegt = !t.ok && /is already used/.test(t.out);
-    schritt("Tests " + tests.join(", "), t.ok, zahlen || (portBelegt ? "nicht ausgeführt: Testserver-Port belegt (anderer Testlauf aktiv) – kein Urteil über den Vorschlag" : t.ok ? "bestanden" : "fehlgeschlagen oder Zeitgrenze"));
+    const rot = t.ok ? [] : fehlgeschlageneTests(t.out);
+    schritt("Tests " + tests.join(", "), t.ok, (zahlen || (portBelegt ? "nicht ausgeführt: Testserver-Port belegt (anderer Testlauf aktiv) – kein Urteil über den Vorschlag" : t.ok ? "bestanden" : "fehlgeschlagen oder Zeitgrenze")) + (rot.length ? " – fehlgeschlagen: " + rot.join("; ") : ""));
     ergebnisse.push({ tests, ok: t.ok, zahlen, ...(portBelegt ? { portBelegt: true } : {}) });
     if (!t.ok) ausgabe += testAusgabeKern(t.out);
   }
@@ -359,7 +393,7 @@ export function abnahmeTesten(cwd, abnahme, { testZeitMs = 6 * 60e3, pwConfig, e
   try {
     const g = L.map((x) => reEsc(x.titel)).join("|");
     const t = sh("npx", ["playwright", "test", ...dateien, "-g", g, ...(pwConfig ? ["--config", pwConfig] : []), "--project=node", "--project=chromium-iphone", "--reporter=line"], { cwd, env: { ...env, PW_EIGENER_SERVER: "1" }, timeout: testZeitMs });
-    const zahlen = (t.out.match(/\d+ (passed|failed|flaky|skipped)[^\n]*/g) || []).join(", ");
+    const zahlen = (ohneSteuer(t.out).match(/\d+ (passed|failed|flaky|skipped)[^\n]*/g) || []).join(", ");
     if (!t.ok && /is already used/.test(t.out)) return { ok: false, portBelegt: true, grund: "nicht ausgeführt: Testserver-Port belegt", zahlen, out: "" };
     const lief = /\d+ passed/.test(t.out);
     const ok = t.ok && lief && !/\d+ (failed|flaky)/.test(t.out);

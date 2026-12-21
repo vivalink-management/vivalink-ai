@@ -1,0 +1,147 @@
+{
+  "version": 1,
+  "hinweis": "Allgemeines Erfahrungswissen des Korrekturkreislaufs (ab 2.54). Nur allgemeine Regeln aus gescheiterten oder erfolgreichen Läufen – nie Lösungen einzelner Übungen oder Fehler. Geprüft durch scripts/ki-erfahrung.mjs (erfahrungPruefen) und tests/ki-qualitaet-254.spec.mjs. Änderungen nur per Pull Request mit Freigabe des Gründers; für KI-Vorschläge gesperrt (scripts/).",
+  "regeln": [
+    {
+      "id": "format-bloecke",
+      "kategorie": "antwortformat",
+      "regel": "Antwortformat exakt einhalten: jeder Block mit Kopfzeile, Suchtext Zeichen für Zeichen aus dem gezeigten Code, Antwort mit der Ende-Zeile abschließen.",
+      "belege": [
+        "50079453482",
+        "50459158462"
+      ]
+    },
+    {
+      "id": "dateiname-ascii",
+      "kategorie": "dateiname",
+      "regel": "Neue Dateinamen nur aus ASCII-Buchstaben, Ziffern, Punkt, Bindestrich und Unterstrich bilden; Umlaute als ae/oe/ue, ß als ss schreiben.",
+      "belege": [
+        "50458742885"
+      ]
+    },
+    {
+      "id": "test-nur-vorhandenes",
+      "kategorie": "test_falscher_grund",
+      "regel": "Im Test nur Felder, Funktionen und Bedienelemente verwenden, die im gezeigten Code tatsächlich vorkommen; nichts voraussetzen, was nicht sichtbar ist.",
+      "belege": [
+        "50458359279"
+      ]
+    },
+    {
+      "id": "test-direkt-pruefen",
+      "kategorie": "test_falscher_grund",
+      "regel": "Den Rückgabewert der betroffenen Funktion direkt mit expect prüfen statt über Umwege durch die Oberfläche; der Test muss ohne Korrektur an einer Erwartung scheitern, nicht an einem Laufzeitfehler.",
+      "belege": [
+        "50458359279"
+      ]
+    },
+    {
+      "id": "bestehendes-verhalten",
+      "kategorie": "bestehende_funktion",
+      "regel": "Nur die Ursache ändern und das übrige Verhalten der Funktion unverändert lassen; vor der Antwort prüfen, welche vorhandenen Aufrufer und Tests von der Änderung betroffen sind.",
+      "belege": [
+        "50458742885",
+        "50459158462"
+      ]
+    },
+    {
+      "id": "symptom-zu-ursache",
+      "kategorie": "fachlich",
+      "regel": "Aus der Symptombeschreibung zuerst das erwartete und das tatsächliche Verhalten ableiten und die Stelle suchen, an der beide auseinanderlaufen.",
+      "belege": [
+        "50458742885",
+        "50459158462"
+      ]
+    },
+    {
+      "id": "grenzfaelle",
+      "kategorie": "fachlich",
+      "regel": "Grenzfälle mitprüfen: Null, leere Eingaben, Werte genau auf Bereichsgrenzen und fehlende Werte.",
+      "belege": [
+        "50458359279"
+      ]
+    }
+  ],
+  "modellVerfahren": [
+    {
+      "lauf": "50079453482",
+      "datum": "2026-12-17",
+      "art": "uebung",
+      "modell": "llama-3.3-70b",
+      "verfahren": "bloecke",
+      "ergebnis": "format",
+      "aufrufe": 3,
+      "neurons": null
+    },
+    {
+      "lauf": "50259356434",
+      "datum": "2026-12-18",
+      "art": "uebung",
+      "modell": "gpt-oss-120b",
+      "verfahren": "bloecke",
+      "ergebnis": "infrastruktur",
+      "aufrufe": 2,
+      "neurons": null
+    },
+    {
+      "lauf": "50458359279",
+      "datum": "2026-12-19",
+      "art": "uebung",
+      "modell": "gpt-oss-120b",
+      "verfahren": "bloecke",
+      "ergebnis": "teilerfolg",
+      "aufrufe": 1,
+      "neurons": 195
+    },
+    {
+      "lauf": "50458742885",
+      "datum": "2026-12-19",
+      "art": "echt",
+      "modell": "gpt-oss-120b",
+      "verfahren": "bloecke",
+      "ergebnis": "abgelehnt",
+      "aufrufe": 2,
+      "neurons": 647
+    },
+    {
+      "lauf": "50459158462",
+      "datum": "2026-12-19",
+      "art": "echt",
+      "modell": "qwen2.5-coder-32b",
+      "verfahren": "funktion",
+      "ergebnis": "abgelehnt",
+      "aufrufe": 3,
+      "neurons": 1388
+    },
+    {
+      "lauf": "50758511180",
+      "datum": "2026-12-21",
+      "art": "uebung",
+      "modell": "gpt-oss-120b",
+      "verfahren": "bloecke",
+      "ergebnis": "erfolg",
+      "aufrufe": 1,
+      "neurons": 177
+    },
+    {
+      "lauf": "50759503511",
+      "datum": "2026-12-21",
+      "art": "uebung",
+      "modell": "gpt-oss-120b",
+      "verfahren": "bloecke",
+      "ergebnis": "erfolg",
+      "aufrufe": 2,
+      "neurons": 563
+    },
+    {
+      "lauf": "50761495797",
+      "datum": "2026-12-21",
+      "art": "uebung",
+      "modell": "gpt-oss-120b",
+      "verfahren": "bloecke",
+      "ergebnis": "abgelehnt",
+      "aufrufe": 2,
+      "neurons": 602
+    }
+  ]
+}
