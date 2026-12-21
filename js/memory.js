@@ -354,9 +354,51 @@ function memFindings(add) {
       }),
       "memory",
     );
+  // ab 2.54: Dubletten (ohne Widersprüche) – Zusammenführung fertig vorbereitet, übernehmen nur mit einem Tipp des Gründers
+  const D = memZusammenfuehren();
+  if (D.length)
+    add(
+      "g-dup",
+      "memory",
+      1,
+      "fakt",
+      pl(D.length, "doppelter Gedächtniseintrag", "doppelte Gedächtniseinträge") + " – Zusammenführung vorbereitet",
+      "Doppelte Einträge zusammenführen: der bleibende Eintrag behält alle Angaben, der andere wird als ersetzt markiert (bleibt im Verlauf).",
+      D.slice(0, 4).map((d) => "„" + d.bleibt.title + "“ ← „" + d.weg.title + "“" + (d.neu.length ? " (+" + pl(d.neu.length, "Satz", "Sätze") + ")" : " (gleicher Inhalt)") + (d.bereit ? "" : " – " + d.grund)),
+      "memory",
+    );
   const L = memLive().filter(memIncomplete);
   if (!L.length) return;
   add("g-leer", "memory", 2, "fakt", pl(L.length, "Gedächtniseintrag", "Gedächtniseinträge") + " ohne Inhalt", "Ergänze den Inhalt unter „Ändern“ oder lösche den Eintrag. Die KI kennt sonst nur die Überschrift – sie ergänzt nichts selbst.", L.slice(0, 5).map((m) => "„" + m.title + "“ (" + MEM_ART[memArt(m)] + " · " + m.cat + ")"), "memory");
+}
+/* ab 2.54: Zusammenführung doppelter Gedächtniseinträge vollständig vorbereiten (B: interne Arbeit).
+   Grundlage: memDupes (gleiche Art, sehr ähnliche Überschrift). Ausgenommen sind Widersprüche (memWidersprueche bzw.
+   abweichende Zahlen, Wochentage oder Verneinung) – die bleiben Analyse; welche Angabe gilt, entscheidet nur der Gründer.
+   Bleibender Eintrag: bestätigt vor unbestätigt, sonst der neuere. Sätze des anderen, die im bleibenden fehlen, werden
+   angehängt – nur wenn beide denselben Status haben (nie gelangt unbestätigter Inhalt in einen bestätigten Eintrag).
+   Jeder Eintrag höchstens in einer Zusammenführung. Ändert nichts; anwenden nur über die vorbereitete Lösung „g-dup“. */
+const memSaetze = (x) => String(x || "").split(/(?<=[.!?])\s+|\n+/).map((z) => z.trim()).filter(Boolean);
+function memZusammenfuehren(T = S) {
+  const wid = new Set(memWidersprueche(T).map(([a, b]) => [a.id, b.id].sort().join("|")));
+  const benutzt = new Set();
+  const out = [];
+  for (const [a, b] of memDupes(T)) {
+    if (benutzt.has(a.id) || benutzt.has(b.id) || memIncomplete(a) || memIncomplete(b)) continue;
+    if (wid.has([a.id, b.id].sort().join("|"))) continue;
+    const ganz = (m) => m.title + " " + (m.text || "");
+    if (memDiffers(ganz(a), ganz(b))) continue; // abweichende Zahlen/Tage/Verneinung: möglicher Widerspruch, nur Analyse
+    const conf = (m) => m.status === "confirmed";
+    const [bleibt, weg] = conf(a) !== conf(b) ? (conf(a) ? [a, b] : [b, a]) : memNeuer(a, b);
+    const da = memSaetze(bleibt.text).map(memNorm);
+    const neu = memSaetze(weg.text).filter((z) => memNorm(z) && !da.some((d) => d.includes(memNorm(z))));
+    const basis = String(bleibt.text || "").trim();
+    const text = neu.length ? basis + (basis ? " " : "") + neu.join(" ") : bleibt.text || "";
+    const zuLang = text.length > MEM_MAX_CHARS; // nie kürzen (Angaben gingen verloren)
+    const bereit = !zuLang && (!neu.length || bleibt.status === weg.status);
+    benutzt.add(a.id), benutzt.add(b.id);
+    out.push({ bleibt, weg, neu, text, bereit, grund: bereit ? "" : zuLang ? "zusammen länger als " + MEM_MAX_CHARS + " Zeichen – bitte selbst kürzen" : "„" + weg.title + "“ hat einen anderen Status und enthält zusätzliche Angaben – erst prüfen oder Angaben selbst übernehmen" });
+  }
+  return out;
 }
 /* Abgleich mit vorhandenem Wissen: Dublette (nicht vorschlagen) oder möglicher Widerspruch/Aktualisierung */
 function memMatch(c, T = S) {

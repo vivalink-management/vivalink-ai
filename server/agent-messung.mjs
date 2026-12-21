@@ -68,16 +68,28 @@ export async function messungLesen(c) {
     jeTag.push({ tag: t, echt: m.echt || {} });
     for (const a of ARTEN) for (const [k, v] of Object.entries(m[a] || {})) summe[a][k] = Math.round(((summe[a][k] || 0) + v) * 100) / 100;
   }
-  const e = summe.echt,
-    g = (k) => e[k] || 0;
-  const gruende = Object.fromEntries(Object.entries(e).filter(([k]) => k.startsWith("claudeGrund_")).map(([k, v]) => [k.slice(12), v]));
-  const kiKlassen = Object.fromEntries(Object.entries(e).filter(([k]) => k.startsWith("kiFehl_")).map(([k, v]) => [k.slice(7), v]));
+  const abgeschlossen = tageSeit > MESSUNG.tage;
   return {
     laeuft: true,
     beginn: start.tag,
     tag: Math.min(tageSeit, MESSUNG.tage),
-    abgeschlossen: tageSeit > MESSUNG.tage,
-    echt: {
+    abgeschlossen,
+    echt: echtFelder(summe.echt),
+    routine: summe.routine,
+    simuliert: summe.simuliert,
+    jeTag,
+    // ab 2.54 (Agent-Code, Bereitstellung nur nach Freigabe): feste Auswertung des Messzeitraums – vor dem Ende nur das
+    // Enddatum, danach die Bewertung (die laufende Anzeige ist nach Ablauf ein gleitendes Fenster, nicht der Messzeitraum)
+    auswertung: await messungAuswertung(c),
+  };
+}
+
+/* Felder der echten Arbeit aus den Rohzählern (gemeinsam für laufende Anzeige und feste Auswertung) */
+function echtFelder(e) {
+  const g = (k) => e[k] || 0;
+  const gruende = Object.fromEntries(Object.entries(e).filter(([k]) => k.startsWith("claudeGrund_")).map(([k, v]) => [k.slice(12), v]));
+  const kiKlassen = Object.fromEntries(Object.entries(e).filter(([k]) => k.startsWith("kiFehl_")).map(([k, v]) => [k.slice(7), v]));
+  return {
       selbstErledigt: g("selbstErledigt"),
       kiAnalysenOk: g("kiOk"),
       kiAnalysenFehl: g("kiFehl"),
@@ -93,9 +105,67 @@ export async function messungLesen(c) {
       eingriffe: g("eingriff"),
       kiNeurons: Math.round(g("kiNeurons")),
       actionsMinuten: Math.round(g("actionsSek") / 60),
-    },
-    routine: summe.routine,
-    simuliert: summe.simuliert,
+  };
+}
+
+/* ab 2.54: Auswertung des FESTEN Messzeitraums (Beginn + 7 Kalendertage, z. B. 16.12.–22.12.), nur lesend.
+   - Der Beginn (messung:start) wird nie verändert oder neu gesetzt – die laufende Messung wird nicht zurückgesetzt.
+   - Vor dem Ende: { fertig: false, endetAm } – keine vorgezogene Bewertung.
+   - Tage ohne jede Aufzeichnung heißen „ohne Daten“ und werden nicht als 0 Leistung gedeutet.
+   - Nur „echt“ fließt in die Bewertung; Routine und Simulation stehen getrennt daneben.
+   - Bewertungen sind feste Regeln (keine KI), jede mit Grundlage; ohne ausreichende Daten „keine Aussage“. */
+export async function messungAuswertung(c) {
+  const start = ((await c.store.getMeta("messung:start", c.now)) || {}).v || null;
+  if (!start) return { fertig: false, grund: "Messung nicht gestartet" };
+  const endeMs = start.at + MESSUNG.tage * 864e5;
+  const von = start.tag,
+    bis = tag(Date.parse(start.tag + "T12:00:00Z") + (MESSUNG.tage - 1) * 864e5);
+  if (c.now < endeMs) return { fertig: false, von, bis, endetAm: new Date(endeMs).toISOString(), grund: "Messzeitraum läuft noch" };
+  const summe = { echt: {}, routine: {}, simuliert: {} };
+  const jeTag = [];
+  let ohneDaten = 0;
+  for (let i = 0; i < MESSUNG.tage; i++) {
+    const t = tag(Date.parse(von + "T12:00:00Z") + i * 864e5);
+    const roh = (await c.store.getMeta("messung:" + t, c.now)) || null;
+    const m = (roh && roh.v) || null;
+    if (!m) {
+      ohneDaten++;
+      jeTag.push({ tag: t, ohneDaten: true });
+      continue;
+    }
+    jeTag.push({ tag: t, echt: m.echt || {} });
+    for (const a of ARTEN) for (const [k, v] of Object.entries(m[a] || {})) summe[a][k] = Math.round(((summe[a][k] || 0) + v) * 100) / 100;
+  }
+  const e = echtFelder(summe.echt);
+  const tageMitDaten = MESSUNG.tage - ohneDaten;
+  const B = [];
+  const sag = (art, t, grundlage) => B.push({ art, t, grundlage });
+  if (!tageMitDaten) sag("keine_aussage", "Für den gesamten Messzeitraum liegen keine Aufzeichnungen vor (Aufbewahrung 60 Tage oder Agent lief nicht).", "0 von 7 Tagen mit Daten");
+  else {
+    if (ohneDaten) sag("hinweis", ohneDaten + " von " + MESSUNG.tage + " Tagen ohne Aufzeichnung – dort ist die Leistung unbekannt, nicht 0.", "Tage ohne Eintrag messung:<Tag>");
+    sag("fakt", e.selbstErledigt + " selbstständig erledigte Vorgänge (ohne Routine) an " + tageMitDaten + " Tagen mit Daten.", "Zähler selbstErledigt");
+    const ki = e.kiAnalysenOk + e.kiAnalysenFehl;
+    if (ki >= 3) sag("schluss", "KI-Analysen: " + e.kiAnalysenOk + " von " + ki + " erfolgreich (" + Math.round((e.kiAnalysenOk / ki) * 100) + " %).", "Zähler kiOk/kiFehl");
+    else sag("keine_aussage", "Zu wenige KI-Analysen (" + ki + ") für eine Erfolgsquote – mindestens 3 nötig.", "Zähler kiOk/kiFehl");
+    if (e.claudeRueckgriffe) sag("schluss", e.claudeRueckgriffe + " Rückgriff(e) auf Claude – Gründe: " + (Object.entries(e.claudeGruende).map(([k, v]) => k.replace(/_/g, " ") + " " + v).join(", ") || "nicht erfasst") + ".", "Zähler claudeRueckgriff");
+    else sag("fakt", "Kein Rückgriff auf Claude im Messzeitraum.", "Zähler claudeRueckgriff");
+    if (e.korrekturenVorbereitet || e.korrekturenFehlgeschlagen) sag("fakt", "Codekorrekturen: " + e.korrekturenVorbereitet + " vorbereitet, " + e.korrekturenFehlgeschlagen + " gescheitert (vorbereitet heißt nicht übernommen).", "Zähler korrekturBereit/korrekturFehl");
+    if (e.serverReparaturen) sag("fakt", "Serverseitige Reparaturen: " + e.serverReparaturen + ", davon mit belegter Wirkung " + e.stoerungenSelbstBehoben + ".", "Zähler serverReparatur/serverReparaturWirksam");
+    sag("fakt", "Deine Eingriffe: " + e.eingriffe + "; Maßnahmen mit belegter Wirkung: " + e.wirkungBelegt + ".", "Zähler eingriff/wirkungBelegt");
+    sag("fakt", "Verbrauch: " + e.kiNeurons + " Neuronen (kostenloses Kontingent), " + e.actionsMinuten + " GitHub-Actions-Minuten.", "Zähler kiNeurons/actionsSek");
+  }
+  const summeArt = (o) => Object.values(o).reduce((a, b) => a + (typeof b === "number" ? b : 0), 0);
+  return {
+    fertig: true,
+    von,
+    bis,
+    tageMitDaten,
+    tageOhneDaten: ohneDaten,
+    echt: e,
+    routineGesamt: Math.round(summeArt(summe.routine) * 100) / 100,
+    simuliertGesamt: Math.round(summeArt(summe.simuliert) * 100) / 100,
     jeTag,
+    bewertung: B,
+    hinweis: "Fester Zeitraum ab Messbeginn; nur echte Arbeit bewertet; Routine und Simulation getrennt; keine Hochrechnung, geschätzte Zeiten sind keine Messung.",
   };
 }
