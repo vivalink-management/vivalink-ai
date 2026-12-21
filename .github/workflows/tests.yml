@@ -25,7 +25,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 76 # Installation höchstens 20 Min.; Suite (~3.100 Läufe, Chromium + WebKit) ~32–34 Min., auf langsamen Rechnern über 40 Min. (10.12.2026); Playwright-Gesamtgrenze 52 Min. endet vorher mit Bericht
+    timeout-minutes: 100 # Installation höchstens 20 Min.; Suite (~3.900 Läufe, Chromium + WebKit) 50–53 Min. (21.12.2026); Playwright-Gesamtgrenze 66 Min. endet vorher mit Bericht; danach Leistungsmessung höchstens 12 Min.
     steps:
       - uses: actions/checkout@v5
         with:

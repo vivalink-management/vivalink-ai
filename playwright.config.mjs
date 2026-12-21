@@ -20,7 +20,10 @@ export default defineConfig({
   // rechtzeitig vor der Zeitgrenze des Ablaufs. Kein Test wird dadurch übersprungen oder abgeschwächt.
   // 2.40 (10.12.2026): 40 → 52 Min. Suite ~32–34 Min. (2.39), aber am 10.12. lief derselbe Stand auf GitHub-Rechnern
   // gleichmäßig 15–36 % langsamer (alle Tests, lokal gemessen kein Unterschied 2.39/2.40) → Grenze nach 40 Min. erreicht.
-  globalTimeout: process.env.CI ? 52 * 60_000 : 0,
+  // 2.55 (21.12.2026): 52 → 66 Min. Die Suite ist auf ~3.900 Läufe gewachsen (2 Worker auf dem GitHub-Rechner) und braucht
+  // dort 50–53 Min.; der Lauf auf PR #86 erreichte die alte Grenze nach 3.503 bestandenen Tests ohne einen echten Fehler
+  // (die zwei als fehlgeschlagen gemeldeten Sprachtests wurden von der Zeitgrenze abgebrochen, 14 liefen nicht mehr).
+  globalTimeout: process.env.CI ? 66 * 60_000 : 0,
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: 0,
