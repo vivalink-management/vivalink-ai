@@ -1,6 +1,6 @@
 # VL Test ohne Claude aktualisieren – und was bei Veröffentlichungen noch an Claude hängt
 
-Stand 18.12.2026 (vorbereitet für 2.53). **Vorbereitet, nicht aktiv.** Bisher aktualisiert Claude die Testversion „VL Test“ (Repository `vivalink-management/vivalink-ai-test`, nur künstliche Daten) von Hand. Dieser Weg macht das ohne Claude möglich, **ohne neues Secret und ohne Zugang über Repository-Grenzen hinweg**.
+Stand 21.12.2026 (2.54). **Ablauf installiert und im Modus `pruefen` erfolgreich gelaufen; `aktualisieren` noch nicht aktiv** (wartet auf die Umstellung der Pages-Quelle durch Sie, Schritt 2 in Abschnitt 4). Bisher aktualisiert Claude die Testversion „VL Test“ (Repository `vivalink-management/vivalink-ai-test`, nur künstliche Daten) von Hand. Dieser Weg macht das ohne Claude möglich, **ohne neues Secret und ohne Zugang über Repository-Grenzen hinweg**.
 
 ## 1. Prinzip: Das Test-Repository holt sich den Stand selbst
 - `vivalink-ai` ist öffentlich. Jeder GitHub-Ablauf darf es deshalb **ohne Zugangsdaten lesen**.
@@ -66,6 +66,11 @@ Rückgabewerte: 0 in Ordnung (auch „nichts zu tun“), 1 unerwarteter Fehler, 
 
 ## 4. Einmalige Einrichtung im Test-Repository
 Das ist eine einmalige Handlung. Claude kann sie mit Ihrer Zustimmung auch übernehmen, weil Änderungen am Test-Repository erlaubt sind. Die Umstellung der Pages-Quelle (Schritt 2) ist eine Einstellung und bleibt bei Ihnen.
+
+**Stand 21.12.2026:** Schritt 1 und Schritt 4 sind erledigt (von Claude, Änderung nur im Test-Repository):
+- Ablauf abgelegt: `vivalink-ai-test` Commit `8937652`.
+- Lauf `pruefen` 50760411991 (21.12.2026): grün. Build aus `main` (`89e8dfe`), Abgleich „0 neu, 1 geändert, 0 entfernt, 69 unverändert“, „Nur geprüft – nichts verändert“, „Symbole der Testversion unverändert; geschützte Dateien (.github/, CNAME, LICENSE) unberührt“.
+- **Offen (nur Sie):** Schritt 2 (Pages-Quelle „GitHub Actions“) und danach Schritt 5 (erster Lauf `aktualisieren`). Bis dahin aktualisiert Claude VL Test weiter wie bisher.
 
 1. **Ablauf ablegen:** Inhalt von `tools/vl-test/vl-test-aktualisieren.yml` (aus `vivalink-ai`, Zweig `main`) im Repository `vivalink-ai-test` als `.github/workflows/vl-test-aktualisieren.yml` anlegen.
    - Im Browser: **Add file → Create new file**, Pfad eintippen, Inhalt einfügen, **Commit changes** auf `main`.

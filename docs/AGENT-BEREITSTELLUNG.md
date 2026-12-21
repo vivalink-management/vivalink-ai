@@ -1,6 +1,6 @@
 # Hintergrund-Agent ohne Claude bereitstellen (Entwurf, ab Agent 1.16.0)
 
-Stand 18.12.2026 (Token-Rechte geprüft und Anleitung überarbeitet für 2.53). **Vorbereitet, nicht aktiviert.** Der Ablauf `.github/workflows/agent-bereitstellung.yml` liegt im Repository. Er kann erst etwas bereitstellen, wenn Sie Environment und Secret anlegen. Bis dahin bricht `scripts/agent-bereitstellung.mjs` ohne Token vor jedem Cloudflare-Aufruf ab. Claude legt weder Environment noch Secret noch Token an.
+Stand 21.12.2026 (Token-Rechte geprüft 18.12. für 2.53; Erneuerung des KI-Tokens ergänzt in 2.54). **Vorbereitet, nicht aktiviert.** Der Ablauf `.github/workflows/agent-bereitstellung.yml` liegt im Repository. Er kann erst etwas bereitstellen, wenn Sie Environment und Secret anlegen. Bis dahin bricht `scripts/agent-bereitstellung.mjs` ohne Token vor jedem Cloudflare-Aufruf ab. Claude legt weder Environment noch Secret noch Token an.
 
 Vorbild ist der geschützte Ablauf des KI-Workers (`ki-bereitstellung.yml`), der seit den Läufen #16 und #17 funktioniert.
 
@@ -156,6 +156,19 @@ Alle Aufrufe von `scripts/agent-bereitstellung.mjs` und `scripts/pruefe-token.mj
   - Danach kann der Ablauf nichts mehr bereitstellen. Er bricht vor jedem Cloudflare-Aufruf ab.
 - **Vor Ablauf (≤ 92 Tage):** ein neues Token nach Schritt 2 anlegen und das Secret überschreiben, dann wieder zuerst `probe`.
 - Der Not-Aus des Agenten (App, `AGENT_AUS`) bleibt unabhängig davon erhalten.
+
+## KI-Token vor dem 10.01.2027 erneuern (ab 2.54, nur durch Sie)
+Das Token des KI-Ablaufs (`ki-bereitstellung.yml`, Secret `CLOUDFLARE_KI_API_TOKEN` im Environment `ki-bereitstellung`) läuft am **10.01.2027** ab. Danach kann der KI-Worker nicht mehr ohne Claude bereitgestellt werden; der **laufende** KI-Worker arbeitet weiter (das Token wird nur zum Bereitstellen gebraucht). Empfohlener Zeitpunkt: zwischen 27.12.2026 und 08.01.2027, ca. 10 Minuten.
+1. Cloudflare → Manage Account → **Account API Tokens** → **Create Token** → **Custom token**.
+2. Name z. B. `vivalink-ki-ablauf-2027`. **Permissions:** genau eine Zeile – Workers, **einzelne Worker** → nur **`vivalink-ki`** → Rolle **Editor**. Keine weitere Zeile.
+3. **TTL:** Enddatum höchstens 92 Tage ab heute (die Token-Prüfung lehnt längere Laufzeiten ab). **IP-Filter:** leer.
+4. **Create Token** → Wert kopieren (nur einmal sichtbar; nicht in Chat, E-Mail oder Dateien).
+5. GitHub → Settings → Environments → `ki-bereitstellung` → Environment secrets → `CLOUDFLARE_KI_API_TOKEN` → **Update** → neuen Wert einfügen.
+6. GitHub → Actions → „KI-Worker bereitstellen“ → **Run workflow** → Modus **`probe`** → Freigabe im Environment erteilen. Erwartet: alle Schritte grün, Token-Prüfung „nur vivalink-ki“, Ablaufdatum neu. Es wird nichts hochgeladen.
+7. Erst nach grüner Probe: altes Token in Cloudflare löschen (⋯ → **Delete**).
+8. Scheitert die Probe: nichts erweitern, altes Token noch nicht löschen, Claude die Schrittliste nennen (enthält keine Geheimnisse).
+
+Was Claude und die Management AI dabei **nicht** tun: kein Token anlegen, erneuern oder erweitern, kein Secret setzen. Die App erinnert 30 Tage vor dem Ablauf im Eingang (seit 2.48).
 
 ## Grenzen
 - **Zeitplan:** Eine Änderung des Zeitplans (`[triggers]`) übernimmt dieser Weg nicht. Der Ablauf bricht bei einer Abweichung ab. Eine Zeitplanänderung braucht eine eigene Freigabe.
