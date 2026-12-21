@@ -428,3 +428,42 @@ Ein einzelner Erfolg zählt nicht als Nachweis; Übungs-PRs werden nie zusammeng
 - **Nutzen unbelegt:** Es gibt keinen echten Lauf.
   - Bei heute 6 Aufrufen pro Tag (davon bis zu 3 pro Korrekturlauf) kostet sie Kontingent, das für eigene Versuche fehlt.
   - Empfehlung: erst einschalten, wenn mehrere echte Läufe zeigen, dass bestandene Vorschläge noch Mängel hatten, die die Pflichtprüfung nicht findet.
+
+## 13. Ab 2.56.0: Entwicklungsaufträge aus der App, unabhängige Abnahmefälle, Ergebnisübernahme, Vergleich der Zweitbewertung
+
+**Ziel:** Der Gründer schreibt keine technischen Entwicklungsaufträge mehr. Die App macht aus einem Verbesserungspotenzial (VP) einen fertigen Auftrag; der geschützte Korrekturablauf (`ki-korrektur.yml`) führt ihn aus. Das Ergebnis kommt ohne Abschreiben zurück in die App.
+
+### 13.1 Ablauf
+1. **App** (`js/fortschritt.js`, VP-Eintrag › „Auftrag für den Ablauf“): Anforderung, Nutzen, bisheriges Verhalten und Abnahmekriterien als JSON. Kennung `vp_<Schlüssel>`. Ein Tippen kopiert ihn.
+2. **Start:** Actions › „KI-Korrektur“ › `quelle = auftrag`, Feld `auftrag` = kopierter Text. Das bleibt ein bewusster Start durch den Gründer. Es gibt keinen automatischen Start (`KI_KORREKTUR_AUTO` bleibt aus).
+3. **Prüfung** (`scripts/ki-auftrag.mjs`):
+   - streng geprüftes Format, höchstens 12.000 Zeichen;
+   - Mischung mit Übungen oder Agent-Quelle wird abgelehnt;
+   - die bekannten Pfadsperren gelten unverändert.
+4. **Ausführung:** wie bei Übungen. Die KI erhält nur Anforderung und Code-Ausschnitte, **nie** die Abnahmefälle.
+5. **Ergebnis:**
+   - Entwurfs-PR „KI-Entwicklungsauftrag (Entwurf)“ bzw. „KI-Verbesserung (Entwurf)“, nie zusammengeführt.
+   - Meldung an den Agenten mit Kennung. Der Agent (ab 1.19.0) legt **einen** Hinweis „Entwicklungsauftrag umgesetzt (Entwurf) [vp_…]“ oder „… ohne Lösung [vp_…]“ an.
+   - Die App ordnet ihn beim nächsten Öffnen dem VP zu: Stufe „freigabe“ mit Link zum PR, oder „ohne Lösung“ mit Grund. Es entsteht kein zweiter Eintrag.
+
+### 13.2 Unabhängige Abnahmefälle (optional)
+- Ein Auftrag darf bis zu 12 Fälle `{funktion, argumente, erwartet}` enthalten. Erlaubt sind nur einfache Funktionsnamen; `eval`, `fetch`, Zeitgeber u. Ä. sind gesperrt.
+- Daraus erzeugt der Ablauf **nach** dem Vorschlag einen festen Playwright-Test (`tests/ki-abnahme-auftrag.spec.mjs`). Die Daten stehen nur als JSON-Literal darin; Code-Einschleusung ist per Test ausgeschlossen.
+- Wie bei Übungen gilt die Vorab-Prüfung: Ohne Änderung müssen die Fälle fachlich scheitern.
+- **Ohne Fälle** steht im PR ausdrücklich „kein vollständiger Nachweis“. Dann haben nur die KI-eigenen Tests und die bestehenden Tests geprüft.
+- Die App erzeugt heute **keine** Fälle. Richtige Erwartungswerte sind eine fachliche Festlegung des Gründers; sie werden nicht erfunden.
+
+### 13.3 Isolierter Vergleich der Zweitbewertung (`modus = zweitvergleich`)
+- Bewertet die drei vorhandenen Übungs-PRs #82 (erwartet „Bedenken“: defekter Regressionstest), #83 und #84 (erwartet „passt“). Er misst Treffer, Fehlalarme und verfehlte Mängel.
+- Die erwarteten Urteile werden **nie** an die KI gesendet (Test).
+- Er läuft höchstens einmal je Tag, nur von `main` und nur mit Reserve im kostenlosen Kontingent.
+- Er ändert nichts, kann nichts zusammenführen und schreibt keine Kommentare.
+- Ergebnis: nur die Zusammenfassung des Laufs. Danach entscheidet der Gründer, ob die Zweitbewertung eingeschaltet wird.
+
+### 13.4 Stand
+| Teil | entwickelt | getestet | aktiviert | im Betrieb nachgewiesen |
+|---|---|---|---|---|
+| Auftrag aus der App | ✓ | ✓ (Chromium; WebKit in CI) | erst nach Merge 2.56 | nein |
+| Auftrag im Ablauf + Abnahmefälle | ✓ | ✓ (echter Playwright-Lauf in temporärem Arbeitsbaum: richtig ✓, falsche Erwartung ✗, fehlende Funktion ✗) | erst nach Merge 2.56 | nein |
+| Ergebnisübernahme (Agent 1.19.0 + App) | ✓ | ✓ | erst nach Bereitstellung 1.19.0 | nein |
+| Zweitvergleich | ✓ | ✓ | erst nach Merge 2.56 | nein |

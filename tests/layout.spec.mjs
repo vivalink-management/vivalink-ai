@@ -199,6 +199,11 @@ for (const small of [false, 375, 320]) {
       await expect(page.locator("#apVerbesserung .vp-stufe").first()).toBeVisible();
       await page.locator("#apVerbesserung textarea.vp-auftrag").first().scrollIntoViewIfNeeded();
       await chk("Arbeitspakete/Entwicklungsauftrag", "#sheet");
+      // ab 2.56: Auftrag für den geschützten Korrekturablauf (aufgeklappt, Kopierknopf)
+      await page.evaluate(() => document.querySelectorAll("#apVerbesserung details.vp-ablauf").forEach((x) => (x.open = true)));
+      await expect(page.locator('#apVerbesserung [data-a="vpKopie"]').first()).toBeVisible();
+      await page.locator('#apVerbesserung [data-a="vpKopie"]').first().scrollIntoViewIfNeeded();
+      await chk("Arbeitspakete/Auftrag Ablauf", "#sheet");
       // ab 2.55: fertige Ergebnisse, gebündelte Rückfragen, verbleibende Schritte
       for (const id of ["#apSchritte", "#apErgebnisse", "#apRueckfragen"]) {
         await expect(page.locator(id)).toBeAttached();
