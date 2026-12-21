@@ -77,6 +77,7 @@ export async function technikAuftrag(c, s) {
   return { status: 200, body: { id: e.id, stoerung: e.stoerung } };
 }
 
+const AUFTRAG_KENNUNG_RE = /^vp_[A-Za-z0-9_-]{1,77}$/;
 export async function technikErgebnis(c, s, b, kit = {}) {
   const L = await liste(c);
   const ergebnis = TECHNIK_ERGEBNISSE.includes(b && b.ergebnis) ? b.ergebnis : null;
@@ -99,6 +100,22 @@ export async function technikErgebnis(c, s, b, kit = {}) {
     await speichern(c, L);
   }
   await c.protokoll({ art: "technik", was: "Ergebnis des Korrekturablaufs: " + ergebnis, ref: e ? e.id : null, grund: r.pr || r.vergleich || "" });
+  // ab 2.56: Ergebnis eines Entwicklungsauftrags aus der App (Kennung des Verbesserungspotenzials). Die App ordnet den
+  // Hinweis über die Kennung in eckigen Klammern dem Potenzial zu (Stufe „getestet“ bzw. weiter offen) – nichts wird übernommen.
+  const kennung = b && typeof b.kennung === "string" && AUFTRAG_KENNUNG_RE.test(b.kennung) ? b.kennung : null;
+  if (kennung && kit.createItem) {
+    const bereit = ergebnis === "korrektur_bereit";
+    await kit.createItem(c, {
+      area: "technik",
+      titel: (bereit ? "Entwicklungsauftrag umgesetzt (Entwurf) " : "Entwicklungsauftrag ohne Lösung ") + "[" + kennung + "]",
+      detail: bereit ? "Der eigene KI-Worker hat den Auftrag ohne Claude umgesetzt und alle verbindlichen Prüfungen bestanden. Entwurf: " + (r.pr || r.vergleich || "siehe Ablauf") + ". Zusammengeführt wird nur durch dich (Regelwerk main-schutz)." : "Kein sicherer Vorschlag (" + ergebnis + "). Die App bearbeitet das Verbesserungspotenzial weiter; Einzelheiten: " + (r.lauf || "Ablauf"),
+      sev: 1,
+      idem: "technik:auftrag:" + kennung + ":" + (r.lauf || r.at),
+      action: { type: "hinweis" },
+      quelle: "ki",
+    });
+    return { status: 200, body: { ok: true } };
+  }
   // Gründer informieren: Vorschlag zur Prüfung (Zusammenführen nur durch ihn) bzw. aufgegeben
   if (kit.createItem && (ergebnis === "korrektur_bereit" || (e && e.status === "aufgegeben"))) {
     await kit.createItem(c, {

@@ -43,7 +43,13 @@ function auftraege() {
 test("Ablauf: technische Trennung – generierter Code nur in Aufträgen ohne jedes Recht, als eigener Benutzer ohne Netz; KI-Nachweis und Schreibrecht nie im selben Auftrag wie fremder Code", () => {
   expect(wf).toMatch(/^permissions: \{\}$/m);
   const J = auftraege();
-  expect(Object.keys(J)).toEqual(["probe", "formatprobe", "sicherheitspruefung", "vorschlag1", "test1", "vorschlag2", "test2", "abgeben"]);
+  expect(Object.keys(J)).toEqual(["probe", "formatprobe", "zweitvergleich", "sicherheitspruefung", "vorschlag1", "test1", "vorschlag2", "test2", "abgeben"]);
+  // ab 2.56 Zweitvergleich: wie die Formatprobe – KI-Nachweis, nur lesen, führt nichts aus, nur auf main und mit Schalter
+  expect(J.zweitvergleich).toMatch(/id-token: write/);
+  expect(J.zweitvergleich).not.toMatch(/contents: write|pull-requests: write|actions: write|ki-reparatur\.mjs testen|npm ci|npm test|npx |playwright|ki-testumgebung|sudo /);
+  expect(J.zweitvergleich).toMatch(/persist-credentials: false/);
+  expect(J.zweitvergleich).toMatch(/github\.ref == 'refs\/heads\/main' && vars\.KI_KORREKTUR == '1'/);
+  expect(J.zweitvergleich).toMatch(/tageslimit zweitvergleich[\s\S]*ki-korrektur-ablauf\.mjs zweitvergleich/);
   // ab 2.51 Formatprobe: KI-Nachweis, nur lesen, führt nichts Erzeugtes aus, installiert nichts, nur auf main und mit Schalter
   expect(J.formatprobe).toMatch(/id-token: write/);
   expect(J.formatprobe).not.toMatch(/contents: write|pull-requests: write|actions: write|ki-reparatur\.mjs testen|npm ci|npm test|npx |playwright|ki-testumgebung|sudo /);
@@ -424,13 +430,13 @@ test("Übung im Ablauf: Eingabe nur aus fester Liste, wird in jedem Auftrag vor 
   const J = auftraege();
   const schritt = "node scripts/ki-korrektur-ablauf.mjs uebung";
   for (const n of ["vorschlag1", "vorschlag2", "test1", "test2"]) expect(J[n]).toContain(schritt);
-  for (const n of ["probe", "sicherheitspruefung", "abgeben"]) expect(J[n]).not.toContain(schritt);
+  for (const n of ["probe", "sicherheitspruefung", "abgeben", "zweitvergleich"]) expect(J[n]).not.toContain(schritt);
   expect(J.vorschlag1.indexOf(schritt)).toBeLessThan(J.vorschlag1.indexOf("ki-reparatur.mjs vorschlagen"));
   expect(J.vorschlag2.indexOf(schritt)).toBeLessThan(J.vorschlag2.indexOf("ki-reparatur.mjs vorschlagen"));
   for (const n of ["test1", "test2"]) expect(J[n].indexOf(schritt)).toBeLessThan(J[n].indexOf("bash scripts/ki-testumgebung.sh"));
   expect(J.abgeben).toMatch(/KK_UEBUNG: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.uebung \|\| 'keine' \}\}/);
   // Übungsdaten liegen außerhalb des KI-Kontexts und sind für KI-Vorschläge gesperrt
-  expect(readdirSync(new URL("../scripts/ki-uebung/", import.meta.url)).sort()).toEqual([...[1, 2, 3, 4, 5, 6].flatMap((n) => ["fehler-" + n + ".json", "fehler-" + n + ".patch"]), "verbesserung-1.abnahme.spec.mjs", "verbesserung-1.json"].sort());
+  expect(readdirSync(new URL("../scripts/ki-uebung/", import.meta.url)).sort()).toEqual([...[1, 2, 3, 4, 5, 6].flatMap((n) => ["fehler-" + n + ".json", "fehler-" + n + ".patch"]), "verbesserung-1.abnahme.spec.mjs", "verbesserung-1.json", "zweitvergleich.json"].sort());
 });
 
 // ab 2.55: Verbesserungsübung – kein künstlicher Fehler, nur EIN Commit (die KI-Änderung) am unveränderten Stand von main

@@ -470,7 +470,7 @@ document.addEventListener("click", async (e) => {
   else if (a === "report") reportSheet();
   else if (a === "pakete") arbeitSheet();
   else if (a === "vorbericht") vorberichtSheet();
-  else if (a === "apKopie" || a === "erKopie") {
+  else if (a === "apKopie" || a === "erKopie" || a === "vpKopie") {
     const t = document.querySelector('.ap-ergebnis[data-id="' + CSS.escape(id) + '"]');
     if (!t) return;
     try {

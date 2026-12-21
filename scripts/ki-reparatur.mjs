@@ -51,6 +51,9 @@ export function abnahmeLaden(name, { dir = new URL("./ki-uebung/", import.meta.u
   }
 }
 const ABNAHME_SCHRITT = /^Fachliche Ergebnisprüfung/;
+/* Vorabprüfung der Abnahmekriterien (Abnahmetest muss ohne Änderung fachlich scheitern): Verbesserungen und
+   Entwicklungsaufträge mit Abnahmefällen (ab 2.56) */
+export const vorabNoetig = (Z) => !!(Z && ((Z.stoerung && Z.stoerung.art === "verbesserung") || abnahmeGueltig(Z.abnahme).some((x) => x.faelle)));
 // ab 2.54: bei einer Codeänderung Pflicht im Testergebnis (vom vertrauenswürdigen Auftrag verlangt, nicht vom Testauftrag)
 const PFLICHT_CODE = [
   [/^Neue Tests geprüft/, "Prüfung der neuen Tests"],
@@ -167,7 +170,7 @@ export function testAuswerten(Z, test) {
     t.schritte.push(["Fachliche Ergebnisprüfung (Abnahmetest der Übung) fehlt im Testergebnis", false, ""]);
   }
   // ab 2.55: Verbesserung ohne bestandene Vorab-Prüfung der Abnahmekriterien gilt nie als Erfolg
-  if (t.ok && Z.stoerung && Z.stoerung.art === "verbesserung" && !t.schritte.some((x) => /^Abnahmekriterien vorab/.test(x[0]) && x[1])) {
+  if (t.ok && vorabNoetig(Z) && !t.schritte.some((x) => /^Abnahmekriterien vorab/.test(x[0]) && x[1])) {
     t.ok = false;
     t.schritte.push(["Vorab-Prüfung der Abnahmekriterien fehlt im Testergebnis", false, ""]);
   }
@@ -323,7 +326,8 @@ export function testen({ cwd, zustand, testsAusfuehren = true, grenzen = GRENZEN
   const regression = (Array.isArray(o.regression) ? o.regression : []).filter((x) => x && /^tests\/[\w.-]+\.spec\.mjs$/.test(x.datei) && typeof x.titel === "string").slice(0, 5);
   const abnahme = testsAusfuehren ? abnahmeGueltig(zustand.abnahme) : [];
   // ab 2.55: bei einer Verbesserung muss der Abnahmetest vorab (ohne Änderung) fachlich scheitern
-  const abnahmeVorher = !!(zustand.stoerung && zustand.stoerung.art === "verbesserung");
+  // ab 2.56 ebenso bei Abnahmefällen eines Entwicklungsauftrags
+  const abnahmeVorher = vorabNoetig(zustand);
   const r = anwendenIn(cwd, o.diff, testsAusfuehren ? tests : [], { testZeitMs: grenzen.testZeitMs, pwConfig, regression: testsAusfuehren ? regression : [], abnahme, abnahmeVorher });
   return { nr: o.nr, ok: r.ok, schritte: r.schritte, tests: r.tests || [], ausgabe: r.ausgabe || "" };
 }
@@ -335,6 +339,8 @@ export function abschluss(zustand, test, { uhr = () => Date.now() } = {}) {
   if (!Z.ende) Z.ende = Z.unsicher ? "unsicher" : "fehlgeschlagen";
   const B = { version: 3, start: new Date(Z.start).toISOString(), ergebnis: Z.ende, versuche: Z.versuche, kiAufrufe: Z.kiAufrufe, neurons: Z.neurons, grenzen: GRENZEN, stoerung: Z.stoerung, analyse: Z.analyse, diagnose: Z.diagnose || [], dauerSek: Math.round((uhr() - Z.start) / 1000) };
   if (Z.fehler) B.fehler = Z.fehler;
+  // ab 2.56: welche unabhängige Abnahme galt (nur Datei, Titel und Zahl der Fälle – keine Inhalte)
+  B.abnahme = abnahmeGueltig(Z.abnahme).map((x) => ({ datei: x.datei, titel: x.titel, faelle: x.faelle ? x.faelle.length : 0 }));
   if (Z.unsicher) B.unsicher = Z.unsicher;
   if (Z.testsNichtAusfuehrbar) B.testsNichtAusfuehrbar = true;
   if (Z.ende === "korrektur_bereit" && Z.erfolg) {
@@ -464,7 +470,9 @@ if (istCli) {
   if (modus === "vorschlagen" && aus) {
     const uebung = /^(fehler|verbesserung)-[0-9]{1,2}$/.test(process.env.KK_UEBUNG || "");
     const verfahren = VERFAHREN.includes(process.env.KK_VERFAHREN || "") ? process.env.KK_VERFAHREN : "bloecke";
-    const Z = await vorschlagen({ root: process.cwd(), stoerung: lies(arg("--stoerung")), zustand: lies(arg("--zustand")), test: liesOpt(arg("--test")), ki: kiAusUmgebung(), zeitGrenze: GRENZEN.ablaufMs, auszugErlaubt: uebung, verfahren, abnahme: uebung ? abnahmeLaden(process.env.KK_UEBUNG) : [] });
+    // ab 2.56: Abnahmefälle eines Entwicklungsauftrags (vom Schritt „stoerung“ geprüft in ki-abnahme.json abgelegt)
+    const abnahme = uebung ? abnahmeLaden(process.env.KK_UEBUNG) : abnahmeGueltig(liesOpt(arg("--abnahme")) || []);
+    const Z = await vorschlagen({ root: process.cwd(), stoerung: lies(arg("--stoerung")), zustand: lies(arg("--zustand")), test: liesOpt(arg("--test")), ki: kiAusUmgebung(), zeitGrenze: GRENZEN.ablaufMs, auszugErlaubt: uebung, verfahren, abnahme });
     writeFileSync(aus, JSON.stringify(Z));
     console.log(JSON.stringify({ ende: Z.ende, offen: Z.offen ? { nr: Z.offen.nr, dateien: Z.offen.pruefung, tests: Z.offen.tests, regression: (Z.offen.regression || []).length } : null, versuche: Z.versuche.map((v) => ({ nr: v.nr, ok: v.ok, klasse: v.klasse || null, grund: v.grund })), kiAufrufe: Z.kiAufrufe }));
     // Diagnose dieses Auftrags (nur technische Metadaten; Auszug nur bei Übung, geschwärzt und entschärft)

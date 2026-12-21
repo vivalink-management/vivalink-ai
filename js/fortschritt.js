@@ -610,7 +610,11 @@ function vpEntwicklungsauftrag(v) {
     "Nach der Übernahme tritt der Beleg in 7 Tagen nicht erneut auf (Prüfung durch die App).",
   ];
   const text = ["ENTWICKLUNGSAUFTRAG (vorbereitet, nicht gestartet)", "Art: " + abg, "Anforderung: " + anforderung, "Nutzen: " + v.nutzen + "/5 – " + v.beleg, "Abnahmekriterien (vorab festgelegt, von der programmierenden KI nicht änderbar):", ...abnahme.map((a, i) => i + 1 + ". " + a), "Bereich: nur App-Code. Start nur durch dich (KI_KORREKTUR_AUTO bleibt aus); Ergebnis höchstens als Entwurfs-Pull-Request, nie automatisch zusammengeführt."].join("\n");
-  return { abgrenzung: abg, anforderung, nutzen: v.nutzen, abnahme, text };
+  // ab 2.56: derselbe Auftrag maschinenlesbar für den geschützten Korrekturablauf (Eingabe „auftrag“, quelle=auftrag).
+  // Ohne Abnahmefälle: Aus einem Beleg lassen sich keine verlässlichen Ein-/Ausgabewerte ableiten – nichts wird erfunden.
+  // Der Ablauf kennzeichnet den Entwurf dann ausdrücklich als „ohne unabhängige Abnahme“.
+  const auftrag = { art: abg === "Fehlerbehebung" ? "fehlerbehebung" : "verbesserung", kennung: vpSchluessel(v.id), titel: str(v.titel, 150), komponente: "App", anforderung, nutzen: str(v.nutzen + "/5 – " + v.beleg, 500), bisher: str(v.beleg, 500), abnahmekriterien: abnahme, herkunft: "app" };
+  return { abgrenzung: abg, anforderung, nutzen: v.nutzen, abnahme, text, auftrag, json: JSON.stringify(auftrag) };
 }
 /* Trockenlauf für vorbereitete Datenlösungen (nur doppelte Aufgaben): auf einer Kopie anwenden, Ergebnis prüfen – nichts ändern */
 function vpTrockenlauf(v, T = S) {
@@ -641,15 +645,28 @@ function vpZielstufe(v, T = S) {
   if (k === "code") return { stufe: "freigabe", grund: "Entwicklungsauftrag vorbereitet – startet nie von selbst", loesbar: true };
   return { stufe: "freigabe", grund: VP_KLASSE_TEXT[k] };
 }
+/* ab 2.56: Ergebnis eines Korrekturlaufs zu einem Entwicklungsauftrag übernehmen. Der Agent meldet es als Hinweis mit der
+   Kennung in eckigen Klammern (server/agent-technik.mjs); jüngstes Ergebnis zählt. Übernommen wird nur der Stand – der
+   Entwurfs-PR wird nie automatisch zusammengeführt. */
+function vpAblaufErgebnis(key, items = typeof AGENT !== "undefined" && AGENT ? [...(AGENT.items || []), ...(AGENT.recent || [])] : []) {
+  const L = (items || []).filter((x) => x && typeof x.titel === "string" && x.titel.includes("[" + key + "]")).sort((a, b) => (b.at || 0) - (a.at || 0));
+  if (!L.length) return null;
+  const bereit = /^Entwicklungsauftrag umgesetzt/.test(L[0].titel);
+  const link = (String(L[0].detail || "").match(/https:\/\/github\.com\/[\w./#-]+/) || [""])[0].replace(/[.#/-]+$/, ""); // Satzzeichen am Ende gehören nicht zum Link
+  return { art: bereit ? "bereit" : "ohne", link, at: L[0].at || 0, versuche: L.length, text: bereit ? "Entwurfs-Pull-Request des eigenen KI-Workers hat alle verbindlichen Prüfungen bestanden" + (link ? " (" + link + ")" : "") + " – zusammenführen nur du" : "Lauf ohne sichere Lösung" + (L.length > 1 ? " (" + L.length + " Läufe)" : "") + " – wird weiterbearbeitet: Ursache tiefer analysieren statt denselben Auftrag zu wiederholen" };
+}
 /* Liste mit Stand: aktuelle Potenziale + gespeicherte, die nicht mehr auftreten (abgeschlossen) */
-function vpStandListe(V, T = S, t = today()) {
+function vpStandListe(V, T = S, t = today(), items) {
   const sg = T.suggest || {};
   const R = V.map((v) => {
-    const z = vpZielstufe(v, T);
+    let z = vpZielstufe(v, T);
+    const erg = vpKlasse(v) === "code" ? vpAblaufErgebnis(vpSchluessel(v.id), items) : null;
+    if (erg && erg.art === "bereit") z = { stufe: "freigabe", grund: "Getestet vom Korrekturablauf: " + erg.text, getestet: true, loesbar: true };
+    else if (erg) z = { ...z, grund: erg.text };
     const m = sg[vpSchluessel(v.id)];
     const alt = vpDekodieren(m);
     const wieder = alt === 7; // war abgeschlossen und tritt wieder auf: derselbe Eintrag, weiterbearbeitet
-    return { ...v, klasse: vpKlasse(v), abgrenzung: vpAbgrenzung(v), stufe: z.stufe, grund: z.grund, getestet: !!z.getestet, loesbar: !!z.loesbar, auftrag: vpEntwicklungsauftrag(v), seit: (m && m.until) || t, bekannt: !!m, wieder, vorher: alt >= 0 ? VP_STUFEN[alt][0] : null };
+    return { ...v, klasse: vpKlasse(v), abgrenzung: vpAbgrenzung(v), stufe: z.stufe, grund: z.grund, getestet: !!z.getestet, loesbar: !!z.loesbar, auftrag: vpEntwicklungsauftrag(v), ergebnis: erg, seit: (m && m.until) || t, bekannt: !!m, wieder, vorher: alt >= 0 ? VP_STUFEN[alt][0] : null };
   });
   const aktiv = new Set(V.map((v) => vpSchluessel(v.id)));
   const fertig = Object.entries(sg)
@@ -679,7 +696,7 @@ function vpMerken(V, T = S, t = today(), now = Date.now()) {
   return ch;
 }
 const vpPfad = (stufe, v) => {
-  const weg = stufe === "blockiert" ? ["erkannt", "untersucht", "blockiert"] : stufe === "zurueck" ? ["erkannt", "untersucht", "priorisiert", "zurueck"] : v && v.klasse === "daten" ? ["erkannt", "untersucht", "priorisiert", "vorbereitet", "getestet", "freigabe", "abgeschlossen"] : v && v.klasse === "code" ? ["erkannt", "untersucht", "priorisiert", "loesbar", "freigabe", "abgeschlossen"] : ["erkannt", "untersucht", "priorisiert", "freigabe", "abgeschlossen"];
+  const weg = stufe === "blockiert" ? ["erkannt", "untersucht", "blockiert"] : stufe === "zurueck" ? ["erkannt", "untersucht", "priorisiert", "zurueck"] : v && v.klasse === "daten" ? ["erkannt", "untersucht", "priorisiert", "vorbereitet", "getestet", "freigabe", "abgeschlossen"] : v && v.klasse === "code" ? ["erkannt", "untersucht", "priorisiert", "loesbar", ...(v.getestet ? ["getestet"] : []), "freigabe", "abgeschlossen"] : ["erkannt", "untersucht", "priorisiert", "freigabe", "abgeschlossen"];
   const bis = stufe === "freigabe" && v && v.klasse === "daten" && !v.getestet ? weg.indexOf("vorbereitet") : weg.indexOf(stufe);
   return weg.map((s, i) => VP_STUFE_NAME[s] + (i <= bis ? " ✓" : " (offen)")).join(" → ");
 };
@@ -694,7 +711,7 @@ function verbesserungHtml(T = S, P = null) {
   const kopf = `<div class="mut">Aus deinen Daten erkannt (keine KI), nach Nutzen, Dringlichkeit, Aufwand, Risiko, Ressourcenverbrauch und vorhandenen Berechtigungen geordnet. Erkannt heißt nicht behoben; bekannte Potenziale werden weiterbearbeitet, nie neu vorgeschlagen.</div>`;
   const fertig = L.abgeschlossen.length ? `<details class="agd" id="vpFertig"><summary class="mut">Abgeschlossen – nicht mehr aufgetreten (${L.abgeschlossen.length})</summary><ul class="mut" style="font-size:13px">${L.abgeschlossen.map((a) => `<li data-vpk="${esc(a.key)}">erkannt seit ${esc(fmt(a.seit))}${a.vorher && a.vorher !== "abgeschlossen" ? " · zuletzt: " + esc(VP_STUFE_NAME[a.vorher]) : ""}</li>`).join("")}</ul></details>` : "";
   if (!V.length) return `<h3>Verbesserungspotenziale</h3><div class="card" id="apVerbesserung">${kopf}<p class="mut">Zurzeit nichts erkannt.</p>${fertig}</div>`;
-  const li = (v) => `<li data-vp="${esc(v.id)}" data-stufe="${esc(v.stufe)}"><b>${esc(v.titel)}</b> <span class="chip">${esc(VP_ART[v.art])}</span> <span class="chip vp-stufe">${esc(VP_STUFE_NAME[v.stufe])}</span><div class="mut">${esc(v.beleg)}</div><div class="mut">Nutzen ${v.nutzen}/5 · Dringlichkeit ${v.dringlichkeit}/5 · Aufwand ${v.aufwand}/5 · Risiko ${v.risiko}/5 · Ressourcen ${v.ressource}/5 · Wer: ${esc(v.wer)}</div><div class="mut">${esc(v.kreislauf)} → ${esc(v.naechster)}</div><div class="mut vp-stand">Stand: ${esc(vpPfad(v.stufe, v))} · ${esc(v.grund)} · ${v.bekannt ? "bekannt seit " + esc(fmt(v.seit)) + (v.wieder ? " – wieder aufgetreten, derselbe Eintrag" : " – weiterbearbeitet") : "neu erkannt"} · ${esc(v.abgrenzung)}</div>${v.auftrag ? `<textarea readonly class="ap-ergebnis vp-auftrag" rows="6" data-id="vp-${esc(vpSchluessel(v.id))}">${esc(v.auftrag.text)}</textarea><div class="row"><button class="s" data-a="erKopie" data-id="vp-${esc(vpSchluessel(v.id))}">Entwicklungsauftrag kopieren</button></div>` : ""}</li>`;
+  const li = (v) => `<li data-vp="${esc(v.id)}" data-stufe="${esc(v.stufe)}"><b>${esc(v.titel)}</b> <span class="chip">${esc(VP_ART[v.art])}</span> <span class="chip vp-stufe">${esc(VP_STUFE_NAME[v.stufe])}</span><div class="mut">${esc(v.beleg)}</div><div class="mut">Nutzen ${v.nutzen}/5 · Dringlichkeit ${v.dringlichkeit}/5 · Aufwand ${v.aufwand}/5 · Risiko ${v.risiko}/5 · Ressourcen ${v.ressource}/5 · Wer: ${esc(v.wer)}</div><div class="mut">${esc(v.kreislauf)} → ${esc(v.naechster)}</div><div class="mut vp-stand">Stand: ${esc(vpPfad(v.stufe, v))} · ${esc(v.grund)} · ${v.bekannt ? "bekannt seit " + esc(fmt(v.seit)) + (v.wieder ? " – wieder aufgetreten, derselbe Eintrag" : " – weiterbearbeitet") : "neu erkannt"} · ${esc(v.abgrenzung)}</div>${v.auftrag ? `<textarea readonly class="ap-ergebnis vp-auftrag" rows="6" data-id="vp-${esc(vpSchluessel(v.id))}">${esc(v.auftrag.text)}</textarea><div class="row"><button class="s" data-a="erKopie" data-id="vp-${esc(vpSchluessel(v.id))}">Entwicklungsauftrag kopieren</button></div><details class="agd vp-ablauf"><summary class="mut">Für den Korrekturablauf (ohne Claude)</summary><div class="mut">Im Ablauf „KI-Korrektur (geschützt)“ modus=korrektur, quelle=auftrag wählen und diesen Text unverändert in „auftrag“ einfügen. Ergebnis höchstens ein Entwurfs-Pull-Request; zusammenführen nur du.</div><textarea readonly class="ap-ergebnis vp-json" rows="3" data-id="vpj-${esc(vpSchluessel(v.id))}">${esc(v.auftrag.json)}</textarea><div class="row"><button class="s" data-a="vpKopie" data-id="vpj-${esc(vpSchluessel(v.id))}">Auftrag für den Ablauf kopieren</button></div></details>${v.ergebnis ? `<div class="mut vp-ergebnis" data-vperg="${esc(v.ergebnis.art)}">Ergebnis des Korrekturablaufs: ${esc(v.ergebnis.text)}</div>` : ""}` : ""}</li>`;
   const A = L.aktuell;
   return `<h3>Verbesserungspotenziale</h3><div class="card" id="apVerbesserung">${kopf}<ul class="vb-liste">${A.slice(0, 6).map(li).join("")}</ul>${A.length > 6 ? `<details class="agd"><summary class="mut">${A.length - 6} weitere</summary><ul class="vb-liste">${A.slice(6).map(li).join("")}</ul></details>` : ""}${fertig}</div>`;
 }

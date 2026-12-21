@@ -2,6 +2,7 @@
 import { expect } from "@playwright/test";
 
 /* Sammelt JavaScript-Fehler und blockiert (und protokolliert) jede Anfrage an fremde Server. */
+const EIGENER_SERVER = "http://127.0.0.1:" + Number(process.env.PW_PORT || 4173) + "/";
 export async function guard(page) {
   const errors = [],
     external = [];
@@ -10,7 +11,7 @@ export async function guard(page) {
     if (m.type() === "error") errors.push("console: " + m.text());
   });
   await page.route(
-    (u) => !u.href.startsWith("http://127.0.0.1:4173/"),
+    (u) => !u.href.startsWith(EIGENER_SERVER), // ab 2.56: Port aus PW_PORT (parallele Arbeitsverzeichnisse) – Prüfung unverändert streng
     (r) => {
       external.push(r.request().url());
       return r.abort();

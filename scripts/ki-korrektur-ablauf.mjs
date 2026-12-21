@@ -19,6 +19,7 @@ import { GRENZEN, githubOidc, abschluss } from "./ki-reparatur.mjs";
 import { schwaerzen } from "./ki-analyse.mjs";
 import { diagnoseText } from "./ki-antwort.mjs";
 import { sh, vorschlagEinspielen, vorschlagLesen, KORREKTUR } from "./ki-korrektur.mjs";
+import { auftragPruefen, auftragStoerung, auftragAbnahme } from "./ki-auftrag.mjs";
 
 export const ZWEIG_RE = /^ki\/korrektur-[a-z0-9-]{3,40}$/;
 export const AGENT_AUD = "vivalink-agent";
@@ -127,7 +128,7 @@ function gh(env, fetchFn) {
    Der Laufname (run-name im Ablauf) trägt die Art: „KI-Korrektur · <modus|ereignis> · …“. Unbekannte Namen (ältere Läufe)
    zählen weiter als Korrekturlauf – im Zweifel strenger. Die Formatprobe hat eine eigene Grenze (sie ruft die KI auf);
    die echten KI-Grenzen (6 Aufrufe, 2.400 Neurons je Tag) prüft unverändert der KI-Worker. */
-export const LAUF_ARTEN = Object.freeze(["korrektur", "formatprobe", "probe", "sicherheitspruefung", "uebersprungen", "pull_request", "unbekannt"]);
+export const LAUF_ARTEN = Object.freeze(["korrektur", "formatprobe", "zweitvergleich", "probe", "sicherheitspruefung", "uebersprungen", "pull_request", "unbekannt"]);
 export function laufArt(r) {
   if (!r || typeof r !== "object") return "unbekannt";
   if (r.event === "pull_request") return "pull_request";
@@ -135,7 +136,7 @@ export function laufArt(r) {
   const m = /^KI-Korrektur · ([a-z_]+)\b/.exec(String(r.display_title || ""));
   if (!m) return "unbekannt";
   if (m[1] === "schedule") return "korrektur";
-  return ["korrektur", "formatprobe", "probe", "sicherheitspruefung"].includes(m[1]) ? m[1] : "unbekannt";
+  return ["korrektur", "formatprobe", "zweitvergleich", "probe", "sicherheitspruefung"].includes(m[1]) ? m[1] : "unbekannt";
 }
 export function laufStatistik(runs, tag) {
   const S = Object.fromEntries(LAUF_ARTEN.map((a) => [a, 0]));
@@ -143,23 +144,30 @@ export function laufStatistik(runs, tag) {
   return S;
 }
 export const FORMATPROBE_JE_TAG = 2;
+export const ZWEITVERGLEICH_JE_TAG = 1; // ab 2.56: isolierter Vergleich der Zweitbewertung (eigene Grenze, ruft die KI auf)
 export async function tageslimit({ env = process.env, fetchFn = fetch, jetzt = Date.now(), grenze = GRENZEN.laeufeJeTag, art = "korrektur" } = {}) {
   const tag = new Date(jetzt).toISOString().slice(0, 10);
   const r = await gh(env, fetchFn)("GET", "/actions/workflows/ki-korrektur.yml/runs?per_page=100&created=%3E%3D" + tag);
   if (!r.ok) return { ok: false, grund: "Läufe nicht lesbar (" + r.status + ")" };
   const statistik = laufStatistik(r.j.workflow_runs || [], tag);
-  const n = art === "formatprobe" ? statistik.formatprobe : statistik.korrektur + statistik.unbekannt;
-  const g = art === "formatprobe" ? FORMATPROBE_JE_TAG : grenze;
+  const n = art === "formatprobe" ? statistik.formatprobe : art === "zweitvergleich" ? statistik.zweitvergleich : statistik.korrektur + statistik.unbekannt;
+  const g = art === "formatprobe" ? FORMATPROBE_JE_TAG : art === "zweitvergleich" ? ZWEITVERGLEICH_JE_TAG : grenze;
   return n > g ? { ok: false, grund: "Tagesgrenze erreicht (" + n + "/" + g + ")", n, statistik } : { ok: true, n, statistik };
 }
 
 /* 2. Störung bestimmen */
 export async function stoerungHolen({ env = process.env, fetchFn = fetch, oidc = githubOidc(AGENT_AUD, { env, fetchFn }) } = {}) {
   if (env.KK_UEBUNG && env.KK_UEBUNG !== "keine") {
-    if (env.KK_QUELLE === "agent") return { ok: false, grund: "Übung nur mit quelle=eingabe" };
+    if (env.KK_QUELLE === "agent" || env.KK_QUELLE === "auftrag") return { ok: false, grund: "Übung nur mit quelle=eingabe" };
     const U = uebungLaden(env.KK_UEBUNG);
     if (!U.ok) return { ok: false, grund: U.grund };
     return { ok: true, quelle: "uebung", uebung: U.name, stoerung: { id: "uebung-" + U.name + "-" + String(env.GITHUB_RUN_ID || "0").slice(-8), ...U.stoerung } };
+  }
+  // ab 2.56: Entwicklungsauftrag aus der App (Text unverändert in die Eingabe „auftrag“ kopiert) – gestartet nur von Hand
+  if (env.KK_QUELLE === "auftrag") {
+    const P = auftragPruefen(env.KK_AUFTRAG || "");
+    if (!P.ok) return { ok: false, grund: P.grund };
+    return { ok: true, quelle: "auftrag", auftragDaten: P.auftrag, abnahme: auftragAbnahme(P.auftrag), stoerung: auftragStoerung(P.auftrag, env.GITHUB_RUN_ID || "0") };
   }
   if (env.KK_QUELLE !== "agent") {
     const id = String(env.KK_FEHLERKENNUNG || "").toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/^-+|-+$/g, "").slice(0, 24);
@@ -238,8 +246,12 @@ export async function abgeben({ bericht, env = process.env, fetchFn = fetch, git
     A.vergleich = "https://github.com/" + env.GITHUB_REPOSITORY + "/compare/main..." + z;
     const ueb = uebung && !uebung.keine;
     const verb = ueb && uebung.art === "verbesserung";
-    const titel = (ueb ? "ÜBUNG – NICHT ZUSAMMENFÜHREN – " : "") + (verb ? "KI-Verbesserung (Entwurf): " : "KI-Korrektur (Entwurf): ") + schwaerzen(String(bericht.ursache || bericht.stoerung.fehlerkennung)).text.slice(0, 70);
-    const vorspann = verb
+    const auf = !ueb && bericht.stoerung && /^auftrag-/.test(String(bericht.stoerung.id || ""));
+    const titel = (ueb ? "ÜBUNG – NICHT ZUSAMMENFÜHREN – " : "") + (verb || (auf && bericht.stoerung.art === "verbesserung") ? "KI-Verbesserung (Entwurf): " : auf ? "KI-Entwicklungsauftrag (Entwurf): " : "KI-Korrektur (Entwurf): ") + schwaerzen(String(bericht.ursache || bericht.stoerung.fehlerkennung)).text.slice(0, 70);
+    const ohneAbnahme = auf && !(bericht.abnahme || []).length;
+    const vorspann = auf
+      ? "> **Entwicklungsauftrag aus der App (" + String(bericht.stoerung.fehlerkennung).slice(0, 60) + "):** Anforderung und Abnahmekriterien standen vor der Entwicklung fest; die Änderung stammt vom eigenen KI-Worker. " + (ohneAbnahme ? "**Ohne unabhängige Abnahmefälle – geprüft nur mit dem eigenen Regressionstest der KI und allen bestehenden Tests; kein vollständiger Nachweis.** " : "Die unabhängigen Abnahmefälle waren für die KI unsichtbar und unveränderbar. ") + "Zusammenführen nur durch den Gründer.\n\n"
+      : verb
       ? "> **Übung (" + uebung.name + ", funktionale Verbesserung):** Einziger Commit ist die Änderung des eigenen KI-Workers am unveränderten Stand von main – ohne Vorgabe der Lösung. Anforderung und unabhängiger Abnahmetest standen vor der Entwicklung fest; der Abnahmetest war für die KI unsichtbar und unveränderbar. Dieser Pull Request dient nur der Auswertung und wird **nicht zusammengeführt**.\n\n"
       : ueb
         ? "> **Übung (" + uebung.name + "):** Der erste Commit spielt einen künstlichen Fehler ein, der zweite ist die Korrektur des eigenen KI-Workers – ohne Vorgabe der Lösung. Dieser Pull Request dient nur der Auswertung und wird **nicht zusammengeführt**.\n\n"
@@ -266,6 +278,8 @@ export async function abgeben({ bericht, env = process.env, fetchFn = fetch, git
             id: auftrag,
             stoerung: bericht.stoerung ? bericht.stoerung.id : null,
             ergebnis: bericht.ergebnis,
+            // ab 2.56: Kennung des Entwicklungsauftrags (Verbesserungspotenzial der App) – nur bei quelle=auftrag
+            kennung: bericht.stoerung && /^auftrag-/.test(String(bericht.stoerung.id || "")) ? String(bericht.stoerung.fehlerkennung || "").slice(0, 80) : null,
             kiAufrufe: bericht.kiAufrufe || 0,
             neurons: bericht.neurons || 0,
             dauerSek: bericht.dauerSek || 0,
@@ -305,7 +319,7 @@ if (istCli) {
   const out = (k, v) => env.GITHUB_OUTPUT && appendFileSync(env.GITHUB_OUTPUT, k + "=" + v + "\n");
   const env = process.env;
   if (schritt === "tageslimit") {
-    const r = await tageslimit({ art: process.argv[3] === "formatprobe" ? "formatprobe" : "korrektur" });
+    const r = await tageslimit({ art: ["formatprobe", "zweitvergleich"].includes(process.argv[3]) ? process.argv[3] : "korrektur" });
     console.log(JSON.stringify(r));
     if (r.statistik && env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, "### Läufe heute (UTC) nach Art\n\n" + Object.entries(r.statistik).map(([k, v]) => "- " + k + ": " + v).join("\n") + "\n\nNur Korrekturläufe (und unbekannte) zählen auf die Grenze von " + GRENZEN.laeufeJeTag + "; Formatproben eigene Grenze " + FORMATPROBE_JE_TAG + ". KI-Aufrufe und Neurons begrenzt der KI-Worker.\n");
     process.exit(r.ok ? 0 : 1);
@@ -321,6 +335,11 @@ if (istCli) {
       process.exit(0);
     }
     writeFileSync("ki-stoerung.json", JSON.stringify(r.stoerung));
+    // ab 2.56: Abnahmefälle eines Auftrags (nur Daten) – nie Teil der KI-Anfrage; leer = keine unabhängige Abnahme
+    if (r.quelle === "auftrag") {
+      writeFileSync("ki-abnahme.json", JSON.stringify(r.abnahme));
+      console.log("Entwicklungsauftrag " + r.auftragDaten.kennung + " (" + r.auftragDaten.art + "): " + (r.abnahme.length ? r.auftragDaten.faelle.length + " Abnahmefälle (unabhängig, für die KI unsichtbar)" : "OHNE unabhängige Abnahmefälle – kein vollständiger Nachweis möglich"));
+    }
     out("weiter", "1");
     out("auftrag", String(r.auftrag || "").replace(/[^\w-]/g, "").slice(0, 60));
     console.log("Störung: " + JSON.stringify({ id: r.stoerung.id, fehlerkennung: r.stoerung.fehlerkennung, quelle: r.quelle }));
@@ -351,6 +370,25 @@ if (istCli) {
     // base64-Eingabe (Umgebungsvariable) → Datei; leere Eingabe → keine Datei
     const v = env[process.argv[3]] || "";
     if (v) writeFileSync(process.argv[4], Buffer.from(v, "base64").toString("utf8"));
+  } else if (schritt === "zweitvergleich") {
+    // ab 2.56: isolierter Vergleich der beratenden Zweitbewertung an bekannten Pull Requests (liest nur, schreibt nichts)
+    const { zweitVergleich, zweitVergleichAuswerten, zweitVergleichText } = await import("./ki-zweitbewertung.mjs");
+    const { kiCodeClient } = await import("./ki-reparatur.mjs");
+    const F = JSON.parse(readFileSync(join(UEBUNG_DIR, "zweitvergleich.json"), "utf8")).faelle.filter((f) => Number.isInteger(f.pr) && ["passt", "bedenken"].includes(f.erwartet)).slice(0, 3);
+    let status = null;
+    try {
+      const r = await fetch(env.KI_STATUS_URL, { headers: { origin: "https://vivalink-management.github.io" } });
+      const j = await r.json();
+      if (j && j.codeHeute) status = { aufrufe: Number(j.codeHeute.aufrufe), grenze: Number(j.codeHeute.grenzeAufrufe) };
+    } catch {
+      status = null; // unbekannt → es läuft nichts
+    }
+    const modell = /^@cf\/[\w.-]+\/[\w.-]+$/.test(env.KI_MODELL || "") ? env.KI_MODELL : "@cf/openai/gpt-oss-120b";
+    const R = await zweitVergleich({ faelle: F, ki: kiCodeClient({ url: env.KI_URL, oidc: githubOidc("vivalink-ki"), modell }), api: gh(env, fetch), status });
+    const A = zweitVergleichAuswerten(R);
+    const s = zweitVergleichText(R, A) + "\n\nModell: `" + modell + "` · KI-Aufrufe: " + R.filter((f) => f.ergebnis).length + " · Neurons: " + R.reduce((a, f) => a + (f.neurons || 0), 0);
+    if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, s + "\n");
+    console.log(s);
   } else if (schritt === "abgeben") {
     // Letzter Zustand: aus dem 2. Vorschlagsauftrag, sonst aus dem 1.; dazu das Testergebnis des zugehörigen Testauftrags
     const b64 = (k) => (env[k] ? Buffer.from(env[k], "base64").toString("utf8") : "");

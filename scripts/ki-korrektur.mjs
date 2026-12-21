@@ -14,6 +14,7 @@
      node scripts/ki-korrektur.mjs anwenden <vorschlag.diff> <kennung>   Zweig ki/korrektur-<kennung>, anwenden, Tests
        [--tests tests/a.spec.mjs,tests/b.spec.mjs]                       gezielte Tests (sonst nur Syntax- und Datenschutzprüfung)
 */
+import { faelleGueltig, abnahmeSpecText, ABNAHME_AUFTRAG_DATEI } from "./ki-auftrag.mjs";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdtempSync, existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -398,6 +399,11 @@ export function anwendenIn(cwd, diffText, tests = [], { testZeitMs = 12 * 60e3, 
 export const ABNAHME_QUELLE_RE = /^scripts\/ki-uebung\/(verbesserung-[0-9]{1,2})\.abnahme\.spec\.mjs$/;
 const abnahmeEintrag = (x) => {
   if (!x || typeof x.titel !== "string" || x.titel.length < 3 || x.titel.length > 160) return null;
+  // ab 2.56: Abnahmefälle eines Entwicklungsauftrags (reine Daten) – der Test wird zur Testzeit aus der festen Vorlage erzeugt
+  if (x.faelle !== undefined) {
+    const F = faelleGueltig(x.faelle);
+    return F && x.datei === ABNAHME_AUFTRAG_DATEI ? { datei: ABNAHME_AUFTRAG_DATEI, titel: x.titel, faelle: F } : null;
+  }
   if (typeof x.quelle === "string") {
     const m = ABNAHME_QUELLE_RE.exec(x.quelle);
     return m ? { datei: "tests/ki-abnahme-" + m[1] + ".spec.mjs", titel: x.titel, quelle: x.quelle } : null;
@@ -411,12 +417,18 @@ export function abnahmeTesten(cwd, abnahme, { testZeitMs = 6 * 60e3, pwConfig, e
   const dateien = [...new Set(L.map((x) => x.datei))];
   const vorher = new Map();
   for (const d of dateien) {
-    const q = (L.find((x) => x.datei === d && x.quelle) || {}).quelle || d;
-    const h = sh("git", ["show", "HEAD:" + q], { cwd });
-    if (!h.ok) return { ok: false, grund: "Abnahmetest im Ausgangsstand nicht vorhanden: " + q, zahlen: "" };
+    const fa = L.find((x) => x.datei === d && x.faelle);
+    let inhalt;
+    if (fa) inhalt = abnahmeSpecText(fa.titel, fa.faelle); // ab 2.56: aus Daten, feste Vorlage – nie aus dem Vorschlag
+    else {
+      const q = (L.find((x) => x.datei === d && x.quelle) || {}).quelle || d;
+      const h = sh("git", ["show", "HEAD:" + q], { cwd });
+      if (!h.ok) return { ok: false, grund: "Abnahmetest im Ausgangsstand nicht vorhanden: " + q, zahlen: "" };
+      inhalt = h.out;
+    }
     const f = join(cwd, d);
     vorher.set(f, existsSync(f) ? readFileSync(f) : null);
-    writeFileSync(f, h.out);
+    writeFileSync(f, inhalt);
   }
   try {
     const g = L.map((x) => reEsc(x.titel)).join("|");
