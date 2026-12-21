@@ -27,7 +27,7 @@ function cloudflare({ tokenOk = true, gesundNach = AGENT_VERSION, deployFehler =
     aufrufe.push({ url, auth: (init.headers || {}).authorization || null, origin: (init.headers || {}).origin || null, method: init.method || "GET" });
     const ok = (result) => new Response(JSON.stringify({ success: true, result }), { status: 200 });
     const no = (s) => new Response(JSON.stringify({ success: false, errors: [{ code: 10000 }] }), { status: s });
-    if (url === GESUNDHEIT_URL) return new Response(JSON.stringify({ ok: true, service: "vivalink-agent", version: aktiv === "neu" ? gesundNach : "1.15.0", notaus: false, letzterLaufMin: 3 }), { status: 200 });
+    if (url === GESUNDHEIT_URL) return new Response(JSON.stringify({ ok: true, service: "vivalink-agent", version: aktiv === "neu" ? gesundNach : "1.16.0", notaus: false, letzterLaufMin: 3 }), { status: 200 });
     const p = url.replace("https://api.cloudflare.com/client/v4", "");
     if (p.startsWith("/accounts?")) return ok([{ id: KONTO }]);
     if (p.endsWith("/tokens/verify")) return tokenOk ? ok({ status: "active", expires_on: new Date(Date.now() + 30 * 864e5).toISOString() }) : no(401);
@@ -54,8 +54,8 @@ const leise = () => {};
 const sofort = async () => {};
 const ATTRAPPE = ["agent", "test", "wert"].join("-"); // künstlicher Wert (kein echter Zugang)
 
-test("Agent-Bereitstellung: Prüfung → Rückkehrpunkt → Bindungen/Zeitplan → Hochladen → Aktivieren → Gesundheit 1.16.0; Token nur an api.cloudflare.com", async () => {
-  expect(AGENT_VERSION).toBe("1.16.0");
+test("Agent-Bereitstellung: Prüfung → Rückkehrpunkt → Bindungen/Zeitplan → Hochladen → Aktivieren → Gesundheit 1.17.0; Token nur an api.cloudflare.com", async () => {
+  expect(AGENT_VERSION).toBe("1.17.0");
   const cf = cloudflare();
   const r = await bereitstellen({ fetchFn: cf.fetchFn, run: cf.run, token: ATTRAPPE, log: leise, warten: sofort });
   expect(r.ok).toBe(true);
@@ -69,7 +69,7 @@ test("Agent-Bereitstellung: Prüfung → Rückkehrpunkt → Bindungen/Zeitplan �
     "Zeitplan unverändert",
     "Neue Version hochgeladen (noch nicht aktiv)",
     "Neue Version aktiviert",
-    "Gesundheitsprüfung (Dienst vivalink-agent, Version 1.16.0)",
+    "Gesundheitsprüfung (Dienst vivalink-agent, Version 1.17.0)",
   ]);
   expect(cf.befehle).toEqual([`versions upload -c agent-wrangler.toml --message Agent ${AGENT_VERSION} (geschützter Ablauf)`, `versions deploy ${NEU}@100% -y -c agent-wrangler.toml --message Agent ${AGENT_VERSION}`]);
   // Token nur an die Cloudflare-API, nur lesend; Gesundheitsabfrage ohne Token mit App-Herkunft
@@ -85,7 +85,7 @@ test("Agent-Bereitstellung: Prüfung → Rückkehrpunkt → Bindungen/Zeitplan �
 });
 
 test("Agent-Bereitstellung: Fehler bei Gesundheitsprüfung oder Aktivierung → automatische Rückkehr zur festgehaltenen Version", async () => {
-  const cf = cloudflare({ gesundNach: "1.15.0" }); // neue Version meldet die alte Versionsnummer
+  const cf = cloudflare({ gesundNach: "1.16.0" }); // neue Version meldet die alte Versionsnummer
   const r = await bereitstellen({ fetchFn: cf.fetchFn, run: cf.run, token: "t", log: leise, warten: sofort });
   expect(r).toMatchObject({ ok: false, rueckkehr: true, fehler: "Gesundheitsprüfung fehlgeschlagen" });
   expect(cf.befehle.at(-1)).toBe(`versions deploy ${VORHER}@100% -y -c agent-wrangler.toml --message Rückkehr nach Fehler`);
@@ -223,7 +223,7 @@ test("Rechte-Zuordnung: jeder Cloudflare-Aufruf und jeder wrangler-Befehl des Ab
   const doku = readFileSync(new URL("../docs/AGENT-BEREITSTELLUNG.md", import.meta.url), "utf8");
   const pfade = new Set(),
     befehle = new Set();
-  const varianten = [[{}, {}], [{ gesundNach: "1.15.0" }, {}], [{}, { probe: true }], [{ tokenOk: false }, {}], [{}, { accountId: KONTO }]];
+  const varianten = [[{}, {}], [{ gesundNach: "1.16.0" }, {}], [{}, { probe: true }], [{ tokenOk: false }, {}], [{}, { accountId: KONTO }]];
   for (const [opt, zusatz] of varianten) {
     const cf = cloudflare(opt);
     await bereitstellen({ fetchFn: cf.fetchFn, run: cf.run, token: "t", log: leise, warten: sofort, ...zusatz });
