@@ -92,7 +92,7 @@ const oberste = async (S, typ) => (await S.alle()).filter((a) => a.typ === typ &
 const wache = async (S, re, st) => (await S.items(st)).filter((i) => re.test(i.idem));
 
 test("1.16.0 Version und Kalenderwoche (ISO, Montag–Sonntag, Jahreswechsel)", () => {
-  expect(AGENT_VERSION).toBe("1.17.0");
+  expect(AGENT_VERSION).toBe("1.18.0");
   expect(kalenderwoche("2026-12-03")).toBe("2026-W49");
   expect(kalenderwoche("2026-12-06")).toBe("2026-W49"); // Sonntag
   expect(kalenderwoche("2026-12-07")).toBe("2026-W50"); // Montag
@@ -419,13 +419,27 @@ test("1.16.0 Sicherheit: keine Titel oder Texte aus der App, kein Ortsname, nur 
   }
   // keine Aktion mit Außenwirkung irgendwo im Eingang
   for (const i of await S.items(["offen", "freigegeben", "erledigt"])) if (i.action) expect(istVerboten(i.action.type)).toBe(false);
-  const vb = (await S.call("auftraege", {}, { now: T0 + 2 * H })).j.vorbericht;
+  const ue = (await S.call("auftraege", {}, { now: T0 + 2 * H })).j;
+  const vb = ue.vorbericht;
+  // ab 2.55: Arbeitsgerüste werden beim Abruf aus der aktuellen Zusammenfassung berechnet – dieselben festen Vorlagen
+  expect(ue.gerueste.meetupVorlauf.datum).toBe("2026-12-10");
+  expect(ue.gerueste.marketingRaster.termine.length).toBeGreaterThan(0);
+  expect(JSON.stringify(ue.gerueste) + JSON.stringify(ue.potenzialStand)).not.toMatch(/Musterstadt|region|€|@|https?:/);
   expect(JSON.stringify(vb)).not.toMatch(/Musterstadt|region/);
   // nur erlaubte Felder im Vorbericht
   // ab 2.54 zusätzlich „technik“ (nur eigene Zähler des Agenten) und „grenzen“ (feste Texte) – beide ohne Daten der App
-  expect(Object.keys(vb).sort()).toEqual(["aktualitaet", "aussagen", "eingabe", "erstellt", "fristen", "grenzen", "hinweis", "marketing", "massnahmen", "meetup", "phase", "tag", "technik", "tempo", "trend", "v", "vorwocheGleich", "woche", "zfErstellt", "zustand"]);
-  expect(Object.keys(vb.technik).sort()).toEqual(["messungTag", "verbesserungen"]);
+  // ab 2.55 (Agent 1.18.0) zusätzlich „gerueste“ (feste Vorlagen mit Daten, Kategorien und Zahlen) und technik.stand
+  // (nur Kennungen und Kalenderwochen) – ohne Titel, Texte oder Ortsnamen der App
+  expect(Object.keys(vb).sort()).toEqual(["aktualitaet", "aussagen", "eingabe", "erstellt", "fristen", "gerueste", "grenzen", "hinweis", "marketing", "massnahmen", "meetup", "phase", "tag", "technik", "tempo", "trend", "v", "vorwocheGleich", "woche", "zfErstellt", "zustand"]);
+  expect(Object.keys(vb.technik).sort()).toEqual(["messungTag", "stand", "verbesserungen"]);
   for (const v of vb.technik.verbesserungen) expect(Object.keys(v).sort()).toEqual(["aufwand", "beleg", "id", "nutzen", "t"]);
+  for (const [id, x] of Object.entries(vb.technik.stand)) {
+    expect(id).toMatch(/^[a-z_]+$/);
+    for (const k of Object.keys(x)) expect(["stufe", "seit", "wochen", "woche", "wieder", "nichtMehrWochen"]).toContain(k);
+  }
+  expect(Object.keys(vb.gerueste).sort()).toEqual(["hinweis", "marketingRaster", "meetupVorlauf", "pruefTermine", "tag"]);
+  for (const x of vb.gerueste.pruefTermine) expect(Object.keys(x).sort()).toEqual(["am", "art", "was"]);
+  expect(JSON.stringify(vb.gerueste)).not.toMatch(/Musterstadt|region|€|@|https?:/);
   // kein Schutz-Eintrag „Untersagte Aktion“ – der Agent versucht nichts Verbotenes
   const log = (await S.call("protokoll", { seit: 0, max: 500 }, { now: T0 + 2 * H })).j.eintraege;
   expect(log.filter((e) => e.art === "schutz" && /Untersagt/.test(e.was || ""))).toEqual([]);

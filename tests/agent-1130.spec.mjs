@@ -124,7 +124,7 @@ const ablauf = (S, was, tok, body = {}, now = T0) => handleAgent({ method: "POST
 const STOERUNG = { id: "sync-merge-1", fehlerkennung: "sync_konflikt", komponente: "sync", version: "2.48.0", titel: "Konflikt bleibt", beschreibung: "Fehler bei kunde" + "@" + "firma.de, token=abcdefgh1234" };
 
 test("1.13.0 Version, neue Schalter standardmäßig aus; nur gesetzt, wenn eingeschaltet (Rückweg 1.12.0 unverändert); Protokoll nennt die Freigabe", async () => {
-  expect(AGENT_VERSION).toBe("1.17.0");
+  expect(AGENT_VERSION).toBe("1.18.0");
   const S = await setup({ text: KI_JSON, jwk: JWK });
   const g = await S.call("einstellungen");
   expect(g.j.einstellungen.korrekturAktiv).toBeUndefined();
