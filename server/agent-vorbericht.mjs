@@ -19,6 +19,7 @@
      Jeder Hinweis erledigt sich selbst, sobald die Ursache nicht mehr in der Zusammenfassung steht. Bei fehlender oder
      veralteter Zusammenfassung wird nichts angelegt und nichts geschlossen (Zustand unbekannt). */
 import { pruefsumme } from "./zusammenfassung.mjs";
+import { messungLesen } from "./agent-messung.mjs";
 
 export const VORBERICHT = Object.freeze({
   version: 1,
@@ -147,6 +148,35 @@ export function wochenVorbericht(z, heute, now = Date.now()) {
   };
 }
 
+/* ab 2.54 (Agent-Code; Bereitstellung nur nach Freigabe des Gründers): Was der Agent bei ausgeschalteten Geräten NICHT
+   kann – ehrlich und fest, weil die Daten Ende-zu-Ende verschlüsselt sind und der Server keinen Schlüssel hat. Wird mit
+   jedem Vorbericht ausgeliefert, damit die App nie mehr verspricht, als technisch möglich ist. */
+export const GERAET_AUS_GRENZEN = Object.freeze([
+  "Keine Titel, Texte oder Beträge: Aufgaben, Gedächtnis, Entwürfe und Finanzen sind verschlüsselt – der Agent sieht nur Kategorien, Zahlen und Daten der freigegebenen Zusammenfassung.",
+  "Keine Gedächtnispflege: Dubletten, Widersprüche und veraltete Einträge erkennt und bereitet nur die App auf dem Gerät vor.",
+  "Keine Entwurfsüberarbeitung: Instagram-Entwürfe und Vorlagen entstehen bzw. ändern sich nur in der App.",
+  "Keine Wirkungsbewertung einzelner Maßnahmen: Der Agent kennt nur die Anzahlen (wirksam, unwirksam, ohne Bewertung).",
+  "Keine Änderung an Fristen, Aufgaben oder Entscheidungen: Der Agent legt nur Hinweise im Eingang an; umgesetzt wird in der App.",
+]);
+
+/* ab 2.54: Eigene technische Verbesserungspotenziale des Agenten – nur aus seinen eigenen Zählern der Messung (echt; Routine
+   und Simulation zählen nicht), keine Unternehmensdaten. Reine Berechnung, feste Regeln, jede Aussage mit Beleg. Leere
+   Liste, wenn nichts auffällt oder die Messung fehlt – fehlende Daten sind kein Befund. */
+export function agentVerbesserungen(m) {
+  const V = [];
+  const e = (m && m.laeuft && m.echt) || null;
+  if (!e) return V;
+  const v = (id, t, beleg, nutzen, aufwand) => V.push({ id, t, beleg, nutzen, aufwand });
+  const ki = (e.kiAnalysenOk || 0) + (e.kiAnalysenFehl || 0);
+  if (ki >= 3 && e.kiAnalysenFehl > e.kiAnalysenOk) v("ki_fehlerquote", "KI-Analysen scheitern überwiegend – verbrauchtes Kontingent ohne Ergebnis", e.kiAnalysenFehl + " von " + ki + " fehlgeschlagen" + (Object.keys(e.kiFehlerKlassen || {}).length ? " (" + Object.entries(e.kiFehlerKlassen).map(([k, n]) => k + " " + n).join(", ") + ")" : ""), 4, 2);
+  for (const [grund, n] of Object.entries(e.claudeGruende || {})) if (n >= 2) v("claude_" + grund, "Fehlende eigene Fähigkeit: wiederholt an Claude übergeben (" + grund.replace(/_/g, " ") + ")", n + "× im Messzeitraum", 4, 3);
+  if ((e.korrekturenFehlgeschlagen || 0) >= 2) v("korrektur_fehl", "Eigene Codekorrekturen scheitern wiederholt", e.korrekturenFehlgeschlagen + " gescheitert, " + (e.korrekturenVorbereitet || 0) + " vorbereitet", 5, 4);
+  const unwirksam = (e.serverReparaturen || 0) - (e.serverReparaturenWirksam || 0);
+  if (unwirksam >= 2) v("reparatur_ohne_wirkung", "Serverseitige Reparaturen ohne belegte Wirkung", unwirksam + " von " + e.serverReparaturen + " ohne Wirkung", 3, 2);
+  if ((e.eingriffe || 0) >= 3) v("eingriffe", "Häufige Eingriffe des Gründers – prüfen, welche vermeidbar sind", e.eingriffe + " Eingriffe im Messzeitraum", 4, 2);
+  return V;
+}
+
 /* Vorbericht höchstens einmal je Kalenderwoche neu speichern. Ändert sich die Eingabe innerhalb der Woche, wird das nur
    vermerkt (neuereEingabe), nicht neu geschrieben. Ohne aktuelle Zusammenfassung: nichts. */
 export async function vorberichtLauf(c, st) {
@@ -161,6 +191,10 @@ export async function vorberichtLauf(c, st) {
   const B = wochenVorbericht(st.zf, st.heute, c.now);
   B.zustand = woche + ":" + eingabe;
   B.vorwocheGleich = !!(alt && alt.eingabe === eingabe); // gleiche Eingabe wie in der Vorwoche → keine neue Information der App
+  // ab 2.54: technischer Eigenstand (eigene Zähler, keine Unternehmensdaten) und die festen Grenzen bei ausgeschalteten Geräten
+  const mess = await messungLesen(c).catch(() => null);
+  B.technik = { verbesserungen: agentVerbesserungen(mess), messungTag: mess && mess.laeuft ? mess.tag : null };
+  B.grenzen = GERAET_AUS_GRENZEN;
   await c.store.putMeta(VORBERICHT.schluessel, B, c.now + VORBERICHT.aufbewahrungMs);
   if (c.protokoll) await c.protokoll({ art: "vorbericht", was: "Wochen-Vorbericht erstellt", grund: B.zustand });
   return { neu: true, zustand: B.zustand, aussagen: B.aussagen.length };

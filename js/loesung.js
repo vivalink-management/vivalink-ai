@@ -226,6 +226,30 @@ function lsgVorbereitet(f, T = S) {
         }, 0),
     };
   }
+  if (f.id === "g-dup" && typeof memZusammenfuehren === "function") {
+    // ab 2.54: Dubletten zusammenführen – vollständig vorbereitet, keine Kategorie-Freigabe (immer ein Tipp des Gründers)
+    const D = memZusammenfuehren(T);
+    const B = D.filter((d) => d.bereit);
+    if (!B.length) return D.length ? { fehlt: D.slice(0, 2).map((d) => d.grund).join(" · ") } : null;
+    return {
+      t: B.slice(0, 3).map((d) => `„${d.bleibt.title}“ bleibt${d.neu.length ? " und übernimmt " + pl(d.neu.length, "Satz", "Sätze") : ""}, „${d.weg.title}“ wird als ersetzt markiert`).join(" · ") + ". Nichts wird gelöscht; der ersetzte Eintrag bleibt im Verlauf.",
+      label: "Dubletten zusammenführen",
+      apply: (T2) =>
+        B.reduce((k, d) => {
+          const N = (T2.memory || []).find((y) => y.id === d.bleibt.id),
+            O = (T2.memory || []).find((y) => y.id === d.weg.id);
+          if (!N || !O || O.active === false || N.active === false || O.deleted || N.deleted) return k;
+          if (d.neu.length) N.text = d.text;
+          O.active = false;
+          O.supersededBy = N.id;
+          N.supersedes = N.supersedes || O.id;
+          N.changeReason = "Zusammengeführt mit „" + O.title + "“ (Dublette, von dir übernommen)";
+          touch(O);
+          touch(N);
+          return k + 1;
+        }, 0),
+    };
+  }
   if (/^kx-/.test(f.id) && typeof kxVorbereitet === "function") return kxVorbereitet(f, T);
   if (f.id === "ig-alt" && T.studio) {
     const A = T.studio.posts.filter((p) => !p.deleted && !p.demo && p.status === "entwurf" && p.date && p.date < t);
@@ -464,8 +488,10 @@ function lernstand(T = S, now = Date.now()) {
     neunzig = now - 90 * 864e5;
   const umgesetzt = tasks.filter((x) => x.done && (x.doneAt || 0) >= neunzig).length;
   const offen = tasks.filter((x) => !x.done).length;
-  const spaeter = Object.values(sg).filter((s) => s && s.mode === "later" && s.until > t).length;
-  const nicht = Object.values(sg).filter((s) => s && s.mode === "nope").length;
+  // ab 2.54: nur Rückmeldungen des Gründers – interne Merker (lrn_ Lernnotiz, pb_ Bearbeitungsstand) sind keine Rückmeldung
+  const R0 = Object.entries(sg).filter(([k, s]) => s && !lernInternerMerker(k)).map(([, s]) => s);
+  const spaeter = R0.filter((s) => s.mode === "later" && s.until > t).length;
+  const nicht = R0.filter((s) => s.mode === "nope").length;
   const ms = (T.tasks || []).filter((x) => !x.deleted && x.measure && x.measure.outcome);
   const mz = (o) => ms.filter((x) => x.measure.outcome === o).length;
   const F = typeof findings === "function" ? findings() : [];
@@ -505,6 +531,7 @@ ${(() => {
     const E = lernErkenntnisse(T);
     return h("Erkenntnisse") + (E.length ? `<ul class="austl">${E.map((e) => `<li>${esc(e.t)}</li>`).join("")}</ul>` : '<div class="mut">Noch keine belastbaren Erkenntnisse – sie entstehen aus deinen Rückmeldungen und den Ergebnissen übernommener Lösungen.</div>');
   })()}
+${typeof lernBuchHtml === "function" ? lernBuchHtml(T) : ""}
 <div class="mut" style="margin-top:6px">Kein Modelltraining: Das kostenlose Sprachmodell bleibt unverändert. Gelernt wird über gespeicherte Rückmeldungen, Ergebnisse und Rangfolge – nachvollziehbar und synchronisiert.</div>
 <div class="mut" style="margin-top:6px"><b>So wirkt das Gelernte:</b> Mehrfach Zurückgestelltes rückt nach hinten und gilt nicht mehr als dringend; Abgelehntes kommt nur zurück, wenn es dringender wird; was nach einer Lösung wiederkommt, rückt nach vorn (Ursache tiefer); frühere Wirkung ähnlicher Maßnahmen verschiebt den Rang leicht – bei Einzelfällen nur als Hinweis. Jede Empfehlung zeigt unter „Gelernt“, was davon zutrifft.</div></div>`;
 }
@@ -516,6 +543,8 @@ ${(() => {
    Unterschieden werden Ausführung (übernommen), Ergebnis (Hinweis verschwunden) und Wirksamkeit (Hinweis bleibt weg;
    tritt er nach über einem Tag erneut auf, gilt die Lösung als nicht dauerhaft wirksam). Abgelehnt heißt nicht „falsch“:
    Ein abgelehnter Hinweis kommt nur zurück, wenn er dringender wird, und wird dann ausdrücklich so gekennzeichnet. */
+/* ab 2.54: interne Merker der App in S.suggest (keine Rückmeldung des Gründers): Lernnotiz und Bearbeitungsstand */
+const lernInternerMerker = (k) => /^(lrn_|pb_)/.test(String(k));
 const LERN_KEY = (fid) => "lrn_" + String(fid).replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 70);
 function lernNotiz(fid, sev, T = S) {
   T.suggest = T.suggest || {};
@@ -575,9 +604,10 @@ function lernErkenntnisse(T = S, now = Date.now()) {
   if (dauer) E.push({ k: "hilfreich", t: pl(dauer, "vorbereitete Lösung hat", "vorbereitete Lösungen haben") + " dauerhaft gewirkt (über 7 Tage nicht wieder aufgetreten) – solche Lösungen bereitet die App weiter vor." });
   const rf = F.filter((f) => f.rueckfall);
   if (rf.length) E.push({ k: "wiederkehrend", t: "Wiederkehrend trotz Lösung: " + rf.slice(0, 3).map((f) => "„" + str(f.title, 50) + "“").join(", ") + " – die Ursache liegt tiefer; diese Hinweise rücken nach vorn." });
-  const nope = Object.entries(sg).filter(([k, v]) => !/^lrn_/.test(k) && v && v.mode === "nope");
+  const nope = Object.entries(sg).filter(([k, v]) => !lernInternerMerker(k) && v && v.mode === "nope");
   if (nope.length) E.push({ k: "unnoetig", t: pl(nope.length, "Hinweis hast du", "Hinweise hast du") + " als „nicht relevant“ markiert" + (nope.map(([k]) => name(k)).filter(Boolean).length ? " (z. B. " + nope.map(([k]) => name(k)).filter(Boolean).slice(0, 2).join(", ") + ")" : "") + " – sie erscheinen nur wieder, wenn sie dringender werden." });
-  const zur = Object.entries(sg).filter(([k, v]) => !/^lrn_/.test(k) && v && v.mode === "later" && (v.n || 1) >= 2);
+  // ab 2.54: „Wochen ohne Fortschritt“ (pb_) ist kein Zurückstellen durch den Gründer – vorher fälschlich mitgezählt
+  const zur = Object.entries(sg).filter(([k, v]) => !lernInternerMerker(k) && v && v.mode === "later" && (v.n || 1) >= 2);
   if (zur.length) E.push({ k: "prioritaet", t: pl(zur.length, "Hinweis wurde", "Hinweise wurden") + " mehrfach zurückgestellt – ihre Priorität ist gesenkt (die App hatte sie zu hoch eingeschätzt)." });
   const ms = (T.tasks || []).filter((x) => !x.deleted && x.measure && x.measure.outcome);
   const nw = ms.filter((x) => x.measure.outcome === "nicht-wirksam");
@@ -611,5 +641,5 @@ function lernBilanz(T = S, now = Date.now()) {
   const R = Object.entries(sg).filter(([k, v]) => /^lrn_/.test(k) && v);
   const F = typeof findings === "function" && T === S ? findings() : [];
   const rueck = F.filter((f) => f.rueckfall).length;
-  return { uebernommen: R.reduce((n, [, v]) => n + (v.n || 1), 0), erledigt: R.filter(([, v]) => v.sev === 2).length, teilweise: R.filter(([, v]) => v.sev === 1).length, rueckfall: rueck, dauerhaft: R.filter(([k, v]) => v.sev === 2 && now - (v.at || 0) > 7 * 864e5 && !F.some((f) => LERN_KEY(f.id) === k)).length, wiederholtZurueck: Object.entries(sg).filter(([k, v]) => !/^lrn_/.test(k) && v && v.mode === "later" && (v.n || 1) >= 2).length };
+  return { uebernommen: R.reduce((n, [, v]) => n + (v.n || 1), 0), erledigt: R.filter(([, v]) => v.sev === 2).length, teilweise: R.filter(([, v]) => v.sev === 1).length, rueckfall: rueck, dauerhaft: R.filter(([k, v]) => v.sev === 2 && now - (v.at || 0) > 7 * 864e5 && !F.some((f) => LERN_KEY(f.id) === k)).length, wiederholtZurueck: Object.entries(sg).filter(([k, v]) => !lernInternerMerker(k) && v && v.mode === "later" && (v.n || 1) >= 2).length };
 }
