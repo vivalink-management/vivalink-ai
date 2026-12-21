@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { anwendenIn, pruefeVorschlag } from "../scripts/ki-korrektur.mjs";
 import { testAuswerten } from "../scripts/ki-reparatur.mjs";
-import { fehlschlagGrund, testDateienPruefen, diagnoseFuer, bezugPruefen, DIAGNOSE } from "../scripts/ki-testpruefung.mjs";
+import { fehlschlagGrund, testDateienPruefen, diagnoseFuer, bezugPruefen, DIAGNOSE, fehlgeschlageneTests } from "../scripts/ki-testpruefung.mjs";
 import { erfahrungPruefen, erfahrungLaden, uebungsMerkmale, laeufeAuswerten, modellEmpfehlung } from "../scripts/ki-erfahrung.mjs";
 import { kiAnfrage } from "../scripts/ki-analyse.mjs";
 
@@ -138,6 +138,11 @@ test("2.54 Falsche Lösung, deren eigener Test nur einen Teil prüft, scheitert 
   expect(r.ok).toBe(false);
   expect(schritt(r, /^Neue Regressionstests bestehen mit Korrektur/)[1]).toBe(false);
   expect(diagnoseFuer(schritt(r, /^Neue Regressionstests/)).kategorie).toBe("test_mit_korrektur");
+  // ab 2.54: der Testschritt nennt den fehlgeschlagenen Test mit Titel (nicht nur die Datei) – für Diagnose und Laufbericht
+  expect(schritt(r, /^Tests /)[1]).toBe(false);
+  expect(schritt(r, /^Tests /)[2]).toContain("fehlgeschlagen: tests/ki-probe-regression.spec.mjs › ki-probe-regression Lastschrift");
+  // keine Steuerzeichen (Farben, Cursorbewegung) in Schrittangaben
+  expect(r.schritte.filter((x) => /\x1b/.test(String(x[2])))).toEqual([]);
 });
 
 test("2.54 Vertrauenswürdige Auswertung: Codeänderung ohne Testprüfung/Gegentest/Regressionstest gilt nie als Erfolg", async () => {
@@ -162,6 +167,8 @@ test("2.54 Vertrauenswürdige Auswertung: Codeänderung ohne Testprüfung/Gegent
   // gescheiterter Versuch bekommt Kategorie + allgemeinen Hinweis für die Überarbeitung
   const falsch = testAuswerten(basis(), { nr: 1, ok: false, schritte: [["Gegentest: neuer Regressionstest scheitert ohne Korrektur", false, "neuer Test scheitert ohne Korrektur aus einem falschen Grund (technisch: TypeError)"]], tests: [], ausgabe: "TypeError" });
   expect(falsch.vorher.kategorie).toBe("test_falscher_grund");
+  // der Laufbericht nennt den Grund mit Einzelheiten (vorher nur den Schrittnamen)
+  expect(falsch.versuche[0].grund).toContain("aus einem falschen Grund (technisch: TypeError)");
   expect(falsch.vorher.hinweis).toBe(DIAGNOSE.test_falscher_grund);
   const m = kiAnfrage({ fehlerkennung: "x", titel: "t" }, [{ datei: "js/a.js", gruende: ["g"] }], { teile: [] }, [], falsch.vorher, null);
   expect(m[1].content).toContain("Diagnose (test_falscher_grund)");
@@ -220,4 +227,42 @@ test("2.54 Grund des Scheiterns: farbige Playwright-Ausgabe wird richtig gelesen
   const farbig = "Error: \x1b[2mexpect(\x1b[22m\x1b[31mreceived\x1b[39m\x1b[2m).\x1b[22mtoBe\x1b[2m(\x1b[22m\x1b[32mexpected\x1b[39m\x1b[2m)\x1b[22m\n\nExpected: \x1b[32m\"ausgabe\"\x1b[39m\nReceived: \x1b[31m\"einnahme\"\x1b[39m";
   expect(fehlschlagGrund(farbig).fachlich).toBe(true);
   expect(fehlschlagGrund("\x1b[31mTypeError\x1b[39m: Cannot read properties of undefined").fachlich).toBe(false);
+});
+
+test("2.54 Titel fehlgeschlagener Tests: aus farbiger Ausgabe, ohne Doppelungen, begrenzt; bestandene Läufe ohne Titel", () => {
+  const out = "\x1b[31m  1) [chromium-iphone] › tests/kpi-v2.spec.mjs:120:3 › Parallelbetrieb: Tage ─────\x1b[39m\n\n    Error: x\n" +
+    "  2) [node] › a.spec.mjs:5:1 › probe b \n  3) [chromium-iphone] › tests/kpi-v2.spec.mjs:120:3 › Parallelbetrieb: Tage ─────\n";
+  expect(fehlgeschlageneTests(out)).toEqual(["tests/kpi-v2.spec.mjs › Parallelbetrieb: Tage", "tests/a.spec.mjs › probe b"]);
+  expect(fehlgeschlageneTests("  9 passed (3.1s)")).toEqual([]);
+  // Zeilenreporter mit Farbe: Cursorbewegung vor der Zeile (ESC[1A ESC[2K)
+  expect(fehlgeschlageneTests("\x1b[1A\x1b[2K  1) [node] \x1b[90m›\x1b[39m tests/x.spec.mjs:3:1 › probe c ───")).toEqual(["tests/x.spec.mjs › probe c"]);
+  expect(fehlschlagGrund("\x1b[1A\x1b[2KError: expect(received).toBe(expected)\nExpected: 1\nReceived: 2").fachlich).toBe(true);
+  const viele = Array.from({ length: 9 }, (_, i) => "  " + (i + 1) + ") [node] › tests/a.spec.mjs:" + (i + 1) + ":1 › probe " + i).join("\n");
+  expect(fehlgeschlageneTests(viele)).toHaveLength(5);
+});
+
+test("2.54 Übung fehler-6 (echter, behobener Chatfehler nachgestellt): nur Symptom, keine Lösung, kein verräterischer Kommentar", async () => {
+  const { uebungLaden } = await import("../scripts/ki-korrektur-ablauf.mjs");
+  const { abnahmeLaden } = await import("../scripts/ki-reparatur.mjs");
+  const { analysieren } = await import("../scripts/ki-analyse.mjs");
+  const U = uebungLaden("fehler-6");
+  expect(U).toMatchObject({ ok: true, datei: "js/assistant.js" });
+  expect(abnahmeLaden("fehler-6")).toEqual([{ datei: "tests/chat-woche-253.spec.mjs", titel: "Chat-Werkzeug Aufgaben: diese und nächste Woche fällig werden genannt, Überfälliges getrennt" }]);
+  // Der Patch stellt den Fehler her und entfernt den Korrekturkommentar – im Übungscode steht kein Hinweis auf die Lösung
+  const plus = U.patch.split("\n").filter((z) => /^\+[^+]/.test(z)).join("\n");
+  expect(plus).not.toMatch(/Korrektur|Claude|NaN|Zeichenkette/);
+  // geänderte Code-Bezeichner (ohne Kommentarzeilen) stehen nicht in der Beschreibung
+  const code = (z) => z.filter((l) => !/^[-+]\s*\/\//.test(l));
+  const zeilen = code(U.patch.split("\n"));
+  const woerter = (z) => new Set(z.join(" ").match(/[A-Za-z_]\w{1,}/g) || []);
+  const minus = woerter(zeilen.filter((z) => /^-[^-]/.test(z)));
+  const plusW = woerter(zeilen.filter((z) => /^\+[^+]/.test(z)));
+  const geaendert = [...minus].filter((w) => !plusW.has(w)).concat([...plusW].filter((w) => !minus.has(w)));
+  expect(geaendert.length).toBeGreaterThan(0);
+  const text = Object.values(U.stoerung).join(" ");
+  for (const w of geaendert) expect(text, "verrät " + w).not.toMatch(new RegExp("\\b" + w + "\\b"));
+  expect(text).not.toMatch(/[<>]=?|===|\bfunction\b|\(\)|=>|Math|NaN|Datumsvergleich/);
+  // generische Analyse ohne Übungswissen: betroffene Datei unter den ersten drei Kandidaten (kein Zuschnitt auf die Übung)
+  const a = analysieren(root, { id: "uebung-fehler-6-1", ...U.stoerung });
+  expect(a.kandidaten.slice(0, 3).map((k) => k.datei)).toContain("js/assistant.js");
 });

@@ -31,12 +31,25 @@ const TECHNISCH = [
 const FACHLICH = /expect\((?:received|locator|page)\)\.(?:not\.)?\w+/;
 export function fehlschlagGrund(out) {
   // Farbcodes entfernen (Playwright färbt „received“/„expected“ im Erwartungskopf)
-  const t = String(out || "").replace(/\x1b\[[0-9;]*m/g, "");
+  const t = String(out || "").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
   const tech = TECHNISCH.filter(([re]) => re.test(t)).map(([, art, text]) => ({ art, text }));
   const fachlich = FACHLICH.test(t) && /Expected|Received/.test(t);
   if (tech.length) return { fachlich: false, art: tech[0].art, grund: tech.map((x) => x.text).filter((x, i, a) => a.indexOf(x) === i).join("; ") };
   if (fachlich) return { fachlich: true, art: "erwartung", grund: "fachliche Erwartung nicht erfüllt" };
   return { fachlich: false, art: "unklar", grund: "Grund des Scheiterns nicht als fachliche Erwartungsabweichung erkennbar" };
+}
+
+/* ab 2.54: Titel der fehlgeschlagenen Tests aus der Playwright-Ausgabe (Zeilenformat „  1) [projekt] › datei:zeile:spalte › titel“).
+   Nur Datei und Titel – keine Testinhalte, keine Daten. Für Diagnose und Laufbericht (vorher nur die Dateinamen). */
+export function fehlgeschlageneTests(out, max = 5) {
+  const t = String(out || "").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
+  const r = [];
+  // Pfad je nach Testverzeichnis der Konfiguration mit oder ohne „tests/“ – einheitlich mit „tests/“ ausgeben
+  for (const m of t.matchAll(/^\s*\d+\) \[[^\]]+\] › ((?:tests\/)?[^\s:›]+\.spec\.mjs):\d+:\d+ › (.+?)\s*─*\s*$/gm)) {
+    const e = (m[1].startsWith("tests/") ? m[1] : "tests/" + m[1]) + " › " + m[2].replace(/\s+(?:─+|=+)$/, "").slice(0, 120);
+    if (!r.includes(e)) r.push(e);
+  }
+  return r.slice(0, max);
 }
 
 /* ---------- 2. Statische Prüfung neuer Tests ---------- */

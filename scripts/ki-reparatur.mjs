@@ -174,7 +174,9 @@ export function testAuswerten(Z, test) {
         t.ok = false;
         t.schritte.push([was + " fehlt im Testergebnis", false, ""]);
       }
-  const grund = t.fehlt ? "Testauftrag ohne Ergebnis" : t.ok ? null : (t.schritte.find((x) => !x[1]) || ["unbekannt"])[0];
+  // ab 2.54: mit Einzelheiten des Schritts (Zahlen, Titel fehlgeschlagener Tests) – vorher nur der Schrittname
+  const rotS = t.ok ? null : t.schritte.find((x) => !x[1]) || ["unbekannt", false, ""];
+  const grund = t.fehlt ? "Testauftrag ohne Ergebnis" : t.ok ? null : rotS[0] + (rotS[2] ? ": " + String(rotS[2]).slice(0, 300) : "");
   Z.versuche.push({ nr: o.nr, ok: t.ok, klasse: t.ok ? null : t.fehlt || t.tests.some((x) => x.portBelegt) ? "modell" : "fachlich", ursache: o.ursache, wahrscheinlichkeit: o.wahrscheinlichkeit, schritte: t.schritte, tests: t.tests, risiko: o.risiko, grund });
   Z.offen = null;
   if (t.ok) {

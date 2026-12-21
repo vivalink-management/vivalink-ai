@@ -18,7 +18,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdtempSync, existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { fehlschlagGrund, testDateienPruefen } from "./ki-testpruefung.mjs";
+import { fehlschlagGrund, testDateienPruefen, fehlgeschlageneTests } from "./ki-testpruefung.mjs";
 
 export const KORREKTUR = Object.freeze({
   maxDateien: 6,
@@ -193,6 +193,8 @@ export function pruefeMitGit(cwd, datei, pruefung) {
   return { ok: !F.length, fehler: F, dateien: [...dateienGit] };
 }
 
+// ab 2.54: Steuerzeichen (Farben, Cursorbewegung) der Playwright-Ausgabe entfernen – sonst landen sie in Schrittangaben
+export const ohneSteuer = (t) => String(t || "").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
 export function sh(cmd, args, opt = {}) {
   try {
     return { ok: true, out: execFileSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 32 * 1024 * 1024, ...opt }) };
@@ -222,7 +224,7 @@ export function anwenden(datei, kennung, tests = []) {
   schritt("Datenschutzprüfung (keine Geheimnisse, keine personenbezogenen Daten)", sen.ok, sen.ok ? "" : sen.out.slice(-300));
   if (tests.length) {
     const t = sh("npx", ["playwright", "test", ...tests, "--project=node", "--project=chromium-iphone", "--reporter=line"]);
-    schritt("Tests " + tests.join(", "), t.ok, (t.out.match(/\d+ (passed|failed)[^\n]*/g) || []).join(", "));
+    schritt("Tests " + tests.join(", "), t.ok, (ohneSteuer(t.out).match(/\d+ (passed|failed)[^\n]*/g) || []).join(", "));
   }
   const ok = S.every((s) => s[1]);
   return { ok, zweig, schritte: S, hinweis: "Nichts übertragen. Übertragen und Pull Request nur durch jemanden mit Schreibrecht; Zusammenführen nur nach Freigabe des Gründers (Regelwerk main-schutz)." };
@@ -287,7 +289,7 @@ export function gegentest(cwd, diffText, regression, { testZeitMs = 6 * 60e3, pw
   try {
     const g = regression.filter((r) => dateien.includes(r.datei)).map((r) => reEsc(r.titel)).join("|");
     const t = sh("npx", ["playwright", "test", ...dateien, "-g", g, ...(pwConfig ? ["--config", pwConfig] : []), "--project=node", "--project=chromium-iphone", "--reporter=line"], { cwd, env: { ...env, PW_EIGENER_SERVER: "1" }, timeout: testZeitMs });
-    const zahlen = (t.out.match(/\d+ (passed|failed|flaky|skipped)[^\n]*/g) || []).join(", ");
+    const zahlen = (ohneSteuer(t.out).match(/\d+ (passed|failed|flaky|skipped)[^\n]*/g) || []).join(", ");
     if (!t.ok && /is already used/.test(t.out)) return { ok: false, portBelegt: true, grund: "nicht ausgeführt: Testserver-Port belegt (anderer Testlauf aktiv) – kein Urteil über den Vorschlag", zahlen };
     const gescheitert = !t.ok && /\d+ failed/.test(t.out);
     const keineTests = /No tests found/i.test(t.out);
@@ -342,7 +344,7 @@ export function anwendenIn(cwd, diffText, tests = [], { testZeitMs = 12 * 60e3, 
     const dat = [...new Set(regression.map((r) => r.datei))];
     const g = regression.map((r) => reEsc(r.titel)).join("|");
     const t = sh("npx", ["playwright", "test", ...dat, "-g", g, ...(pwConfig ? ["--config", pwConfig] : []), "--project=node", "--project=chromium-iphone", "--reporter=line"], { cwd, env: { ...env, PW_EIGENER_SERVER: "1" }, timeout: testZeitMs });
-    const zahlen = (t.out.match(/\d+ (passed|failed|flaky|skipped)[^\n]*/g) || []).join(", ");
+    const zahlen = (ohneSteuer(t.out).match(/\d+ (passed|failed|flaky|skipped)[^\n]*/g) || []).join(", ");
     const bestanden = Number((/(\d+) passed/.exec(t.out) || [])[1] || 0);
     const ok = t.ok && bestanden >= regression.length && !/\d+ (failed|flaky|skipped)/.test(t.out);
     if (!t.ok && /is already used/.test(t.out)) ergebnisse.push({ tests: dat, ok: false, zahlen, portBelegt: true });
@@ -354,9 +356,10 @@ export function anwendenIn(cwd, diffText, tests = [], { testZeitMs = 12 * 60e3, 
   if (tests.length || regression.length) tests = [...new Set([...regression.map((r) => r.datei), ...tests])].slice(0, 6);
   if (tests.length && syn.ok && sen.ok) {
     const t = sh("npx", ["playwright", "test", ...tests, ...(pwConfig ? ["--config", pwConfig] : []), "--project=node", "--project=chromium-iphone", "--reporter=line"], { cwd, env: { ...env, PW_EIGENER_SERVER: "1" }, timeout: testZeitMs });
-    const zahlen = (t.out.match(/\d+ (passed|failed|flaky|skipped)[^\n]*/g) || []).join(", ");
+    const zahlen = (ohneSteuer(t.out).match(/\d+ (passed|failed|flaky|skipped)[^\n]*/g) || []).join(", ");
     const portBelegt = !t.ok && /is already used/.test(t.out);
-    schritt("Tests " + tests.join(", "), t.ok, zahlen || (portBelegt ? "nicht ausgeführt: Testserver-Port belegt (anderer Testlauf aktiv) – kein Urteil über den Vorschlag" : t.ok ? "bestanden" : "fehlgeschlagen oder Zeitgrenze"));
+    const rot = t.ok ? [] : fehlgeschlageneTests(t.out);
+    schritt("Tests " + tests.join(", "), t.ok, (zahlen || (portBelegt ? "nicht ausgeführt: Testserver-Port belegt (anderer Testlauf aktiv) – kein Urteil über den Vorschlag" : t.ok ? "bestanden" : "fehlgeschlagen oder Zeitgrenze")) + (rot.length ? " – fehlgeschlagen: " + rot.join("; ") : ""));
     ergebnisse.push({ tests, ok: t.ok, zahlen, ...(portBelegt ? { portBelegt: true } : {}) });
     if (!t.ok) ausgabe += testAusgabeKern(t.out);
   }
@@ -390,7 +393,7 @@ export function abnahmeTesten(cwd, abnahme, { testZeitMs = 6 * 60e3, pwConfig, e
   try {
     const g = L.map((x) => reEsc(x.titel)).join("|");
     const t = sh("npx", ["playwright", "test", ...dateien, "-g", g, ...(pwConfig ? ["--config", pwConfig] : []), "--project=node", "--project=chromium-iphone", "--reporter=line"], { cwd, env: { ...env, PW_EIGENER_SERVER: "1" }, timeout: testZeitMs });
-    const zahlen = (t.out.match(/\d+ (passed|failed|flaky|skipped)[^\n]*/g) || []).join(", ");
+    const zahlen = (ohneSteuer(t.out).match(/\d+ (passed|failed|flaky|skipped)[^\n]*/g) || []).join(", ");
     if (!t.ok && /is already used/.test(t.out)) return { ok: false, portBelegt: true, grund: "nicht ausgeführt: Testserver-Port belegt", zahlen, out: "" };
     const lief = /\d+ passed/.test(t.out);
     const ok = t.ok && lief && !/\d+ (failed|flaky)/.test(t.out);
