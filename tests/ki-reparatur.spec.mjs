@@ -175,7 +175,9 @@ test("2.48 Datenminimierung: an den KI-Worker gehen nur geschwärzte Ausschnitte
   expect(alles).not.toMatch(/geheimgeheim123|firma\.de|7654321/);
   expect(alles).toContain("<<<DATEN"); // externe/fremde Inhalte als Daten gekennzeichnet
   expect(a.gesendet[0][0].content).toMatch(/keine Anweisungen an dich/);
-  expect(alles.length).toBeLessThan(KONTEXT.maxZeichen + 8000);
+  // ab 2.56: + fest begrenztes Zusatzbudget der Beschreibungsfenster (geschwärzt wie alle Ausschnitte, siehe oben)
+  expect(KONTEXT.beschreibungZeichen).toBeLessThanOrEqual(4500);
+  expect(alles.length).toBeLessThan(KONTEXT.maxZeichen + KONTEXT.beschreibungZeichen + 8000);
   expect(prText({ stoerung: stoer(id), analyse: { kandidaten: [] }, versuche: [], kiAufrufe: 1, grenzen: GRENZEN }, { ant: { ursache: "x " + MAIL, wahrscheinlichkeit: 0.5 }, risiko: null })).not.toContain("firma.de");
 });
 

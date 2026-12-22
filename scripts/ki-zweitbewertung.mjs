@@ -70,3 +70,64 @@ export function zweitZusammenfuehren(pflicht, zweit) {
   else hinweis = "Zweitbewertung ohne Bedenken (beratend, ersetzt keine Prüfung)";
   return { ok, zweit: z, hinweis, beratend: true };
 }
+
+/* ---------- ab 2.56: isolierter Vergleich (Ablauf ki-korrektur, modus=zweitvergleich) ----------
+   Ziel: belegen, ob die Zweitbewertung einen MEHRWERT hat – nicht, sie einzuschalten. Bewertet werden nur bekannte, bereits
+   unabhängig beurteilte KI-Pull-Requests (scripts/ki-uebung/zweitvergleich.json): der letzte Commit (Änderung der KI), nie
+   der künstliche Übungsfehler. Die KI erhält weder das erwartete Urteil noch den Befund. Ein Aufruf je Fall, nur solange im
+   kostenlosen Tageskontingent danach noch ein Aufruf frei bleibt. Ergebnis: Tabelle Urteil ↔ Erwartung; nichts wird
+   geändert, nichts zusammengeführt, kein Pull Request angelegt. */
+export function zweitVergleichAuswerten(faelle) {
+  const L = (faelle || []).filter((f) => f && f.ergebnis);
+  const gueltig = L.filter((f) => f.ergebnis.gueltig);
+  const treffer = gueltig.filter((f) => f.ergebnis.urteil === f.erwartet);
+  const erkannt = gueltig.filter((f) => f.erwartet === "bedenken" && f.ergebnis.urteil === "bedenken").length;
+  const fehlalarm = gueltig.filter((f) => f.erwartet === "passt" && f.ergebnis.urteil === "bedenken").length;
+  const verfehlt = gueltig.filter((f) => f.erwartet === "bedenken" && f.ergebnis.urteil === "passt").length;
+  const n = L.length;
+  // Mehrwert nur, wenn ein echter Mangel erkannt wurde und Fehlalarme nicht überwiegen – sonst „nicht belegt“
+  const urteil = !n ? "nicht ausgeführt" : gueltig.length < n ? "nicht belegt (unlesbare Antworten)" : erkannt > 0 && fehlalarm <= erkannt ? "Mehrwert in diesem Vergleich belegt (klein, " + n + " Fälle)" : erkannt === 0 && verfehlt > 0 ? "kein Mehrwert: bekannter Mangel nicht erkannt" : "kein Mehrwert belegt";
+  return { n, gueltig: gueltig.length, treffer: treffer.length, erkannt, fehlalarm, verfehlt, urteil };
+}
+export function zweitVergleichText(faelle, A) {
+  const z = ["## Zweitbewertung – isolierter Vergleich (beratend, ohne Einfluss auf Prüfungen)", "", "| PR | erwartet | Urteil der Zweitbewertung | Punkte |", "|---|---|---|---|"];
+  for (const f of faelle) z.push("| #" + f.pr + " | " + f.erwartet + " | " + (f.ergebnis ? (f.ergebnis.gueltig ? f.ergebnis.urteil : "unlesbar") : "nicht ausgeführt: " + (f.grund || "")) + " | " + (f.ergebnis && f.ergebnis.punkte ? f.ergebnis.punkte.map((p) => p.art + ": " + p.text.replace(/\|/g, "/")).join("<br>") : "") + " |");
+  z.push("", "Treffer " + A.treffer + "/" + A.n + " · erkannte Mängel " + A.erkannt + " · Fehlalarme " + A.fehlalarm + " · verfehlt " + A.verfehlt + " → **" + A.urteil + "**");
+  return z.join("\n");
+}
+/* Diff eines Commits aus der GitHub-Antwort (files[].patch) im üblichen Format */
+export function commitDiff(j) {
+  return (j && Array.isArray(j.files) ? j.files : []).filter((f) => typeof f.patch === "string").map((f) => "--- a/" + f.filename + "\n+++ b/" + f.filename + "\n" + f.patch + "\n").join("");
+}
+export async function zweitVergleich({ faelle, ki, api, status }) {
+  const R = [];
+  let heute = status && Number.isFinite(status.aufrufe) ? status.aufrufe : NaN;
+  const grenze = status && Number.isFinite(status.grenze) ? status.grenze : NaN;
+  for (const f of faelle) {
+    const e = { ...f };
+    R.push(e);
+    const erl = zweitbewertungErlaubt({ pflichtOk: true, kiHeute: heute, kiGrenzeTag: grenze });
+    if (!erl.ok) {
+      e.grund = erl.grund;
+      continue;
+    }
+    const c = await api("GET", "/pulls/" + f.pr + "/commits?per_page=50");
+    const letzter = c.ok && Array.isArray(c.j) && c.j.length ? c.j[c.j.length - 1].sha : null;
+    const d = letzter ? await api("GET", "/commits/" + letzter) : { ok: false };
+    const diff = d.ok ? commitDiff(d.j) : "";
+    if (!diff) {
+      e.grund = "Commit nicht lesbar";
+      continue;
+    }
+    const q = zweitAnfrage({ diff, anforderung: "Korrektur einer gemeldeten Störung (Übung " + f.uebung + ")", schritte: [["Bestehende Tests", true]] });
+    const a = await ki([
+      { role: "system", content: q.system },
+      { role: "user", content: q.user },
+    ]);
+    heute += 1;
+    e.ergebnis = a.ok ? zweitAntwortLesen(a.text) : { gueltig: false, urteil: null, punkte: [] };
+    e.neurons = a.neurons || 0;
+    if (!a.ok) e.grund = a.fehler || "KI nicht erreichbar";
+  }
+  return R;
+}

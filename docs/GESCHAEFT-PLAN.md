@@ -123,3 +123,43 @@ sie nie automatisch. Außenwirkung (Veröffentlichen, Senden, Zahlen) bleibt Stu
 
 **KI-Einschätzung:** Nur auf Tippen und nur mit KI-Freigabe. Die Daten kommen über die bestehenden Werkzeuge mit Freigabeprüfung.
 Schlussfolgerungen sind als „KI-Einschätzung“ gekennzeichnet; die regelbasierten Fakten bleiben die Grundlage.
+
+## 7. Verbleibende Schritte des Gründers: sechs Gruppen, vorher/nachher (2.56, entwickelt und getestet, nicht veröffentlicht)
+
+Jeder verbleibende Schritt gehört genau einer Gruppe an (`js/ergebnisse.js`, `erSchritteNeu`). Gezählt („für dich“) werden nur die ersten vier; „intern“ und „vermeidbar“ werden angezeigt („Entfällt für dich“), aber nicht gezählt.
+
+| Gruppe | Beispiele |
+|---|---|
+| unvermeidbare persönliche Entscheidung | „Entscheiden“ je Entscheidung; vorhandene, als Entscheidung markierte Aufgabe (dieselbe Entscheidung zählt über alle Pakete einmal) |
+| notwendige Freigabe | „Gebündelte Freigabe: Paket übernehmen“ (ersetzt „Paket übernehmen“ **und** „Ergebnis bewerten“); Außenwirkung „Beiträge bzw. Einladung freigeben und selbst veröffentlichen/versenden“ (eigene Entscheidung, nie gebündelt) |
+| fehlende persönliche Information | gebündelte Rückfragen (Markenprofil, Meetup-Angaben, Kennzahlen) mit „Warum gefragt“; Ausgangswert, wenn ohne ihn keine Prüfung möglich ist |
+| technisch blockierte Arbeit | Rechercheauftrag weitergeben, solange kein Hintergrund-Agent mit Auftragswarteschlange verbunden ist; vorhandene Aufgabe außerhalb der App (z. B. Ort anfragen) |
+| bereits selbstständig ausführbare interne Arbeit | Ergebnisprüfung am Prüftermin (Kennzahl gegen Ausgangswert bzw. „Hinweis verschwunden“); Recherche über den bestehenden Agent-Ablauf |
+| vermeidbarer manueller Arbeitsschritt | „Ort“ erneut erfragen, obwohl eine vorhandene Aufgabe ihn abdeckt; Ausgangswert erfragen, der schon in der Kennzahl-Rückfrage steht |
+
+Keine neue Berechtigung: `GRANTABLE`/`POLICY` unverändert; „Paket übernehmen“ bleibt Stufe 2 ohne Kategorie-Freigabe. Die Bewertung durch den Gründer bleibt möglich (fließt ins Lernen ein), ist aber kein Pflichtschritt mehr.
+
+**Messung** (`tests/schritte-256.spec.mjs`, dieselben gekennzeichneten TESTSZENARIO-Szenarien wie `tests/szenarien-255.spec.mjs`, Gesamtzahl über alle Pakete, gleiche Schritte einmal; „vorher“ = unveränderte Zählweise 2.55):
+
+| Szenario | vorher (2.55) | nachher (2.56) | Entscheidung | Freigabe | Information | blockiert | intern (entfällt) | vermeidbar (entfällt) |
+|---|---|---|---|---|---|---|---|---|
+| Null Registrierungen | 13 | 8 | 0 | 6 | 1 | 1 | 5 | 0 |
+| Keine Kundenaktivität | 13 | 8 | 0 | 6 | 1 | 1 | 5 | 0 |
+| Keine Meetup-Anmeldungen | 12 | 7 | 0 | 6 | 1 | 0 | 5 | 0 |
+| Stagnierende Reichweite | 13 | 8 | 0 | 6 | 1 | 1 | 5 | 0 |
+| Wirkungsloses Marketing | 13 | 8 | 0 | 6 | 1 | 1 | 5 | 0 |
+| Fehlende Informationen | 13 | 8 | 0 | 6 | 1 | 1 | 5 | 0 |
+| Widersprüchliche Informationen | 13 | 8 | 0 | 6 | 1 | 1 | 5 | 0 |
+| Veraltete Annahmen | 13 | 8 | 0 | 5 | 2 | 1 | 5 | 0 |
+| Mehrere gleichzeitige Probleme | 14 | 10 | 1 | 6 | 2 | 1 | 4 | 0 |
+| Kurz vor einer Entscheidung | 13 | 8 | 1 | 5 | 1 | 1 | 4 | 0 |
+| Bereits abgeschlossene Probleme | 13 | 8 | 0 | 6 | 1 | 1 | 5 | 0 |
+| Frühere Forms-Anmeldungen | 13 | 8 | 0 | 6 | 1 | 1 | 5 | 0 |
+| **Summe 12 Szenarien** | **156** | **97** (−59, −38 %) | 2 | 70 | 14 | 11 | 58 | 0 |
+| Zusatz: Meetup ohne Ort, Ort-Aufgabe vorhanden | 15 | 9 | 0 | 5 | 2 | 2 | 4 | 2 |
+
+Einordnung (ehrlich):
+- Der größte Teil der Einsparung ist die gebündelte Freigabe: Die Prüfung am Prüftermin rechnet die App selbst. Das ist **getestet**, aber nicht im Betrieb nachgewiesen – ob der Gründer die freiwillige Bewertung trotzdem vornimmt, zeigt erst die Nutzung.
+- „Kurz vor einer Entscheidung“: 2.55 zählte die vorhandene Entscheidungs-Aufgabe in einem anderen Paket zusätzlich zur Entscheidung – jetzt zählt dieselbe Entscheidung einmal. Verschiedene Entscheidungen bleiben getrennt (Test mit zwei Entscheidungen).
+- „technisch blockiert“ (Recherche) entfällt nur, wenn ein Hintergrund-Agent mit Auftragswarteschlange verbunden ist (dann „intern“); in den Szenarien ist keiner verbunden.
+- Die Zahlen sind Testszenarien mit künstlichen Daten, keine gemessene Arbeitsentlastung im Betrieb.

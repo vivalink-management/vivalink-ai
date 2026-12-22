@@ -47,23 +47,27 @@ on:
   workflow_dispatch:
     inputs:
       modus:
-        description: "probe = nur Analyse · sicherheitspruefung = Isolation prüfen (keine KI) · formatprobe = neutrale Modellprobe (KI, schreibt nichts) · korrektur = KI-Vorschlag, Tests, Entwurfs-PR"
+        description: "probe = nur Analyse · sicherheitspruefung = Isolation prüfen (keine KI) · formatprobe = neutrale Modellprobe (KI, schreibt nichts) · zweitvergleich = Zweitbewertung an bekannten PRs messen (KI, schreibt nichts) · korrektur = KI-Vorschlag, Tests, Entwurfs-PR"
         required: true
         default: "probe"
         type: choice
-        options: [probe, sicherheitspruefung, formatprobe, korrektur]
+        options: [probe, sicherheitspruefung, formatprobe, zweitvergleich, korrektur]
       quelle:
-        description: "eingabe = Störung unten · agent = nächste technische Störung vom Hintergrund-Agenten"
+        description: "eingabe = Störung unten · agent = nächste technische Störung vom Hintergrund-Agenten · auftrag = Entwicklungsauftrag aus der App (Feld auftrag)"
         required: true
         default: "eingabe"
         type: choice
-        options: [eingabe, agent]
+        options: [eingabe, agent, auftrag]
       fehlerkennung:
         description: "Fehlerkennung (z. B. sync_konflikt) – nur bei quelle=eingabe"
         required: false
         default: ""
       beschreibung:
         description: "Kurze technische Beschreibung (keine personenbezogenen Daten)"
+        required: false
+        default: ""
+      auftrag:
+        description: "Nur bei quelle=auftrag (ab 2.56): Entwicklungsauftrag unverändert aus der App einfügen (Mehr › Verbesserungspotenziale › Auftrag kopieren). Nur Daten, wird geprüft; Abnahmefälle bleiben für die KI unsichtbar"
         required: false
         default: ""
       uebung:
@@ -168,6 +172,36 @@ jobs:
           KP_VERFAHREN: ${{ inputs.verfahren }}
         run: node scripts/ki-formatprobe.mjs --aufgabe "$KP_AUFGABE" --modelle "$KP_MODELLE" --verfahren "$KP_VERFAHREN" --aus "$RUNNER_TEMP/probe.json"
 
+  # ab 2.56: isolierter Vergleich der beratenden Zweitbewertung (bekannte KI-PRs, scripts/ki-uebung/zweitvergleich.json).
+  # Liest nur (Commits der PRs), ruft den KI-Worker höchstens 3× auf und nur mit Reserve im Tageskontingent; schreibt nichts.
+  zweitvergleich:
+    if: github.ref == 'refs/heads/main' && vars.KI_KORREKTUR == '1' && github.event_name == 'workflow_dispatch' && inputs.modus == 'zweitvergleich'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read # Commits der bekannten Pull Requests lesen
+      pull-requests: read
+      actions: read # eigene Läufe zählen (Tagesgrenze)
+      id-token: write # kurzlebiger Nachweis für den KI-Worker
+    env:
+      KI_URL: https://vivalink-ki.hidden-art-0326.workers.dev/v1/ki/code
+      KI_STATUS_URL: https://vivalink-ki.hidden-art-0326.workers.dev/v1/ki/status
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Tagesgrenze Zweitvergleich
+        run: node scripts/ki-korrektur-ablauf.mjs tageslimit zweitvergleich
+      - name: Zweitbewertung an bekannten Pull Requests (beratend, schreibt nichts)
+        timeout-minutes: 8
+        env:
+          KI_MODELL: ${{ inputs.modell != 'standard' && inputs.modell || '' }}
+        run: node scripts/ki-korrektur-ablauf.mjs zweitvergleich
+
   # Sicherheitsprüfung der Isolation: läuft bei jedem Pull Request, der den Ablauf ändert, und auf Wunsch manuell.
   # Keine KI, kein Schreiben. Spielt „bösartigen generierten Code“ und erwartet, dass jeder Zugriff scheitert.
   sicherheitspruefung:
@@ -250,6 +284,7 @@ jobs:
           KK_QUELLE: ${{ github.event_name == 'schedule' && 'agent' || inputs.quelle }}
           KK_FEHLERKENNUNG: ${{ inputs.fehlerkennung }}
           KK_BESCHREIBUNG: ${{ inputs.beschreibung }}
+          KK_AUFTRAG: ${{ github.event_name == 'workflow_dispatch' && inputs.auftrag || '' }}
           KK_UEBUNG: ${{ github.event_name == 'workflow_dispatch' && inputs.uebung || 'keine' }}
         run: node scripts/ki-korrektur-ablauf.mjs stoerung
       - name: Analyse und KI-Vorschlag (ohne Ausführung)
@@ -261,7 +296,7 @@ jobs:
           KI_MODELL: ${{ github.event_name != 'workflow_dispatch' && '@cf/openai/gpt-oss-120b' || (inputs.modell != 'standard' && inputs.modell || '') }}
           KK_VERFAHREN: ${{ github.event_name == 'workflow_dispatch' && inputs.verfahren || 'bloecke' }}
         run: |
-          node scripts/ki-reparatur.mjs vorschlagen --stoerung ki-stoerung.json --aus "$RUNNER_TEMP/zustand.json"
+          node scripts/ki-reparatur.mjs vorschlagen --stoerung ki-stoerung.json --abnahme ki-abnahme.json --aus "$RUNNER_TEMP/zustand.json"
           node scripts/ki-korrektur-ablauf.mjs zustand "$RUNNER_TEMP/zustand.json"
 
   # Auftrag „test1“: hier läuft vorgeschlagener Code – ohne jedes Recht, als Benutzer kitest ohne Netz.

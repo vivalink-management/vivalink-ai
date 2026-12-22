@@ -199,6 +199,11 @@ for (const small of [false, 375, 320]) {
       await expect(page.locator("#apVerbesserung .vp-stufe").first()).toBeVisible();
       await page.locator("#apVerbesserung textarea.vp-auftrag").first().scrollIntoViewIfNeeded();
       await chk("Arbeitspakete/Entwicklungsauftrag", "#sheet");
+      // ab 2.56: Auftrag für den geschützten Korrekturablauf (aufgeklappt, Kopierknopf)
+      await page.evaluate(() => document.querySelectorAll("#apVerbesserung details.vp-ablauf").forEach((x) => (x.open = true)));
+      await expect(page.locator('#apVerbesserung [data-a="vpKopie"]').first()).toBeVisible();
+      await page.locator('#apVerbesserung [data-a="vpKopie"]').first().scrollIntoViewIfNeeded();
+      await chk("Arbeitspakete/Auftrag Ablauf", "#sheet");
       // ab 2.55: fertige Ergebnisse, gebündelte Rückfragen, verbleibende Schritte
       for (const id of ["#apSchritte", "#apErgebnisse", "#apRueckfragen"]) {
         await expect(page.locator(id)).toBeAttached();
@@ -208,6 +213,15 @@ for (const small of [false, 375, 320]) {
       await expect(page.locator('#sheet [data-ap="mensch"]').first()).toBeAttached();
       await page.locator('#sheet [data-ap="mensch"]').first().scrollIntoViewIfNeeded();
       await chk("Arbeitspakete/Verbleibende Schritte", "#sheet");
+      // ab 2.56: Gruppe je Schritt (Chip), Zahl je Gruppe und Übernahme der Agent-Ergebnisse (bestehendes Fenster)
+      await expect(page.locator('#sheet [data-ap="mensch"] .er-gruppe').first()).toBeAttached();
+      await expect(page.locator("#sheet #apSchritte [data-er-gruppe]")).toHaveCount(6);
+      await page.locator("#sheet #apSchritte").scrollIntoViewIfNeeded();
+      await chk("Arbeitspakete/Schritt-Gruppen", "#sheet");
+      await page.evaluate(() => document.querySelectorAll("#sheet #agUebernahme").forEach((x) => (x.open = true)));
+      await expect(page.locator("#sheet #agUebernahme li")).toHaveCount(10);
+      await page.locator("#sheet #agUebernahme").scrollIntoViewIfNeeded();
+      await chk("Arbeitspakete/Agent-Übernahme", "#sheet");
       await page.locator("#sheet > div").evaluate((d) => (d.scrollTop = d.scrollHeight));
       await chk("Arbeitspakete unten", "#sheet");
       await page.click('#sheet button[data-a="close"]');

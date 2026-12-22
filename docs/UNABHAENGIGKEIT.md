@@ -150,6 +150,36 @@ Es werden keine Claude-Aufträge erzeugt, nur um Aktivität nachzuweisen. Claude
 - **Ehrlich:** Für Code ist Claude weiter der Rückfall, bis ein Modell-Verfahren-Paar mehrere Übungsfälle bestanden hat.
   Das ist erst nach Veröffentlichung von 2.51 messbar.
 
+## 4e. Stand 2.56.0 (vorbereitet, nicht veröffentlicht) – fünf Klassen, geschäftlich und technisch
+
+Klassen: **A** vollständig ohne Claude · **B** Claude nur als Rückfall · **C** Claude erforderlich · **D** vorbereitet, nicht aktiviert · **E** nicht nachgewiesen.
+
+| Bereich | Klasse | Beleg / Grund |
+|---|---|---|
+| Betrieb: Agent-Zeitplan, Überwachung, Fristenwächter, Vorbericht | A | läuft alle 15 min im Cloudflare-Konto ohne Gerät und ohne Claude (Gesundheit, Protokoll) |
+| Datenreparatur, Sync-Konflikte | A | App und Agent selbst; Wirkung gezählt (`serverReparaturWirksam`) |
+| Geschäftsarbeit aus vorhandenen Daten (Pakete, Entwürfe, Marketingplan, Meetup-Vorbereitung) | A | App, regelbasiert; geschäftliche Wirkung **E** (keine Vorher/Nachher-Belege) |
+| Recherche aus offenen Quellen | B | Agent; Claude nur ohne passende öffentliche Quelle |
+| Fehlerbehebung im App-Code | B/E | Ablauf `ki-korrektur` mit eigenem KI-Worker; PR #83/#84 fachlich richtig; ein vollständiger Kreislauf mit allen 9 Schritten im Ablauf selbst ist **noch nicht nachgewiesen** (Läufe fehler-6 und `verbesserung-1` ab 22.12.) |
+| Weiterentwicklung (kleine Funktionen) | D/E | `verbesserung-N` (2.55) und Aufträge aus der App (2.56); kein echter Erfolg bisher |
+| Entwicklungsaufträge formulieren | D | 2.56: App erzeugt fertigen Auftrag aus dem Verbesserungspotenzial; Start bleibt ein Tippen des Gründers |
+| Agent-Bereitstellung | C → D | Ablauf ohne Claude fertig; braucht Token, Environment und Secret des Gründers (`docs/EINRICHTUNG-GEBUENDELT.md`) |
+| VL-Test-Aktualisierung | C → D | Ablauf im Test-Repository fertig, Prüflauf grün; braucht Pages-Umstellung des Gründers |
+| KI-Worker-Bereitstellung | A bis 10.01.2027 | geschützter Ablauf des Gründers; danach Token-Erneuerung nötig |
+| Abläufe, Sicherheitsregeln, Workflows ändern | C (bewusst) | für die KI gesperrt; bleibt bei Claude bzw. dem Gründer |
+| Zusammenführen und Veröffentlichen | Gründer (bewusst) | main-schutz; nie KI, nie Claude ohne Freigabe |
+
+**Was der Gründer heute noch an Claude geben muss:**
+1. Änderungen an Abläufen, Sicherheits- und Bereitstellungscode. Das ist bewusst so.
+2. Größere Funktionen.
+3. Fehlerbehebungen, die der KI-Ablauf nicht schafft.
+4. Bereitstellung von Agent und VL Test, solange die Einrichtung aus `docs/EINRICHTUNG-GEBUENDELT.md` fehlt.
+
+**Maßnahmen:**
+- Einrichtung Schritte 1–6 (beseitigt Punkt 4).
+- Echte Läufe fehler-6 und `verbesserung-1`, danach Aufträge aus der App (prüft Punkte 2 und 3).
+- Zweitvergleich, um die Qualitätssicherung ohne Claude zu messen.
+
 ## 5. Verbleibende Abhängigkeiten und nächste Schritte (jeweils mit Freigabe)
 
 1. **Wöchentliche Inhalte ohne Claude:** Instagram-Entwürfe und Wochenanalyse durch den eigenen KI-Worker im Agenten

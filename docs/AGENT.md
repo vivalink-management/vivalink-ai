@@ -589,3 +589,22 @@ Testaufträge werden getrennt gezählt (`test_…`). Der Geschäftserfolg steht 
   - Grenzen: 40 Abrufe/Tag, 15 je Quelle, 12 s (Overpass 30 s), 400 kB je Antwort. Werte älter als ~3 Monate (Monats-/Tagesreihen) gelten als „veraltet, nicht überprüfbar“.
 - **Messung** (`server/agent-messung.mjs`): 7 Tage, echt/Routine/Simulation getrennt; Feld `messung` in der Auftragsübersicht.
 - **Tests:** `tests/agent-1130.spec.mjs`, `tests/recherche.spec.mjs`, `tests/ki-code.spec.mjs`, `tests/ki-ablauf.spec.mjs`.
+
+## 8i. Übernahme der Agent-Ergebnisse (1.18.0) in der App 2.56 – was läuft im Cron-Pfad wirklich?
+
+Geprüft am Code (`server/agent-core.mjs` `runCron` → `kreislauf` in `server/agent-auftrag.mjs` → `server/agent-vorbericht.mjs`). Der Cron-Pfad läuft bei ausgeschalteten Geräten, aber nur mit Auftragswarteschlange (`c.auftraege`), ohne Not-Aus und ohne `AUFTRAEGE_AUS`. Alles, was Unternehmensinhalte betrifft, braucht eine **aktuelle** freigegebene Zusammenfassung der App (`st.zf`, nicht veraltet); ohne sie entsteht nichts (ehrlich „keine aktuelle Zusammenfassung“).
+
+| Funktion | Im Cron-Pfad ausgeführt? | Wie oft | Wo in der App 2.56 (ohne Doppelung) |
+|---|---|---|---|
+| Wochen-Vorbericht | ja (`vorberichtLauf`) | höchstens einmal je Kalenderwoche | Abschnitt „Wochen-Vorbericht des Agenten“ im Paket-Fenster; Punkte mit fertigem Ergebnis nur als Verweis |
+| Fristenwächter | ja (`waechterLauf`) | jeder Lauf, idempotent (`wache:frist:<kat>:<datum>`) | Eingang; im Ergebnis „Aufgabenorganisation“ als „vom Agenten … vorbereitet am …“ mit Titeln ergänzt |
+| Marketing-Lücken | ja (`waechterLauf`, entfällt bei Befund „marketing_stillstand“) | jeder Lauf, idempotent | Marketingplan-Entwurf; Raster wird übernommen, wenn es vom selben Tag ist |
+| Meetup-Vorbereitung | **nur vorbereitet** (`arbeitsgerueste().meetupVorlauf`): wöchentlich als Teil des Vorberichts gespeichert, tagesaktuell nur beim Abruf der Übersicht durch die App | wöchentlich bzw. beim Abruf | Ergebnis „Meetup-Vorbereitung“ übernimmt den Zeitplan bei gleichem Datum |
+| Maßnahmen-Rückblick | ja, im Vorbericht (Zähler wirksam/unwirksam/offen) | wöchentlich | Ergebnis „Erfolgskontrolle der Maßnahmen“ (Titel ergänzt die App) |
+| Veraltete Kennzahlen | ja (`waechterLauf`, plus `aktualitaet` im Vorbericht) | jeder Lauf bzw. wöchentlich | Datenqualitätsbericht („derselbe Befund, nicht doppelt“) |
+| Technische Überwachung | ja (JOBS: Gesundheit, Selbstprüfung, Erreichbarkeit, Web-/App-Store-/E-Mail-/Stripe-/Webstatistik-Prüfung; `wartung` stündlich) | jeder Lauf | Mehr › Hintergrund-Agent – im Paket-Fenster nicht wiederholt |
+| Verbesserungspotenziale | ja, im Vorbericht (`agentVerbesserungen` aus der Messung, `potenzialStand` über Wochen) | wöchentlich | Abschnitt „Verbesserungspotenziale“; im Vorbericht nur Verweis (`#vbTechnikVerweis`) |
+| Arbeitsgerüste | **teilweise**: wöchentlich im Vorbericht gespeichert; tagesaktuell nur auf Abruf (`uebersicht`) | wöchentlich bzw. beim Abruf | Prüftermine in den Paketen; im Vorbericht nur abweichende (`#vbGerDoppelt`) |
+| Entlastungsmessung | **Zählung** ja (`messungStarten`, `messen()` während der Arbeit); **Auswertung** nur beim Lesen (`messungLesen` im Vorbericht und in der Übersicht) | laufend bzw. beim Lesen | Verweis „Messung Echtbetrieb“ (Mehr › Hintergrund-Agent › Aufträge) |
+
+Grenzen: Der Agent sieht wegen der Verschlüsselung keine Titel, Texte oder Beträge; Titel ergänzt die App auf dem Gerät. „Ausgeführt“ heißt hier: im Code des Cron-Pfads aufgerufen und durch Tests abgedeckt – der Nachweis im Betrieb hängt an der Bereitstellung von Agent 1.18.0/1.19.0 und einer aktuellen Zusammenfassung. In der App 2.56 sind die Übernahmen **entwickelt und getestet** (`tests/ergebnisse-256.spec.mjs`), nicht veröffentlicht; Server-Code wurde dafür nicht geändert.

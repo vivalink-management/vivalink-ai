@@ -1,5 +1,45 @@
 # Änderungsprotokoll
 
+## 2.56.0 (vorbereitet) – Entwicklungsaufträge aus der App, unabhängige Abnahmefälle, Ergebnisübernahme, Vergleich der Zweitbewertung, gebündelte Einrichtung
+
+Keine neuen Kosten, keine neuen Datenempfänger, keine neuen Berechtigungen, kein neues Datenformat (`SCHEMA` bleibt 8).
+**Agent 1.19.0 vorbereitet, nicht bereitgestellt.** KI-Worker unverändert 1.5.0. `KI_KORREKTUR_AUTO` bleibt aus. Veröffentlichung nur nach Freigabe.
+
+- **Entwicklungsaufträge aus der App** (`js/fortschritt.js`, `scripts/ki-auftrag.mjs`; Einzelheiten `docs/SELBSTENTWICKLUNG.md` Abschnitt 13):
+  - Jedes Verbesserungspotenzial liefert einen fertigen, geprüften Auftrag (JSON, ein Tippen kopiert ihn).
+  - Der geschützte Ablauf nimmt ihn mit `quelle = auftrag` an. Format, Länge und Pfadsperren werden streng geprüft; Mischung mit Übungen ist ausgeschlossen.
+  - Ergebnis: höchstens ein Entwurfs-PR, nie zusammengeführt.
+- **Unabhängige Abnahmefälle** (optional, bis 12):
+  - werden erst nach dem Vorschlag zu einem festen Test;
+  - die KI sieht sie nie;
+  - Code-Einschleusung ist per Test ausgeschlossen;
+  - Vorab-Prüfung wie bei Übungen.
+  - Ohne Fälle sagt der PR ausdrücklich „kein vollständiger Nachweis“.
+- **Ergebnisübernahme:** Agent 1.19.0 meldet das Laufergebnis mit der Kennung als einen Hinweis. Die App ordnet es beim nächsten Öffnen dem Potenzial zu („getestet, Freigabe erforderlich“ mit PR-Link bzw. „ohne Lösung“ mit Grund). Kein doppelter Eintrag.
+  - Behobener Fehler: Ein Satzzeichen am Linkende wurde mitgenommen.
+- **Isolierter Vergleich der Zweitbewertung** (`modus = zweitvergleich`):
+  - bewertet die Übungs-PRs #82, #83 und #84 mit bekannten Urteilen, ohne der KI die Urteile zu nennen;
+  - höchstens einmal täglich, nur mit Kontingent-Reserve, ändert nichts.
+  - Die Zweitbewertung bleibt beratend und ausgeschaltet.
+- **Kontextauswahl der KI-Korrektur** (`scripts/ki-analyse.mjs`, Einzelheiten `docs/SELBSTENTWICKLUNG.md` 13.5):
+  - Ursache der gescheiterten echten Läufe fehler-6 und verbesserung-1 (22.12.): die Fehler- bzw. Zielstelle stand nicht im Kontext.
+  - Neu: Beschreibungsfenster (seltene Wörter, zitierte Meldungstexte zuerst) mit eigenem Zusatzbudget von 4.500 Zeichen; die bisherige Auswahl bleibt unverändert.
+  - Messung über alle Übungen: 4 von 7 → **7 von 7** mit Fehler- bzw. Zielstelle im Kontext (`tests/ki-kontext-256.spec.mjs`). An denselben Übungen abgestimmt, Wirkung bei unbekannten Fehlern unbelegt.
+  - Gesamtgrenze der Anfrage in zwei Tests ausdrücklich um das Zusatzbudget erhöht (bewusste, offen benannte Entscheidung).
+- **App-Seite für den Gründer** (`js/ergebnisse.js`, `js/fortschritt.js`, `js/arbeit.js`; Einzelheiten `docs/GESCHAEFT-PLAN.md` 7, `docs/AGENT.md` 8i):
+  - Verbleibende Schritte in sechs Gruppen; gebündelte Freigabe; 12 Testszenarien 156 → 97 gezählte Schritte (−38 %, synthetisch, keine gemessene Entlastung). Entscheidungen werden nie zusammengelegt.
+  - Weitere fertige Ergebnisse (Entscheidungsvorlage, Erfolgskontrolle, Wissens-/Aufgabenorganisation, Rechercheauswertung), Marketingplan mit Beitragsentwürfen, Meetup mit Erinnerung und Rückblick.
+  - Lernen aus Korrekturen an App-Vorlagen und vermeidbaren Eingriffen; Übungslösungen nie als Erfahrung.
+  - Agent-Ergebnisse gekennzeichnet übernommen, ohne doppelte Anzeige.
+  - Behobener Fehler: Rundung der Schwelle (881 statt 880).
+- **Gebündelte Einrichtung** `docs/EINRICHTUNG-GEBUENDELT.md`: sieben Schritte des Gründers auf einer Seite, mit tatsächlich durchgesetzten Grenzen und Rückweg. Claude legt nichts davon an.
+- **Messung:** Vorlage der Abschlussauswertung (`docs/AUTONOMIE-MESSUNG.md` Abschnitt 8) nur mit tatsächlich vorhandenen Zählern; fehlende Daten = „unbekannt“; Auswertung erst nach 23.12.2026 23:31 UTC.
+- **Unabhängigkeit von Claude** in fünf Klassen (`docs/UNABHAENGIGKEIT.md` 4e).
+- **Tests:**
+  - `tests/ki-auftrag-256.spec.mjs` (u. a. echter Playwright-Lauf des erzeugten Abnahmetests in einem temporären Arbeitsbaum) und `tests/vp-auftrag-256.spec.mjs`;
+  - Layout-Prüfung des neuen Blocks;
+  - `tests/helpers.mjs` nutzt den Port aus `PW_PORT`.
+
 ## 2.55.0 (21.12.2026, vorbereitet) – Verbesserungsübungen mit vorab festgelegten Abnahmekriterien, beratende Zweitbewertung, fertige Arbeitsergebnisse, Stufen der Verbesserungspotenziale, zwei Messsichten, Unabhängigkeit von Claude
 
 Keine neuen Kosten, keine neuen Datenempfänger, keine neuen Berechtigungen, kein neues Datenformat (`SCHEMA` bleibt 8).

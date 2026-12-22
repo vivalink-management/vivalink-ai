@@ -428,3 +428,66 @@ Ein einzelner Erfolg zählt nicht als Nachweis; Übungs-PRs werden nie zusammeng
 - **Nutzen unbelegt:** Es gibt keinen echten Lauf.
   - Bei heute 6 Aufrufen pro Tag (davon bis zu 3 pro Korrekturlauf) kostet sie Kontingent, das für eigene Versuche fehlt.
   - Empfehlung: erst einschalten, wenn mehrere echte Läufe zeigen, dass bestandene Vorschläge noch Mängel hatten, die die Pflichtprüfung nicht findet.
+
+## 13. Ab 2.56.0: Entwicklungsaufträge aus der App, unabhängige Abnahmefälle, Ergebnisübernahme, Vergleich der Zweitbewertung
+
+**Ziel:** Der Gründer schreibt keine technischen Entwicklungsaufträge mehr. Die App macht aus einem Verbesserungspotenzial (VP) einen fertigen Auftrag; der geschützte Korrekturablauf (`ki-korrektur.yml`) führt ihn aus. Das Ergebnis kommt ohne Abschreiben zurück in die App.
+
+### 13.1 Ablauf
+1. **App** (`js/fortschritt.js`, VP-Eintrag › „Auftrag für den Ablauf“): Anforderung, Nutzen, bisheriges Verhalten und Abnahmekriterien als JSON. Kennung `vp_<Schlüssel>`. Ein Tippen kopiert ihn.
+2. **Start:** Actions › „KI-Korrektur“ › `quelle = auftrag`, Feld `auftrag` = kopierter Text. Das bleibt ein bewusster Start durch den Gründer. Es gibt keinen automatischen Start (`KI_KORREKTUR_AUTO` bleibt aus).
+3. **Prüfung** (`scripts/ki-auftrag.mjs`):
+   - streng geprüftes Format, höchstens 12.000 Zeichen;
+   - Mischung mit Übungen oder Agent-Quelle wird abgelehnt;
+   - die bekannten Pfadsperren gelten unverändert.
+4. **Ausführung:** wie bei Übungen. Die KI erhält nur Anforderung und Code-Ausschnitte, **nie** die Abnahmefälle.
+5. **Ergebnis:**
+   - Entwurfs-PR „KI-Entwicklungsauftrag (Entwurf)“ bzw. „KI-Verbesserung (Entwurf)“, nie zusammengeführt.
+   - Meldung an den Agenten mit Kennung. Der Agent (ab 1.19.0) legt **einen** Hinweis „Entwicklungsauftrag umgesetzt (Entwurf) [vp_…]“ oder „… ohne Lösung [vp_…]“ an.
+   - Die App ordnet ihn beim nächsten Öffnen dem VP zu: Stufe „freigabe“ mit Link zum PR, oder „ohne Lösung“ mit Grund. Es entsteht kein zweiter Eintrag.
+
+### 13.2 Unabhängige Abnahmefälle (optional)
+- Ein Auftrag darf bis zu 12 Fälle `{funktion, argumente, erwartet}` enthalten. Erlaubt sind nur einfache Funktionsnamen; `eval`, `fetch`, Zeitgeber u. Ä. sind gesperrt.
+- Daraus erzeugt der Ablauf **nach** dem Vorschlag einen festen Playwright-Test (`tests/ki-abnahme-auftrag.spec.mjs`). Die Daten stehen nur als JSON-Literal darin; Code-Einschleusung ist per Test ausgeschlossen.
+- Wie bei Übungen gilt die Vorab-Prüfung: Ohne Änderung müssen die Fälle fachlich scheitern.
+- **Ohne Fälle** steht im PR ausdrücklich „kein vollständiger Nachweis“. Dann haben nur die KI-eigenen Tests und die bestehenden Tests geprüft.
+- Die App erzeugt heute **keine** Fälle. Richtige Erwartungswerte sind eine fachliche Festlegung des Gründers; sie werden nicht erfunden.
+
+### 13.3 Isolierter Vergleich der Zweitbewertung (`modus = zweitvergleich`)
+- Bewertet die drei vorhandenen Übungs-PRs #82 (erwartet „Bedenken“: defekter Regressionstest), #83 und #84 (erwartet „passt“). Er misst Treffer, Fehlalarme und verfehlte Mängel.
+- Die erwarteten Urteile werden **nie** an die KI gesendet (Test).
+- Er läuft höchstens einmal je Tag, nur von `main` und nur mit Reserve im kostenlosen Kontingent.
+- Er ändert nichts, kann nichts zusammenführen und schreibt keine Kommentare.
+- Ergebnis: nur die Zusammenfassung des Laufs. Danach entscheidet der Gründer, ob die Zweitbewertung eingeschaltet wird.
+
+### 13.4 Stand
+| Teil | entwickelt | getestet | aktiviert | im Betrieb nachgewiesen |
+|---|---|---|---|---|
+| Auftrag aus der App | ✓ | ✓ (Chromium; WebKit in CI) | erst nach Merge 2.56 | nein |
+| Auftrag im Ablauf + Abnahmefälle | ✓ | ✓ (echter Playwright-Lauf in temporärem Arbeitsbaum: richtig ✓, falsche Erwartung ✗, fehlende Funktion ✗) | erst nach Merge 2.56 | nein |
+| Ergebnisübernahme (Agent 1.19.0 + App) | ✓ | ✓ | erst nach Bereitstellung 1.19.0 | nein |
+| Zweitvergleich | ✓ | ✓ | erst nach Merge 2.56 | nein |
+
+### 13.5 Echte Läufe am 22.12.2026 (Stand 2.55, gpt-oss-120b, Verfahren `bloecke`) und die gefundene Ursache
+Beide Läufe ohne jeden Lösungshinweis von Claude; Kontingent danach für den Tag aufgebraucht (6 von 6 Aufrufen, rund 1.740 Neurons).
+
+| Lauf | Aufgabe | Ergebnis | Versuche | Grund laut Werkzeug |
+|---|---|---|---|---|
+| 50933037896 | fehler-6 (nur Symptom: KI-Chat nennt keine in dieser Woche fälligen Aufgaben) | fehlgeschlagen, kein PR | 3 (811 Neurons) | 2× Format (Block ohne Trennzeile), 1× Kontext (Suchtext in `js/data.js` nicht vorhanden) |
+| 50933833754 | verbesserung-1 (CSV-Meldung nennt fehlende und erkannte Spalten) | fehlgeschlagen, kein PR | 3 (925 Neurons) | 3× Kontext (Suchtext in `js/finance.js` nicht vorhanden) |
+
+Bewertung nach den neun Schritten (§3): eigene Analyse teilweise (die Ursachenvermutung betraf den richtigen Bereich – Wochenfilter bzw. Meldung –, aber nicht den gezeigten Code), eigene Korrektur ✗, Sicherheitsprüfung, isolierte Tests, Regressionstest, Gegentest, Abnahme, Bewertung und Entwurfs-PR nicht erreicht. **Kein vollständiger Kreislauf, keine eigene Funktion.**
+
+**Eigentliche Ursache (nachgewiesen, nicht vermutet):** Die Fehler- bzw. Zielstelle stand gar nicht im Kontext.
+- fehler-6: Kontext nur `js/chat.js` Zeilen 1–140. `js/assistant.js` (dort liegt die Ursache) galt als „schwacher Kandidat“ (5 von 9 Punkten) und bekam keinen Ausschnitt, weil darin kein Bezeichner aus der Fehlerkennung vorkommt. Das Modell schrieb daraufhin Änderungen an `js/data.js`, das es nie gesehen hatte.
+- verbesserung-1: Kontext `js/finance.js` 35–83 und 456–491, die Meldung steht in Zeilen 270 und 280. „csv“ ist mit 3 Zeichen zu kurz für die Begriffssuche.
+- Messung über alle Übungen auf dem Stand 2.55: **4 von 7** mit Fehler- bzw. Zielstelle im Kontext (es fehlten fehler-4, fehler-6, verbesserung-1). Das erklärt mehr Fehlschläge als die Modellwahl.
+
+**Behebung im Werkzeug (2.56, entwickelt und getestet, erst nach Merge wirksam):** zusätzliche Beschreibungsfenster (`scripts/ki-analyse.mjs`):
+- Wortstämme aus Titel, Beschreibung, Ist- und Soll-Angabe, gewichtet nach Seltenheit in den Kandidatendateien; Wortfolgen aus der Ist-Angabe (meist ein sichtbarer Meldungstext) haben Vorrang.
+- Je Datei bis 3 nicht überlappende Fenster, insgesamt die 4 besten, je höchstens 1.800 Zeichen, eigenes Zusatzbudget 4.500 Zeichen (≈ 75 Neurons je Aufruf). Die bisherige Auswahl (≤ 12.000 Zeichen) bleibt unverändert; geschwärzt und als Daten gekennzeichnet wie alle Ausschnitte.
+- Ergebnis: **7 von 7** Übungen mit Fehler- bzw. Zielstelle im Kontext (`tests/ki-kontext-256.spec.mjs` misst das bei jedem Lauf).
+- **Bewusste Entscheidung, offen benannt:** Die Gesamtgrenze der Anfrage in zwei bestehenden Tests ist ausdrücklich um dieses Zusatzbudget erhöht (vorher ≈ 20.000, jetzt ≈ 24.500 Zeichen). Die Grenze der bisherigen Auswahl wird unverändert geprüft.
+- **Grenze der Aussage:** Die Einstellungen wurden an denselben 7 Übungen abgestimmt; ein unabhängiger Prüfsatz fehlt. Ob die Auswahl bei unbekannten Fehlern trägt, ist **nicht belegt**. Der Kontext ist auch nur eine Voraussetzung: ob das Modell mit dem richtigen Code eine richtige Korrektur und einen gültigen Test schreibt, zeigt erst der nächste echte Lauf.
+
+**Nächster Schritt nach Merge 2.56:** fehler-6 und verbesserung-1 unverändert erneut mit gpt-oss-120b (gleiche Beschreibung, keine Hinweise), dann Vergleich der Verfahren `bloecke`/`zweistufig` mit dem verbleibenden Kontingent.

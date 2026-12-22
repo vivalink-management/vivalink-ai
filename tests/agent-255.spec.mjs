@@ -16,8 +16,8 @@ const H = 3600e3,
 const START = Date.UTC(2026, 11, 16, 23, 31, 7);
 const zfBasis = (o = {}) => ({ v: 2, phase: "store", ziele: ["meetup"], schwerpunkte: [], aufgaben: [], fristen: [], zaehler: { aufgabenOffen: 2, aufgabenUeberfaellig: 0 }, kennzahlen: { stand: "2026-12-20", trend: "gleich" }, marketing: { ziel: "anmeldungen", entwuerfeGeplant14: 0, veroeffentlicht30: 0 }, massnahmen: { wirksam: 0, unwirksam: 0, offen: 1, ohneBewertung: 2 }, aktualitaet: { kennzahlen: "2026-12-20", aufgaben: "2026-12-21" }, ...o });
 
-test("1.18.0 Version", () => {
-  expect(AGENT_VERSION).toBe("1.18.0");
+test("Version (1.18.0 eingeführt, jetzt 1.19.0)", () => {
+  expect(AGENT_VERSION).toBe("1.19.0");
 });
 
 test("1.18.0 Messung: zwei Sichten aus dem unveränderten Beginn – 7 Kalendertage 16.–22.12. und 7×24 h bis 23.12. 23:31 UTC (maßgeblich)", async () => {

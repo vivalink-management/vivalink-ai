@@ -188,6 +188,17 @@ function vorberichtVerbinden(V, T = S, t = today(), P = null) {
     }).length;
     add("aktualitaet", "Veraltet laut Agent: " + V.aktualitaet.veraltet.join(", "), alt ? "offen" : "erledigt", alt ? alt + " Kennzahl(en) älter als 14 Tage" : "Kennzahlen in der App inzwischen aktuell");
   }
+  // ab 2.56: Punkte, die ein fertiges Arbeitsergebnis bereits enthält, verweisen dorthin (Anzeige im Paket-Fenster nur einmal)
+  try {
+    const E = typeof fertigeErgebnisse === "function" ? fertigeErgebnisse(T, t) : [];
+    const Z = { massnahmen: "erfolg", aktualitaet: "datenqualitaet", marketing: "marketingplan", meetup: "meetup" };
+    for (const r of R) {
+      const e = Z[r.thema] && E.find((x) => x.art === Z[r.thema]);
+      if (e && r.stand !== "erledigt") r.ergebnis = e.titel;
+    }
+  } catch (e) {
+    /* Verweise sind nur eine Hilfe */
+  }
   return R;
 }
 const VB_STAND = { neu: "neu", offen: "offen", "im Paket": "schon im Arbeitspaket", erledigt: "inzwischen erledigt", "teils erledigt": "teils erledigt", besser: "besser als im Vorbericht", schlechter: "schlechter als im Vorbericht", gleich: "unverändert" };
@@ -203,16 +214,20 @@ function vorberichtKarteHtml(T = S, t = today()) {
   const zus = [n(["neu", "offen", "schlechter", "teils erledigt"]) && n(["neu", "offen", "schlechter", "teils erledigt"]) + " offen", n(["im Paket"]) && n(["im Paket"]) + " schon in Arbeitspaketen", n(["erledigt", "besser"]) && n(["erledigt", "besser"]) + " inzwischen erledigt"].filter(Boolean).join(" · ");
   return `<div class="card rec" id="vorbericht"><div class="row sp todo" data-a="vorbericht" data-id="" role="button" tabindex="0" style="flex-wrap:nowrap"><div style="min-width:0"><div><b>🗓️ Wochen-Vorbericht des Agenten</b></div><div class="mut">${esc(V.woche || "")} · vorbereitet am ${esc(fmt(V.tag))}, auch bei ausgeschalteten Geräten · ${esc(zus)}</div></div><span class="chev">${ic("chevron")}</span></div></div>`;
 }
-function vorberichtHtml(T = S, t = today()) {
+/* ab 2.56: opt.imFenster (Paket-Fenster): was dort schon als Paket, Ergebnis oder Verbesserungspotenzial steht, erscheint im
+   Vorbericht nur als Verweis – keine doppelte Anzeige. Das eigene Vorbericht-Fenster zeigt weiterhin alles. */
+function vorberichtHtml(T = S, t = today(), opt = {}) {
   const V = VB.v;
-  if (!V) return `<p class="mut" id="vbLeer">Noch kein Vorbericht des Hintergrund-Agenten (er entsteht wöchentlich aus der freigegebenen Zusammenfassung).</p>`;
-  const R = vorberichtVerbinden(V, T, t);
+  const fenster = !!opt.imFenster;
+  if (!V) return `<p class="mut" id="vbLeer">Noch kein Vorbericht des Hintergrund-Agenten (er entsteht wöchentlich aus der freigegebenen Zusammenfassung).</p>${fenster && typeof agUebernahmeHtml === "function" ? agUebernahmeHtml(T, t) : ""}`;
+  const R = vorberichtVerbinden(V, T, t, opt.P || null);
   const F = (V.aussagen || []).filter((a) => a.art === "fakt");
-  return `<div id="vbInhalt"><div class="mut">${esc(V.woche || "")} · erstellt ${esc(fmt(V.tag))}${vbAktuell(V, t) ? "" : " – älter als eine Woche"} · nur Kategorien, Zahlen und Daten; Titel ergänzt die App auf diesem Gerät</div>${
-    R.length ? `<ul class="vb-liste">${R.map((r) => `<li data-vb="${esc(r.thema)}" data-stand="${esc(r.stand)}"><b>${esc(r.agent)}</b> <span class="chip">${esc(VB_STAND[r.stand] || r.stand)}</span>${r.lokal ? `<div class="mut">${esc(r.lokal)}</div>` : ""}${r.paket ? `<div class="mut">Arbeitspaket: ${esc(r.paket)}</div>` : ""}</li>`).join("")}</ul>` : '<p class="mut">Keine Auffälligkeiten im Vorbericht.</p>'
+  const nPot = V.technik && (V.technik.verbesserungen || []).length ? V.technik.verbesserungen.length : 0;
+  return `<div id="vbInhalt"><div class="mut">${esc(V.woche || "")} · ${esc(typeof erAgentLabel === "function" ? erAgentLabel(V.tag) : "erstellt " + fmt(V.tag))}${vbAktuell(V, t) ? "" : " – älter als eine Woche"} · nur Kategorien, Zahlen und Daten; Titel ergänzt die App auf diesem Gerät</div>${
+    R.length ? `<ul class="vb-liste">${R.map((r) => `<li data-vb="${esc(r.thema)}" data-stand="${esc(r.stand)}"><b>${esc(r.agent)}</b> <span class="chip">${esc(VB_STAND[r.stand] || r.stand)}</span>${fenster && r.ergebnis ? `<div class="mut vb-verweis">Übernommen in das Ergebnis „${esc(r.ergebnis)}“ – dort mit Einzelheiten, hier nicht wiederholt</div>` : r.lokal ? `<div class="mut">${esc(r.lokal)}</div>` : ""}${r.paket ? `<div class="mut">Arbeitspaket: ${esc(r.paket)}</div>` : ""}</li>`).join("")}</ul>` : '<p class="mut">Keine Auffälligkeiten im Vorbericht.</p>'
   }${V.vorwocheGleich ? '<div class="mut" id="vbGleich">Gleiche Eingabe wie in der Vorwoche – keine neue Information, nur fortgeschrieben.</div>' : ""}${
-    V.technik && (V.technik.verbesserungen || []).length ? `<details class="agd" id="vbTechnik"><summary class="mut">Technische Verbesserungspotenziale des Agenten (${V.technik.verbesserungen.length})</summary><ul class="mut" style="font-size:13px">${V.technik.verbesserungen.map((v) => `<li data-vbp="${esc(v.id || "")}">${esc(v.t)} – ${esc(v.beleg)}${vbPotenzialStand(V, v)}</li>`).join("")}</ul></details>` : ""
-  }${vbGeruesteHtml(V)}${(V.grenzen || []).length ? `<details class="agd" id="vbGrenzen"><summary class="mut">Was der Agent bei ausgeschalteten Geräten nicht kann (Verschlüsselung)</summary><ul class="mut" style="font-size:13px">${V.grenzen.map((g) => `<li>${esc(g)}</li>`).join("")}</ul></details>` : ""}${F.length ? `<details class="agd"><summary class="mut">Fakten aus der Zusammenfassung (${F.length})</summary><ul class="mut" style="font-size:13px">${F.map((a) => `<li>${esc(a.t)}</li>`).join("")}</ul></details>` : ""}<div class="mut" style="font-size:13px">Agent-Aussagen sind gekennzeichnet: Fakt (Zusammenfassung), Schluss (feste Regel), Prognose (unsichere Fortschreibung). Der Vorbericht ist vorbereitete Arbeit, keine erledigte.</div></div>`;
+    nPot && fenster ? `<div class="mut" id="vbTechnikVerweis">Technische Verbesserungspotenziale des Agenten (${nPot}): übernommen in „Verbesserungspotenziale“ – dort mit Stand, hier nicht wiederholt.</div>` : nPot ? `<details class="agd" id="vbTechnik"><summary class="mut">Technische Verbesserungspotenziale des Agenten (${nPot})</summary><ul class="mut" style="font-size:13px">${V.technik.verbesserungen.map((v) => `<li data-vbp="${esc(v.id || "")}">${esc(v.t)} – ${esc(v.beleg)}${vbPotenzialStand(V, v)}</li>`).join("")}</ul></details>` : ""
+  }${vbGeruesteHtml(V, fenster ? opt.P || null : null)}${(V.grenzen || []).length ? `<details class="agd" id="vbGrenzen"><summary class="mut">Was der Agent bei ausgeschalteten Geräten nicht kann (Verschlüsselung)</summary><ul class="mut" style="font-size:13px">${V.grenzen.map((g) => `<li>${esc(g)}</li>`).join("")}</ul></details>` : ""}${F.length ? `<details class="agd"><summary class="mut">Fakten aus der Zusammenfassung (${F.length})</summary><ul class="mut" style="font-size:13px">${F.map((a) => `<li>${esc(a.t)}</li>`).join("")}</ul></details>` : ""}<div class="mut" style="font-size:13px">Agent-Aussagen sind gekennzeichnet: Fakt (Zusammenfassung), Schluss (feste Regel), Prognose (unsichere Fortschreibung). Der Vorbericht ist vorbereitete Arbeit, keine erledigte.</div>${fenster && typeof agUebernahmeHtml === "function" ? agUebernahmeHtml(T, t) : ""}</div>`;
 }
 /* ab 2.55 (Agent 1.18): Bearbeitungsstand je technischem Potenzial (seit wann, erneut aufgetreten) – nie doppelt erzeugt */
 const VB_POT_STUFE = { erkannt: "neu erkannt", weiterhin: "weiterhin offen", nicht_mehr: "nicht mehr aufgetreten" };
@@ -223,12 +238,16 @@ function vbPotenzialStand(V, v) {
 }
 /* Arbeitsgerüste des Agenten: die Termine stecken bereits in den fertigen Ergebnissen (Meetup-Vorbereitung, Marketingplan) –
    hier nur die Prüftermine, damit nichts doppelt erscheint */
-function vbGeruesteHtml(V) {
+function vbGeruesteHtml(V, Pakete = null) {
   const G = V.gerueste;
   if (!G) return "";
-  const P = (G.pruefTermine || []).slice(0, 8);
+  // ab 2.56: Prüftermine, die ein Arbeitspaket schon am selben Tag enthält, nicht ein zweites Mal zeigen
+  const imPaket = (x) => !!Pakete && Pakete.some((p) => p.pruef && ((x.art === "vorab" && p.pruef.vorab && p.pruef.vorab.am === x.am) || (x.art === "wirkung" && p.pruef.bis === x.am)));
+  const alle = G.pruefTermine || [];
+  const P = alle.filter((x) => !imPaket(x)).slice(0, 8);
+  const doppelt = alle.length - alle.filter((x) => !imPaket(x)).length;
   const teile = [G.meetupVorlauf ? "Meetup-Zeitplan → im Ergebnis „Meetup-Vorbereitung“" : "", G.marketingRaster ? "Beitragsraster → im Ergebnis „Marketingplan-Entwurf“" : ""].filter(Boolean);
-  return `<details class="agd" id="vbGerueste"><summary class="mut">Vom Agenten vorbereitet (bei ausgeschalteten Geräten)${P.length ? " · " + P.length + " Prüftermine" : ""}</summary>${teile.length ? `<div class="mut" style="font-size:13px">Übernommen, nicht doppelt: ${esc(teile.join(" · "))}</div>` : ""}${P.length ? `<ul class="mut" style="font-size:13px">${P.map((x) => `<li>${esc(fmt(x.am))}: ${esc(x.was)}</li>`).join("")}</ul>` : ""}</details>`;
+  return `<details class="agd" id="vbGerueste"><summary class="mut">Vom Agenten vorbereitet (bei ausgeschalteten Geräten)${P.length ? " · " + P.length + " Prüftermine" : ""}</summary>${teile.length ? `<div class="mut" style="font-size:13px">Übernommen, nicht doppelt: ${esc(teile.join(" · "))}</div>` : ""}${doppelt ? `<div class="mut" style="font-size:13px" id="vbGerDoppelt">${doppelt} Prüftermin(e) stehen schon im Arbeitspaket – hier nicht wiederholt.</div>` : ""}${P.length ? `<ul class="mut" style="font-size:13px">${P.map((x) => `<li>${esc(fmt(x.am))}: ${esc(x.was)}</li>`).join("")}</ul>` : ""}</details>`;
 }
 async function vorberichtSheet() {
   const V = VB.v;
@@ -293,7 +312,16 @@ const LB_ART = {
   entwurfAbgelehnt: "Entwurf der App von dir abgelehnt bzw. gelöscht",
   rechercheOk: "Recherche mit Quellen (verwendbar)",
   rechercheOhne: "Recherche ohne Quellen bzw. mit Lücken",
+  // ab 2.56: Korrekturen des Gründers an Vorschlägen der App und unnötige manuelle Eingriffe
+  vorlageBearbeitet: "Entscheidungsvorlage der App von dir überarbeitet",
+  vorlageVerworfen: "Entscheidungsvorlage der App von dir verworfen",
+  aufgabeGeloescht: "von der App vorgeschlagene Aufgabe von dir gelöscht",
+  eingriffVermeidbar: "von dir mehrfach von Hand übernommen – eine bestehende Kategorie hätte es übernommen",
 };
+/* ab 2.56: Konkrete Lösungen aus KI-Übungen (fehler-N, verbesserung-N, Übungs-PRs) werden NIE als Erfahrung oder Regel
+   gespeichert oder übertragen – sonst bekäme die KI die bekannte Lösung über das Lernen zurück. */
+const LERN_UEBUNG_RE = /\b(fehler|verbesserung)-\d+\b|übungs?-?(fall|lauf|pr|aufgabe)|ki-übung/i;
+const LERN_APP_SRC = ["ki", "ki-aufgabe", "agent", "regelmotor"];
 function lernBuch(T = S, t = today(), now = Date.now()) {
   const seit = addDays(t, -90);
   const E = [];
@@ -324,13 +352,30 @@ function lernBuch(T = S, t = today(), now = Date.now()) {
       const art = x.deleted || x.status === "abgelehnt" ? "entwurfAbgelehnt" : x.status === "freigegeben" || x.status === "veroeffentlicht" ? "entwurfHilfreich" : null;
       if (art) E.push({ art, t: x.title || "Entwurf", thema: "marketing", kind: x.kind || x.pillar || "", am: x.date || "" });
     }
+  // ab 2.56: Korrekturen an Entscheidungsvorlagen der App (verworfen bzw. nach dem Anlegen von dir geändert)
+  for (const d of (typeof decLive === "function" ? decLive(T) : []).filter((y) => /^Vorbereitet von der Management AI/.test(y.begruendung || "") && (y.erstellt || "") >= seit)) {
+    if (d.status === "verworfen") E.push({ art: "vorlageVerworfen", t: d.titel, am: d.entschiedenAm || d.erstellt || "", quelle: "Entscheidungsvorlage" });
+    else if (d.status === "offen" && (d.revs || []).length) E.push({ art: "vorlageBearbeitet", t: d.titel, am: new Date(d.updatedAt || Date.now()).toLocaleDateString("sv-SE"), quelle: "Entscheidungsvorlage" });
+  }
+  // ab 2.56: von der App vorgeschlagene Aufgaben (ohne Maßnahme), die du gelöscht hast
+  for (const x of (T.tasks || []).filter((y) => y.deleted && !y.measure && LERN_APP_SRC.includes(y.src) && (y.updatedAt || 0) >= now - 90 * 864e5)) E.push({ art: "aufgabeGeloescht", t: x.title || "Aufgabe", am: new Date(x.updatedAt).toLocaleDateString("sv-SE"), id: x.id, quelle: "Aufgabe" });
+  // ab 2.56: unnötige manuelle Eingriffe – vorbereitete Lösung mehrfach von Hand übernommen, obwohl eine bestehende
+  // Kategorie-Freigabe genau diesen Hinweis abdeckt (die Freigabe selbst bleibt deine Entscheidung; nichts wird erweitert)
+  if (typeof GRANTABLE !== "undefined" && typeof LERN_KEY === "function") {
+    const an = typeof liveGrants === "function" ? liveGrants(T).map((g) => g.action) : [];
+    for (const [kat, K] of Object.entries(GRANTABLE))
+      for (const fid of K.fids) {
+        const v = (T.suggest || {})[LERN_KEY(fid)];
+        if (v && (v.n || 1) >= 2 && !an.includes(kat) && (v.at || 0) >= now - 90 * 864e5) E.push({ art: "eingriffVermeidbar", t: "„" + K.n + "“ (" + v.n + "× von Hand)", kat, fid, am: new Date(v.at).toLocaleDateString("sv-SE"), quelle: "Lernnotiz" });
+      }
+  }
   // ab 2.55: Recherchen (gemeinsames Wissen des Agenten) – mit Quellen verwendbar, ohne Quellen nur Hinweis
   const W = T === S && typeof AUF_WISSEN !== "undefined" && AUF_WISSEN && Array.isArray(AUF_WISSEN.liste) ? AUF_WISSEN.liste : [];
   for (const w of W.filter((y) => y && y.at >= now - 90 * 864e5)) {
     const q = (w.quellen || []).filter((u) => /^https:\/\//.test(u)).length;
     E.push({ art: q && !(w.unvollstaendig || []).length ? "rechercheOk" : "rechercheOhne", t: "Recherche „" + ((typeof WISSEN_NAME !== "undefined" && WISSEN_NAME[w.art]) || w.art || "?") + "“" + (q ? " (" + q + " Quellen)" : ""), recherche: w.art || "", am: new Date(w.at).toLocaleDateString("sv-SE") });
   }
-  return E;
+  return E.filter((e) => !LERN_UEBUNG_RE.test(String(e.t || "")));
 }
 /* ab 2.55: Übertragung auf NEUE, ähnliche Aufgaben – über das Thema (Kennzahl oder Wörter in Titel/Maßnahme). Regelbasiert,
    nachvollziehbar; kein Modelltraining. */
@@ -392,16 +437,25 @@ function lernBegruendung(p, T = S, B = lernBuch(T)) {
   const th = lernThema(p.titel + " " + (p.empfehlung ? p.empfehlung.t : ""), p.metric);
   if (th) {
     const fremd = B.filter((e) => !rel.includes(e) && !(p.metric && e.metric === p.metric) && (e.thema || lernThema(e.t, e.metric)) === th);
+    const von = (e) => "„" + str(e.t, 60) + "“" + (e.am ? " (" + LB_ART[e.art] + ", " + fmt(e.am) + ")" : " (" + LB_ART[e.art] + ")");
     const uw = fremd.find((e) => e.art === "wirksam");
-    if (uw && !w) R.push({ k: "uebertragen", t: "Übertragen aus einer ähnlichen Aufgabe (Thema " + lernThemaName(th) + "): „" + uw.t + "“ hat nach deiner Bewertung gewirkt – ein ähnlicher Ansatz ist hier eine Option." });
+    if (uw && !w) R.push({ k: "uebertragen", t: "Übertragen aus einer ähnlichen Aufgabe (Thema " + lernThemaName(th) + "): „" + uw.t + "“ hat nach deiner Bewertung gewirkt – ein ähnlicher Ansatz ist hier eine Option.", von: von(uw) });
     const uu = fremd.find((e) => e.art === "unwirksam" && !(u && u.t === e.t));
-    if (uu) R.push({ k: "uebertragen", t: "Übertragen (Thema " + lernThemaName(th) + "): „" + uu.t + "“ war nach deiner Bewertung nicht wirksam – ähnliche Maßnahmen werden hier nicht bevorzugt." });
-    const kk = fremd.filter((e) => e.art === "korrigiert" || e.art === "abgelehnt");
-    if (kk.length >= 2) R.push({ k: "uebertragen", t: "Bei ähnlichen Vorschlägen (Thema " + lernThemaName(th) + ") hast du " + kk.length + "× abgelehnt oder korrigiert – diese Empfehlung bitte besonders kritisch prüfen." });
-    const eh = fremd.filter((e) => e.art === "entwurfHilfreich").length,
-      ea = fremd.filter((e) => e.art === "entwurfAbgelehnt").length;
-    if (th === "marketing" && eh + ea >= 2) R.push({ k: "uebertragen", t: "Entwürfe der App: " + eh + " von dir freigegeben, " + ea + " abgelehnt – " + (eh >= ea ? "Entwürfe als Hilfe einplanen." : "Entwürfe waren selten hilfreich; eigene Texte einplanen.") });
+    if (uu) R.push({ k: "uebertragen", t: "Übertragen (Thema " + lernThemaName(th) + "): „" + uu.t + "“ war nach deiner Bewertung nicht wirksam – ähnliche Maßnahmen werden hier nicht bevorzugt.", von: von(uu) });
+    const kk = fremd.filter((e) => e.art === "korrigiert" || e.art === "abgelehnt" || e.art === "aufgabeGeloescht");
+    if (kk.length >= 2) R.push({ k: "uebertragen", t: "Bei ähnlichen Vorschlägen (Thema " + lernThemaName(th) + ") hast du " + kk.length + "× abgelehnt oder korrigiert – diese Empfehlung bitte besonders kritisch prüfen.", von: kk.slice(0, 2).map(von).join(", ") });
+    const eh = fremd.filter((e) => e.art === "entwurfHilfreich"),
+      ea = fremd.filter((e) => e.art === "entwurfAbgelehnt");
+    if (th === "marketing" && eh.length + ea.length >= 2) R.push({ k: "uebertragen", t: "Entwürfe der App: " + eh.length + " von dir freigegeben, " + ea.length + " abgelehnt – " + (eh.length >= ea.length ? "Entwürfe als Hilfe einplanen." : "Entwürfe waren selten hilfreich; eigene Texte einplanen."), von: [...ea, ...eh].slice(0, 2).map(von).join(", ") });
   }
+  // ab 2.56: Korrekturen an Entscheidungsvorlagen der App auf neue Entscheidungen übertragen
+  if (p.task) {
+    const vk = B.filter((e) => e.art === "vorlageBearbeitet" || e.art === "vorlageVerworfen");
+    if (vk.length) R.push({ k: "uebertragen", t: "Du hast " + pl(vk.length, "Entscheidungsvorlage", "Entscheidungsvorlagen") + " der App überarbeitet oder verworfen – die vorbereiteten Optionen dieser Vorlage darum besonders kritisch prüfen und selbst ergänzen.", von: vk.slice(0, 2).map((e) => "„" + str(e.t, 60) + "“ (" + LB_ART[e.art] + (e.am ? ", " + fmt(e.am) : "") + ")").join(", ") });
+  }
+  // ab 2.56: unnötige Eingriffe – nur Hinweis auf die bestehende Kategorie; freigeben bleibt deine Entscheidung
+  const ev = p.fid && B.find((e) => e.art === "eingriffVermeidbar" && e.fid === p.fid);
+  if (ev) R.push({ k: "eingriff", t: "Diese Art Lösung hast du schon mehrfach von Hand übernommen – die bestehende Kategorie " + ev.t.replace(/ \(.*$/, "") + " würde das übernehmen, wenn du sie freigibst (nur du entscheidest).", von: ev.t + ", zuletzt " + fmt(ev.am) });
   if (p.recherche && p.recherche.art) {
     const RA = typeof WISSEN_ARTEN !== "undefined" ? WISSEN_ARTEN[p.recherche.art] || [p.recherche.art] : [p.recherche.art];
     const rr = B.filter((e) => (e.art === "rechercheOk" || e.art === "rechercheOhne") && RA.includes(e.recherche));
@@ -411,7 +465,14 @@ function lernBegruendung(p, T = S, B = lernBuch(T)) {
   return R;
 }
 /* Woher das Gelernte stammt (sichtbar unterschieden): feste Regel, gespeichertes Erfahrungswissen, Übertragung – nie Training */
-const LERN_QUELLE = { gewechselt: "Regel + deine Bewertung", wiederverwendet: "Erfahrung", erfahrung: "Erfahrung", ohneDaten: "Regel", unklar: "Erfahrung", abgelehnt: "Erfahrung", uebertragen: "Übertragung aus ähnlicher Aufgabe", recherche: "Erfahrung (Recherche)", neu: "–" };
+const LERN_QUELLE = { gewechselt: "Regel + deine Bewertung", wiederverwendet: "Erfahrung", erfahrung: "Erfahrung", ohneDaten: "Regel", unklar: "Erfahrung", abgelehnt: "Erfahrung", uebertragen: "Übertragung aus ähnlicher Aufgabe", recherche: "Erfahrung (Recherche)", eingriff: "Erfahrung (deine Eingriffe)", neu: "–" };
+/* ab 2.56: jede Lernaussage eindeutig eingeordnet – regelbasiertes Lernen oder gespeichertes Erfahrungswissen; nie Training */
+const LERN_ART_TEXT = { regel: "regelbasiertes Lernen", erfahrung: "gespeichertes Erfahrungswissen" };
+const lernArtVon = (k) => (k === "ohneDaten" || k === "neu" || k === "gewechselt" ? "regel" : "erfahrung");
+function lernZeile(r) {
+  const q = typeof LERN_QUELLE !== "undefined" && LERN_QUELLE[r.k] && LERN_QUELLE[r.k] !== "–" ? LERN_QUELLE[r.k] : "";
+  return "[" + LERN_ART_TEXT[lernArtVon(r.k)] + (q ? " · " + q : "") + "] " + r.t + (r.von ? " – übertragen von " + r.von : "");
+}
 const lernBegruendungText = (R) => (R || []).map((r) => r.t).join(" ");
 
 /* ---------- D) Abschluss: Wann ist ein Problem wirklich erledigt? ----------
@@ -610,7 +671,11 @@ function vpEntwicklungsauftrag(v) {
     "Nach der Übernahme tritt der Beleg in 7 Tagen nicht erneut auf (Prüfung durch die App).",
   ];
   const text = ["ENTWICKLUNGSAUFTRAG (vorbereitet, nicht gestartet)", "Art: " + abg, "Anforderung: " + anforderung, "Nutzen: " + v.nutzen + "/5 – " + v.beleg, "Abnahmekriterien (vorab festgelegt, von der programmierenden KI nicht änderbar):", ...abnahme.map((a, i) => i + 1 + ". " + a), "Bereich: nur App-Code. Start nur durch dich (KI_KORREKTUR_AUTO bleibt aus); Ergebnis höchstens als Entwurfs-Pull-Request, nie automatisch zusammengeführt."].join("\n");
-  return { abgrenzung: abg, anforderung, nutzen: v.nutzen, abnahme, text };
+  // ab 2.56: derselbe Auftrag maschinenlesbar für den geschützten Korrekturablauf (Eingabe „auftrag“, quelle=auftrag).
+  // Ohne Abnahmefälle: Aus einem Beleg lassen sich keine verlässlichen Ein-/Ausgabewerte ableiten – nichts wird erfunden.
+  // Der Ablauf kennzeichnet den Entwurf dann ausdrücklich als „ohne unabhängige Abnahme“.
+  const auftrag = { art: abg === "Fehlerbehebung" ? "fehlerbehebung" : "verbesserung", kennung: vpSchluessel(v.id), titel: str(v.titel, 150), komponente: "App", anforderung, nutzen: str(v.nutzen + "/5 – " + v.beleg, 500), bisher: str(v.beleg, 500), abnahmekriterien: abnahme, herkunft: "app" };
+  return { abgrenzung: abg, anforderung, nutzen: v.nutzen, abnahme, text, auftrag, json: JSON.stringify(auftrag) };
 }
 /* Trockenlauf für vorbereitete Datenlösungen (nur doppelte Aufgaben): auf einer Kopie anwenden, Ergebnis prüfen – nichts ändern */
 function vpTrockenlauf(v, T = S) {
@@ -641,15 +706,28 @@ function vpZielstufe(v, T = S) {
   if (k === "code") return { stufe: "freigabe", grund: "Entwicklungsauftrag vorbereitet – startet nie von selbst", loesbar: true };
   return { stufe: "freigabe", grund: VP_KLASSE_TEXT[k] };
 }
+/* ab 2.56: Ergebnis eines Korrekturlaufs zu einem Entwicklungsauftrag übernehmen. Der Agent meldet es als Hinweis mit der
+   Kennung in eckigen Klammern (server/agent-technik.mjs); jüngstes Ergebnis zählt. Übernommen wird nur der Stand – der
+   Entwurfs-PR wird nie automatisch zusammengeführt. */
+function vpAblaufErgebnis(key, items = typeof AGENT !== "undefined" && AGENT ? [...(AGENT.items || []), ...(AGENT.recent || [])] : []) {
+  const L = (items || []).filter((x) => x && typeof x.titel === "string" && x.titel.includes("[" + key + "]")).sort((a, b) => (b.at || 0) - (a.at || 0));
+  if (!L.length) return null;
+  const bereit = /^Entwicklungsauftrag umgesetzt/.test(L[0].titel);
+  const link = (String(L[0].detail || "").match(/https:\/\/github\.com\/[\w./#-]+/) || [""])[0].replace(/[.#/-]+$/, ""); // Satzzeichen am Ende gehören nicht zum Link
+  return { art: bereit ? "bereit" : "ohne", link, at: L[0].at || 0, versuche: L.length, text: bereit ? "Entwurfs-Pull-Request des eigenen KI-Workers hat alle verbindlichen Prüfungen bestanden" + (link ? " (" + link + ")" : "") + " – zusammenführen nur du" : "Lauf ohne sichere Lösung" + (L.length > 1 ? " (" + L.length + " Läufe)" : "") + " – wird weiterbearbeitet: Ursache tiefer analysieren statt denselben Auftrag zu wiederholen" };
+}
 /* Liste mit Stand: aktuelle Potenziale + gespeicherte, die nicht mehr auftreten (abgeschlossen) */
-function vpStandListe(V, T = S, t = today()) {
+function vpStandListe(V, T = S, t = today(), items) {
   const sg = T.suggest || {};
   const R = V.map((v) => {
-    const z = vpZielstufe(v, T);
+    let z = vpZielstufe(v, T);
+    const erg = vpKlasse(v) === "code" ? vpAblaufErgebnis(vpSchluessel(v.id), items) : null;
+    if (erg && erg.art === "bereit") z = { stufe: "freigabe", grund: "Getestet vom Korrekturablauf: " + erg.text, getestet: true, loesbar: true };
+    else if (erg) z = { ...z, grund: erg.text };
     const m = sg[vpSchluessel(v.id)];
     const alt = vpDekodieren(m);
     const wieder = alt === 7; // war abgeschlossen und tritt wieder auf: derselbe Eintrag, weiterbearbeitet
-    return { ...v, klasse: vpKlasse(v), abgrenzung: vpAbgrenzung(v), stufe: z.stufe, grund: z.grund, getestet: !!z.getestet, loesbar: !!z.loesbar, auftrag: vpEntwicklungsauftrag(v), seit: (m && m.until) || t, bekannt: !!m, wieder, vorher: alt >= 0 ? VP_STUFEN[alt][0] : null };
+    return { ...v, klasse: vpKlasse(v), abgrenzung: vpAbgrenzung(v), stufe: z.stufe, grund: z.grund, getestet: !!z.getestet, loesbar: !!z.loesbar, auftrag: vpEntwicklungsauftrag(v), ergebnis: erg, seit: (m && m.until) || t, bekannt: !!m, wieder, vorher: alt >= 0 ? VP_STUFEN[alt][0] : null };
   });
   const aktiv = new Set(V.map((v) => vpSchluessel(v.id)));
   const fertig = Object.entries(sg)
@@ -679,7 +757,7 @@ function vpMerken(V, T = S, t = today(), now = Date.now()) {
   return ch;
 }
 const vpPfad = (stufe, v) => {
-  const weg = stufe === "blockiert" ? ["erkannt", "untersucht", "blockiert"] : stufe === "zurueck" ? ["erkannt", "untersucht", "priorisiert", "zurueck"] : v && v.klasse === "daten" ? ["erkannt", "untersucht", "priorisiert", "vorbereitet", "getestet", "freigabe", "abgeschlossen"] : v && v.klasse === "code" ? ["erkannt", "untersucht", "priorisiert", "loesbar", "freigabe", "abgeschlossen"] : ["erkannt", "untersucht", "priorisiert", "freigabe", "abgeschlossen"];
+  const weg = stufe === "blockiert" ? ["erkannt", "untersucht", "blockiert"] : stufe === "zurueck" ? ["erkannt", "untersucht", "priorisiert", "zurueck"] : v && v.klasse === "daten" ? ["erkannt", "untersucht", "priorisiert", "vorbereitet", "getestet", "freigabe", "abgeschlossen"] : v && v.klasse === "code" ? ["erkannt", "untersucht", "priorisiert", "loesbar", ...(v.getestet ? ["getestet"] : []), "freigabe", "abgeschlossen"] : ["erkannt", "untersucht", "priorisiert", "freigabe", "abgeschlossen"];
   const bis = stufe === "freigabe" && v && v.klasse === "daten" && !v.getestet ? weg.indexOf("vorbereitet") : weg.indexOf(stufe);
   return weg.map((s, i) => VP_STUFE_NAME[s] + (i <= bis ? " ✓" : " (offen)")).join(" → ");
 };
@@ -694,7 +772,7 @@ function verbesserungHtml(T = S, P = null) {
   const kopf = `<div class="mut">Aus deinen Daten erkannt (keine KI), nach Nutzen, Dringlichkeit, Aufwand, Risiko, Ressourcenverbrauch und vorhandenen Berechtigungen geordnet. Erkannt heißt nicht behoben; bekannte Potenziale werden weiterbearbeitet, nie neu vorgeschlagen.</div>`;
   const fertig = L.abgeschlossen.length ? `<details class="agd" id="vpFertig"><summary class="mut">Abgeschlossen – nicht mehr aufgetreten (${L.abgeschlossen.length})</summary><ul class="mut" style="font-size:13px">${L.abgeschlossen.map((a) => `<li data-vpk="${esc(a.key)}">erkannt seit ${esc(fmt(a.seit))}${a.vorher && a.vorher !== "abgeschlossen" ? " · zuletzt: " + esc(VP_STUFE_NAME[a.vorher]) : ""}</li>`).join("")}</ul></details>` : "";
   if (!V.length) return `<h3>Verbesserungspotenziale</h3><div class="card" id="apVerbesserung">${kopf}<p class="mut">Zurzeit nichts erkannt.</p>${fertig}</div>`;
-  const li = (v) => `<li data-vp="${esc(v.id)}" data-stufe="${esc(v.stufe)}"><b>${esc(v.titel)}</b> <span class="chip">${esc(VP_ART[v.art])}</span> <span class="chip vp-stufe">${esc(VP_STUFE_NAME[v.stufe])}</span><div class="mut">${esc(v.beleg)}</div><div class="mut">Nutzen ${v.nutzen}/5 · Dringlichkeit ${v.dringlichkeit}/5 · Aufwand ${v.aufwand}/5 · Risiko ${v.risiko}/5 · Ressourcen ${v.ressource}/5 · Wer: ${esc(v.wer)}</div><div class="mut">${esc(v.kreislauf)} → ${esc(v.naechster)}</div><div class="mut vp-stand">Stand: ${esc(vpPfad(v.stufe, v))} · ${esc(v.grund)} · ${v.bekannt ? "bekannt seit " + esc(fmt(v.seit)) + (v.wieder ? " – wieder aufgetreten, derselbe Eintrag" : " – weiterbearbeitet") : "neu erkannt"} · ${esc(v.abgrenzung)}</div>${v.auftrag ? `<textarea readonly class="ap-ergebnis vp-auftrag" rows="6" data-id="vp-${esc(vpSchluessel(v.id))}">${esc(v.auftrag.text)}</textarea><div class="row"><button class="s" data-a="erKopie" data-id="vp-${esc(vpSchluessel(v.id))}">Entwicklungsauftrag kopieren</button></div>` : ""}</li>`;
+  const li = (v) => `<li data-vp="${esc(v.id)}" data-stufe="${esc(v.stufe)}"><b>${esc(v.titel)}</b> <span class="chip">${esc(VP_ART[v.art])}</span> <span class="chip vp-stufe">${esc(VP_STUFE_NAME[v.stufe])}</span><div class="mut">${esc(v.beleg)}</div><div class="mut">Nutzen ${v.nutzen}/5 · Dringlichkeit ${v.dringlichkeit}/5 · Aufwand ${v.aufwand}/5 · Risiko ${v.risiko}/5 · Ressourcen ${v.ressource}/5 · Wer: ${esc(v.wer)}</div><div class="mut">${esc(v.kreislauf)} → ${esc(v.naechster)}</div><div class="mut vp-stand">Stand: ${esc(vpPfad(v.stufe, v))} · ${esc(v.grund)} · ${v.bekannt ? "bekannt seit " + esc(fmt(v.seit)) + (v.wieder ? " – wieder aufgetreten, derselbe Eintrag" : " – weiterbearbeitet") : "neu erkannt"} · ${esc(v.abgrenzung)}</div>${v.auftrag ? `<textarea readonly class="ap-ergebnis vp-auftrag" rows="6" data-id="vp-${esc(vpSchluessel(v.id))}">${esc(v.auftrag.text)}</textarea><div class="row"><button class="s" data-a="erKopie" data-id="vp-${esc(vpSchluessel(v.id))}">Entwicklungsauftrag kopieren</button></div><details class="agd vp-ablauf"><summary class="mut">Für den Korrekturablauf (ohne Claude)</summary><div class="mut">Im Ablauf „KI-Korrektur (geschützt)“ modus=korrektur, quelle=auftrag wählen und diesen Text unverändert in „auftrag“ einfügen. Ergebnis höchstens ein Entwurfs-Pull-Request; zusammenführen nur du.</div><textarea readonly class="ap-ergebnis vp-json" rows="3" data-id="vpj-${esc(vpSchluessel(v.id))}">${esc(v.auftrag.json)}</textarea><div class="row"><button class="s" data-a="vpKopie" data-id="vpj-${esc(vpSchluessel(v.id))}">Auftrag für den Ablauf kopieren</button></div></details>${v.ergebnis ? `<div class="mut vp-ergebnis" data-vperg="${esc(v.ergebnis.art)}">Ergebnis des Korrekturablaufs: ${esc(v.ergebnis.text)}</div>` : ""}` : ""}</li>`;
   const A = L.aktuell;
   return `<h3>Verbesserungspotenziale</h3><div class="card" id="apVerbesserung">${kopf}<ul class="vb-liste">${A.slice(0, 6).map(li).join("")}</ul>${A.length > 6 ? `<details class="agd"><summary class="mut">${A.length - 6} weitere</summary><ul class="vb-liste">${A.slice(6).map(li).join("")}</ul></details>` : ""}${fertig}</div>`;
 }

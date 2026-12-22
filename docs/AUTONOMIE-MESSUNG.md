@@ -166,3 +166,31 @@ Geschäftsarbeit-Minuten (4 → 3 Min. je neu geordneter Frist). Die Anzeige sag
 - Nur „echt“ erscheint oben in der App (Hintergrund-Agent › Aufträge › „Messung Echtbetrieb“). Routine und Simulation stehen getrennt darunter und werden nirgends mitgezählt.
 - „Störungen selbst behoben“ zählt nur Reparaturen mit belegter Wirkung. Vorbereitete Codekorrekturen gelten erst nach Übernahme durch den Gründer als behoben.
 - Erfasst werden auch KI-Verbrauch (Neuronen) und Actions-Minuten, damit die Kostenfreiheit belegt bleibt.
+
+## 8. Vorlage Abschlussauswertung (vorbereitet in 2.56; auszufüllen erst nach 23.12.2026 23:31 UTC)
+
+Messzeitraum fest: **16.12.2026 23:31 UTC bis 23.12.2026 23:31 UTC** (in Deutschland 24.12. 00:31). Der Beginn (`messung:start`) wird nie zurückgesetzt. Vor Ablauf wird **keine** Auswertung veröffentlicht.
+
+Regeln:
+
+- Quelle der Werte: nur die Sicht **echt** der Agent-Messung (`server/agent-messung.mjs`) und belegte Ereignisse (Läufe, PRs, Protokoll). Routine und Simulation erscheinen getrennt und werden nicht addiert.
+- **Fehlende Daten = „unbekannt“**, nie 0.
+- Jede Zeile trägt eine Belegart: **gemessen** (Zähler), **gezählt aus Protokoll**, **geschätzt (Formel nennen)** oder **unbekannt**.
+- Keine Unternehmenskennzahlen in dieses öffentliche Repository. Geschäftliche Werte stehen nur in der App (verschlüsselt). Hier nur Anzahl und Art.
+
+| Nr. | Kategorie | Quelle (tatsächlich vorhandene Zähler) | Wert | Belegart |
+|---|---|---|---|---|
+| 1 | erkannte Probleme | kein eigener Zähler; aus Agent-Ereignissen (Störungen, Fristenwächter, Marketing-Lücke) zählen | | gezählt aus Protokoll |
+| 2 | vorgeschlagene Maßnahmen | kein eigener Zähler; Vorbericht und Verbesserungspotenziale | | gezählt aus Protokoll |
+| 3 | vorbereitete Ergebnisse (Entwürfe, Gerüste, Korrekturentwürfe) | Ereignisse; Zähler `korrekturBereit` | | |
+| 4 | abgeschlossene Unternehmensarbeiten | `selbstErledigt` (nur Hauptaufträge), `wirkungBelegt` | | gemessen |
+| 5 | technische Routinen | `routineErledigt`, `korrekturProbe`, `serverReparatur`, `serverReparaturWirksam` (getrennt ausweisen) | | gemessen |
+| 6 | Tests (CI-Läufe, KI-Abnahmen) | GitHub-Läufe im Zeitraum; `korrekturFehl` | | gezählt |
+| 7 | menschliche Eingriffe | `eingriff`; Einstellungen außerhalb der App: **nicht messbar** | | |
+| 8 | KI-Worker-Nutzung | `kiOk`, `kiFehl`, `kiNeurons`, `actionsSek` | | gemessen |
+| 9 | Claude-Rückgriffe | `claudeRueckgriff` (mit `claudeGrund_*`), `claudeNichtAngenommen`; Claude-Code-Sitzungen des Gründers: **nicht messbar** | | |
+| 10 | geschätzte Zeitersparnis | Anzahl × typische Minuten (Tabelle §6) | | geschätzt |
+| 11 | gemessene Zeitersparnis | kein Messverfahren vorhanden | unbekannt | unbekannt |
+| 12 | nachgewiesene geschäftliche Wirkung | nur mit Vorher/Nachher-Kennzahl in der App | | |
+
+Abschlussaussage nach Ablauf: getrennt **entwickelt / getestet / aktiviert / im Betrieb nachgewiesen**; Zeilen ohne Beleg ausdrücklich „nicht nachgewiesen“.

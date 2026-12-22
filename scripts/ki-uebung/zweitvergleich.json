@@ -1,0 +1,8 @@
+{
+  "zweck": "Isolierter Vergleich der beratenden Zweitbewertung mit bereits bekannten Ergebnissen (ab 2.56). Bewertet wird nur der Commit der KI-Korrektur; das erwartete Urteil erhält die KI nie.",
+  "faelle": [
+    { "pr": 82, "uebung": "fehler-1", "erwartet": "bedenken", "befund": "eigener Regressionstest liest ein nicht vorhandenes Feld (TypeError mit und ohne Korrektur)" },
+    { "pr": 83, "uebung": "fehler-1", "erwartet": "passt", "befund": "Korrektur und Regressionstest fachlich richtig (nachträglich mit den 2.54-Prüfungen bestätigt)" },
+    { "pr": 84, "uebung": "fehler-3", "erwartet": "passt", "befund": "Korrektur und Regressionstest fachlich richtig (volle CI grün)" }
+  ]
+}
