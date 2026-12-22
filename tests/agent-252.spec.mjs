@@ -92,7 +92,7 @@ const oberste = async (S, typ) => (await S.alle()).filter((a) => a.typ === typ &
 const wache = async (S, re, st) => (await S.items(st)).filter((i) => re.test(i.idem));
 
 test("1.16.0 Version und Kalenderwoche (ISO, Montag–Sonntag, Jahreswechsel)", () => {
-  expect(AGENT_VERSION).toBe("1.19.0");
+  expect(AGENT_VERSION).toBe("1.20.0");
   expect(kalenderwoche("2026-12-03")).toBe("2026-W49");
   expect(kalenderwoche("2026-12-06")).toBe("2026-W49"); // Sonntag
   expect(kalenderwoche("2026-12-07")).toBe("2026-W50"); // Montag
@@ -169,7 +169,7 @@ test("1.16.0 Wochen-Vorbericht: Tempo, Fristen-Ballung, Trendwarnung, Maßnahmen
   expect(vorberichtEingabe(zfBasis())).not.toBe(vorberichtEingabe(zfBasis({ zaehler: { aufgabenOffen: 3, aufgabenUeberfaellig: 0, entwuerfeOffen: 0, entscheidungenOffen: 0 } })));
 });
 
-test("1.16.0 Vorbericht höchstens einmal je Kalenderwoche, abrufbar über die Auftragsübersicht; ohne Zusammenfassung oder bei Not-Aus nichts", async () => {
+test("1.16.0/1.20.0 Vorbericht je Kalenderwoche, innerhalb der Woche nur bei wesentlicher Änderung und höchstens einmal je Tag neu, abrufbar über die Auftragsübersicht; ohne Zusammenfassung oder bei Not-Aus nichts", async () => {
   const S = await setup({ text: KI_JSON });
   // ohne Freigabe/Zusammenfassung: kein Vorbericht
   await S.cron(T0 - 10 * 60e3);
@@ -185,14 +185,45 @@ test("1.16.0 Vorbericht höchstens einmal je Kalenderwoche, abrufbar über die A
   let v = (await S.call("auftraege", {}, { now: T0 + D + 2 * 60e3 })).j.vorbericht;
   expect(v.erstellt).toBe(T0 + 60e3);
   expect(v.neuereEingabe).toBeUndefined();
-  // neue Eingabe in derselben Woche: nur vermerkt, nicht neu erstellt
-  await zfSetzen(S, zfBasis({ zaehler: { aufgabenOffen: 5, aufgabenUeberfaellig: 1, entwuerfeOffen: 0, entscheidungenOffen: 0 } }), T0 + 2 * D);
+  // (1.20.0) wesentliche Änderung am Erstellungstag selbst: nur vermerkt – höchstens einmal je Tag
+  const wesentlich = { zaehler: { aufgabenOffen: 5, aufgabenUeberfaellig: 1, entwuerfeOffen: 0, entscheidungenOffen: 0 } };
+  const S2 = await setup({ text: KI_JSON });
+  await zfSetzen(S2, zfBasis(), T0);
+  await S2.cron(T0 + 60e3);
+  await zfSetzen(S2, zfBasis(wesentlich), T0 + 30 * 60e3);
+  await S2.cron(T0 + 31 * 60e3);
+  await S2.cron(T0 + 50 * 60e3);
+  let w = (await S2.call("auftraege", {}, { now: T0 + 51 * 60e3 })).j.vorbericht;
+  expect(w.erstellt).toBe(T0 + 60e3);
+  expect(w.neuereEingabe).toBe(true);
+  expect(w.tempo.ueberfaellig).toBe(0);
+  // (1.20.0) geänderte Eingabe ohne wesentliche Änderung (nur ein anderer Zählerstand, gleiche Aussagen und Einschätzung)
+  // an einem späteren Tag: nur vermerkt, nicht neu erstellt
+  await zfSetzen(S, zfBasis({ zaehler: { aufgabenOffen: 3, aufgabenUeberfaellig: 0, entwuerfeOffen: 0, entscheidungenOffen: 0 } }), T0 + 2 * D);
   await S.cron(T0 + 2 * D + 60e3);
   await S.cron(T0 + 2 * D + 20 * 60e3);
   v = (await S.call("auftraege", {}, { now: T0 + 2 * D + 30 * 60e3 })).j.vorbericht;
   expect(v.erstellt).toBe(T0 + 60e3);
   expect(v.neuereEingabe).toBe(true);
-  expect(v.tempo.ueberfaellig).toBe(0);
+  expect(v.tempo.offen).toBe(2);
+  expect(v.aktualisiert).toBeUndefined();
+  // (1.20.0) wesentliche Änderung (Tempo „angespannt“, neue Aussage) an einem späteren Tag derselben Woche: genau einmal neu,
+  // als Aktualisierung gekennzeichnet, ursprüngliche Erstellzeit bleibt erhalten
+  await zfSetzen(S, zfBasis(wesentlich), T0 + 2 * D + 40 * 60e3);
+  await S.cron(T0 + 2 * D + 41 * 60e3);
+  await S.cron(T0 + 2 * D + 60 * 60e3);
+  v = (await S.call("auftraege", {}, { now: T0 + 2 * D + 61 * 60e3 })).j.vorbericht;
+  expect(v).toMatchObject({ woche: "2026-W49", tag: "2026-12-05", erstellt: T0 + 2 * D + 41 * 60e3, ersterstellt: T0 + 60e3, aktualisiert: 1 });
+  expect(v.tempo).toMatchObject({ ueberfaellig: 1, einschaetzung: "angespannt" });
+  expect(v.neuereEingabe).toBeUndefined();
+  // (1.20.0) am selben Tag eine weitere wesentliche Änderung: nicht ein zweites Mal neu
+  await zfSetzen(S, zfBasis({ zaehler: { aufgabenOffen: 6, aufgabenUeberfaellig: 3, entwuerfeOffen: 0, entscheidungenOffen: 0 } }), T0 + 2 * D + 2 * H);
+  await S.cron(T0 + 2 * D + 2 * H + 60e3);
+  v = (await S.call("auftraege", {}, { now: T0 + 2 * D + 2 * H + 2 * 60e3 })).j.vorbericht;
+  expect(v.erstellt).toBe(T0 + 2 * D + 41 * 60e3);
+  expect(v.aktualisiert).toBe(1);
+  expect(v.neuereEingabe).toBe(true);
+  expect(v.tempo.ueberfaellig).toBe(1);
   // neue Woche (Montag 07.12.): genau ein neuer Vorbericht mit der neuen Eingabe
   await zfSetzen(S, zfBasis({ zaehler: { aufgabenOffen: 5, aufgabenUeberfaellig: 1, entwuerfeOffen: 0, entscheidungenOffen: 0 } }), T0 + 4 * D);
   await S.cron(T0 + 4 * D + 60e3);
@@ -202,7 +233,7 @@ test("1.16.0 Vorbericht höchstens einmal je Kalenderwoche, abrufbar über die A
   expect(v.erstellt).toBe(T0 + 4 * D + 60e3);
   expect(v.tempo.ueberfaellig).toBe(1);
   const log = (await S.call("protokoll", { seit: 0, max: 500 }, { now: T0 + 4 * D + 31 * 60e3 })).j.eintraege.filter((e) => e.art === "vorbericht");
-  expect(log.length).toBe(2); // KW 49 und KW 50 – keine Scheinaktivität
+  expect(log.map((e) => e.was)).toEqual(["Wochen-Vorbericht erstellt", "Wochen-Vorbericht aktualisiert (wesentliche Änderung)", "Wochen-Vorbericht erstellt"]); // KW 49, eine Aktualisierung, KW 50 – keine Scheinaktivität
   // der Vorbericht legt weder Aufträge an noch zählt er als erledigte Arbeit
   expect((await S.alle()).filter((a) => /vorbericht/i.test(a.typ + a.schluessel))).toEqual([]);
   // Not-Aus der Aufträge: kein Vorbericht

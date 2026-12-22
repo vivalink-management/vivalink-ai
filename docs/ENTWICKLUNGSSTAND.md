@@ -1,7 +1,21 @@
 # Zentrale Entwicklungsübersicht: Vivalink Management AI
 
 **Fortsetzungsdokument für alle weiteren Entwicklungsaufträge.** Bei jedem Auftrag zuerst lesen und am Ende aktualisieren. Arbeitsweise (Tests, Gerätetests, Grenzen): **`CLAUDE.md`**.
-Stand: 22.12.2026 · **Produktion seit 22.12.2026 ≈ 08:40 UTC: App 2.56.0 (PR #87, Merge `6adb89c`), Agent 1.19.0 (Version `a00178c1`, Rückkehrpunkt `74ddb02d` = 1.18.0), KI-Worker 1.5.0** · Testversion „VL Test“ 2.56.0 (`130a7b7`, Symbole unverändert)
+Stand: 22.12.2026 · **Produktion: App 2.57.0 (`fab7459`), Agent 1.19.0, KI-Worker 1.5.0** · VL Test 2.57.0 (veröffentlicht ohne Claude, Lauf #3) · **Einrichtung durch den Gründer abgeschlossen** (Tokens bis 22.03.2027, Workers Free) · bereit zur Bereitstellung durch den Gründer: Agent 1.20.0, KI-Worker 1.6.0 (PR #89)
+- ✅ **Einrichtung abgeschlossen (22.12.2026, Gründer)**
+  - Workers Free ohne Zahlungsmittel.
+  - KI- und Agent-Token nur je ein Worker, gültig bis 22.03.2027; KI-Probeläufe #18/#19, altes KI-Token gelöscht.
+  - Environment `agent-bereitstellung` vollständig; Agent-Probe #1 grün.
+  - VL Test über GitHub Actions veröffentlicht (Läufe #2/#3), auf dem iPhone geprüft.
+  - PR #89 (freigegeben):
+    - Agent 1.20.0 (Wochen-Vorbericht);
+    - KI-Worker 1.6.0: Budget 7.200, ohne DeepSeek;
+    - Node-24-Aktionen für VL Test (Vorlage; im Test-Repository nur Zweig `claude/node24-aktionen`).
+  - **Offen (Gründer):**
+    - geschützte Bereitstellung von Agent 1.20.0 und KI-Worker 1.6.0;
+    - danach das bisherige Agent-Token in Cloudflare löschen und das Netzwerk-Secret `api.cloudflare.com` aus der Claude-Umgebung entfernen.
+  - Claude-Abhängigkeiten neu bewertet: `docs/AUFTRAG-257.md`, Nachtrag 2. Keine 2.58-Entwicklung.
+- ✅ **2.57.0 veröffentlicht (Freigabe 22.12.2026, ≈ 10:46 UTC, `fab7459`)** – alle fünf Live-Prüfungen grün, Agent/KI-Worker gesund, Not-Aus aus, `main-schutz` aktiv, VL Test 2.57.0 (`1fa9742`, Symbole unverändert). Kostenprüfung Workers AI: Free-Tarif → Fehler statt Kosten; Paid-Tarif → Kosten nur über 10.000 Neuronen/Tag. (Korrektur: Alle Pfade teilen sich das Gesamtbudget 8.000; die frühere Angabe „≤ 10.400“ war falsch.) Tarif laut Gründer: Workers Free ohne Zahlungsmittel. Agent 1.20.0 (Vorbericht täglich bei wesentlicher Änderung) vorbereitet, nicht bereitgestellt. KI-Läufe geplant: 23.12. bekannte Übungen (`fehler-6`, `verbesserung-1`), 24.12. unbekannte Prüffälle (`fehler-7`, `fehler-8`). Keine 2.58-Entwicklung. Einzelheiten `docs/AUFTRAG-257.md` (Nachtrag).
 - 🛠️ **2.57.0 vorbereitet (22.12.2026; Agent und KI-Worker unverändert, keine Bereitstellung nötig; nichts veröffentlicht) – Einzelheiten `docs/AUFTRAG-257.md`, `CHANGELOG.md`**
   - **Release 2.56.0 (Freigabe 22.12.2026), ausgeführt ≈ 08:40 UTC:**
     - Testlauf auf `main` (Wiederholung): Versuch 1 Infrastruktur (Paketspiegel, 0 Tests), Versuch 2 grün (3.517 bestanden).

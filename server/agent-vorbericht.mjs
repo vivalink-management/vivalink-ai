@@ -55,6 +55,15 @@ export function vorberichtEingabe(z) {
   return pruefsumme(JSON.stringify({ phase, ziele, schwerpunkte, aufgaben, fristen, zaehler, kennzahlen, marketing, massnahmen, meetup: meetup || null, aktualitaet }));
 }
 
+/* ab Agent 1.20.0: Kern des Vorberichts – was für den Gründer inhaltlich zählt (Aussagen und Tempo-Einschätzung).
+   Datum, Erstellzeit und reine Zählerstände ohne Auswirkung auf eine Aussage gehören nicht dazu. */
+export function vorberichtKern(B) {
+  if (!B) return "";
+  // Zahlen im Aussagetext werden neutralisiert: „5 statt 4 offene Aufgaben“ ist keine wesentliche Änderung, eine neue oder
+  // weggefallene Aussage, eine andere Formulierung (z. B. neues Thema) oder eine andere Tempo-Einschätzung dagegen schon.
+  return pruefsumme(JSON.stringify({ a: (B.aussagen || []).map((x) => [x.art, x.thema, String(x.t || "").replace(/\d+([.,]\d+)?/g, "#")]), e: B.tempo ? B.tempo.einschaetzung : null }));
+}
+
 /* Reine Berechnung des Vorberichts (keine Speicherung). null bei fehlender oder veralteter Zusammenfassung. */
 export function wochenVorbericht(z, heute, now = Date.now()) {
   if (!z || z.veraltet) return null;
@@ -283,11 +292,22 @@ export async function vorberichtLauf(c, st) {
   const woche = kalenderwoche(st.heute);
   const eingabe = vorberichtEingabe(st.zf);
   const alt = ((await c.store.getMeta(VORBERICHT.schluessel, c.now)) || {}).v || null;
+  let B = null;
   if (alt && alt.woche === woche) {
-    if (alt.eingabe !== eingabe && !alt.neuereEingabe) await c.store.putMeta(VORBERICHT.schluessel, { ...alt, neuereEingabe: true }, c.now + VORBERICHT.aufbewahrungMs);
-    return { neu: false, grund: "diese Woche bereits erstellt", zustand: alt.woche + ":" + alt.eingabe };
+    // ab Agent 1.20.0 (Gründer-Zustimmung 22.12.2026): innerhalb der Woche höchstens einmal je UTC-Tag neu, und nur, wenn
+    // sich der INHALT des Vorberichts wesentlich ändert (Aussagen oder Tempo-Einschätzung) – geänderte Zähler allein, die
+    // dieselben Aussagen ergeben, lösen nichts aus. Rein regelbasiert: kein KI-Aufruf, keine Kosten.
+    const neuB = alt.eingabe !== eingabe && alt.tag !== st.heute ? wochenVorbericht(st.zf, st.heute, c.now) : null;
+    if (!neuB || vorberichtKern(neuB) === vorberichtKern(alt)) {
+      if (alt.eingabe !== eingabe && !alt.neuereEingabe) await c.store.putMeta(VORBERICHT.schluessel, { ...alt, neuereEingabe: true }, c.now + VORBERICHT.aufbewahrungMs);
+      const grund = alt.eingabe === eingabe ? "diese Woche bereits erstellt" : alt.tag === st.heute ? "heute bereits erstellt" : "keine wesentliche Änderung";
+      return { neu: false, grund, zustand: alt.woche + ":" + alt.eingabe };
+    }
+    B = neuB;
+    B.aktualisiert = (alt.aktualisiert || 0) + 1; // wievielte Aktualisierung in dieser Woche
+    B.ersterstellt = alt.ersterstellt || alt.erstellt;
   }
-  const B = wochenVorbericht(st.zf, st.heute, c.now);
+  B = B || wochenVorbericht(st.zf, st.heute, c.now);
   B.zustand = woche + ":" + eingabe;
   B.vorwocheGleich = !!(alt && alt.eingabe === eingabe); // gleiche Eingabe wie in der Vorwoche → keine neue Information der App
   // ab 2.54: technischer Eigenstand (eigene Zähler, keine Unternehmensdaten) und die festen Grenzen bei ausgeschalteten Geräten
@@ -300,8 +320,8 @@ export async function vorberichtLauf(c, st) {
   B.gerueste = arbeitsgerueste(st.zf, st.heute);
   B.grenzen = GERAET_AUS_GRENZEN;
   await c.store.putMeta(VORBERICHT.schluessel, B, c.now + VORBERICHT.aufbewahrungMs);
-  if (c.protokoll) await c.protokoll({ art: "vorbericht", was: "Wochen-Vorbericht erstellt", grund: B.zustand });
-  return { neu: true, zustand: B.zustand, aussagen: B.aussagen.length };
+  if (c.protokoll) await c.protokoll({ art: "vorbericht", was: B.aktualisiert ? "Wochen-Vorbericht aktualisiert (wesentliche Änderung)" : "Wochen-Vorbericht erstellt", grund: B.zustand });
+  return { neu: true, zustand: B.zustand, aussagen: B.aussagen.length, ...(B.aktualisiert ? { aktualisiert: B.aktualisiert } : {}) };
 }
 
 /* ---------- Wächter: Eingangshinweise aus der Zusammenfassung ---------- */

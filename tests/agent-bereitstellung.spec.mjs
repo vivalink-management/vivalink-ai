@@ -54,8 +54,8 @@ const leise = () => {};
 const sofort = async () => {};
 const ATTRAPPE = ["agent", "test", "wert"].join("-"); // künstlicher Wert (kein echter Zugang)
 
-test("Agent-Bereitstellung: Prüfung → Rückkehrpunkt → Bindungen/Zeitplan → Hochladen → Aktivieren → Gesundheit 1.19.0; Token nur an api.cloudflare.com", async () => {
-  expect(AGENT_VERSION).toBe("1.19.0");
+test("Agent-Bereitstellung: Prüfung → Rückkehrpunkt → Bindungen/Zeitplan → Hochladen → Aktivieren → Gesundheit 1.20.0; Token nur an api.cloudflare.com", async () => {
+  expect(AGENT_VERSION).toBe("1.20.0");
   const cf = cloudflare();
   const r = await bereitstellen({ fetchFn: cf.fetchFn, run: cf.run, token: ATTRAPPE, log: leise, warten: sofort });
   expect(r.ok).toBe(true);
@@ -69,7 +69,7 @@ test("Agent-Bereitstellung: Prüfung → Rückkehrpunkt → Bindungen/Zeitplan �
     "Zeitplan unverändert",
     "Neue Version hochgeladen (noch nicht aktiv)",
     "Neue Version aktiviert",
-    "Gesundheitsprüfung (Dienst vivalink-agent, Version 1.19.0)",
+    "Gesundheitsprüfung (Dienst vivalink-agent, Version 1.20.0)",
   ]);
   expect(cf.befehle).toEqual([`versions upload -c agent-wrangler.toml --message Agent ${AGENT_VERSION} (geschützter Ablauf)`, `versions deploy ${NEU}@100% -y -c agent-wrangler.toml --message Agent ${AGENT_VERSION}`]);
   // Token nur an die Cloudflare-API, nur lesend; Gesundheitsabfrage ohne Token mit App-Herkunft

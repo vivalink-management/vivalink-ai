@@ -101,7 +101,7 @@ jobs:
           GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $AUTH" git push origin HEAD:main
       - name: Inhalt für GitHub Pages vorbereiten (ohne .git und .github)
         if: inputs.modus == 'aktualisieren'
-        uses: actions/upload-pages-artifact@v4
+        uses: actions/upload-pages-artifact@v5 # ab 22.12.2026: Node 24 (v4 nutzte upload-artifact v4.6.2 mit Node 20); Inhalt unverändert ohne versteckte Dateien
         with:
           path: ziel
 
@@ -119,4 +119,4 @@ jobs:
     steps:
       - name: Auf GitHub Pages veröffentlichen
         id: pages
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5 # ab 22.12.2026: Node 24 (v4 lief auf Node 20)

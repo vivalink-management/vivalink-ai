@@ -218,3 +218,112 @@ Es kommen keine neuen Datenkategorien, Empfänger oder Schlüssel hinzu.
   - einen Schritt „Fehlerart einordnen“.
 - Pflichtprüfungen sind unverändert. Kein Test wurde entfernt oder abgeschwächt. Kosten: keine.
 - Die eigentliche Testdauer (~38 Min.) bleibt. Sie ist durch WebKit auf drei Bildschirmgrößen bestimmt.
+
+---
+
+## Nachtrag 22.12.2026 (nach Veröffentlichung von 2.57.0)
+
+### Veröffentlichung und Prüfung (freigegeben)
+- PR #88 mit festgelegtem Commit zusammengeführt → `fab7459`. Pages liefert `APP_VERSION` und `sw.js`-`VERSION` 2.57.0.
+- Live-Prüfungen auf `main` (alle erfolgreich): Veröffentlichung (`live-release`), Hintergrund-Agent (`live-agent`), Synchronisierung (`live`), Speichergrenze (`live-sync-grenzen`), KI-Schutz (`live-ki-schutz`).
+- Agent 1.19.0: Gesundheit ok, Not-Aus aus, keine Störungen. KI-Worker 1.5.0: Korrektur aktiv, Tagesgrenze 6 Aufrufe / 2.400 Neuronen (heute ausgeschöpft: 6/6, 1.736 Neuronen).
+- Regelwerk `main-schutz`: aktiv. Repository-Variablen sind über den Zugang dieser Sitzung nicht lesbar (Proxy verweigert); `KI_KORREKTUR_AUTO` wurde nicht verändert.
+- VL Test 2.57.0: sicherer Abgleich (6 Dateien geändert, nichts entfernt), Symbole unverändert (`39f2ce35` / `e2f9f51d` / `20816b41`), Commit `1fa9742`; Seite liefert 2.57.0.
+
+### Kostenprüfung Workers AI (Quelle: developers.cloudflare.com/workers-ai/platform/pricing, gelesen 22.12.2026)
+Wörtlich:
+- „Our free allocation allows anyone to use a total of **10,000 Neurons per day at no charge**. To use more than 10,000 Neurons per day, you need to sign up for the Workers Paid plan. On Workers Paid, you will be charged at $0.011 / 1,000 Neurons for any usage above the free allocation of 10,000 Neurons per day.“
+- „All limits reset daily at 00:00 UTC. If you exceed any one of the above limits, further operations will fail with an error.“
+- Tabelle: „Workers Free | 10,000 Neurons per day | N/A - Upgrade to Workers Paid“.
+- „Some models require a paid billing method. This applies to … `@cf/deepseek-ai/deepseek-v4.1-flash-1214` …“
+
+Tatsächliche Kontoeinstellungen (über das vorhandene Token, ohne Rechte zu erweitern):
+- Tarif und Zahlungsmittel: **nicht lesbar** (Abrechnung: „Authentication error“) – das Token hat bewusst kein Abrechnungsrecht.
+- AI Gateway: **0 Gateways** → keine vorausbezahlten Guthaben („Unified billing“) im Einsatz.
+
+Bewertung:
+- **Workers Free:** Überschreiten kostet nichts; weitere Aufrufe scheitern bis 00:00 UTC. Das DeepSeek-Modell wäre dort nicht nutzbar (Fehler, keine Kosten).
+- **Workers Paid:** Kosten entstehen nur für die kontoweite Tagesnutzung über 10.000 Neuronen.
+- **Korrektur (22.12.2026, nachmittags):** Die frühere Angabe „zusammen höchstens 10.400“ war **falsch**. Alle vier Pfade (Chat, Spracherkennung, Agent, Codekorrektur) buchen über `reserve()` in `server/ki-core.mjs` auf **denselben** Tageszähler mit der Grenze `BUDGET`; die Code-Grenze 2.400 liegt **innerhalb** dieser Grenze. Die Summe war also immer auf 8.000 (geschätzt, zuzüglich höchstens der Schätzabweichung der letzten Anfrage) begrenzt.
+- Vorschlag damals: App-Budget 7.200 statt 8.000, DeepSeek entfernen. **Vom Gründer am 22.12.2026 freigegeben, umgesetzt als KI-Worker 1.6.0** (siehe Nachtrag 2). Der Abstand zur kostenlosen Menge wächst damit von 2.000 auf 2.800.
+- Ihre Prüfung (einmalig, ca. 1 Minute): Cloudflare-Dashboard → **Workers & Pages** → **Plans** zeigt „Workers Free“ oder „Workers Paid“; zusätzlich **Manage Account → Billing**: ist kein Zahlungsmittel hinterlegt und der Tarif „Free“, sind Kosten ausgeschlossen.
+
+### Wochen-Vorbericht: täglich bei wesentlicher Änderung (vorbereitet als Agent 1.20.0, nicht bereitgestellt)
+- Regel: innerhalb einer Kalenderwoche höchstens **eine** Neuerstellung je UTC-Tag und nur, wenn sich der **Inhalt** ändert (eine Aussage kommt hinzu, fällt weg oder ändert sich in Art, Thema oder Wortlaut; oder die Tempo-Einschätzung wechselt). Reine Zahlenänderungen mit gleichen Aussagen lösen nichts aus.
+- Kein KI-Aufruf, kein Netzaufruf, keine neuen Daten; die Berechnung war schon bisher regelbasiert. Höchstens 7 Erstellungen je Woche.
+- Gekennzeichnet: `aktualisiert` (Zähler), `ersterstellt` (erste Erstellung der Woche), Protokoll „Wochen-Vorbericht aktualisiert (wesentliche Änderung)“.
+- Tests: `tests/agent-vorbericht-1200.spec.mjs` (neu, 3) und bewusst angepasster Wochen-Test in `tests/agent-252.spec.mjs` (alte Regel „nur vermerkt“ gilt weiter für gleichen Tag und unwesentliche Änderungen).
+- Bereitstellung erst nach Ihrer Freigabe (Draft-PR).
+
+### Geplante KI-Läufe (kostenlose Tageskontingente, je höchstens 6 Aufrufe)
+- 23.12. ab 00:10 UTC: `fehler-6`, dann `verbesserung-1` – **bekannte, eingestellte Übungen** (eingeschränkter Nachweis).
+- 24.12. ab 00:10 UTC: `fehler-7`, dann `fehler-8` – **unbekannte, zurückgehaltene Prüffälle**, Verfahren `gezielt`; getrennt bewertet.
+
+---
+
+## Nachtrag 2 – 22.12.2026: Einrichtung durch den Gründer abgeschlossen
+
+### Erledigt (Angaben des Gründers; soweit möglich von Claude nachgeprüft)
+| # | Einstellung | Ergebnis | Nachprüfung durch Claude |
+|---|---|---|---|
+| – | Cloudflare-Tarif | **Workers Free**, **kein Zahlungsmittel** → Kosten durch Workers AI ausgeschlossen (Überschreiten = Fehler) | nicht möglich (Token ohne Abrechnungsrecht) |
+| 1 | KI-Token erneuert | neues Token nur `vivalink-ki`, gültig bis **22.03.2027**; Probeläufe **#18, #19** erfolgreich; altes KI-Token gelöscht | – (Läufe im geschützten Environment) |
+| 2 | Agent-Token | neues Token nur `vivalink-agent`, gültig bis **22.03.2027** | Probe #1: „Token-Berechtigungen (nur vivalink-agent)“ |
+| 3 | Environment `agent-bereitstellung` | vollständig eingerichtet (Prüfer: Gründer, nur `main`) | – |
+| 4 | Secret / Variable | `CLOUDFLARE_AGENT_API_TOKEN` und `CF_ACCOUNT_ID` hinterlegt | – |
+| 5 | Geschützter Agent-Probelauf | **#1 vollständig erfolgreich**; Zeitplan und Bindungen unverändert | belegt damit erstmals praktisch: Einzel-Worker-Token darf den Zeitplan lesen |
+| 6 | GitHub Pages VL Test | Quelle „GitHub Actions“ | Läufe **#2 `pruefen`** und **#3 `aktualisieren`** grün (`51093387543`, `51093832044`) |
+| 7 | Veröffentlichung ohne Claude | VL Test 2.57.0 auf dem iPhone geprüft, Symbole unverändert | Seite liefert 2.57.0 |
+
+Noch offen: das **bisherige Agent-Token** in der Claude-Umgebung (siehe unten) und der **erste echte Lauf `bereitstellen`** (Agent 1.20.0, durch den Gründer).
+
+### Freigaben vom 22.12.2026 (umgesetzt in PR #89)
+- **KI-Worker 1.6.0:** Gesamtbudget 8.000 → **7.200** Neuronen/Tag (alle Pfade gemeinsam). Teilgrenzen unverändert: Agent 4.000, Codekorrektur 2.400 bzw. 6 Aufrufe. Dem Chat bleiben mindestens 3.200 (bisher 4.000).
+- **DeepSeek V4.1 Flash entfernt** aus Worker-Modellliste, Korrekturablauf und Formatprobe. Eine Anfrage danach wird mit 400 abgelehnt, ohne KI-Aufruf.
+- Wirkt erst nach **Bereitstellung des KI-Workers durch den Gründer**: „KI-Worker bereitstellen (geschützt)“ → `probe` → `bereitstellen`.
+- **Agent 1.20.0** (Wochen-Vorbericht): Bereitstellung durch den Gründer über „Hintergrund-Agent bereitstellen (geschützt)“ → `probe` → `bereitstellen`.
+
+### Node-20-Warnungen im VL-Test-Ablauf
+- **Ursache:** `actions/deploy-pages@v4` (Laufzeit `node20`) und das in `actions/upload-pages-artifact@v4` eingebettete `actions/upload-artifact` in Version 4.6.2 (`node20`). GitHub erzwingt bereits Node 24; die Läufe sind deshalb erfolgreich, die Warnungen bleiben.
+- **Lösung:** `upload-pages-artifact@v5` (bettet `upload-artifact` v7.0.1 mit `node24` ein) und `deploy-pages@v5` (`node24`).
+- **Verhalten unverändert:** Der Inhalt wird gleich verpackt. Versteckte Dateien bleiben ausgeschlossen, weil der neue Schalter `include-hidden-files` standardmäßig aus ist (verglichen in `action.yml`). Rechte (`pages: write`, `id-token: write`) sind unverändert.
+- **Vorbereitet:** Vorlage `tools/vl-test/vl-test-aktualisieren.yml` (mit Test) und Zweig `claude/node24-aktionen` im Test-Repository (`0802aed`). **Nicht in dessen `main` übernommen.**
+
+### Ist das bisherige Agent-Token nach der geschützten Bereitstellung entbehrlich?
+Geprüft mit rein lesenden Aufrufen: Das Token in der Claude-Umgebung ist aktiv bis 09.03.2027 und sieht nur `vivalink-agent`; für `vivalink-ki`, `vivalink-sync` und `vivalink-webseite` gilt 403, für D1 401.
+
+**Ergebnis: ja, für den Betrieb vollständig entbehrlich**, sobald ein echter Lauf `bereitstellen` erfolgreich war:
+- Claude nutzt es nur für die Agent-Bereitstellung (`wrangler versions upload/deploy`) und für lesende Prüfungen der Worker-Einstellungen.
+- Bereitstellung, Rückkehrpunkt und automatische Rückkehr übernimmt der geschützte Ablauf.
+- Die Gesundheit ist öffentlich prüfbar (`/v1/agent/health`).
+- Datenbank-Änderungen braucht der Agent nicht; er legt seine Tabellen selbst an (`CREATE TABLE IF NOT EXISTS`). Das Token hätte dafür ohnehin kein Recht.
+
+Was danach wegfällt:
+- **Notfall-Bereitstellung durch Claude**, wenn Sie nicht erreichbar sind. Das ist beabsichtigt.
+- **Lesende Prüfungen der Worker-Einstellungen durch Claude.** Ersatz: der Probelauf.
+
+Rückkehr zu einer älteren Agent-Version ohne Claude:
+- automatisch durch den Ablauf bei einem Fehler;
+- sonst per Revert-Pull-Request und erneutem `bereitstellen`;
+- oder im Cloudflare-Dashboard: Workers → `vivalink-agent` → Deployments → Rollback.
+
+Empfohlene Reihenfolge:
+1. Agent 1.20.0 über den geschützten Ablauf bereitstellen.
+2. Gesundheit zeigt 1.20.0, einige Takte (≥ 1 Stunde) ohne Störung.
+3. Altes Token in Cloudflare löschen (⋯ → Delete).
+4. Das Netzwerk-Secret für `api.cloudflare.com` in den Einstellungen der Claude-Umgebung entfernen. Ohne Token ist es wirkungslos, sollte aber nicht stehen bleiben.
+
+### Abhängigkeit von Claude – Stand nach der Einrichtung
+| Arbeit | ohne Claude möglich? | Stand |
+|---|---|---|
+| App veröffentlichen | **ja** | Pages aus `main` nach Ihrem Zusammenführen |
+| Tests, Sicherheitsprüfung, Live-Prüfungen | **ja** | GitHub Actions |
+| KI-Worker bereitstellen | **ja** | Token bis 22.03.2027; Probeläufe #18/#19 |
+| Hintergrund-Agent bereitstellen | **ja (Probe belegt)** | Probe #1 grün; erster echter Lauf `bereitstellen` steht aus (1.20.0) |
+| VL Test aktualisieren und veröffentlichen | **ja** | Läufe #2/#3, Prüfung auf dem iPhone |
+| Token-Erneuerung (≤ 92 Tage) | **nur Sie** | nächste Frist: 22.03.2027 (beide Tokens) |
+| Synchronisierungs-Worker bereitstellen | **nein** | bewusst kein Ablauf; höchstes Datenrisiko. Das Claude-Token hat dafür ebenfalls kein Recht |
+| Neue Versionen (Code, Tests, Versionsnummer) | **nein** | Claude oder menschlicher Entwickler; eigene KI-Versuche laufen (23./24.12.) |
+| Fehlerbehebung im Programmcode | **nein** (nicht nachgewiesen) | Korrekturläufe startbar, Erfolg bei unbekannten Fehlern offen |
+| Recherchen mit belegten Quellen | **nein** | KI-Worker ohne Internetzugang |
+| Berichte, Gesamtbewertung, Entwicklungsstand | **nein** | Claude |

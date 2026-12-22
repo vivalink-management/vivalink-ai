@@ -1,5 +1,22 @@
 # Änderungsprotokoll
 
+## KI-Worker 1.6.0 (freigegeben 22.12.2026, Bereitstellung durch den Gründer) – Budget 7.200, ohne DeepSeek
+
+- Gesamtbudget aller Pfade 8.000 → **7.200** Neuronen/Tag; Teilgrenzen unverändert (Agent 4.000, Codekorrektur 2.400 / 6 Aufrufe).
+- `@cf/deepseek-ai/deepseek-v4.1-flash-1214` (nur mit bezahltem Zahlungsmittel nutzbar) aus Worker, Korrekturablauf und Formatprobe entfernt; Anfrage → 400 ohne KI-Aufruf.
+- Tests: `tests/ki-160.spec.mjs`; Modellanzahl und DeepSeek-Fall in `ki-251` / `ki-antwort-249` bewusst angepasst.
+- VL-Test-Ablauf (Vorlage `tools/vl-test/`): `upload-pages-artifact@v5`, `deploy-pages@v5` (Node 24). Im Test-Repository nur als Zweig vorbereitet.
+- Doku: Einrichtung vom 22.12.2026 abgeschlossen; Claude-Abhängigkeiten aktualisiert; Korrektur der Budgetangabe „10.400“ (`docs/AUFTRAG-257.md`, Nachträge).
+
+## Agent 1.20.0 (vorbereitet, nicht bereitgestellt) – Wochen-Vorbericht bei wesentlicher Änderung
+
+App unverändert 2.57.0; KI-Worker siehe oben. Keine Kosten, kein KI-Aufruf, keine neuen Daten oder Berechtigungen. Bereitstellung nur nach Freigabe.
+
+- Innerhalb der Kalenderwoche höchstens einmal je UTC-Tag neu, und nur bei inhaltlicher Änderung (Aussagen oder Tempo-Einschätzung); reine Zahlenänderungen werden wie bisher nur vermerkt (`neuereEingabe`).
+- Kennzeichnung `aktualisiert`, `ersterstellt`; eigener Protokolleintrag.
+- Tests: `tests/agent-vorbericht-1200.spec.mjs`; Wochen-Test in `tests/agent-252.spec.mjs` bewusst auf die neue Regel angepasst und verschärft.
+- Nachtrag Kostenprüfung Workers AI und Veröffentlichungsprüfung 2.57.0: `docs/AUFTRAG-257.md`.
+
 ## 2.57.0 (vorbereitet) – gezielte Informationsbeschaffung der KI, zurückgehaltene Prüffälle, Werkzeugtoleranz, robustere CI
 
 Keine neuen Kosten, keine neuen Datenempfänger, keine neuen Berechtigungen, kein neues Datenformat (`SCHEMA` bleibt 8).
