@@ -1,5 +1,38 @@
 # Änderungsprotokoll
 
+## 2.57.0 (vorbereitet) – gezielte Informationsbeschaffung der KI, zurückgehaltene Prüffälle, Werkzeugtoleranz, robustere CI
+
+Keine neuen Kosten, keine neuen Datenempfänger, keine neuen Berechtigungen, kein neues Datenformat (`SCHEMA` bleibt 8).
+**Agent unverändert 1.19.0, KI-Worker unverändert 1.5.0** – keine Bereitstellung nötig. `KI_KORREKTUR_AUTO` bleibt aus. Veröffentlichung nur nach Freigabe.
+Analyse und Belege: `docs/AUFTRAG-257.md`.
+
+- **Zurückgehaltene Prüffälle `fehler-7`, `fehler-8`:**
+  - Neue Übungen, deren Abnahmetests mit dem Fehler nachweislich scheitern.
+  - Vor jeder Änderung gemessen: Die 2.56-Kontextauswahl erfasst **0 von 2** Fehlerstellen. Die bisherige Auswahl verallgemeinert also nicht.
+  - Die Auswahl wurde bewusst nicht an diese Fälle angepasst. Der Abdeckungstest bleibt auf die 7 eingestellten Übungen festgelegt; ein weiterer Test stellt sicher, dass jede Übung einer der beiden Gruppen angehört.
+- **Verfahren `gezielt`** (`scripts/ki-analyse.mjs`, `scripts/ki-reparatur.mjs`, `scripts/ki-antwort.mjs`):
+  - Ablauf in zwei Stufen:
+    1. Die KI benennt mit Dateiübersicht und Grundauswahl Datei, Funktion und 1–4 Suchbegriffe, noch ohne Code.
+    2. Das Werkzeug liefert die Stellen, danach folgt die Korrektur.
+  - Gesucht wird nur wörtlich und nur in freigegebenem Programmcode. Die Treffer werden geschwärzt.
+  - Es gilt dasselbe Zusatzbudget; die Gesamtgröße bleibt unverändert.
+  - Der Zustand speichert nur Begriffe und Zeilenbereiche.
+  - Kosten: ein KI-Aufruf mehr je Lauf.
+  - Entwickelt und getestet, nicht nachgewiesen.
+- **Werkzeugtoleranz bei verschobener Einrückung:**
+  - Anlass: Echter Lauf 22.12.; ein inhaltlich exakter Block war 2 Leerzeichen zu tief eingerückt und wurde abgelehnt.
+  - Neu: Ein solcher Block wird angenommen, wenn er eindeutig ist, mindestens 2 Zeilen hat, nur Leerzeichen verwendet und alle Zeilen gleich verschoben sind. Der Ersatz wird gleich verschoben.
+  - Erfundener oder mehrdeutiger Code bleibt abgelehnt.
+- **Entwicklungsauftrag trägt die ursprüngliche Fehlerkennung:**
+  - Befund der Praxisprüfung: Ohne sie fand die Analyse die Meldestelle nicht.
+  - Ältere Aufträge bleiben gültig. Die Auftragskennung bleibt für die Rückmeldung erhalten.
+- **Entlastungsmessung:** In der App gibt es die zusätzlichen Kategorien „eigene KI (erfolgreich · fehlgeschlagen)“ und „Rückgriffe auf Claude“. Fehlende Werte erscheinen als „unbekannt“.
+- **CI:**
+  - Browser-Einrichtung mit Zeitgrenze je Versuch und zweitem Versuch über einen anderen Paketspiegel.
+  - Eindeutige Einordnung „Infrastruktur – kein Programmfehler, Tests nicht gelaufen“ gegenüber Testfehlern.
+  - Pflichtprüfungen unverändert.
+- **Einrichtungsanleitung:** Kurzprüfung je Schritt und eine Liste der Grenzen, die nur der Programmcode durchsetzt.
+
 ## 2.56.0 (vorbereitet) – Entwicklungsaufträge aus der App, unabhängige Abnahmefälle, Ergebnisübernahme, Vergleich der Zweitbewertung, gebündelte Einrichtung
 
 Keine neuen Kosten, keine neuen Datenempfänger, keine neuen Berechtigungen, kein neues Datenformat (`SCHEMA` bleibt 8).
