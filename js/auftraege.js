@@ -364,7 +364,82 @@ function messungHtml(m) {
   return `<details class="card agd" id="agMessung"><summary><b>Messung Echtbetrieb</b> <span class="mut">· Tag ${n(m.tag)} von 7${m.abgeschlossen ? " (abgeschlossen)" : ""}</span></summary>
 ${z("selbstständig erledigt", e.selbstErledigt)}${z("KI-Analysen erfolgreich / fehlgeschlagen", n(e.kiAnalysenOk) + " / " + n(e.kiAnalysenFehl))}${z("Rückgriffe auf Claude", e.claudeRueckgriffe)}${z("Störungen selbst behoben (Wirkung belegt)", e.stoerungenSelbstBehoben)}${z("serverseitige Reparaturversuche", e.serverReparaturen)}${z("Codekorrekturen vorbereitet / gescheitert", n(e.korrekturenVorbereitet) + " / " + n(e.korrekturenFehlgeschlagen))}${z("Maßnahmen mit belegter Wirkung", e.wirkungBelegt)}${z("deine Eingriffe", e.eingriffe)}${z("KI-Verbrauch (Neuronen, kostenloses Kontingent)", e.kiNeurons)}${z("GitHub-Actions-Minuten", e.actionsMinuten)}
 ${Object.keys(e.claudeGruende || {}).length ? `<div class="mut" style="font-size:13px">Gründe für Claude: ${liste(e.claudeGruende)}</div>` : ""}${Object.keys(e.kiFehlerKlassen || {}).length ? `<div class="mut" style="font-size:13px">KI-Fehler: ${liste(e.kiFehlerKlassen)}</div>` : ""}
-<div class="mut" style="font-size:13px">Getrennt und nicht mitgezählt: Routine ${n(summe(m.routine))} · Simulation/Prüfaufrufe ${n(summe(m.simuliert))}. Beginn ${esc(m.beginn || "")}. Vorbereitete Codekorrekturen gelten erst nach deiner Übernahme als behoben.</div>${messungAuswertungHtml(m.auswertung)}</details>`;
+<div class="mut" style="font-size:13px">Getrennt und nicht mitgezählt: Routine ${n(summe(m.routine))} · Simulation/Prüfaufrufe ${n(summe(m.simuliert))}. Beginn ${esc(m.beginn || "")}. Vorbereitete Codekorrekturen gelten erst nach deiner Übernahme als behoben.</div>${messungAuswertungHtml(m.auswertung)}${messungSichtenHtml(m)}</details>`;
+}
+/* ab 2.55: Messzeitraum eindeutig – zwei Sichten, die Messung wird nie zurückgesetzt:
+   (1) 7 Kalendertage (UTC) ab dem Starttag, (2) 7 vollständige 24-Stunden-Abschnitte ab dem ersten Lauf (maßgeblich).
+   Exakter Beginn aus gespeicherten Daten: Agent ab 1.18 liefert beginnAt; Agent 1.17 nur endetAm (= Beginn + 7 × 24 h). */
+const MESS_KAT = [
+  ["probleme", "erkannte Probleme"],
+  ["massnahmen", "vorgeschlagene Maßnahmen"],
+  ["vorbereitet", "vorbereitete Ergebnisse (Codekorrekturen)"],
+  ["abgeschlossen", "selbstständig abgeschlossene Arbeiten (ohne Routine)"],
+  ["routine", "technische Routinen"],
+  ["tests", "Tests und Prüfaufrufe"],
+  ["eingriffe", "deine Eingriffe"],
+  ["geschaetzt", "geschätzte Zeitersparnis"],
+  ["gemessen", "gemessene Zeitersparnis"],
+  ["wirkung", "nachgewiesene Wirkung"],
+];
+const MESS_ORT = "Mehr › Hintergrund-Agent › Aufträge › „Messung Echtbetrieb“ (nur auf einem Gerät mit deinem Geräteschlüssel lesbar)";
+function messungBeginnAt(m) {
+  if (!m || !m.laeuft) return null;
+  const a = m.auswertung || {};
+  const iso = m.beginnAt || a.beginnAt || (a.sichten && a.sichten.vollstaendig && a.sichten.vollstaendig.beginnAt);
+  if (iso && !isNaN(Date.parse(iso))) return { at: Date.parse(iso), quelle: "gespeichert" };
+  if (a.endetAm && !isNaN(Date.parse(a.endetAm))) return { at: Date.parse(a.endetAm) - 7 * 864e5, quelle: "aus dem Ende (Agent 1.17)" };
+  return null;
+}
+/* Werte je Kategorie aus einer Summe { echt, routineGesamt, simuliertGesamt }; nicht erfasste Kategorien = null (unbekannt, nicht 0) */
+function messungKategorien(w) {
+  if (!w || !w.echt) return MESS_KAT.map(([k, n]) => ({ k, n, v: null }));
+  const e = w.echt;
+  const v = { probleme: null, massnahmen: null, vorbereitet: e.korrekturenVorbereitet ?? null, abgeschlossen: e.selbstErledigt ?? null, routine: w.routineGesamt ?? null, tests: w.simuliertGesamt ?? null, eingriffe: e.eingriffe ?? null, geschaetzt: null, gemessen: null, wirkung: e.wirkungBelegt ?? null };
+  return MESS_KAT.map(([k, n]) => ({ k, n, v: v[k] }));
+}
+/* Regelbasierte Einordnung: entlastend nur mit selbst abgeschlossener Arbeit oder belegter Wirkung und weniger Eingriffen
+   als Erledigtem; nur Routine/Analysen = informierend; ohne Daten keine Aussage */
+function messungEinordnung(w) {
+  if (!w || !w.echt) return { art: "keine_aussage", t: "Keine Aussage – für diesen Zeitraum liegen (noch) keine Zahlen vor." };
+  const e = w.echt;
+  const erl = (e.selbstErledigt || 0) + (e.wirkungBelegt || 0);
+  if (erl > 0 && (e.eingriffe || 0) < erl) return { art: "entlastend", t: "Entlastend: " + (e.selbstErledigt || 0) + " Vorgänge selbst abgeschlossen, " + (e.wirkungBelegt || 0) + " mit belegter Wirkung, bei " + (e.eingriffe || 0) + " Eingriffen von dir. Zeitersparnis ist nicht gemessen." };
+  if ((e.kiAnalysenOk || 0) + (w.routineGesamt || 0) > 0) return { art: "informierend", t: "Informierend: vor allem Analysen und Routine – nützliche Hinweise, aber keine selbst abgeschlossene Arbeit, die dir Zeit nachweislich abnimmt." };
+  return { art: "keine_aussage", t: "Keine Aussage – Zähler sind leer (unbekannt, nicht 0)." };
+}
+function messungSichtenDaten(m, now = Date.now()) {
+  const b = messungBeginnAt(m);
+  if (!b) return null;
+  const a = m.auswertung || {},
+    S2 = a.sichten || null;
+  const tag0 = new Date(b.at).toISOString().slice(0, 10);
+  const t0 = Date.parse(tag0 + "T00:00:00Z");
+  const iso = (ms) => new Date(ms).toISOString().slice(0, 10);
+  const kal = { von: tag0, bis: iso(t0 + 6 * 864e5), endetAm: t0 + 7 * 864e5 };
+  const voll = { beginnAt: b.at, endetAm: b.at + 7 * 864e5, endTag: iso(b.at + 7 * 864e5) };
+  kal.fertig = now >= kal.endetAm;
+  voll.fertig = now >= voll.endetAm;
+  // Zahlen nur aus dem Agenten (nie hochgerechnet): ab 1.18 beide Sichten; bei 1.17 nur die Kalendersicht (Auswertung)
+  if (S2 && S2.kalender && S2.kalender.echt) kal.werte = S2.kalender;
+  else if (a.fertig && a.echt && a.von === kal.von) kal.werte = { echt: a.echt, routineGesamt: a.routineGesamt, simuliertGesamt: a.simuliertGesamt, tageMitDaten: a.tageMitDaten };
+  if (S2 && S2.vollstaendig && S2.vollstaendig.echt) voll.werte = S2.vollstaendig;
+  voll.fehltTag = voll.fertig && !voll.werte ? voll.endTag : null;
+  return { beginn: b, kalender: kal, vollstaendig: voll, massgeblich: voll.fertig ? "vollstaendig" : "laufend" };
+}
+function messungSichtenHtml(m, now = Date.now()) {
+  const D = messungSichtenDaten(m, now);
+  if (!D) return "";
+  const dt = (ms) => new Date(ms).toLocaleString("de-DE", { timeZone: "UTC", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) + " UTC";
+  const wert = (v) => (v === null || v === undefined ? '<span class="mut">unbekannt</span>' : esc(String(v)));
+  const tab = (w, id) => `<div class="mess-kat" data-sicht="${id}">${messungKategorien(w).map((c) => `<div class="kv" data-kat="${c.k}"><span class="lbl">${esc(c.n)}</span><b class="zahl">${wert(c.v)}</b></div>`).join("")}</div>`;
+  const sicht = (id, titel, zeitraum, s, extra) => {
+    const e = s.werte ? messungEinordnung(s.werte) : null;
+    return `<div class="card" data-messsicht="${id}" style="margin:6px 0"><b>${esc(titel)}${D.massgeblich === id ? " – maßgeblich" : ""}</b><div class="mut" style="font-size:13px">${esc(zeitraum)} · ${s.fertig ? "abgeschlossen" : "läuft bis " + esc(dt(s.endetAm))}</div>${s.werte ? tab(s.werte, id) + `<div class="mut" data-einordnung="${e.art}" style="font-size:13px">${esc(e.t)}</div>` : `<div class="mut" style="font-size:13px">${s.fertig ? (extra || "Zahlen für diese Sicht hat der Agent noch nicht geliefert (Agent 1.17: mit der Auswertung nach dem Ende der 7 × 24 Stunden; ab 1.18 sofort) – bis dahin unbekannt, nicht 0.") : "Zahlen erst nach dem Ende – keine vorgezogene Bewertung."}</div>`}</div>`;
+  };
+  return `<div id="agMessSichten"><div class="mut" style="font-size:13px"><b>Messzeitraum – zwei Sichten</b> · Beginn (erster Lauf): ${esc(dt(D.beginn.at))}${D.beginn.quelle === "gespeichert" ? "" : " (" + esc(D.beginn.quelle) + ")"}. Die Messung wird nie zurückgesetzt.</div>
+${sicht("kalender", "7 Kalendertage", D.kalender.von + " bis " + D.kalender.bis + " (UTC, ganze Tage)", D.kalender)}
+${sicht("vollstaendig", "7 × 24 Stunden ab dem ersten Lauf", dt(D.vollstaendig.beginnAt) + " bis " + dt(D.vollstaendig.endetAm), D.vollstaendig, D.vollstaendig.fehltTag ? "Der Endtag " + D.vollstaendig.fehltTag + " wird von Agent 1.17 nicht mitgeliefert – Zahlen dieser Sicht erst mit Agent 1.18 (bis dahin unbekannt, nicht 0)." : "")}
+<div class="mut" style="font-size:13px">Maßgeblich ist nach dem Ende die Sicht „7 × 24 Stunden“ (sie enthält den angebrochenen ersten Tag vollständig). Erkannte Probleme, vorgeschlagene Maßnahmen und Zeitersparnis zählt der Agent nicht – dort steht „unbekannt“; die Zeitschätzung unter „Dir abgenommen“ ist keine Messung. Zu finden unter: ${esc(MESS_ORT)}.</div></div>`;
 }
 /* ab 2.54: Auswertung des festen Messzeitraums (Agent ab 2.54-Code; ältere Agenten liefern sie nicht → nichts angezeigt).
    Nach Ablauf zeigt die Zeile oben ein gleitendes 7-Tage-Fenster; maßgeblich für die Bewertung ist dieser feste Zeitraum. */

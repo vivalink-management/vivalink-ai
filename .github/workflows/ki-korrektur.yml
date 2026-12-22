@@ -20,6 +20,9 @@
 # Übung (Eingabe uebung, nur mit quelle=eingabe): Ein fester künstlicher Fehler (scripts/ki-uebung/<name>.patch, aus main,
 # außerhalb des KI-Kontexts) wird in jedem Auftrag nur in die Arbeitskopie eingespielt. Die KI erhält nur die
 # Störungsmeldung (Symptom). Der Entwurfs-PR trägt „ÜBUNG – NICHT ZUSAMMENFÜHREN“ und wird nicht an den Agenten gemeldet.
+# Ab 2.55 Verbesserungsübung (verbesserung-N): kein künstlicher Fehler; die KI erhält Anforderung, Nutzen und vorab
+# festgelegte Abnahmekriterien. Der unabhängige Abnahmetest (scripts/ki-uebung/<name>.abnahme.spec.mjs) bleibt für sie
+# unsichtbar und gesperrt; er muss ohne Änderung fachlich scheitern und mit ihr bestehen. Nie automatisch, nie zusammenführen.
 #
 # Was er NIE tut: auf main schreiben (Regelwerk main-schutz bleibt unberührt), zusammenführen, genehmigen, veröffentlichen,
 # Abläufe oder Berechtigungen ändern (das GITHUB_TOKEN darf .github/workflows grundsätzlich nicht ändern).
@@ -64,11 +67,11 @@ on:
         required: false
         default: ""
       uebung:
-        description: "Übung: fester künstlicher Fehler aus scripts/ki-uebung nur in der Arbeitskopie dieses Laufs (nie main); PR wird als Übung gekennzeichnet"
+        description: "Übung: fester künstlicher Fehler (fehler-N) oder kleine funktionale Verbesserung mit verborgenem Abnahmetest (verbesserung-N), nur in der Arbeitskopie dieses Laufs (nie main); PR wird als Übung gekennzeichnet"
         required: false
         default: "keine"
         type: choice
-        options: [keine, fehler-1, fehler-2, fehler-3, fehler-4, fehler-5, fehler-6]
+        options: [keine, fehler-1, fehler-2, fehler-3, fehler-4, fehler-5, fehler-6, verbesserung-1]
       modell:
         description: "Codemodell des KI-Workers (nur Modelle aus seiner festen Liste). Ab 2.53 bevorzugt gpt-oss-120b (auch für geplante Läufe, docs/KI-MODELLWAHL.md); standard = Voreinstellung des KI-Workers"
         required: false

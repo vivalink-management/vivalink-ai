@@ -34,6 +34,7 @@ export const VORBERICHT = Object.freeze({
   hinweiseJeLauf: 6,
   merkerMs: 30 * 864e5, // so lange gilt ein gemeldeter Zustand als gemeldet (danach höchstens eine Erinnerung)
 });
+export const POTENZIAL_SCHLUESSEL = "vorbericht:potenziale";
 export const AUSSAGE_ARTEN = Object.freeze(["fakt", "schluss", "prognose"]);
 const KENNZAHL_NAME = Object.freeze({ registrierungenEcht: "echte Registrierungen", aktiveNutzer: "aktive Nutzer", meetupAnmeldungen: "Meetup-Anmeldungen" });
 
@@ -177,6 +178,104 @@ export function agentVerbesserungen(m) {
   return V;
 }
 
+/* ab Agent 1.18.0 (2.55): Stand der eigenen technischen Verbesserungspotenziale über die Wochen fortgeschrieben – je
+   Kennung EIN Eintrag (gleiche Ursache = derselbe Eintrag, nie neu vorgeschlagen): erkannt (erstmals diese Woche),
+   weiterhin (seit Woche …, Anzahl Wochen), nicht_mehr (in dieser Woche nicht mehr aufgetreten; 4 Wochen sichtbar). Nur
+   Kennungen und Wochen, keine Unternehmensdaten. Reine Berechnung; gespeichert wird nur mit dem Vorbericht. */
+export const POTENZIAL_STUFEN = Object.freeze(["erkannt", "weiterhin", "nicht_mehr"]);
+export function potenzialStand(alt, V, woche) {
+  const neu = {};
+  const A = alt && typeof alt === "object" ? alt : {};
+  for (const v of V || []) {
+    const a = A[v.id];
+    neu[v.id] = a && a.stufe !== "nicht_mehr" ? { stufe: "weiterhin", seit: a.seit, wochen: a.woche === woche ? a.wochen : Math.min(52, (a.wochen || 1) + 1), woche } : { stufe: "erkannt", seit: woche, wochen: 1, woche, ...(a ? { wieder: true } : {}) };
+  }
+  for (const [id, a] of Object.entries(A)) {
+    if (neu[id] || !a) continue;
+    if (a.stufe === "nicht_mehr") {
+      if ((a.nichtMehrWochen || 1) < 4) neu[id] = { ...a, nichtMehrWochen: a.woche === woche ? a.nichtMehrWochen || 1 : (a.nichtMehrWochen || 1) + 1, woche };
+    } else neu[id] = { stufe: "nicht_mehr", seit: a.seit, wochen: a.wochen || 1, woche, nichtMehrWochen: 1 };
+  }
+  return neu;
+}
+
+/* ab Agent 1.18.0 (2.55): vorbereitete Arbeitsgerüste aus der freigegebenen Zusammenfassung – nur Kategorien, Zahlen und
+   Daten, feste Vorlagen, keine neuen Datenkategorien, kein Ortsname, keine Titel. Die App übernimmt sie beim nächsten
+   Öffnen in ihre Arbeitsergebnisse (dort mit lokalen Angaben ergänzt, ohne Dubletten).
+   - meetupVorlauf: Rückwärtsplan vom Meetup-Datum (Ort, Einladung, Ankündigung, Erinnerung, Liste, Nachbereitung)
+   - marketingRaster: bei einer Marketing-Lücke (0 geplante Entwürfe in 14 Tagen, Ziel Anmeldungen bzw. Teilnahme) feste
+     Termine Mo/Mi/Fr der nächsten 14 Tage (Standard der App: 3 Beiträge je Woche); Thema nur aus dem Meetup-Datum
+   - pruefTermine: Vorab- und Wirkungsprüfung des Meetups, Bewertung fälliger Maßnahmen, Fristen mit Priorität hoch,
+     veraltete Kennzahlen
+   Status je Schritt relativ zu „heute“ (geplant, heute, vorbei); ob ein vorbeigegangener Schritt erledigt ist, weiß nur die
+   App (verschlüsselte Daten) – darum „vorbei“ und nie „erledigt“, außer beim Ort (steht in der Zusammenfassung). */
+export const GERUEST = Object.freeze({
+  meetupSchritte: Object.freeze([
+    [-14, "ort", "Ort festlegen"],
+    [-10, "einladung", "Einladung vorbereiten und verschicken"],
+    [-7, "ankuendigung", "Ankündigung einplanen (Instagram-Entwurf)"],
+    [-2, "erinnerung", "Erinnerung an die Angemeldeten"],
+    [-1, "liste", "Anmeldungen prüfen, Ablauf festlegen"],
+    [1, "nachbereitung", "Teilnahme und Ergebnis eintragen, Rückblick-Entwurf"],
+  ]),
+  rasterWochentage: Object.freeze([1, 3, 5]), // Mo, Mi, Fr
+  rasterTage: 14,
+  meetupVorlaufMax: 42, // weiter entfernte Meetups: noch kein Zeitplan
+});
+const plusTage = (datum, n) => new Date(Date.parse(datum + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+const status = (datum, heute) => (datum < heute ? "vorbei" : datum === heute ? "heute" : "geplant");
+export function arbeitsgerueste(z, heute) {
+  if (!z || z.veraltet || !heute) return null;
+  const G = { tag: heute, meetupVorlauf: null, marketingRaster: null, pruefTermine: [], hinweis: "Vorbereitete Gerüste aus Kategorien, Zahlen und Daten der freigegebenen Zusammenfassung; Inhalte und Titel ergänzt die App auf dem Gerät. Ob ein vergangener Schritt erledigt ist, weiß nur die App." };
+  const m = z.meetup;
+  const mt = m && m.datum ? tageBis(m.datum, heute) : null;
+  if (m && mt != null && mt >= 0 && mt <= GERUEST.meetupVorlaufMax) {
+    G.meetupVorlauf = {
+      datum: m.datum,
+      tage: mt,
+      schritte: GERUEST.meetupSchritte.map(([d, k, t]) => {
+        const am = plusTage(m.datum, d);
+        const st = k === "ort" && m.ortBekannt ? "erledigt" : status(am, heute);
+        return { k, t, am, status: k === "ort" && !m.ortBekannt && am < heute ? "ueberfaellig" : st };
+      }),
+    };
+  }
+  const mk = z.marketing || {};
+  if (mk.entwuerfeGeplant14 === 0 && VORBERICHT.marketingZiele.includes(mk.ziel)) {
+    const T = [];
+    for (let i = 1; i <= GERUEST.rasterTage; i++) {
+      const d = plusTage(heute, i);
+      if (!GERUEST.rasterWochentage.includes(new Date(d + "T12:00:00Z").getUTCDay())) continue;
+      let thema = "Beitrag zum Marketingziel „" + mk.ziel + "“ (Inhalt wählst du in der App)";
+      if (m && m.datum) {
+        const bis = tageBis(m.datum, d);
+        if (bis >= 5 && bis <= 9) thema = "Meetup-Ankündigung (Meetup am " + m.datum + ")";
+        else if (bis >= 1 && bis <= 3) thema = "Erinnerung an das Meetup am " + m.datum;
+        else if (bis <= -1 && bis >= -3) thema = "Rückblick auf das Meetup am " + m.datum;
+      }
+      T.push({ datum: d, thema });
+    }
+    G.marketingRaster = { ziel: mk.ziel, jeWoche: GERUEST.rasterWochentage.length, termine: T, regel: "Mo, Mi, Fr der nächsten 14 Tage (Standard der App: 3 Beiträge je Woche) – Vorschlag, keine Planung" };
+  }
+  const P = G.pruefTermine;
+  if (m && mt != null && mt >= 0) {
+    P.push({ am: mt <= 2 ? heute : plusTage(m.datum, -2), was: "Vorabprüfung Meetup am " + m.datum + ": Anmeldungen und Ort", art: "vorab" });
+    P.push({ am: plusTage(m.datum, 1), was: "Wirkungsprüfung Meetup am " + m.datum + ": Teilnahme gegenüber Anmeldungen", art: "wirkung" });
+  }
+  const ob = (z.massnahmen || {}).ohneBewertung || 0;
+  if (ob > 0) P.push({ am: heute, was: ob + " Maßnahme(n) ohne Bewertung – Ergebnis in der App eintragen", art: "bewertung" });
+  const hoch = {};
+  for (const f of z.fristen || []) {
+    const t = tageBis(f.datum, heute);
+    if (f.prioritaet === "hoch" && t >= 1 && t <= 7) hoch[f.datum + "|" + f.kategorie] = f;
+  }
+  for (const f of Object.values(hoch).sort((a, b) => (a.datum < b.datum ? -1 : 1))) P.push({ am: plusTage(f.datum, -1), was: "Vorabprüfung Frist „" + f.kategorie + "“ am " + f.datum + " (Priorität hoch)", art: "frist" });
+  const ak = (z.aktualitaet || {}).kennzahlen;
+  if (ak && tageBis(heute, ak) > VORBERICHT.veraltetTage) P.push({ am: heute, was: "Kennzahlen aktualisieren (Stand " + ak + ")", art: "aktualitaet" });
+  P.sort((a, b) => (a.am < b.am ? -1 : a.am > b.am ? 1 : 0));
+  return G;
+}
+
 /* Vorbericht höchstens einmal je Kalenderwoche neu speichern. Ändert sich die Eingabe innerhalb der Woche, wird das nur
    vermerkt (neuereEingabe), nicht neu geschrieben. Ohne aktuelle Zusammenfassung: nichts. */
 export async function vorberichtLauf(c, st) {
@@ -194,6 +293,11 @@ export async function vorberichtLauf(c, st) {
   // ab 2.54: technischer Eigenstand (eigene Zähler, keine Unternehmensdaten) und die festen Grenzen bei ausgeschalteten Geräten
   const mess = await messungLesen(c).catch(() => null);
   B.technik = { verbesserungen: agentVerbesserungen(mess), messungTag: mess && mess.laeuft ? mess.tag : null };
+  // ab 1.18.0: Stand je Potenzial über die Wochen (gleiche Kennung = derselbe Eintrag) und vorbereitete Arbeitsgerüste
+  const altStand = ((await c.store.getMeta(POTENZIAL_SCHLUESSEL, c.now)) || {}).v || null;
+  B.technik.stand = potenzialStand(altStand, B.technik.verbesserungen, woche);
+  await c.store.putMeta(POTENZIAL_SCHLUESSEL, B.technik.stand, c.now + 120 * 864e5);
+  B.gerueste = arbeitsgerueste(st.zf, st.heute);
   B.grenzen = GERAET_AUS_GRENZEN;
   await c.store.putMeta(VORBERICHT.schluessel, B, c.now + VORBERICHT.aufbewahrungMs);
   if (c.protokoll) await c.protokoll({ art: "vorbericht", was: "Wochen-Vorbericht erstellt", grund: B.zustand });

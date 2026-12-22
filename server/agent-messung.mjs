@@ -72,6 +72,7 @@ export async function messungLesen(c) {
   return {
     laeuft: true,
     beginn: start.tag,
+    beginnAt: new Date(start.at).toISOString(), // ab 1.18.0: exakter Zeitpunkt des ersten Laufs (nie verändert)
     tag: Math.min(tageSeit, MESSUNG.tage),
     abgeschlossen,
     echt: echtFelder(summe.echt),
@@ -114,13 +115,57 @@ function echtFelder(e) {
    - Tage ohne jede Aufzeichnung heißen „ohne Daten“ und werden nicht als 0 Leistung gedeutet.
    - Nur „echt“ fließt in die Bewertung; Routine und Simulation stehen getrennt daneben.
    - Bewertungen sind feste Regeln (keine KI), jede mit Grundlage; ohne ausreichende Daten „keine Aussage“. */
+/* ab 1.18.0 (2.55): zwei Sichten auf denselben Messzeitraum, beide aus dem unveränderten Beginn (messung:start):
+   - kalender:     7 Kalendertage (UTC) ab dem Tag des Beginns, z. B. 16.–22.12.; fertig am Ende des 7. Tages (00:00 UTC)
+   - vollstaendig: 7 vollständige 24-Stunden-Abschnitte ab dem exakten Beginn, z. B. 16.12. 23:30 UTC → 23.12. 23:30 UTC;
+                   MASSGEBLICH, sobald fertig. Gespeichert wird tagesgenau (messung:<Tag>, UTC) – darum umfasst diese Sicht
+                   die Tage vom Beginn bis zum Tag des Endes; am Endtag können Ereignisse nach der Endzeit (bis 24:00 UTC)
+                   enthalten sein (höchstens der Rest dieses Tages; das wird ausdrücklich genannt). Am Beginntag gibt es vor
+                   dem Beginn keine Aufzeichnung der Messung. */
+async function sichtSumme(c, tage) {
+  const summe = { echt: {}, routine: {}, simuliert: {} };
+  const jeTag = [];
+  let ohneDaten = 0;
+  for (const t of tage) {
+    const roh = (await c.store.getMeta("messung:" + t, c.now)) || null;
+    const m = (roh && roh.v) || null;
+    if (!m) {
+      ohneDaten++;
+      jeTag.push({ tag: t, ohneDaten: true });
+      continue;
+    }
+    jeTag.push({ tag: t, echt: m.echt || {} });
+    for (const a of ARTEN) for (const [k, v] of Object.entries(m[a] || {})) summe[a][k] = Math.round(((summe[a][k] || 0) + v) * 100) / 100;
+  }
+  const summeArt = (o) => Math.round(Object.values(o).reduce((a, b) => a + (typeof b === "number" ? b : 0), 0) * 100) / 100;
+  return { tageMitDaten: tage.length - ohneDaten, tageOhneDaten: ohneDaten, echt: echtFelder(summe.echt), routineGesamt: summeArt(summe.routine), simuliertGesamt: summeArt(summe.simuliert), jeTag };
+}
+export async function messungSichten(c, start) {
+  if (!start) return null;
+  const tagMs = (t) => Date.parse(t + "T00:00:00Z");
+  const von = start.tag;
+  const kalTage = Array.from({ length: MESSUNG.tage }, (_, i) => tag(tagMs(von) + i * 864e5 + 12 * 36e5));
+  const kalEnde = tagMs(kalTage[kalTage.length - 1]) + 864e5;
+  const vollEnde = start.at + MESSUNG.tage * 864e5;
+  const endTag = tag(vollEnde);
+  const vollTage = [];
+  for (let t = von; t <= endTag; t = tag(tagMs(t) + 36 * 36e5)) vollTage.push(t);
+  const restMin = Math.max(0, Math.round((tagMs(endTag) + 864e5 - vollEnde) / 60e3));
+  const kalender = { von, bis: kalTage[kalTage.length - 1], endetAm: new Date(kalEnde).toISOString(), fertig: c.now >= kalEnde, tage: kalTage, text: "7 Kalendertage (UTC) " + von + " bis " + kalTage[kalTage.length - 1] };
+  const vollstaendig = { beginnAt: new Date(start.at).toISOString(), endetAm: new Date(vollEnde).toISOString(), fertig: c.now >= vollEnde, tage: vollTage, text: "7 vollständige 24-Stunden-Abschnitte ab dem ersten Lauf", rand: "Tagesgenau gespeichert: der Endtag " + endTag + " zählt ganz; höchstens die letzten " + restMin + " Minuten dieses Tages (nach dem Ende) können enthalten sein." };
+  if (kalender.fertig) Object.assign(kalender, await sichtSumme(c, kalTage));
+  if (vollstaendig.fertig) Object.assign(vollstaendig, await sichtSumme(c, vollTage));
+  return { massgeblich: "vollstaendig", kalender, vollstaendig };
+}
+
 export async function messungAuswertung(c) {
   const start = ((await c.store.getMeta("messung:start", c.now)) || {}).v || null;
   if (!start) return { fertig: false, grund: "Messung nicht gestartet" };
   const endeMs = start.at + MESSUNG.tage * 864e5;
   const von = start.tag,
     bis = tag(Date.parse(start.tag + "T12:00:00Z") + (MESSUNG.tage - 1) * 864e5);
-  if (c.now < endeMs) return { fertig: false, von, bis, endetAm: new Date(endeMs).toISOString(), grund: "Messzeitraum läuft noch" };
+  const sichten = await messungSichten(c, start);
+  if (c.now < endeMs) return { fertig: false, von, bis, endetAm: new Date(endeMs).toISOString(), beginnAt: new Date(start.at).toISOString(), sichten, grund: "Messzeitraum läuft noch" };
   const summe = { echt: {}, routine: {}, simuliert: {} };
   const jeTag = [];
   let ohneDaten = 0;
@@ -166,6 +211,9 @@ export async function messungAuswertung(c) {
     simuliertGesamt: Math.round(summeArt(summe.simuliert) * 100) / 100,
     jeTag,
     bewertung: B,
-    hinweis: "Fester Zeitraum ab Messbeginn; nur echte Arbeit bewertet; Routine und Simulation getrennt; keine Hochrechnung, geschätzte Zeiten sind keine Messung.",
+    beginnAt: new Date(start.at).toISOString(),
+    endetAm: new Date(endeMs).toISOString(),
+    sichten,
+    hinweis: "Fester Zeitraum ab Messbeginn; nur echte Arbeit bewertet; Routine und Simulation getrennt; keine Hochrechnung, geschätzte Zeiten sind keine Messung. Die Bewertung oben fasst die 7 Kalendertage zusammen; maßgeblich sind die 7 vollständigen 24-Stunden-Abschnitte (sichten.vollstaendig).",
   };
 }

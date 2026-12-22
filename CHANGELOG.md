@@ -1,6 +1,45 @@
 # Änderungsprotokoll
 
-## 2.54.0 (21.12.2026, vorbereitet) – Qualitätssicherung KI-erzeugter Tests, Erfahrungswissen, Rückgabewerte in Abläufen, Übung fehler-6
+## 2.55.0 (21.12.2026, vorbereitet) – Verbesserungsübungen mit vorab festgelegten Abnahmekriterien, beratende Zweitbewertung, fertige Arbeitsergebnisse, Stufen der Verbesserungspotenziale, zwei Messsichten, Unabhängigkeit von Claude
+
+Keine neuen Kosten, keine neuen Datenempfänger, keine neuen Berechtigungen, kein neues Datenformat (`SCHEMA` bleibt 8).
+**Agent 1.18.0 vorbereitet, nicht bereitgestellt** (live bleibt 1.17.0 bis zur Freigabe); KI-Worker unverändert 1.5.0. `KI_KORREKTUR_AUTO` bleibt aus. Veröffentlichung nur nach Freigabe.
+
+- **Von der Fehlerbehebung zur kleinen funktionalen Verbesserung** (`verbesserung-N`, Einzelheiten `docs/SELBSTENTWICKLUNG.md` Abschnitt 12):
+  - Anforderung, Nutzen und Abnahmekriterien stehen vor der Entwicklung fest.
+  - Der Abnahmetest ist verborgen (`scripts/ki-uebung/verbesserung-N.abnahme.spec.mjs`) und für die KI gesperrt; er wird nur zur Testzeit aus HEAD eingesetzt (`tests/ki-abnahme-*` ebenfalls gesperrt).
+  - Vorab-Prüfung: Der Abnahmetest muss ohne Änderung fachlich scheitern, sonst ist die Übung ungültig.
+  - Erste Übung `verbesserung-1` (verständlichere CSV-Meldung bei fehlenden Spalten).
+  - Nachweis ohne KI über den echten Prüfpfad:
+    - unveränderter Stand: scheitert fachlich;
+    - Vergleichslösung (nur im Arbeitsordner, nie eingecheckt): alle 12 Schritte grün;
+    - unvollständige Lösung: von drei Schritten abgelehnt;
+    - bereits erfüllte Anforderung: abgelehnt.
+  - Ein echter KI-Lauf ist erst nach dem Merge möglich (Ablauf läuft aus `main`).
+- **Zweitbewertung** (`scripts/ki-zweitbewertung.mjs`) – entwickelt und getestet, **nicht aktiviert**:
+  - rein beratend; überschreibt nie eine gescheiterte verbindliche Prüfung (Test und Mutationsprobe);
+  - streng gelesen (Unlesbares gilt nie als „passt“), geschwärzt;
+  - nur mit Reserve im kostenlosen Kontingent;
+  - Nutzen unbelegt.
+- **Verbesserungspotenziale mit Bearbeitungsstand** (`js/fortschritt.js`):
+  - zehn Stufen von „erkannt“ bis „zurückgestellt“; gleiche Ursache bleibt derselbe Eintrag;
+  - vorbereiteter Entwicklungsauftrag mit vorab festgelegten Abnahmekriterien, nur für reinen App-Code;
+  - Sicherheits-, Berechtigungs-, Kosten-, Verschlüsselungs- und Not-Aus-Themen sind nie „selbstständig lösbar“;
+  - nichts startet von selbst.
+- **Fertige Arbeitsergebnisse aus vorhandenen Daten** (`js/ergebnisse.js`, neu):
+  - Marketingplan-Entwurf (zwei Wochen, nur vorhandene Kanäle);
+  - Meetup-Vorbereitung mit markierten Lücken;
+  - Zielgruppen-/Standortanalyse;
+  - Datenqualitätsbericht (ändert nichts).
+  - Rückfragen sind gebündelt, Entscheidungen getrennt, verbleibende Schritte für dich werden gezählt.
+- **Lernen:** Erfahrungen werden über das Thema auf ähnliche neue Aufgaben übertragen (mit Quelle). Getrennt ausgewiesen: regelbasiert, gespeichertes Erfahrungswissen, Modelltraining „nicht vorhanden“.
+- **7-Tage-Messung** (nie zurückgesetzt): zwei Sichten – 7 Kalendertage 16.–22.12. und 7 × 24 h ab dem ersten Lauf (16.12. 23:31 bis 23.12. 23:31 UTC, maßgeblich); fehlende Werte „unbekannt“.
+- **Unabhängigkeit von Claude:** Übersicht für 12 Bereiche (Mehr › Autonomie › Fähigkeiten), nur mit Belegen aus Aktionsprotokoll, Messung und gemeinsamem Wissen.
+- **Agent 1.18.0 (vorbereitet):** Arbeitsgerüste (Meetup-Zeitplan rückwärts, Beitragsraster, Prüftermine), Stand eigener Verbesserungspotenziale über die Wochen, exakter Messbeginn `beginnAt`. Kein D1-Schemawechsel.
+- **Anleitungen:** Agent-Token erneut gegen die Cloudflare-Dokumentation geprüft, mit Kurz-Prüfliste (`docs/AGENT-BEREITSTELLUNG.md`); Kurzanleitung zur Pages-Umstellung von VL Test (`docs/VL-TEST-OHNE-CLAUDE.md`, nicht umgestellt).
+- **Szenarien** (`tests/szenarien-255.spec.mjs`, `tests/selbst-255.spec.mjs`, `tests/agent-255.spec.mjs`, `tests/ki-verbesserung-255.spec.mjs`, gekennzeichnet TESTSZENARIO).
+
+## 2.54.0 (21.12.2026, veröffentlicht 21.12.2026) – Qualitätssicherung KI-erzeugter Tests, Erfahrungswissen, Rückgabewerte in Abläufen, Übung fehler-6
 
 Keine neuen Kosten, keine neuen Datenempfänger, keine neuen Berechtigungen, kein neues Datenformat (`SCHEMA` bleibt 8).
 **Agent 1.17.0 vorbereitet, nicht bereitgestellt** (live bleibt 1.16.0 bis zur Freigabe); KI-Worker unverändert 1.5.0. `KI_KORREKTUR_AUTO` bleibt aus. Veröffentlichung nur nach Freigabe.

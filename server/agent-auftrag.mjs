@@ -20,7 +20,7 @@
 import { messen, claudeGrund, messungLesen } from "./agent-messung.mjs";
 import { ortsprofil, ortsName, speicherZaehler, speicherCache, alsDaten, QUELLEN } from "./recherche.mjs";
 import { zfLesen, zfBefunde } from "./zusammenfassung.mjs";
-import { vorberichtLauf, waechterLauf, VORBERICHT } from "./agent-vorbericht.mjs";
+import { vorberichtLauf, waechterLauf, VORBERICHT, arbeitsgerueste, POTENZIAL_SCHLUESSEL } from "./agent-vorbericht.mjs";
 
 /* ---------- Auftragsmodell ---------- */
 export const AUFTRAG_STATUS = Object.freeze(["erkannt", "geplant", "freigegeben", "wartet_ausfuehrung", "in_bearbeitung", "wartet_info", "wartet_freigabe", "ausgefuehrt", "ueberprueft", "erfolgreich", "fehlgeschlagen", "abgebrochen", "nicht_mehr_noetig"]);
@@ -1784,6 +1784,7 @@ export async function uebersicht(c) {
     if (m) for (const [k, v] of Object.entries(m)) metrik[k] = (metrik[k] || 0) + v;
   }
   const claudeP = ((await c.store.getMeta("claude:postfach", c.now)) || {}).v;
+  const zfJetzt = await zfLesen(c.store, c.now);
   return {
     offen: offen.map(aus),
     zuletzt: zuletzt.map(aus),
@@ -1791,6 +1792,10 @@ export async function uebersicht(c) {
     metrik7: metrik,
     lagebild: ((await c.store.getMeta("lagebild:letzter", c.now)) || {}).v || null,
     vorbericht: ((await c.store.getMeta(VORBERICHT.schluessel, c.now)) || {}).v || null, // ab 1.16.0: Wochen-Vorbericht (nur Kategorien, Zahlen, Daten)
+    // ab 1.18.0: Arbeitsgerüste beim Abruf aus der aktuellen Zusammenfassung berechnet (nichts gespeichert, Status tagesaktuell)
+    // und der Stand der eigenen technischen Verbesserungspotenziale (nur Kennungen und Wochen)
+    gerueste: zfJetzt && !zfJetzt.veraltet ? arbeitsgerueste(zfJetzt, tag(c.now)) : null,
+    potenzialStand: ((await c.store.getMeta(POTENZIAL_SCHLUESSEL, c.now)) || {}).v || null,
     lernen: ((await c.store.getMeta("lernen:stand", c.now)) || {}).v || null,
     claudeGekoppelt: !!(claudeP && claudeP.k),
     // ab 1.6.1: Nachweise der Zusammenarbeit (nur Zeitpunkte und Zahlen)
@@ -1800,7 +1805,7 @@ export async function uebersicht(c) {
       app: { letzterAbruf: ((await c.store.getMeta("app:letzterAbruf", c.now)) || {}).v || null },
     },
     // ab 1.7.0
-    autonomie: { tage7: await autonomieKennzahlen(c, 7), tage30: await autonomieKennzahlen(c, 30), geschaeft: geschaeftsStand(await zfLesen(c.store, c.now)) },
+    autonomie: { tage7: await autonomieKennzahlen(c, 7), tage30: await autonomieKennzahlen(c, 30), geschaeft: geschaeftsStand(zfJetzt) },
     eingang: ((await c.store.getMeta("eingang:analyse", c.now)) || {}).v || null,
     wissen: await wissenListe(c), // ab 1.8.0: gemeinsames Wissen (extern, ungeprüft)
     messung: await messungLesen(c), // ab 1.13.0: 7-Tage-Messung (echt/routine/simuliert getrennt)

@@ -64,6 +64,30 @@ Rückgabewerte: 0 in Ordnung (auch „nichts zu tun“), 1 unerwarteter Fehler, 
   - Prüfung der Ablaufvorlage.
 - Probe gegen eine nur lesende Kopie des echten Test-Repositorys (18.12.2026, nichts übertragen): nur `README.md` (Quellstand) wäre geändert worden, 68 Dateien unverändert, Symbole identisch.
 
+## Kurzanleitung Umstellung (Stand 2.55, vorbereitet – nicht umgestellt)
+Die Umstellung nehmen nur Sie vor, ca. 5 Minuten. Claude stellt nicht um.
+
+1. `vivalink-ai-test` → Settings → Pages → Source: **„GitHub Actions“**.
+2. Actions → „VL Test aktualisieren …“ → Run workflow → **`pruefen`**.
+   - Erwartet: „Nur geprüft – nichts verändert“ und „Symbole … unverändert“.
+3. Gleicher Ablauf mit **`aktualisieren`**.
+   - Erwartet: Job „veroeffentlichen“ grün.
+   - Die Testadresse zeigt die neue Version.
+   - Das Symbol ist unverändert.
+
+Was dabei abgesichert ist:
+
+| Punkt | Wie | Nachweis |
+|---|---|---|
+| richtige Veröffentlichung | Build aus `main`; Kanal „test“ und Titel „Vivalink TEST“ sind Pflicht | Prüflauf 50760411991 grün; die Veröffentlichung selbst erst beim ersten `aktualisieren` |
+| Symbole unverändert | Symbol-Dateien, Manifest-Symbole und Verweise in `index.html` werden verglichen; bei Abweichung Abbruch (Code 4) | 6 Testvarianten; echter Prüflauf |
+| keine Wirkung auf Produktion | schreibt nur ins Test-Repository (`GITHUB_TOKEN` gilt nur dort). `vivalink-ai`, die Kunden-App (Rork) und vivalink.me werden nicht berührt. | Aufbau des Ablaufs; Vorlagenprüfung in `tests/vl-test-sync.spec.mjs` |
+| keine Produktivdaten | die Testversion enthält nur künstliche Daten; `check:sensitive` läuft vor dem Build | Build-Prüfung |
+| keine Kosten | Actions und Pages sind für öffentliche Repositorys kostenlos; kein Secret, kein neuer Dienst | – |
+| sicherer Rückweg | Pages-Quelle zurück auf „Deploy from a branch“, `main` / `(root)`. Der zuletzt veröffentlichte Stand bleibt bis dahin sichtbar. | einstellbar ohne Codeänderung |
+
+Nicht automatisch prüfbar: die echte Pages-Veröffentlichung und dass iOS das Home-Bildschirm-Symbol beibehält. Beides belegt erst der erste Lauf `aktualisieren` mit anschließendem Blick aufs Gerät.
+
 ## 4. Einmalige Einrichtung im Test-Repository
 Das ist eine einmalige Handlung. Claude kann sie mit Ihrer Zustimmung auch übernehmen, weil Änderungen am Test-Repository erlaubt sind. Die Umstellung der Pages-Quelle (Schritt 2) ist eine Einstellung und bleibt bei Ihnen.
 
