@@ -48,10 +48,20 @@ function kopieMitUebung(name) {
   if (name.startsWith("fehler")) execFileSync("git", ["apply", "--unsafe-paths", "--directory=.", join(UEB, name + ".patch")], { cwd: d });
   return d;
 }
-const UEBUNGEN = readdirSync(UEB)
+const ALLE = readdirSync(UEB)
   .filter((f) => /^(fehler|verbesserung)-\d+\.json$/.test(f))
   .map((f) => f.replace(/\.json$/, ""))
   .sort();
+// ab 2.57: Die Grundauswahl wurde 2.56 an genau diesen 7 Übungen eingestellt; nur für sie gilt dieser Nachweis.
+// Zurückgehaltene Prüffälle (fehler-7, fehler-8; aus echten, behobenen Fehlern, nie zum Einstellen verwendet) messen die
+// Übertragbarkeit: Die Grundauswahl deckt sie NICHT ab (Messung 22.12.2026: 0 von 2) – genau dafür gibt es das Verfahren
+// „gezielt“ (tests/ki-gezielt-257.spec.mjs). Die Grundauswahl wird absichtlich nicht an den Prüffällen nachgestellt.
+const EINGESTELLT = ["fehler-1", "fehler-2", "fehler-3", "fehler-4", "fehler-5", "fehler-6", "verbesserung-1"];
+const ZURUECKGEHALTEN = ["fehler-7", "fehler-8"];
+const UEBUNGEN = EINGESTELLT;
+test("2.57 Übungen: jede Übung ist entweder eingestellt oder zurückgehalten (keine ungeprüfte Übung)", () => {
+  expect(ALLE).toEqual([...EINGESTELLT, ...ZURUECKGEHALTEN].sort());
+});
 
 test("2.56 Messung: in jeder Übung steht die Fehler- bzw. Zielstelle im Kontext der KI (Stand 2.55: 4 von 7)", () => {
   expect(UEBUNGEN.length).toBeGreaterThanOrEqual(7);

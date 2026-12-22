@@ -76,12 +76,27 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: pw-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      # ab 2.57: Am 22.12.2026 hing dieser Schritt 20 Minuten bei Paket-Downloads vom Ubuntu-Spiegel des Anbieters
+      # (Lauf 50932441011, Versuch 1; keine Tests gelaufen; Wiederholung ohne Codeänderung bestanden). Jetzt: Systempakete
+      # und Browser getrennt, jeder Paketversuch mit harter Zeitgrenze, zweiter Versuch über den offiziellen Ubuntu-Spiegel
+      # (nur Download öffentlicher Pakete, keine Daten werden gesendet). Scheitert beides, endet der Schritt mit einer
+      # eindeutigen Meldung „Infrastruktur“ – nie als Testfehler. Prüfungen und Tests bleiben unverändert.
       - name: Browser installieren (mit Zeitgrenze)
+        id: browser
         if: steps.umfang.outputs.nurDoku != 'true'
         timeout-minutes: 20
         run: |
           printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' | sudo tee /etc/apt/apt.conf.d/80-vl-netz
-          npx playwright install --with-deps chromium webkit
+          ok=0
+          for v in 1 2; do
+            if timeout 7m npx playwright install-deps chromium webkit; then ok=1; break; fi
+            echo "::warning title=Infrastruktur::Versuch $v: Systempakete der Browser nicht rechtzeitig geladen (Netz/Paketspiegel, kein Programmfehler)"
+            # zweiter Versuch: offizieller Ubuntu-Spiegel statt des Anbieter-Spiegels
+            for f in /etc/apt/sources.list /etc/apt/sources.list.d/ubuntu.sources; do [ -f "$f" ] && sudo sed -i 's#http://azure.archive.ubuntu.com/ubuntu#http://archive.ubuntu.com/ubuntu#g' "$f"; done
+            sudo apt-get clean
+          done
+          if [ "$ok" != 1 ]; then echo "::error title=Infrastruktur::Systempakete der Browser konnten in 2 Versuchen nicht geladen werden – kein Programmfehler, Tests nicht gelaufen"; exit 1; fi
+          if ! timeout 5m npx playwright install chromium webkit; then echo "::error title=Infrastruktur::Browser-Download gescheitert – kein Programmfehler, Tests nicht gelaufen"; exit 1; fi
       - name: Echten Cloudflare Worker lokal starten (wrangler dev, lokaler D1-Speicher, ohne Konto und ohne Zugangsdaten)
         if: steps.umfang.outputs.nurDoku != 'true'
         working-directory: server
@@ -101,6 +116,7 @@ jobs:
           ls /usr/lib/postgresql/*/bin/initdb
           npx -y deno@2.9.6 --version
       - name: Tests (Desktop, iPhone, iPad; Chromium und WebKit; echter Worker; Verwaltungs-Gegenstelle)
+        id: tests
         if: steps.umfang.outputs.nurDoku != 'true'
         run: npx playwright test
         env:
@@ -119,6 +135,19 @@ jobs:
           mkdir -p /tmp/vl-alt && git fetch --depth=1 origin main && git archive FETCH_HEAD | tar -x -C /tmp/vl-alt
           node scripts/leistung.mjs /tmp/vl-alt . chromium,webkit | tee leistung.txt
           { echo '### Leistung (ms, Median; alt = main, neu = dieser Stand)'; echo '```'; cat leistung.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      # ab 2.57: Einordnung eines Fehlschlags für Menschen und Auswertungen – Infrastruktur (Einrichtung gescheitert, keine
+      # Tests gelaufen) oder Programm/Tests (Tests liefen und schlugen fehl). Ändert das Prüfergebnis nicht.
+      - name: Fehlerart einordnen
+        if: failure() || cancelled()
+        env:
+          BROWSER: ${{ steps.browser.outcome }}
+          TESTS: ${{ steps.tests.outcome }}
+        run: |
+          if [ "$TESTS" = "failure" ]; then art="Programm oder Test (Tests liefen und schlugen fehl – Bericht ansehen)";
+          elif [ "$BROWSER" = "failure" ] || [ "$BROWSER" = "cancelled" ]; then art="Infrastruktur (Browser-Einrichtung gescheitert, keine Tests gelaufen) – Wiederholung ohne Codeänderung sinnvoll";
+          else art="Einrichtung oder Abbruch vor/nach den Tests (Schritte ansehen)"; fi
+          echo "### Fehlerart: $art" >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=Fehlerart::$art"
       # auch bei Abbruch (Zeitgrenze), damit die Ursache nachvollziehbar bleibt
       - name: Testbericht bei Fehlern (7 Tage, nur künstliche Testdaten)
         if: failure() || cancelled()
