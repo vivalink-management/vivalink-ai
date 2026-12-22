@@ -157,7 +157,11 @@ test("2.49 Anfrage: kleiner (≤ 12.000 Zeichen Ausschnitte), Testmuster, Format
   expect(alles).toContain("<<<<<<< ERSETZEN");
   expect(alles).not.toMatch(/Antworte ausschließlich mit einem JSON-Objekt/);
   if (a.muster) expect(alles).toContain("Aufbau eines vorhandenen Tests (" + a.muster.datei);
-  expect(alles.length).toBeLessThan(KONTEXT.maxZeichen + KONTEXT.testMusterZeichen + 6000);
+  // ab 2.56: Beschreibungsfenster mit eigenem, fest begrenztem Zusatzbudget (Messung: ohne sie fehlte in 3 von 7 Übungen die
+  // Fehler- bzw. Zielstelle); die Grenze der bisherigen Auswahl (oben, ≤ 12.000) bleibt unverändert geprüft
+  expect(a.ausschnitte.zusatz).toBeLessThanOrEqual(KONTEXT.beschreibungZeichen);
+  expect(KONTEXT.beschreibungZeichen).toBeLessThanOrEqual(4500);
+  expect(alles.length).toBeLessThan(KONTEXT.maxZeichen + KONTEXT.beschreibungZeichen + KONTEXT.testMusterZeichen + 6000);
   // Überarbeitung: Fehlerklasse und Gründe des Werkzeugs, keine Lösung
   const f = kiAnfrage(a.stoerung, a.kandidaten, a.ausschnitte, a.tests, { klasse: "format", grund: "Ende-Zeile fehlt" }, a.muster)[1].content;
   expect(f).toMatch(/gescheitert \[format\] \(Ende-Zeile fehlt\)/);

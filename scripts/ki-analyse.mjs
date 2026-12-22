@@ -32,6 +32,14 @@ export const KONTEXT = Object.freeze({
   // Bezeichner aus der Fehlerkennung vorkommt.
   schwachAnteil: 0.6,
   schwachFenster: 12,
+  // ab 2.56: Fundstellen aus der Beschreibung (Wörter und zitierte Meldungstexte). Messung 22.12.2026 auf dem Stand von
+  // 2.55: in 3 von 7 Übungen fehlte die Fehler- bzw. Zielstelle im Kontext (Ausschnitte nur über Fehlerkennung und
+  // Dateinamen gefunden; die Hauptdatei füllte das Budget mit ihrem Anfang). Diese Fenster bekommen ein eigenes Budget.
+  beschreibungFenster: 12, // Zeilen vor und nach der besten Fundstelle je Datei
+  beschreibungMaxFenster: 4, // je Datei höchstens 3 nicht überlappende Fenster; insgesamt die 4 besten
+  beschreibungFensterZeichen: 1800, // ein Fenster wird um seine Mitte auf diese Länge gekürzt
+  beschreibungMinPunkte: 6, // Summe der Seltenheit (IDF) verschiedener Beschreibungswörter im Fenster (oder ein zitierter Meldungstext)
+  beschreibungZeichen: 4500, // eigenes Zusatzbudget (≈ 1.300 Token, ≈ 75 Neurons je Aufruf; kleinster gemessener Wert mit 7 von 7 Übungen abgedeckt); die bisherige Auswahl bleibt unverändert
   // Muster eines vorhandenen Tests (Aufbau, Hilfsfunktionen), damit ein Regressionstest im Stil des Projekts entsteht
   testMusterZeilen: 45,
   testMusterZeichen: 2600,
@@ -224,8 +232,121 @@ export function kandidaten(st, karte, { ursachenText = "" } = {}) {
     .slice(0, KONTEXT.maxDateien);
 }
 
+/* ---------- ab 2.56: Fundstellen aus der Beschreibung ----------
+   Allgemeines Verfahren, ohne Wissen über einzelne Fehler: Wörter aus Titel, Beschreibung, Ist- und Soll-Angabe werden auf
+   einen Wortstamm gekürzt; Wortfolgen aus der Ist-Angabe (meist ein sichtbarer Meldungstext) sind starke Hinweise. Je
+   Kandidatendatei zählt das Fenster mit den meisten verschiedenen Treffern. Nur Auswahl von Code, kein Inhalt für die KI. */
+const STOPP = new Set("aber alle allem alles also andere anderen auch auf aus bei beim bis bleibt dann dass dem den der des die dies diese diesem diesen dieser dieses doch durch eine einem einen einer eines eines etwa für gibt hat hier ihre immer jede jeder jedes kann kein keine keinen keiner mit nach nicht noch nur oder ohne sein seine sich sind soll sollen sowie über und unter vom von vor wann was weil wenn werden wird wie wieder zum zur zwischen heute danach dabei damit genau richtig falsch zeigt nennt fragt".split(" "));
+const stamm = (w) => w.toLowerCase().slice(0, 6);
+export function beschreibungsBegriffe(st) {
+  const txt = [st.titel, st.beschreibung, st.tatsaechlich, st.erwartet].join(" ");
+  const woerter = new Set();
+  for (const w of txt.split(/[^A-Za-zÄÖÜäöüß]+/)) if (w.length >= 5 && !STOPP.has(w.toLowerCase())) woerter.add(stamm(w));
+  // Wortfolgen (3 Wörter) aus der Ist-Angabe – Anführungszeichen und Satzzeichen entfernt
+  const norm = (t) => String(t).replace(/[„“”"'`«»]/g, "").replace(/\s+/g, " ").trim();
+  const ist = norm(st.tatsaechlich).split(" ").filter((w) => w.length);
+  const folgen = new Set();
+  for (let i = 0; i + 3 <= ist.length; i++) {
+    const f = ist.slice(i, i + 3).join(" ");
+    if (f.replace(/[^A-Za-zÄÖÜäöüß]/g, "").length >= 12) folgen.add(f.toLowerCase());
+  }
+  return { woerter: [...woerter].slice(0, 40), folgen: [...folgen].slice(0, 30), norm };
+}
+export function beschreibungsFenster(zeilen, BB, fenster = KONTEXT.beschreibungFenster, idf = null, anzahl = 1) {
+  const hit = zeilen.map((z) => {
+    const l = z.toLowerCase();
+    const s = new Set();
+    for (const w of BB.woerter) {
+      const i = l.indexOf(w);
+      if (i >= 0 && !/[a-zäöüß]/.test(l[i - 1] || "")) s.add(w);
+    }
+    const n = BB.norm(z).toLowerCase();
+    return { s, folge: BB.folgen.some((f) => n.includes(f)) };
+  });
+  const g = (w) => (idf ? idf[w] || 0 : 1);
+  const kand = [];
+  for (let i = 0; i < zeilen.length; i++) {
+    if (!hit[i].s.size && !hit[i].folge) continue;
+    let a = Math.max(0, i - fenster),
+      e = Math.min(zeilen.length - 1, i + fenster);
+    const S = new Set();
+    const F = [];
+    for (let j = a; j <= e; j++) {
+      for (const w of hit[j].s) S.add(w);
+      if (hit[j].folge) F.push(j);
+    }
+    // Meldungstext mehrfach im Fenster (z. B. zwei Rückgaben derselben Meldung): Fenster auf diese Stellen ausrichten
+    if (F.length) {
+      const m = Math.round((F[0] + F[F.length - 1]) / 2);
+      a = Math.max(0, Math.min(m - fenster, F[0] - 2));
+      e = Math.min(zeilen.length - 1, Math.max(m + fenster, F[F.length - 1] + 2));
+    }
+    kand.push({ mitte: i, von: a, bis: e, punkte: Math.round([...S].reduce((n, w) => n + g(w), 0) * 10) / 10, folge: F.length ? 1 : 0 });
+  }
+  kand.sort((x, y) => y.folge - x.folge || y.punkte - x.punkte || x.mitte - y.mitte);
+  const out = [];
+  for (const k of kand) {
+    if (out.some((o) => k.von <= o.bis && k.bis >= o.von)) continue; // nicht überlappend
+    out.push(k);
+    if (out.length >= anzahl) break;
+  }
+  return anzahl === 1 ? out[0] || null : out;
+}
+/* Seltenheit eines Wortstamms über alle Zeilen der Kandidatendateien: log2(Zeilen / Zeilen mit dem Wort) */
+export function beschreibungsIdf(texte, BB) {
+  const Z = texte.flatMap((t) => t.toLowerCase().split("\n"));
+  const idf = {};
+  for (const w of BB.woerter) {
+    const re = new RegExp("(^|[^a-zäöüß])" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    const n = Z.filter((z) => re.test(z)).length;
+    idf[w] = n ? Math.log2(Z.length / n) : 0;
+  }
+  return idf;
+}
+
 /* ---------- Codeausschnitte (begrenzt, geschwärzt) ---------- */
 export function ausschnitte(root, kand, st, karte = null) {
+  const inhalt = (f) => (karte ? karte.inhalt[f] : readFileSync(join(root, f), "utf8"));
+  // ab 2.56: Beschreibungsfenster je Kandidatendatei (seltene Wörter zählen mehr); höchstens ein fester Anteil des Budgets
+  const BB = beschreibungsBegriffe(st);
+  const texte = kand.map((k) => inhalt(k.datei));
+  const idf = beschreibungsIdf(texte, BB);
+  const W = [];
+  kand.forEach((k, i) => {
+    const z = texte[i].split("\n");
+    for (const b of beschreibungsFenster(z, BB, KONTEXT.beschreibungFenster, idf, 3)) {
+      if (!b.folge && b.punkte < KONTEXT.beschreibungMinPunkte) continue;
+      // um die Mitte kürzen, bis das Fenster in die Höchstlänge passt (lange Zeilen, z. B. HTML-Vorlagen)
+      let a = b.von,
+        e = b.bis;
+      const len = () => z.slice(a, e + 1).join("\n").length;
+      while (len() > KONTEXT.beschreibungFensterZeichen && e > a) {
+        if (b.mitte - a >= e - b.mitte) a++;
+        else e--;
+      }
+      W.push({ datei: k.datei, ...b, von: a, bis: e, text: z.slice(a, e + 1).join("\n") });
+    }
+  });
+  // zitierter Meldungstext zuerst, dann die Summe der Seltenheit
+  W.sort((x, y) => y.folge - x.folge || y.punkte - x.punkte);
+  const fenster = W.slice(0, KONTEXT.beschreibungMaxFenster);
+  const erst = ausschnitteGrund(root, kand, st, karte, KONTEXT.maxZeichen);
+  const { zeichen } = erst;
+  let { geschwaerzt } = erst;
+  const out = erst.teile;
+  let extra = 0;
+  for (const w of fenster) {
+    if (out.some((t) => t.text && t.datei === w.datei && w.mitte + 1 >= t.von && w.mitte + 1 <= t.bis)) continue; // schon enthalten
+    const r = schwaerzen(w.text);
+    geschwaerzt += r.geschwaerzt;
+    if (extra + r.text.length > KONTEXT.beschreibungZeichen) continue;
+    extra += r.text.length;
+    out.push({ datei: w.datei, von: w.von + 1, bis: w.bis + 1, text: r.text, beschreibung: w.punkte });
+  }
+  // zeichen = bisherige Auswahl (Grenze KONTEXT.maxZeichen, unverändert); zusatz = Beschreibungsfenster (Grenze beschreibungZeichen)
+  return { teile: out, zeichen, zusatz: extra, geschwaerzt };
+}
+function ausschnitteGrund(root, kand, st, karte, maxZeichen) {
   const B = begriffe(st);
   const out = [];
   let zeichen = 0,
@@ -247,7 +368,7 @@ export function ausschnitte(root, kand, st, karte = null) {
         e = Math.min(zeilen.length - 1, i + KONTEXT.schwachFenster);
       const r = schwaerzen(zeilen.slice(a, e + 1).join("\n"));
       geschwaerzt += r.geschwaerzt;
-      if (zeichen + r.text.length > KONTEXT.maxZeichen) continue;
+      if (zeichen + r.text.length > maxZeichen) continue;
       zeichen += r.text.length;
       out.push({ datei: k.datei, von: a + 1, bis: e + 1, text: r.text });
       continue;
@@ -286,7 +407,7 @@ export function ausschnitte(root, kand, st, karte = null) {
     for (const t of teile) {
       const r = schwaerzen(t.text);
       geschwaerzt += r.geschwaerzt;
-      if (zeichen + r.text.length > KONTEXT.maxZeichen) {
+      if (zeichen + r.text.length > maxZeichen) {
         out.push({ datei: k.datei, von: t.von, bis: t.bis, text: "", gekuerzt: true });
         continue;
       }
@@ -518,7 +639,7 @@ if (istCli) {
   }
   const r = analysieren(process.cwd(), JSON.parse(readFileSync(f, "utf8")));
   delete r._karte;
-  if (r.ausschnitte) r.ausschnitte = { zeichen: r.ausschnitte.zeichen, geschwaerzt: r.ausschnitte.geschwaerzt, teile: r.ausschnitte.teile.map((t) => ({ datei: t.datei, von: t.von, bis: t.bis, zeichen: t.text.length })) };
+  if (r.ausschnitte) r.ausschnitte = { zeichen: r.ausschnitte.zeichen, zusatz: r.ausschnitte.zusatz || 0, geschwaerzt: r.ausschnitte.geschwaerzt, teile: r.ausschnitte.teile.map((t) => ({ datei: t.datei, von: t.von, bis: t.bis, zeichen: t.text.length })) };
   console.log(JSON.stringify(r, null, 2));
   process.exit(r.ok ? 0 : 1);
 }

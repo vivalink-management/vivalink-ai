@@ -146,7 +146,7 @@ export function aufraeumen(root, dir, zweig, { zweigBehalten = false } = {}) {
 /* ---------- Schrittweiser Kreislauf (Zustand als JSON zwischen getrennten Aufträgen) ---------- */
 const kurz = (v, n) => String(v == null ? "" : v).slice(0, n);
 function analyseKurz(a) {
-  return { karte: a.karte, kandidaten: a.kandidaten, abhaengigkeiten: a.abhaengigkeiten, tests: a.tests, ausschnitte: { zeichen: a.ausschnitte.zeichen, geschwaerzt: a.geschwaerzt, teile: a.ausschnitte.teile.map((t) => ({ datei: t.datei, von: t.von, bis: t.bis, zeichen: t.text.length })) } };
+  return { karte: a.karte, kandidaten: a.kandidaten, abhaengigkeiten: a.abhaengigkeiten, tests: a.tests, ausschnitte: { zeichen: a.ausschnitte.zeichen, zusatz: a.ausschnitte.zusatz || 0, geschwaerzt: a.geschwaerzt, teile: a.ausschnitte.teile.map((t) => ({ datei: t.datei, von: t.von, bis: t.bis, zeichen: t.text.length })) } };
 }
 
 /* Testergebnis aus dem isolierten Auftrag: UNGEPRÜFTE Eingabe (dort lief vorgeschlagener Code). Nur bekannte Felder,
