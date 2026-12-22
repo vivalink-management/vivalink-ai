@@ -1,7 +1,8 @@
 # Zentrale Entwicklungsübersicht: Vivalink Management AI
 
 **Fortsetzungsdokument für alle weiteren Entwicklungsaufträge.** Bei jedem Auftrag zuerst lesen und am Ende aktualisieren. Arbeitsweise (Tests, Gerätetests, Grenzen): **`CLAUDE.md`**.
-Stand: 22.12.2026 · **Produktion seit 22.12.2026 ≈ 08:40 UTC: App 2.56.0 (PR #87, Merge `6adb89c`), Agent 1.19.0 (Version `a00178c1`, Rückkehrpunkt `74ddb02d` = 1.18.0), KI-Worker 1.5.0** · Testversion „VL Test“ 2.56.0 (`130a7b7`, Symbole unverändert)
+Stand: 22.12.2026 · **Produktion seit 22.12.2026 ≈ 10:46 UTC: App 2.57.0 (PR #88, Merge `fab7459`), Agent 1.19.0 (Version `a00178c1`), KI-Worker 1.5.0** · Testversion „VL Test“ 2.57.0 (`1fa9742`, Symbole unverändert) · vorbereitet: Agent 1.20.0 (Wochen-Vorbericht bei wesentlicher Änderung, Draft-PR, nicht bereitgestellt)
+- ✅ **2.57.0 veröffentlicht (Freigabe 22.12.2026, ≈ 10:46 UTC, `fab7459`)** – alle fünf Live-Prüfungen grün, Agent/KI-Worker gesund, Not-Aus aus, `main-schutz` aktiv, VL Test 2.57.0 (`1fa9742`, Symbole unverändert). Kostenprüfung Workers AI: Free-Tarif → Fehler statt Kosten; Paid-Tarif → Kosten nur über 10.000 Neuronen/Tag (interne Grenzen zusammen ≤ 10.400 geschätzt); Tarif per Token nicht lesbar, Prüfung im Dashboard durch den Gründer offen. Agent 1.20.0 (Vorbericht täglich bei wesentlicher Änderung) vorbereitet, nicht bereitgestellt. KI-Läufe geplant: 23.12. bekannte Übungen (`fehler-6`, `verbesserung-1`), 24.12. unbekannte Prüffälle (`fehler-7`, `fehler-8`). Keine 2.58-Entwicklung. Einzelheiten `docs/AUFTRAG-257.md` (Nachtrag).
 - 🛠️ **2.57.0 vorbereitet (22.12.2026; Agent und KI-Worker unverändert, keine Bereitstellung nötig; nichts veröffentlicht) – Einzelheiten `docs/AUFTRAG-257.md`, `CHANGELOG.md`**
   - **Release 2.56.0 (Freigabe 22.12.2026), ausgeführt ≈ 08:40 UTC:**
     - Testlauf auf `main` (Wiederholung): Versuch 1 Infrastruktur (Paketspiegel, 0 Tests), Versuch 2 grün (3.517 bestanden).

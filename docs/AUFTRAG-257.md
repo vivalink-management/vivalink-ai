@@ -218,3 +218,42 @@ Es kommen keine neuen Datenkategorien, Empfänger oder Schlüssel hinzu.
   - einen Schritt „Fehlerart einordnen“.
 - Pflichtprüfungen sind unverändert. Kein Test wurde entfernt oder abgeschwächt. Kosten: keine.
 - Die eigentliche Testdauer (~38 Min.) bleibt. Sie ist durch WebKit auf drei Bildschirmgrößen bestimmt.
+
+---
+
+## Nachtrag 22.12.2026 (nach Veröffentlichung von 2.57.0)
+
+### Veröffentlichung und Prüfung (freigegeben)
+- PR #88 mit festgelegtem Commit zusammengeführt → `fab7459`. Pages liefert `APP_VERSION` und `sw.js`-`VERSION` 2.57.0.
+- Live-Prüfungen auf `main` (alle erfolgreich): Veröffentlichung (`live-release`), Hintergrund-Agent (`live-agent`), Synchronisierung (`live`), Speichergrenze (`live-sync-grenzen`), KI-Schutz (`live-ki-schutz`).
+- Agent 1.19.0: Gesundheit ok, Not-Aus aus, keine Störungen. KI-Worker 1.5.0: Korrektur aktiv, Tagesgrenze 6 Aufrufe / 2.400 Neuronen (heute ausgeschöpft: 6/6, 1.736 Neuronen).
+- Regelwerk `main-schutz`: aktiv. Repository-Variablen sind über den Zugang dieser Sitzung nicht lesbar (Proxy verweigert); `KI_KORREKTUR_AUTO` wurde nicht verändert.
+- VL Test 2.57.0: sicherer Abgleich (6 Dateien geändert, nichts entfernt), Symbole unverändert (`39f2ce35` / `e2f9f51d` / `20816b41`), Commit `1fa9742`; Seite liefert 2.57.0.
+
+### Kostenprüfung Workers AI (Quelle: developers.cloudflare.com/workers-ai/platform/pricing, gelesen 22.12.2026)
+Wörtlich:
+- „Our free allocation allows anyone to use a total of **10,000 Neurons per day at no charge**. To use more than 10,000 Neurons per day, you need to sign up for the Workers Paid plan. On Workers Paid, you will be charged at $0.011 / 1,000 Neurons for any usage above the free allocation of 10,000 Neurons per day.“
+- „All limits reset daily at 00:00 UTC. If you exceed any one of the above limits, further operations will fail with an error.“
+- Tabelle: „Workers Free | 10,000 Neurons per day | N/A - Upgrade to Workers Paid“.
+- „Some models require a paid billing method. This applies to … `@cf/deepseek-ai/deepseek-v4.1-flash-1214` …“
+
+Tatsächliche Kontoeinstellungen (über das vorhandene Token, ohne Rechte zu erweitern):
+- Tarif und Zahlungsmittel: **nicht lesbar** (Abrechnung: „Authentication error“) – das Token hat bewusst kein Abrechnungsrecht.
+- AI Gateway: **0 Gateways** → keine vorausbezahlten Guthaben („Unified billing“) im Einsatz.
+
+Bewertung:
+- **Workers Free:** Überschreiten kostet nichts; weitere Aufrufe scheitern bis 00:00 UTC. Das DeepSeek-Modell wäre dort nicht nutzbar (Fehler, keine Kosten).
+- **Workers Paid:** Kosten entstehen nur für die kontoweite Tagesnutzung über 10.000 Neuronen. Die internen Grenzen sind getrennt: App/Agent 8.000 und Code-Korrektur 2.400 → zusammen höchstens **10.400** Neuronen (geschätzt), also im ungünstigsten Fall bis zu 400 Neuronen ≈ 0,0044 US-$ je Tag über der kostenlosen Menge. Bisher nie erreicht (höchster gemessener Code-Tag 1.736; App-Nutzung deutlich darunter).
+- Grenzen wurden **nicht** verändert. Vorschlag zur Entscheidung (nicht umgesetzt, erfordert KI-Worker-Bereitstellung): gemeinsame Obergrenze aller Pfade ≤ 9.600, z. B. App-Budget 7.200 statt 8.000; DeepSeek aus der Modellauswahl nehmen, solange kein bezahltes Zahlungsmittel gewünscht ist.
+- Ihre Prüfung (einmalig, ca. 1 Minute): Cloudflare-Dashboard → **Workers & Pages** → **Plans** zeigt „Workers Free“ oder „Workers Paid“; zusätzlich **Manage Account → Billing**: ist kein Zahlungsmittel hinterlegt und der Tarif „Free“, sind Kosten ausgeschlossen.
+
+### Wochen-Vorbericht: täglich bei wesentlicher Änderung (vorbereitet als Agent 1.20.0, nicht bereitgestellt)
+- Regel: innerhalb einer Kalenderwoche höchstens **eine** Neuerstellung je UTC-Tag und nur, wenn sich der **Inhalt** ändert (eine Aussage kommt hinzu, fällt weg oder ändert sich in Art, Thema oder Wortlaut; oder die Tempo-Einschätzung wechselt). Reine Zahlenänderungen mit gleichen Aussagen lösen nichts aus.
+- Kein KI-Aufruf, kein Netzaufruf, keine neuen Daten; die Berechnung war schon bisher regelbasiert. Höchstens 7 Erstellungen je Woche.
+- Gekennzeichnet: `aktualisiert` (Zähler), `ersterstellt` (erste Erstellung der Woche), Protokoll „Wochen-Vorbericht aktualisiert (wesentliche Änderung)“.
+- Tests: `tests/agent-vorbericht-1200.spec.mjs` (neu, 3) und bewusst angepasster Wochen-Test in `tests/agent-252.spec.mjs` (alte Regel „nur vermerkt“ gilt weiter für gleichen Tag und unwesentliche Änderungen).
+- Bereitstellung erst nach Ihrer Freigabe (Draft-PR).
+
+### Geplante KI-Läufe (kostenlose Tageskontingente, je höchstens 6 Aufrufe)
+- 23.12. ab 00:10 UTC: `fehler-6`, dann `verbesserung-1` – **bekannte, eingestellte Übungen** (eingeschränkter Nachweis).
+- 24.12. ab 00:10 UTC: `fehler-7`, dann `fehler-8` – **unbekannte, zurückgehaltene Prüffälle**, Verfahren `gezielt`; getrennt bewertet.

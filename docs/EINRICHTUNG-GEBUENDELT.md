@@ -62,7 +62,7 @@ Bitte die beiden Tokens nie zusammenlegen. Ein gemeinsames Token wäre breiter, 
 | Not-Aus, Kategorie-Freigaben und ihr Ablauf (14.01.2027) | Agent (`server/agent-*.mjs`), App |
 | Agent-Takt alle 15 Minuten | `server/agent-wrangler.toml` – die Probe prüft, dass er unverändert bleibt |
 
-Was Cloudflare selbst begrenzt: mit den Tokens aus Schritt 1/7 den Zugriff auf genau einen Worker. Die kostenlose Workers-AI-Menge (rund 10.000 Neuronen je Tag) setzt Cloudflare kontoweit; ob ein Überschreiten im Free-Tarif nur zu Fehlern statt zu Kosten führt, ist **nicht erneut belegt** (siehe `docs/CLOUDFLARE-SICHERHEIT.md`). Deshalb bleiben die Code-Grenzen deutlich darunter (Korrektur 2400, App gesamt 8000).
+Was Cloudflare selbst begrenzt: mit den Tokens aus Schritt 1/7 den Zugriff auf genau einen Worker. Die kostenlose Workers-AI-Menge (rund 10.000 Neuronen je Tag) setzt Cloudflare kontoweit; laut Cloudflare-Dokumentation (gelesen 22.12.2026) schlagen im Tarif **Workers Free** weitere Aufrufe nach Überschreiten mit einem Fehler fehl, kosten also nichts; im Tarif **Workers Paid** wird jede Nutzung über 10.000 Neuronen je Tag mit 0,011 US-$ je 1.000 Neuronen berechnet. Welcher Tarif im Konto gilt, kann das Token nicht lesen (kein Abrechnungsrecht) – prüfen Sie es einmal selbst (`docs/AUFTRAG-257.md`, Nachtrag „Kostenprüfung“). Die Code-Grenzen bleiben unverändert (Korrektur 2400, App gesamt 8000).
 
 **Noch nicht praktisch belegt:**
 - Ob das Einzel-Worker-Token den Zeitplan des Agenten lesen darf. Laut Dokumentation gehört das zu Editor. Schritt 4 belegt es.

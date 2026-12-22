@@ -1,5 +1,14 @@
 # Änderungsprotokoll
 
+## Agent 1.20.0 (vorbereitet, nicht bereitgestellt) – Wochen-Vorbericht bei wesentlicher Änderung
+
+App unverändert 2.57.0; KI-Worker unverändert 1.5.0. Keine Kosten, kein KI-Aufruf, keine neuen Daten oder Berechtigungen. Bereitstellung nur nach Freigabe.
+
+- Innerhalb der Kalenderwoche höchstens einmal je UTC-Tag neu, und nur bei inhaltlicher Änderung (Aussagen oder Tempo-Einschätzung); reine Zahlenänderungen werden wie bisher nur vermerkt (`neuereEingabe`).
+- Kennzeichnung `aktualisiert`, `ersterstellt`; eigener Protokolleintrag.
+- Tests: `tests/agent-vorbericht-1200.spec.mjs`; Wochen-Test in `tests/agent-252.spec.mjs` bewusst auf die neue Regel angepasst und verschärft.
+- Nachtrag Kostenprüfung Workers AI und Veröffentlichungsprüfung 2.57.0: `docs/AUFTRAG-257.md`.
+
 ## 2.57.0 (vorbereitet) – gezielte Informationsbeschaffung der KI, zurückgehaltene Prüffälle, Werkzeugtoleranz, robustere CI
 
 Keine neuen Kosten, keine neuen Datenempfänger, keine neuen Berechtigungen, kein neues Datenformat (`SCHEMA` bleibt 8).
