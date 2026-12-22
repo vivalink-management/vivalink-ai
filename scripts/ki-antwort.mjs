@@ -363,7 +363,8 @@ function finden(inhalt, suchZeilen, T) {
     for (let j = 0; j < S.length && ok; j++) ok = L[i + j].replace(/\s+$/, "") === S[j];
     if (ok) treffer.push(i);
   }
-  if (treffer.length !== 1) return { ok: false, grund: treffer.length ? "Suchtext kommt " + treffer.length + "-mal vor (nicht eindeutig)" : "Suchtext nicht im vorhandenen Code gefunden" };
+  if (treffer.length > 1) return { ok: false, grund: "Suchtext kommt " + treffer.length + "-mal vor (nicht eindeutig)" };
+  if (!treffer.length) return einrueckungFinden(L, S, T);
   T.add("Leerzeichen am Zeilenende des Suchtexts ignoriert");
   let von = 0;
   for (let k = 0; k < treffer[0]; k++) von += L[k].length + 1;
@@ -371,6 +372,40 @@ function finden(inhalt, suchZeilen, T) {
   for (let k = treffer[0]; k < treffer[0] + S.length; k++) bis += L[k].length + (k < treffer[0] + S.length - 1 ? 1 : 0);
   return { ok: true, von, bis };
 }
+
+/* ab 2.57: zweite Toleranz – alle Suchzeilen um DIESELBE Anzahl Leerzeichen verschoben (Lauf 22.12.2026, verbesserung-1:
+   inhaltlich exakter Block, aber 2 Leerzeichen zu tief eingerückt). Nur bei genau einem Treffer, mindestens 2 nicht leeren
+   Zeilen und nur Leerzeichen; der Ersatz wird um denselben Betrag verschoben. Inhalt muss sonst Zeichen für Zeichen passen. */
+const einr = (z) => z.length - z.replace(/^ +/, "").length;
+function einrueckungFinden(L, S, T) {
+  const nichtLeer = S.filter((z) => z.trim());
+  const nein = { ok: false, grund: "Suchtext nicht im vorhandenen Code gefunden" };
+  if (nichtLeer.length < 2 || S.some((z) => /^\s*\t/.test(z))) return nein;
+  const treffer = [];
+  for (let i = 0; i + S.length <= L.length; i++) {
+    let d = null,
+      ok = true;
+    for (let j = 0; j < S.length && ok; j++) {
+      const a = L[i + j].replace(/\s+$/, ""),
+        b = S[j];
+      if (!b.trim()) ok = !a.trim();
+      else if (a.trim() !== b.trim() || /^\s*\t/.test(a)) ok = false;
+      else {
+        const dd = einr(a) - einr(b);
+        if (d === null) d = dd;
+        else ok = dd === d;
+      }
+    }
+    if (ok && d) treffer.push({ i, d });
+  }
+  if (treffer.length > 1) return { ok: false, grund: "Suchtext kommt " + treffer.length + "-mal vor (nicht eindeutig, Einrückung abweichend)" };
+  if (!treffer.length) return nein;
+  const { i, d } = treffer[0];
+  T.add("Einrückung des Suchtexts einheitlich um " + d + " Leerzeichen angepasst");
+  const r = bereich(L, i, i + S.length - 1);
+  return { ok: true, ...r, verschiebung: d };
+}
+const verschieben = (zeilen, d) => (!d ? zeilen : zeilen.map((z) => (!z.trim() ? z : d > 0 ? " ".repeat(d) + z : z.slice(Math.min(-d, einr(z))))));
 
 /* ab 2.51: Zeilenbereich [a, b] (0-basiert, einschließlich) → Zeichenbereich im Text */
 function bereich(L, a, b) {
@@ -507,7 +542,7 @@ export function aenderungenZuDiff(root, aenderungen, { erlaubteDateien = [], les
           fehler("kontext", datei + ": " + f.grund);
           continue;
         }
-        B.push({ ...f, neu: a.ersetzen.join("\n") });
+        B.push({ von: f.von, bis: f.bis, neu: verschieben(a.ersetzen, f.verschiebung).join("\n") });
       }
       if (B.length !== liste.length) continue;
       B.sort((x, y) => x.von - y.von);
