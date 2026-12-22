@@ -376,6 +376,9 @@ const MESS_KAT = [
   ["abgeschlossen", "selbstständig abgeschlossene Arbeiten (ohne Routine)"],
   ["routine", "technische Routinen"],
   ["tests", "Tests und Prüfaufrufe"],
+  // ab 2.57 (Auftrag 2.57, Abschnitt 15): eigene KI und Claude-Rückgriffe als eigene Kategorien
+  ["ki", "eigene KI (Analysen erfolgreich · fehlgeschlagen)"],
+  ["claude", "Rückgriffe auf Claude"],
   ["eingriffe", "deine Eingriffe"],
   ["geschaetzt", "geschätzte Zeitersparnis"],
   ["gemessen", "gemessene Zeitersparnis"],
@@ -394,7 +397,7 @@ function messungBeginnAt(m) {
 function messungKategorien(w) {
   if (!w || !w.echt) return MESS_KAT.map(([k, n]) => ({ k, n, v: null }));
   const e = w.echt;
-  const v = { probleme: null, massnahmen: null, vorbereitet: e.korrekturenVorbereitet ?? null, abgeschlossen: e.selbstErledigt ?? null, routine: w.routineGesamt ?? null, tests: w.simuliertGesamt ?? null, eingriffe: e.eingriffe ?? null, geschaetzt: null, gemessen: null, wirkung: e.wirkungBelegt ?? null };
+  const v = { probleme: null, massnahmen: null, vorbereitet: e.korrekturenVorbereitet ?? null, abgeschlossen: e.selbstErledigt ?? null, routine: w.routineGesamt ?? null, tests: w.simuliertGesamt ?? null, ki: e.kiAnalysenOk == null && e.kiAnalysenFehl == null ? null : (e.kiAnalysenOk || 0) + " · " + (e.kiAnalysenFehl || 0), claude: e.claudeRueckgriffe ?? null, eingriffe: e.eingriffe ?? null, geschaetzt: null, gemessen: null, wirkung: e.wirkungBelegt ?? null };
   return MESS_KAT.map(([k, n]) => ({ k, n, v: v[k] }));
 }
 /* Regelbasierte Einordnung: entlastend nur mit selbst abgeschlossener Arbeit oder belegter Wirkung und weniger Eingriffen

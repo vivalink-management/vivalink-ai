@@ -1,0 +1,220 @@
+# Auftrag 2.57 – Prüfung, Analyse und Vorbereitung (Stand 22.12.2026, 09:00 UTC)
+
+Kennzeichnung: **entwickelt** = Code vorhanden · **getestet** = automatische Tests grün · **aktiviert** = produktiv eingeschaltet ·
+**nachgewiesen** = im echten Betrieb belegt. Fehlende Angaben heißen „unbekannt“.
+
+## §2 Nach der Veröffentlichung 2.56 / Agent 1.19.0
+
+| Bestandteil | Stand | Beleg |
+|---|---|---|
+| App | 2.56.0 live (nachgewiesen) | GitHub Pages liefert `APP_VERSION = "2.56.0"`; Läufe Veröffentlichung 51012200853, Live 51012209950 grün |
+| Hintergrund-Agent | 1.19.0 live (nachgewiesen) | `/v1/agent/health`: Version 1.19.0, ok, Not-Aus aus, keine Störungen, letzter Lauf vor 8 Min. |
+| KI-Worker | 1.5.0 live (nachgewiesen) | `/v1/ki/status`: Version 1.5.0, Korrekturmodus an; Tageskontingent 22.12. ausgeschöpft (6/6 Aufrufe, 1736 Neuronen) |
+| VL Test | 2.56.0 live (nachgewiesen) | Testversion liefert 2.56.0; Symbole unverändert (SHA-256 `39f2ce35`, `e2f9f51d`, `20816b41`) |
+| Kommunikation, Sicherheit | getestet + nachgewiesen | Prüfläufe Agent 51012204538, Speichergrenze 51012213245, KI-Schutz 51012216889 grün |
+| Kategorie-Freigaben | aktiviert | Fristen, Wissen, Entwürfe bis 14.01.2027; Widerspruch aus; Web Push aus |
+| Kostengrenzen | aktiviert | KI 6 Aufrufe/2400 Neuronen je Tag (im Code); Agent 20 % der kostenlosen Tagesmenge |
+| Not-Aus, Korrekturablauf | aktiviert | `KI_KORREKTUR_AUTO` bleibt aus; nur manuell gestartete Läufe |
+| Entlastungsmessung | läuft | Ende 23.12.2026 23:31 UTC; Auswertung erst danach (§15) |
+
+Testlauf auf `main` (vor der Veröffentlichung): Versuch 1 scheiterte **an der Infrastruktur** (Zeitüberschreitung beim
+Paketspiegel während der Browser-Einrichtung, 0 Tests gelaufen). Versuch 2 war grün (3517 bestanden, 384 übersprungen,
+38,3 Min.). Kein Programmfehler.
+
+## §3 Informationszugang der KI: Verfahren „gezielt“ (entwickelt + getestet, nicht nachgewiesen)
+
+Ablauf in sechs Schritten:
+1. Beschreibung analysieren: die KI liest die Störung, die Grundauswahl an Ausschnitten und eine Dateiübersicht (72 Dateien, je ein Zweck, 5533 Zeichen).
+2. Komponenten bestimmen: Antwort `DATEI`, `FUNKTION`, `SUCHE` (1–4 Begriffe), noch ohne Code.
+3. Code auswählen: das Werkzeug liefert die genannte Funktion ganz.
+4. Abhängigkeiten: zusätzlich Fenster um die Suchbegriffe, nach Seltenheit geordnet.
+5. Begrenzt nachfordern: nur freigegebener Programmcode (`js/*.js`, erlaubte `server/*.mjs`), geschwärzt, innerhalb des bisherigen Zusatzbudgets (4500 Zeichen).
+6. Erst dann die Korrektur, im Blockformat.
+
+Grenzen:
+- Keine neue Berechtigung; die Pfadsperren gelten weiter.
+- Kein Klartext-Code im gespeicherten Zustand: nur Begriffe und Zeilenbereiche.
+- Kostet einen KI-Aufruf mehr je Lauf. Bei 6 Aufrufen am Tag heißt das: höchstens ein `gezielt`-Lauf mit zwei Versuchen oder zwei Läufe mit je einem Versuch.
+
+**Ehrlicher Befund vorab (zurückgehaltene Prüffälle):**
+- Zwei neue Übungen wurden **vor** jeder Änderung mit der 2.56-Auswahl gemessen:
+  - `fehler-7`: `js/insights.js`;
+  - `fehler-8`: `js/ergebnisse.js`.
+- Ergebnis: **0 von 2 abgedeckt.** Die Fehlerstelle war nicht im Kontext.
+- Die bisherige Auswahl war auf 7 bekannte Übungen eingestellt und verallgemeinert nicht.
+- Die Grundauswahl wurde bewusst **nicht** auf diese beiden Fälle nachgestellt; sie bleiben echte Prüffälle.
+- Ob `gezielt` sie löst, zeigt erst ein echter Lauf. Dafür ist 2.57 auf `main` nötig (Ihre Freigabe).
+
+**Weitere Verbesserung aus der Praxisprüfung (§7):** Entwicklungsaufträge aus der App tragen jetzt die ursprüngliche
+Fehlerkennung. Vorher analysierte der Ablauf nur die Auftragskennung `vp_rep_…` und fand die Meldestelle nicht. Gemessen
+an drei echten Fehlerkennungen der App (`lauf.fehler`, `undo.snapshot`, `repair.fehlschlag`):
+
+- **vorher:** der erste Kandidat wurde nur über den Wortteil gefunden;
+- **nachher:** jeweils die Datei, in der der Fehler gemeldet wird (`js/lauf.js`, `js/diag.js`, `js/diag.js`).
+
+## §4 Kontextgröße: war ~20.000 → 24.500 Zeichen sinnvoll?
+
+Echte Werte aus den Läufen am 21./22.12. (Modell `gpt-oss-120b`, Diagnosezeilen der Läufe):
+
+| Lauf | Eingabe | Ausgabe | Neuronen | Ergebnis |
+|---|---|---|---|---|
+| fehler-1 (21.12.) | 10.611 Zeichen / 3.275 Token | 1.056 Token | 177 | Korrektur bereit |
+| fehler-3 (21.12.) | 12.884–14.067 / 4.155–4.517 | 1.906–2.286 | 274–289 | Korrektur bereit |
+| fehler-2 (21.12.) | 17.030–19.265 / 5.261–5.925 | 1.670–1.923 | 282–320 | fehlgeschlagen |
+| fehler-6 (22.12.) | 16.813–17.207 / 4.716–4.824 | 1.554–1.840 | 258–279 | fehlgeschlagen (2× Format, 1× Suchtext) |
+| verbesserung-1 (22.12.) | 13.101–13.269 / 4.031–4.075 | 2.378–3.093 | 292–340 | fehlgeschlagen (3× Suchtext) |
+
+Bewertung:
+- **Kein Platzproblem, kein Kostenproblem:**
+  - Rund 3,3 Zeichen je Token. Die Obergrenze von 24.500 Zeichen ergibt ~7.500 Token, weit unter dem Kontextfenster des Modells.
+  - Kein Abbruch durch Länge (immer `stop`).
+  - Die Neuronen hängen kaum von der Eingabe ab (177–340 je Aufruf).
+  - Die Tagesgrenze ist die **Zahl der Aufrufe** (6), nicht die Menge.
+- **Größer war nicht besser:**
+  - Die beiden erfolgreichen Läufe hatten die **kleinsten** Eingaben.
+  - Die größten Eingaben (fehler-2) scheiterten.
+  - Wichtig: Beide Läufe am 22.12. liefen noch auf **2.55** (Commit `5140fa6`), also mit der alten Kontextauswahl.
+    - Bei fehler-6 fehlte die Fehlerstelle (`js/assistant.js`) dort nachweislich; das hat 2.56 behoben.
+    - Die Läufe zeigen also nicht, dass mehr Kontext nötig ist. Sie zeigen, dass der **richtige** Ausschnitt fehlte.
+  - Dazu kamen Fehler bei der Abschrift durch das Modell:
+    - fehlende Trennzeile `=======` (Format);
+    - erfundene Bedingung im Suchtext;
+    - ein um 2 Leerzeichen verschobener, sonst exakter Block;
+    - eine Teilzeile, die zweimal vorkommt.
+- **Folgerung:**
+  - Gesamtgröße **nicht** weiter erhöhen.
+  - Die Grenzen bleiben unverändert (keine Kosten- oder Sicherheitsgrenze angefasst).
+  - `gezielt` tauscht Inhalte innerhalb desselben Zusatzbudgets, statt zu vergrößern.
+  - Für den gefundenen Werkzeugfehler (verschobene Einrückung) gibt es eine eng begrenzte Toleranz:
+    - nur eindeutig, mindestens 2 Zeilen, nur Leerzeichen, gleicher Versatz für alle Zeilen;
+    - der Ersatz wird gleich verschoben.
+  - Erfundener Code bleibt abgelehnt; das ist richtig so (Modellfehler, kein Werkzeugfehler).
+
+Einordnung der 7 Fehlversuche am 22.12.:
+
+| Klasse | Anzahl | Fälle |
+|---|---|---|
+| Modell | 4 | 2× fehlende Trennzeile (fehler-6); 1× erfundene Bedingung, 1× mehrdeutige Teilzeile (verbesserung-1) |
+| Werkzeug | 2 | Kontextauswahl 2.55: Fehlerstelle fehlte, das Modell erfand eine Zeile in `js/data.js` (fehler-6) – in 2.56 behoben; um 2 Leerzeichen verschobener Block (verbesserung-1, Versuch 1) – ab 2.57 toleriert |
+| unbekannt | 1 | zweiter Block in Versuch 1 von verbesserung-1 im Protokoll nicht vollständig sichtbar |
+| Test-Infrastruktur | 0 | – |
+
+## §5/§6 Programmierversuche
+
+- **Stand 22.12., 09:00 UTC:** Das kostenlose Tageskontingent ist ausgeschöpft. Ein Wechsel auf ein kostenpflichtiges Kontingent findet nicht statt.
+- **23.12., ab 00:10 UTC (geplant):**
+  - `fehler-6` und `verbesserung-1` erneut, mit `gpt-oss-120b`, Verfahren `bloecke`, von `main`.
+  - Das sind die **ersten echten Läufe mit der 2.56-Kontextauswahl**, aber noch **ohne** die 2.57-Werkzeugtoleranz.
+  - Weil beide Übungen an dieser Auswahl eingestellt wurden, wäre ein Erfolg nur ein eingeschränkter Nachweis. Unbekannte Fehler prüfen erst `fehler-7` und `fehler-8`.
+- **Neue, unbekannte Übungen** (`fehler-7`, `fehler-8`) und das Verfahren `gezielt`: erst nach dem Zusammenführen von 2.57.
+- **Anforderungen und Abnahmetests** sind vorab festgelegt und wurden nicht verändert.
+
+**Nachweis bisher:** Ein vollständig selbstständiger Zyklus mit allen 9 Kriterien ist **noch nicht** erreicht.
+
+## §7 Entwicklungsauftrag aus einem Verbesserungspotenzial – Praxisprüfung
+
+Geprüft mit der App selbst (künstliche Störungen im Testszenario). Der erzeugte Auftrag lief durch dieselbe Prüfung wie im
+geschützten Ablauf (`auftragPruefen` → `auftragStoerung` → `analysieren`).
+
+| Punkt | Befund |
+|---|---|
+| Vollständigkeit | Problem, Beleg (Fakten), Anforderung, Nutzen, Komponente, vorab festgelegte Abnahmekriterien, Sicherheitsgrenzen (nur App-Code, kein Sicherheits-/Kosten-/Verschlüsselungscode), Abgrenzung |
+| Ursachen, Risiken | nur als Prüfauftrag formuliert – die Ursache wird nicht erfunden |
+| Unabhängige Abnahmefälle | keine. Aus einem Beleg lassen sich keine verlässlichen Ein-/Ausgabewerte ableiten. Der Entwurf wird ausdrücklich als „ohne unabhängige Abnahme“ gekennzeichnet. |
+| Passung zum Ablauf | gültig ohne Nacharbeit. **Gefundener Mangel:** Die Fehlerkennung ging verloren. Behoben in 2.57 (siehe §3), getestet in Chromium (Desktop, iPhone, iPad) und Node. |
+| Schutzbereiche | Synchronisierung, Berechtigung, Kosten, Agent-Code: **kein** Auftrag (geprüft mit `sync.merge`). |
+| Aktivierung | `KI_KORREKTUR_AUTO` bleibt aus; Start nur durch Sie |
+
+## §8/§10 Unternehmensarbeit und Intelligenz
+
+- **Keine neuen Geschäftsergebnisse in 2.57.**
+  - Die Geschäftsdaten liegen verschlüsselt auf Ihren Geräten. Claude hat darauf keinen Zugriff und erfindet nichts.
+  - Die Ergebnisarten aus 2.56 bleiben unverändert verfügbar: Marketingplan, Beitragsentwürfe, Meetup-Vorbereitung, Datenqualität, Entscheidungsvorlagen, Erfolgskontrolle.
+  - Sie entstehen in der App aus Ihren Daten.
+- **Trennung** von Fakten, Schlussfolgerungen, Annahmen und Prognosen: unverändert aktiv (Belegarten seit 2.42).
+
+## §9 Menschliche Schritte
+
+- Grundlage unverändert: 12 Szenarien, 6 Kategorien, 156 → 97 (Stand 2.56).
+- 2.57 ändert an diesen Abläufen nichts für Sie, deshalb **keine neue Zahl**.
+- Theoretische Einsparung durch 2.57: **0 Schritte**. Die Verbesserungen betreffen die KI-Entwicklung, nicht Ihre Bedienung.
+- Tatsächliche Einsparung: Sie wird nach der Messung (§15) bewertet.
+
+## §11 Lernen
+
+- **Regelbasiertes Lernen:**
+  - aktiv: Lernbuch, Maßnahmenbewertung, Fehlerkreislauf;
+  - neu: die Einordnung „Modell / Werkzeug / Infrastruktur“ je Fehlversuch (diese Seite).
+- **Gespeicherte Erfahrung:** Die Diagnose je Lauf bleibt in den Protokollen.
+- **Modelltraining:** findet **nicht** statt (kostenlose Workers-AI-Modelle, keine Feinabstimmung).
+- **Übungslösungen werden nicht als Regeln gespeichert.** Die 2.57-Toleranz ist allgemein und kennt keine Übung.
+
+## §12 Arbeit bei ausgeschalteten Geräten (Agent 1.19.0, live)
+
+**Fest getaktet:**
+
+| Takt | Aufgaben |
+|---|---|
+| alle 15 Min. | Lauf, Selbstprüfung |
+| alle 30 Min. | E-Mail-Kopfzeilen (nur wenn Google verbunden) |
+| alle 3 Std. | Erreichbarkeit |
+| alle 6 Std. | Stripe (nur lesend, nur wenn eingerichtet) |
+| täglich | Gesundheitscheck, Webseiten-Prüfung, App Store, Besucherzahlen, Lagebild, Eingang ordnen |
+| montags | Erfolgsprüfung |
+| einmal je Kalenderwoche | Vorbericht |
+
+**Ereignisgesteuert** sind schon: Wächter (Fristen, Maßnahmen, Meetup-Vorlauf, Marketing-Lücke) bei jeder neuen Zusammenfassung, Kundenanfragen > 48 Std., Sicherheits-Kopfzeilen und Wiederholungen.
+
+**Vorschlag zur Entscheidung (nicht umgesetzt):** Der Vorbericht vermerkt neue Eingaben innerhalb der Woche nur
+(`neuereEingabe`). Für Ihren Fall – Geräte meist aus – wäre ein **ereignisgesteuertes Neuerstellen** sinnvoll: bei
+geänderter Zusammenfassung höchstens einmal je Tag.
+
+Ich habe das nicht umgesetzt, aus zwei Gründen:
+- „höchstens einmal je Kalenderwoche“ ist eine feste, getestete Vorgabe aus 1.16.0;
+- es wäre eine neue Agent-Bereitstellung nötig.
+
+Es kommen keine neuen Datenkategorien, Empfänger oder Schlüssel hinzu.
+
+## §13 Aktivierung
+
+- `docs/EINRICHTUNG-GEBUENDELT.md` ist geprüft. Die Reihenfolge bleibt.
+- Neu sind zwei Teile:
+  - eine Kurzprüfung je Schritt: „richtig, wenn …“ und „sofort abbrechen, wenn …“;
+  - eine Tabelle der Grenzen, die **nur** der Programmcode durchsetzt (KI-Tagesgrenze, Lauf-Grenzen, `KI_KORREKTUR_AUTO`, Not-Aus, Takt).
+- Den Zugriff auf genau einen Worker begrenzt Cloudflare über das Token.
+- **Offen gekennzeichnet:** Ob ein Überschreiten der kostenlosen Workers-AI-Menge im Free-Tarif nur Fehler statt Kosten erzeugt, ist nicht erneut belegt. Die Dokumentationsseite ist aus dieser Umgebung nicht erreichbar.
+- Es wurden keine Tokens, Secrets oder Berechtigungen angelegt.
+
+## §14 Abhängigkeit von Claude
+
+| Arbeit | technisch vorbereitet | ohne Claude tatsächlich lauffähig |
+|---|---|---|
+| Agent bereitstellen | ja (geschützter Ablauf) | **nein** – Schritte 1–4 der Einrichtung fehlen |
+| VL Test aktualisieren | ja (Ablauf im Test-Repository) | **nein** – Schritte 5–6 fehlen |
+| KI-Worker bereitstellen | ja | ja bis 10.01.2027 (Token läuft ab; Schritt 7) |
+| Veröffentlichung App | ja (Pages aus `main`) | ja, nach Ihrem Zusammenführen |
+| CI-Reparaturen | teilweise (Infrastruktur-Wiederholung und Einordnung ab 2.57) | nein bei Programmfehlern |
+| Korrekturläufe / Aufträge | ja (manuell startbar, Entwurfs-PR) | ja startbar; **Erfolg noch nicht nachgewiesen** |
+| Fehleranalyse | ja (Analyse ohne KI + KI-Analyse) | ja, Analyse; Behebung siehe oben |
+| Funktionsentwicklung | ja (Verbesserungsmodus) | noch kein erfolgreicher Lauf |
+
+## §15 Sieben-Tage-Messung
+
+- Die Messung läuft bis 23.12.2026, 23:31 UTC (24.12., 00:31 Uhr deutscher Zeit) und wird nicht zurückgesetzt.
+- Ab 2.57 zeigt die App zwei zusätzliche Kategorien:
+  - eigene KI-Nutzung (erfolgreich · fehlgeschlagen);
+  - Rückgriffe auf Claude.
+- Fehlende Werte erscheinen als „unbekannt“.
+- Die Auswertungsvorlage steht in `docs/AUTONOMIE-MESSUNG.md` §8.
+- Bewertet wird erst nach dem Ende der Messung.
+
+## §16 CI
+
+- **Ursache der langen bzw. gescheiterten Läufe:** Die Browser-Einrichtung hing am Paketspiegel, bis die 20-Minuten-Grenze griff. Es lief kein Test.
+- **Ab 2.57:**
+  - jeder Einrichtungsversuch hat eine eigene Zeitgrenze (7 Min.);
+  - es gibt einen zweiten Versuch über einen anderen Spiegel;
+  - eine eindeutige Meldung „Infrastruktur – kein Programmfehler, Tests nicht gelaufen“;
+  - einen Schritt „Fehlerart einordnen“.
+- Pflichtprüfungen sind unverändert. Kein Test wurde entfernt oder abgeschwächt. Kosten: keine.
+- Die eigentliche Testdauer (~38 Min.) bleibt. Sie ist durch WebKit auf drei Bildschirmgrößen bestimmt.

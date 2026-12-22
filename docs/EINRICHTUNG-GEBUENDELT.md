@@ -1,4 +1,4 @@
-# Gebündelte Einrichtung durch den Gründer (Stand 2.56, 21.12.2026)
+# Gebündelte Einrichtung durch den Gründer (Stand 2.57, 22.12.2026 – geprüft, Reihenfolge unverändert)
 
 **Zweck:** Alle sieben noch offenen Einstellungen auf einer Seite, damit Sie sie in einer Sitzung am Computer erledigen können (ca. 35–45 Minuten).
 
@@ -30,6 +30,18 @@ Ausführliche Fassungen:
 
 Bitte die beiden Tokens nie zusammenlegen. Ein gemeinsames Token wäre breiter, als nötig ist.
 
+## Kurzprüfung je Schritt (ab 2.57): woran Sie erkennen, dass es stimmt
+
+| # | Richtig, wenn … | Sofort abbrechen, wenn … |
+|---|---|---|
+| 1 | Die Token-Übersicht zeigt **eine** Zeile „Workers Scripts“ (oder „Workers“) mit genau `vivalink-agent` und ein Ablaufdatum ≤ 92 Tage. | Cloudflare bietet für die Rolle nur „All Workers“ oder „All accounts“ an – dann **kein** breiteres Token anlegen, sondern Claude Bescheid geben. |
+| 2 | Unter Settings → Environments → `agent-bereitstellung` stehen „Required reviewers: Sie“ und „Deployment branches: main“. | Ein zweiter Prüfer oder „All branches“ ist eingetragen. |
+| 3 | Das Secret erscheint **nur** im Environment, nicht unter „Repository secrets“. | Sie haben es versehentlich als Repository-Secret angelegt → dort löschen, im Environment neu anlegen. |
+| 4 | Der Lauf wartet zuerst auf „Review deployments“; nach Ihrer Freigabe endet `probe` grün mit „nichts hochgeladen“. | Der Lauf startet ohne Ihre Freigabe – dann ist Schritt 2 unvollständig. |
+| 5 | Settings → Pages zeigt „Source: GitHub Actions“. | – (rein umstellbar, jederzeit zurück) |
+| 6 | `pruefen` meldet „Symbole unverändert“ und nur geänderte Dateien; danach zeigt die Testversion die aktuelle Versionsnummer. | `pruefen` meldet gelöschte Dateien oder geänderte Symbole – dann **nicht** `aktualisieren` starten. |
+| 7 | Probe mit dem neuen KI-Token grün; danach das alte Token in Cloudflare löschen. | Die Probe scheitert – altes Token noch nicht löschen (es gilt bis 10.01.2027). |
+
 ## Technische Begrenzung – was wirklich durchgesetzt wird
 
 | Grenze | durchgesetzt von | geprüft |
@@ -39,6 +51,18 @@ Bitte die beiden Tokens nie zusammenlegen. Ein gemeinsames Token wäre breiter, 
 | Lauf nur von `main`, nur nach Ihrer persönlichen Freigabe | **GitHub** (Environment-Schutzregeln aus Schritt 2) | erst nach Schritt 2 wirksam; Nachweis: Lauf wartet auf „Review deployments“ |
 | Zeitplan unverändert, Gesundheitsprüfung, automatische Rückkehr zur Vorversion | **Software** (Ablauf `agent-bereitstellung.yml`) | Tests mit nachgebildeter Cloudflare-API. **Der echte Nachweis ist der erste `probe`-Lauf (Schritt 4).** |
 | VL Test schreibt nur ins Test-Repository; Symbole unverändert, sonst Abbruch | **GitHub** (`GITHUB_TOKEN` gilt nur dort) und **Software** (Symbolvergleich) | Prüflauf 50760411991 grün; Veröffentlichung erst mit Schritt 6 |
+
+**Grenzen, die kein Token durchsetzt, sondern nur der Programmcode** (ab 2.57 ausdrücklich aufgeführt; jede ist getestet, aber ein Token mit denselben Rechten könnte sie technisch umgehen, wenn jemand anderer Code bereitstellt – deshalb bleibt die Bereitstellung an Ihre Freigabe gebunden):
+
+| Grenze | Stelle im Code |
+|---|---|
+| KI: höchstens 6 Aufrufe und 2400 Neuronen je UTC-Tag (unter der kostenlosen Workers-AI-Tagesmenge) | `server/ki-core.mjs` (`CODE.budget`, `aufrufeJeTag`) |
+| Korrekturlauf: höchstens 2 Versuche und 3 KI-Aufrufe je Lauf, nur Entwurfs-PR, nie Zusammenführen | `scripts/ki-reparatur.mjs` (`GRENZEN`), Ablauf `ki-korrektur.yml` |
+| Kein automatischer täglicher Korrekturlauf, solange `KI_KORREKTUR_AUTO` nicht `1` ist | `ki-korrektur.yml` (Bedingung am Zeitplan) |
+| Not-Aus, Kategorie-Freigaben und ihr Ablauf (14.01.2027) | Agent (`server/agent-*.mjs`), App |
+| Agent-Takt alle 15 Minuten | `server/agent-wrangler.toml` – die Probe prüft, dass er unverändert bleibt |
+
+Was Cloudflare selbst begrenzt: mit den Tokens aus Schritt 1/7 den Zugriff auf genau einen Worker. Die kostenlose Workers-AI-Menge (rund 10.000 Neuronen je Tag) setzt Cloudflare kontoweit; ob ein Überschreiten im Free-Tarif nur zu Fehlern statt zu Kosten führt, ist **nicht erneut belegt** (siehe `docs/CLOUDFLARE-SICHERHEIT.md`). Deshalb bleiben die Code-Grenzen deutlich darunter (Korrektur 2400, App gesamt 8000).
 
 **Noch nicht praktisch belegt:**
 - Ob das Einzel-Worker-Token den Zeitplan des Agenten lesen darf. Laut Dokumentation gehört das zu Editor. Schritt 4 belegt es.

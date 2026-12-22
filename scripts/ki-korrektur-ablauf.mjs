@@ -250,7 +250,7 @@ export async function abgeben({ bericht, env = process.env, fetchFn = fetch, git
     const titel = (ueb ? "ÜBUNG – NICHT ZUSAMMENFÜHREN – " : "") + (verb || (auf && bericht.stoerung.art === "verbesserung") ? "KI-Verbesserung (Entwurf): " : auf ? "KI-Entwicklungsauftrag (Entwurf): " : "KI-Korrektur (Entwurf): ") + schwaerzen(String(bericht.ursache || bericht.stoerung.fehlerkennung)).text.slice(0, 70);
     const ohneAbnahme = auf && !(bericht.abnahme || []).length;
     const vorspann = auf
-      ? "> **Entwicklungsauftrag aus der App (" + String(bericht.stoerung.fehlerkennung).slice(0, 60) + "):** Anforderung und Abnahmekriterien standen vor der Entwicklung fest; die Änderung stammt vom eigenen KI-Worker. " + (ohneAbnahme ? "**Ohne unabhängige Abnahmefälle – geprüft nur mit dem eigenen Regressionstest der KI und allen bestehenden Tests; kein vollständiger Nachweis.** " : "Die unabhängigen Abnahmefälle waren für die KI unsichtbar und unveränderbar. ") + "Zusammenführen nur durch den Gründer.\n\n"
+      ? "> **Entwicklungsauftrag aus der App (" + String(bericht.stoerung.kennung || bericht.stoerung.fehlerkennung).slice(0, 60) + "):** Anforderung und Abnahmekriterien standen vor der Entwicklung fest; die Änderung stammt vom eigenen KI-Worker. " + (ohneAbnahme ? "**Ohne unabhängige Abnahmefälle – geprüft nur mit dem eigenen Regressionstest der KI und allen bestehenden Tests; kein vollständiger Nachweis.** " : "Die unabhängigen Abnahmefälle waren für die KI unsichtbar und unveränderbar. ") + "Zusammenführen nur durch den Gründer.\n\n"
       : verb
       ? "> **Übung (" + uebung.name + ", funktionale Verbesserung):** Einziger Commit ist die Änderung des eigenen KI-Workers am unveränderten Stand von main – ohne Vorgabe der Lösung. Anforderung und unabhängiger Abnahmetest standen vor der Entwicklung fest; der Abnahmetest war für die KI unsichtbar und unveränderbar. Dieser Pull Request dient nur der Auswertung und wird **nicht zusammengeführt**.\n\n"
       : ueb
@@ -279,7 +279,7 @@ export async function abgeben({ bericht, env = process.env, fetchFn = fetch, git
             stoerung: bericht.stoerung ? bericht.stoerung.id : null,
             ergebnis: bericht.ergebnis,
             // ab 2.56: Kennung des Entwicklungsauftrags (Verbesserungspotenzial der App) – nur bei quelle=auftrag
-            kennung: bericht.stoerung && /^auftrag-/.test(String(bericht.stoerung.id || "")) ? String(bericht.stoerung.fehlerkennung || "").slice(0, 80) : null,
+            kennung: bericht.stoerung && /^auftrag-/.test(String(bericht.stoerung.id || "")) ? String(bericht.stoerung.kennung || bericht.stoerung.fehlerkennung || "").slice(0, 80) : null,
             kiAufrufe: bericht.kiAufrufe || 0,
             neurons: bericht.neurons || 0,
             dauerSek: bericht.dauerSek || 0,

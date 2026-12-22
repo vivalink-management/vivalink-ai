@@ -231,7 +231,7 @@ test("F Messzeitraum: zwei Sichten mit exaktem Beginn, nie zurückgesetzt; unbek
   expect(r.nach18.beginn.quelle).toBe("gespeichert");
   expect(r.nach18.vollstaendig.werte.echt.selbstErledigt).toBe(5);
   const K = Object.fromEntries(r.kat.map((k) => [k.k, k.v]));
-  expect(K).toEqual({ probleme: null, massnahmen: null, vorbereitet: 2, abgeschlossen: 5, routine: 130, tests: 3, eingriffe: 1, geschaetzt: null, gemessen: null, wirkung: 1 });
+  expect(K).toEqual({ probleme: null, massnahmen: null, vorbereitet: 2, abgeschlossen: 5, routine: 130, tests: 3, ki: "9 · 1", claude: null, eingriffe: 1, geschaetzt: null, gemessen: null, wirkung: 1 }); // ab 2.57: eigene KI und Claude-Rückgriffe; nicht gelieferter Zähler = unbekannt
   expect(r.ent.art).toBe("entlastend");
   expect(r.ent.t).toMatch(/Zeitersparnis ist nicht gemessen/);
   expect(r.info.art).toBe("informierend");

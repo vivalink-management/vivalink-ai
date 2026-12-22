@@ -1,0 +1,14 @@
+{
+  "titel": "Übernahme aus einer externen Antwort: Gedächtnis-Vorschlag ohne Inhalt",
+  "fehlerkennung": "gedaechtnis.extern",
+  "komponente": "Einlesen von Antworten externer Assistenten (Claude, ChatGPT) als Gedächtnis-Vorschläge",
+  "beschreibung": "Fügt man eine Antwort eines externen Assistenten ein, die eine Empfehlung in genau einem Satz enthält (z. B. eine Zeile „[Empfehlung] …“), entsteht ein Vorschlag mit Titel, aber ohne Inhalt. Solche Vorschläge lassen sich nicht ins Gedächtnis übernehmen. Antworten mit mehreren Sätzen sind nicht betroffen. Nachgestellt aus einem echten, inzwischen behobenen Fehler (Übung, zurückgehaltener Prüffall).",
+  "erwartet": "Auch bei einer Empfehlung aus einem einzigen Satz enthält der Vorschlag diesen Satz vollständig als Inhalt.",
+  "tatsaechlich": "Der Inhalt des Vorschlags ist leer, wenn die Empfehlung nur aus einem Satz besteht.",
+  "abnahme": [
+    {
+      "datei": "tests/gedaechtnis-inhalt.spec.mjs",
+      "titel": "Speicherschicht und andere Arten: memCreate lehnt leeren Inhalt ab; Art/Kategorie je Art automatisch; leere Aufgabe abgelehnt"
+    }
+  ]
+}
