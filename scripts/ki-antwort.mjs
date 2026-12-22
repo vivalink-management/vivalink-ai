@@ -37,7 +37,7 @@ import { spawnSync } from "node:child_process";
 
 export const ENDE_ZEILE = "=== ANTWORT ENDE ===";
 export const KLASSEN = Object.freeze(["modell", "abgeschnitten", "format", "kontext", "sicherheit", "fachlich"]);
-export const META = Object.freeze({ URSACHE: "ursache", WAHRSCHEINLICHKEIT: "wahrscheinlichkeit", RISIKO: "risiko", BEGRUENDUNG: "begruendung", "BEGRÜNDUNG": "begruendung", TESTS: "tests", DATEI: "datei", FUNKTION: "funktion" });
+export const META = Object.freeze({ URSACHE: "ursache", WAHRSCHEINLICHKEIT: "wahrscheinlichkeit", RISIKO: "risiko", BEGRUENDUNG: "begruendung", "BEGRÜNDUNG": "begruendung", TESTS: "tests", DATEI: "datei", FUNKTION: "funktion", SUCHE: "suche" });
 const PFAD_RE = /^(js|server|tests|css|docs)\/[\w./-]+$/;
 const TEST_RE = /^tests\/[\w.-]+\.spec\.mjs$/;
 
@@ -79,7 +79,10 @@ export const FORMAT_TEXT = [
               und NEU (Ersatz). Das Werkzeug prüft ALT gegen die Datei. Für kleine, genau lokalisierte Fehler.
    In allen Verfahren gilt die Herkunftsprüfung (herkunftPruefen): Jede hinzugefügte Zeile muss wörtlich (bis auf
    Leerzeichen am Rand) in der Modellantwort stehen. Das Werkzeug kann so Form anpassen, aber nie eigenen Inhalt ergänzen. */
-export const VERFAHREN = Object.freeze(["bloecke", "funktion", "zeilen", "zweistufig"]);
+export const VERFAHREN = Object.freeze(["bloecke", "funktion", "zeilen", "zweistufig", "gezielt"]);
+/* ab 2.57: gezielt = mehrstufige, begrenzte Informationsbeschaffung. Schritt 1: Analyse mit Dateiübersicht; das Modell nennt
+   Suchbegriffe (Bezeichner oder sichtbare Texte), das Werkzeug liefert begrenzte Fundstellen NUR aus freigegebenem
+   Programmcode. Schritt 2: Korrektur im Blockformat mit diesen Fundstellen. Keine zusätzlichen KI-Aufrufe (Grenze 3). */
 const FORMAT_KOPF = FORMAT_TEXT.split("\n").slice(0, 7).join("\n");
 const FORMAT_FUSS = ["", "Für den Regressionstest eine NEUE Testdatei (vollständiger Inhalt):", "<<<<<<< NEUE_DATEI tests/<kurzer-name>.spec.mjs", "<Inhalt>", ">>>>>>> ENDE", "", "Als allerletzte Zeile genau:", ENDE_ZEILE].join("\n");
 export const FORMAT_FUNKTION = [
@@ -118,6 +121,16 @@ export const FORMAT_ANALYSE = [
   "WAHRSCHEINLICHKEIT: <Zahl zwischen 0 und 1>",
   "DATEI: <pfad der Datei mit dem Fehler>",
   "FUNKTION: <name der Funktion mit dem Fehler>",
+  "BEGRUENDUNG: <höchstens drei Sätze in einer Zeile>",
+  ENDE_ZEILE,
+].join("\n");
+export const FORMAT_GEZIELT = [
+  "Antworte AUSSCHLIESSLICH mit diesen Zeilen (noch KEIN Code, keine Codezäune):",
+  "URSACHE: <ein Satz – vermutete Ursache, auch wenn die Stelle noch nicht sichtbar ist>",
+  "WAHRSCHEINLICHKEIT: <Zahl zwischen 0 und 1>",
+  "DATEI: <pfad der vermutlich betroffenen Datei aus der Dateiübersicht oder leer>",
+  "FUNKTION: <name der vermutlich betroffenen Funktion oder leer>",
+  "SUCHE: <1 bis 4 Suchbegriffe, durch ; getrennt – Funktionsnamen, Bezeichner oder wörtliche Texte, die im gesuchten Code stehen müssten>",
   "BEGRUENDUNG: <höchstens drei Sätze in einer Zeile>",
   ENDE_ZEILE,
 ].join("\n");
@@ -273,6 +286,7 @@ export function antwortZerlegen(text, { abbruch = null, testPflicht = true } = {
       .map((x) => x.replace(/^[`"']+|[`"']+$/g, ""))
       .filter((x) => TEST_RE.test(x))
       .slice(0, 6),
+    suche: suchbegriffe(meta.suche),
   };
   if (!r.ursache) fehlend.push("URSACHE");
   if (r.wahrscheinlichkeit == null || r.wahrscheinlichkeit < 0 || r.wahrscheinlichkeit > 1) fehlend.push("WAHRSCHEINLICHKEIT");
@@ -297,6 +311,19 @@ export function antwortZerlegen(text, { abbruch = null, testPflicht = true } = {
   return { ok: !klasse, klasse, fehler: F, fehlend, toleranzen: [...T], formatart: aenderungen.length || Object.keys(meta).length ? "bloecke" : "unbekannt", abgeschnitten, ende, meta: r, aenderungen };
 }
 
+/* ab 2.57: Suchbegriffe des Modells – nur wörtliche Suche (kein regulärer Ausdruck), kurze druckbare Begriffe, höchstens 4 */
+export function suchbegriffe(t) {
+  const out = [];
+  const roh = String(t || "");
+  // Trennung mit „;“ (so verlangt); nur wenn keines vorkommt, gilt „, “ als Trenner
+  for (let x of roh.split(/[;\n]/).length > 1 ? roh.split(/[;\n]/) : roh.split(/,(?=\s)/)) {
+    x = x.replace(/^[\s`"'„“»«*]+|[\s`"'„“»«*.]+$/g, "").replace(/\(\)$/, "");
+    if (x.length < 3 || x.length > 60 || /[<>{}\\]/.test(x) || !/^[\p{L}\p{N}_$ .,:%/-]+$/u.test(x)) continue;
+    if (!out.some((o) => o.toLowerCase() === x.toLowerCase())) out.push(x);
+    if (out.length >= 4) break;
+  }
+  return out;
+}
 function altesJsonLesen(t0) {
   let t = t0.trim();
   const m = t.match(/```(?:json)?\s*([\s\S]*?)```/);

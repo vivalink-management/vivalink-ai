@@ -1,0 +1,14 @@
+{
+  "titel": "Marketingplan: Prüfkriterium für die Reichweite um eins zu hoch",
+  "fehlerkennung": "ergebnisse.pruefschwelle",
+  "komponente": "Arbeitsergebnis Marketingplan-Entwurf, Prüfkriterien relativ zum Ausgangswert",
+  "beschreibung": "Der Marketingplan-Entwurf nennt als Prüfkriterium für die Instagram-Reichweite einen Zielwert, der 10 % über dem eingetragenen Ausgangswert liegen soll. Bei einem Ausgangswert von 800 erscheint jedoch „mindestens 881“ statt 880. Bei manchen anderen Ausgangswerten stimmt der Wert. Nachgestellt aus einem echten, inzwischen behobenen Fehler (Übung, zurückgehaltener Prüffall).",
+  "erwartet": "Das Prüfkriterium liegt genau 10 % über dem Ausgangswert, aufgerundet auf eine ganze Zahl (800 → 880) und immer mindestens eins über dem Ausgangswert.",
+  "tatsaechlich": "Bei einem Ausgangswert von 800 lautet das Kriterium „mindestens 881“.",
+  "abnahme": [
+    {
+      "datei": "tests/ergebnisse-256.spec.mjs",
+      "titel": "Marketingplan: Beitragsentwurf je freiem Termin nur aus bestätigten Markenangaben, Aufruf mit bestätigtem Anmeldeweg, Prüfkriterien relativ zum Ausgangswert"
+    }
+  ]
+}

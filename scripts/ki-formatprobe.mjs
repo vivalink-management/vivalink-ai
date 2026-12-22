@@ -159,7 +159,7 @@ function anwenden(alt, aenderungen) {
 /* Probe ausführen: Liste aus (Modell, Verfahren)-Paaren, höchstens PROBE_GRENZE.aufrufe. ki: (messages, modell) → Antwort */
 export function probePlan(modelle, verfahren) {
   const M = String(modelle || "").split(",").map((x) => x.trim()).filter((x) => PROBE_MODELLE.includes(x));
-  const V = String(verfahren || "bloecke").split(",").map((x) => x.trim()).filter((x) => VERFAHREN.includes(x) && x !== "zweistufig");
+  const V = String(verfahren || "bloecke").split(",").map((x) => x.trim()).filter((x) => VERFAHREN.includes(x) && x !== "zweistufig" && x !== "gezielt");
   const P = [];
   for (const m of M.length ? M : [PROBE_MODELLE[0]]) for (const v of V.length ? V : ["bloecke"]) P.push({ modell: m, verfahren: v });
   return P.slice(0, PROBE_GRENZE.aufrufe);

@@ -34,7 +34,7 @@
 import { readFileSync, writeFileSync, appendFileSync, mkdtempSync, rmSync, existsSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { analysieren, kiAnfrage, kiAnalyseAnfrage, kiAnalyseLesen, kiAntwortLesen, risikoBewerten, schwaerzen } from "./ki-analyse.mjs";
+import { analysieren, kiAnfrage, kiAnalyseAnfrage, kiAnalyseLesen, kiAntwortLesen, kiGezieltAnfrage, kiGezieltLesen, nachfordern, ausschnitteMitNachforderung, dateiUebersicht, risikoBewerten, schwaerzen } from "./ki-analyse.mjs";
 import { diagnose, diagnoseText, neueTestTitel, protokollSicher, VERFAHREN } from "./ki-antwort.mjs";
 import { anwendenIn, vorschlagEinspielen, sh, abnahmeGueltig, vorschlagLesen } from "./ki-korrektur.mjs";
 import { testDateienPruefen, diagnoseFuer, bezugPruefen } from "./ki-testpruefung.mjs";
@@ -226,7 +226,7 @@ export async function vorschlagen({ root, stoerung = null, zustand = null, test,
     a = analysieren(root, Z.stoerung); // gleiche Fassung (main) → gleiche Analyse
     if (!a.ok) return Object.assign(Z, { ende: "keine_kandidaten", fehler: a.fehler });
   }
-  const erlaubt = a.kandidaten.map((k) => k.datei);
+  let erlaubt = a.kandidaten.map((k) => k.datei);
   // fachliche Versuche = Vorschläge, die bis zum Test kamen (bzw. als fachlich gescheitert gelten)
   const fachlich = () => Z.versuche.filter((v) => v.klasse === "fachlich" || v.ok).length;
   while (fachlich() < grenzen.versuche && Z.versuche.length < grenzen.kiAufrufe) {
@@ -255,9 +255,35 @@ export async function vorschlagen({ root, stoerung = null, zustand = null, test,
       Z.analyseKi = an.ok ? { ok: true, datei: an.datei, funktion: an.funktion, ursache: kurz(an.ursache, 300), fokus: an.fokus } : { ok: false, fehler: an.fehler };
       continue;
     }
+    // ab 2.57: gezielt – Schritt 1 = Analyse mit Dateiübersicht und Suchbegriffen (zählt als KI-Aufruf, nicht als
+    // fachlicher Versuch); das Werkzeug holt begrenzte Fundstellen nur aus freigegebenem Programmcode. Im Zustand stehen
+    // nur die Begriffe – die Fundstellen werden in jedem Schritt aus demselben Stand neu bestimmt.
+    if (verf === "gezielt" && !Z.analyseKi) {
+      Z.kiAufrufe++;
+      const k0 = await ki(kiGezieltAnfrage(a.stoerung, a.kandidaten, a.ausschnitte, dateiUebersicht(root, a._karte)));
+      if (k0 && k0.neurons) Z.neurons += k0.neurons;
+      if (!k0 || !k0.ok) {
+        Z.diagnose.push(diagnose({ text: "", ki: k0 || {}, versuch: 0 }));
+        Z.versuche.push({ nr, ok: false, klasse: k0 && k0.status === 429 ? "kontingent" : "modell", grund: "Analyse: " + ((k0 && k0.fehler) || "keine Antwort") });
+        break;
+      }
+      const an = kiGezieltLesen(k0.text, { root, karte: a._karte });
+      Z.diagnose.push({ ...diagnose({ text: k0.text, zerlegung: an.zerlegung, ki: k0, versuch: 0, auszugErlaubt: Z.auszugErlaubt, schwaerzen }), stufe: "analyse", validierung: an.ok ? "gültig" : "abgelehnt", fehler: an.ok ? [] : an.fehler });
+      if (an.ok) {
+        const nf = nachfordern(root, an, { karte: a._karte });
+        Z.analyseKi = { ok: true, verfahren: "gezielt", datei: an.datei, funktion: an.funktion, suche: an.suche, ursache: kurz(an.ursache, 300), nachgefordert: nf.teile.map((t) => ({ datei: t.datei, von: t.von, bis: t.bis, grund: t.nachgefordert })), nutzer: nf.nutzer, zeichen: nf.zeichen };
+      } else Z.analyseKi = { ok: false, verfahren: "gezielt", fehler: an.fehler };
+      continue;
+    }
+    let ausK = a.ausschnitte;
+    if (verf === "gezielt" && Z.analyseKi && Z.analyseKi.ok) {
+      const nf = nachfordern(root, Z.analyseKi, { karte: a._karte });
+      ausK = ausschnitteMitNachforderung(a.ausschnitte, nf);
+      erlaubt = [...new Set([...erlaubt, ...nf.dateien])];
+    }
     const fokus = verf === "zweistufig" && Z.analyseKi && Z.analyseKi.ok ? Z.analyseKi.fokus : null;
     // ab 2.54: allgemeines Erfahrungswissen aus früheren Läufen (nie Lösungen einzelner Übungen; scripts/ki-erfahrung.mjs)
-    const nachricht = kiAnfrage(a.stoerung, a.kandidaten, a.ausschnitte, a.tests, Z.vorher, a.muster, { verfahren: verf, fokus, erfahrung: erfahrungLaden().regeln });
+    const nachricht = kiAnfrage(a.stoerung, a.kandidaten, ausK, a.tests, Z.vorher, a.muster, { verfahren: verf === "gezielt" ? "bloecke" : verf, fokus, erfahrung: erfahrungLaden().regeln });
     // letzte Prüfung direkt vor dem Senden: darf nichts Vertrauliches mehr enthalten (alles ist bereits geschwärzt)
     const rest = nachricht.reduce((n, m) => n + schwaerzen(m.content).geschwaerzt, 0);
     if (rest) {

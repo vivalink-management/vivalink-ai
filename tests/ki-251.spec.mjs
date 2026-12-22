@@ -71,7 +71,7 @@ test("2.51 Herkunftsprüfung: jede hinzugefügte Zeile stammt aus der Modellantw
 });
 
 test("2.51 Anfrage je Verfahren: eigenes Format, nummerierte Ausschnitte nur bei zeilen, Fokus ersetzt die Ausschnitte; keine Lösungshinweise", () => {
-  expect(VERFAHREN).toEqual(["bloecke", "funktion", "zeilen", "zweistufig"]);
+  expect(VERFAHREN).toEqual(["bloecke", "funktion", "zeilen", "zweistufig", "gezielt"]);
   expect(formatFuer("bloecke")).toBe(FORMAT_TEXT);
   expect(formatFuer("funktion")).toBe(FORMAT_FUNKTION);
   expect(formatFuer("zweistufig")).toBe(FORMAT_FUNKTION);

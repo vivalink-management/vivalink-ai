@@ -75,7 +75,7 @@ on:
         required: false
         default: "keine"
         type: choice
-        options: [keine, fehler-1, fehler-2, fehler-3, fehler-4, fehler-5, fehler-6, verbesserung-1]
+        options: [keine, fehler-1, fehler-2, fehler-3, fehler-4, fehler-5, fehler-6, fehler-7, fehler-8, verbesserung-1]
       modell:
         description: "Codemodell des KI-Workers (nur Modelle aus seiner festen Liste). Ab 2.53 bevorzugt gpt-oss-120b (auch für geplante Läufe, docs/KI-MODELLWAHL.md); standard = Voreinstellung des KI-Workers"
         required: false
@@ -90,7 +90,7 @@ on:
           - "@cf/google/gemma-4-26b-a4b-it"
           - "@cf/mistralai/mistral-small-3.1-24b-instruct"
       verfahren:
-        description: "Korrekturverfahren (ab 2.51): bloecke = Suchen/Ersetzen · funktion = ganze Funktion · zeilen = Einzelzeilen · zweistufig = Analyse, dann Funktion. Formatprobe: Liste mit Komma möglich"
+        description: "Korrekturverfahren (ab 2.51): bloecke = Suchen/Ersetzen · funktion = ganze Funktion · zeilen = Einzelzeilen · zweistufig = Analyse, dann Funktion · gezielt (ab 2.57) = Analyse mit Dateiübersicht und Suchbegriffen, begrenzte Fundstellen, dann Blöcke. Formatprobe: Liste mit Komma möglich"
         required: false
         default: "bloecke"
         type: string
