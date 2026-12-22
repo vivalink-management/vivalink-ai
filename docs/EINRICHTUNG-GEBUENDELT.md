@@ -1,5 +1,17 @@
 # Gebündelte Einrichtung durch den Gründer (Stand 2.57, 22.12.2026 – geprüft, Reihenfolge unverändert)
 
+> **✅ Alle sieben Schritte am 22.12.2026 erledigt** (Angaben des Gründers):
+> - Tarif: Workers Free, ohne Zahlungsmittel.
+> - Tokens: KI- und Agent-Token bis 22.03.2027; KI-Probeläufe #18/#19 grün, altes KI-Token gelöscht.
+> - Agent: Environment `agent-bereitstellung` mit Secret und Variable eingerichtet, Probe #1 grün.
+> - VL Test: Pages-Quelle „GitHub Actions“, Läufe #2/#3 grün, auf dem iPhone geprüft.
+>
+> Offen sind nur noch:
+> - der erste echte Lauf `bereitstellen` (Agent 1.20.0);
+> - danach das Löschen des bisherigen Agent-Tokens aus der Claude-Umgebung.
+>
+> Einzelheiten: `docs/AUFTRAG-257.md`, Nachtrag 2. **Nächste Token-Erneuerung: vor dem 22.03.2027.**
+
 **Zweck:** Alle sieben noch offenen Einstellungen auf einer Seite, damit Sie sie in einer Sitzung am Computer erledigen können (ca. 35–45 Minuten).
 
 **Was Claude und die Management AI dabei nicht tun:**
@@ -62,11 +74,12 @@ Bitte die beiden Tokens nie zusammenlegen. Ein gemeinsames Token wäre breiter, 
 | Not-Aus, Kategorie-Freigaben und ihr Ablauf (14.01.2027) | Agent (`server/agent-*.mjs`), App |
 | Agent-Takt alle 15 Minuten | `server/agent-wrangler.toml` – die Probe prüft, dass er unverändert bleibt |
 
-Was Cloudflare selbst begrenzt: mit den Tokens aus Schritt 1/7 den Zugriff auf genau einen Worker. Die kostenlose Workers-AI-Menge (rund 10.000 Neuronen je Tag) setzt Cloudflare kontoweit; laut Cloudflare-Dokumentation (gelesen 22.12.2026) schlagen im Tarif **Workers Free** weitere Aufrufe nach Überschreiten mit einem Fehler fehl, kosten also nichts; im Tarif **Workers Paid** wird jede Nutzung über 10.000 Neuronen je Tag mit 0,011 US-$ je 1.000 Neuronen berechnet. Welcher Tarif im Konto gilt, kann das Token nicht lesen (kein Abrechnungsrecht) – prüfen Sie es einmal selbst (`docs/AUFTRAG-257.md`, Nachtrag „Kostenprüfung“). Die Code-Grenzen bleiben unverändert (Korrektur 2400, App gesamt 8000).
+Was Cloudflare selbst begrenzt: mit den Tokens aus Schritt 1/7 den Zugriff auf genau einen Worker. Die kostenlose Workers-AI-Menge (rund 10.000 Neuronen je Tag) setzt Cloudflare kontoweit; laut Cloudflare-Dokumentation (gelesen 22.12.2026) schlagen im Tarif **Workers Free** weitere Aufrufe nach Überschreiten mit einem Fehler fehl, kosten also nichts; im Tarif **Workers Paid** wird jede Nutzung über 10.000 Neuronen je Tag mit 0,011 US-$ je 1.000 Neuronen berechnet. Im Konto gilt laut Gründer (22.12.2026) **Workers Free ohne Zahlungsmittel** – Kosten durch Workers AI sind damit ausgeschlossen. Code-Grenzen: Gesamtbudget aller Pfade 8.000, ab KI-Worker 1.6.0 **7.200**; darin Korrektur 2.400.
 
 **Noch nicht praktisch belegt:**
-- Ob das Einzel-Worker-Token den Zeitplan des Agenten lesen darf. Laut Dokumentation gehört das zu Editor. Schritt 4 belegt es.
-- Ob die Pages-Veröffentlichung über GitHub Actions gelingt. Schritt 6 belegt es.
+- ~~Ob das Einzel-Worker-Token den Zeitplan des Agenten lesen darf.~~ Belegt durch Probe #1 (22.12.2026).
+- ~~Ob die Pages-Veröffentlichung über GitHub Actions gelingt.~~ Belegt durch Lauf #3 (22.12.2026).
+- Ob Hochladen und Aktivieren mit dem Einzel-Worker-Token gelingen. Das belegt erst der erste Lauf `bereitstellen`.
 
 ## Rückweg (jederzeit)
 - **Agent-Token:** Cloudflare → Account API Tokens → ⋯ → **Delete**. Damit endet jede Bereitstellung ohne Claude sofort. Der laufende Agent arbeitet unverändert weiter.

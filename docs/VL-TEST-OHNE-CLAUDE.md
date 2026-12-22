@@ -1,6 +1,8 @@
 # VL Test ohne Claude aktualisieren – und was bei Veröffentlichungen noch an Claude hängt
 
-Stand 21.12.2026 (2.54). **Ablauf installiert und im Modus `pruefen` erfolgreich gelaufen; `aktualisieren` noch nicht aktiv** (wartet auf die Umstellung der Pages-Quelle durch Sie, Schritt 2 in Abschnitt 4). Bisher aktualisiert Claude die Testversion „VL Test“ (Repository `vivalink-management/vivalink-ai-test`, nur künstliche Daten) von Hand. Dieser Weg macht das ohne Claude möglich, **ohne neues Secret und ohne Zugang über Repository-Grenzen hinweg**.
+**Stand 22.12.2026: aktiv.** Pages-Quelle „GitHub Actions“; Läufe #2 (`pruefen`) und #3 (`aktualisieren`) grün; VL Test 2.57.0 auf dem iPhone geprüft, Symbole unverändert. Node-24-Aktualisierung der Aktionen vorbereitet (Zweig `claude/node24-aktionen`).
+
+Früherer Stand 21.12.2026 (2.54): **Ablauf installiert und im Modus `pruefen` erfolgreich gelaufen; `aktualisieren` noch nicht aktiv** (wartet auf die Umstellung der Pages-Quelle durch Sie, Schritt 2 in Abschnitt 4). Bisher aktualisiert Claude die Testversion „VL Test“ (Repository `vivalink-management/vivalink-ai-test`, nur künstliche Daten) von Hand. Dieser Weg macht das ohne Claude möglich, **ohne neues Secret und ohne Zugang über Repository-Grenzen hinweg**.
 
 ## 1. Prinzip: Das Test-Repository holt sich den Stand selbst
 - `vivalink-ai` ist öffentlich. Jeder GitHub-Ablauf darf es deshalb **ohne Zugangsdaten lesen**.
@@ -129,7 +131,7 @@ Das ist eine einmalige Handlung. Claude kann sie mit Ihrer Zustimmung auch über
 - **Kein automatischer Start:** Der Ablauf startet nie von selbst. Ein späterer Zeitplan wäre möglich, bräuchte aber Ihre Freigabe.
 
 ## 6. Veröffentlichung und technische Aktualisierung: was hängt noch an Claude?
-Stand 18.12.2026. „Ohne Claude möglich“ heißt: Sie oder ein Ablauf können es ohne Claude-Sitzung erledigen.
+Stand 22.12.2026 (aktualisiert nach der Einrichtung durch den Gründer). „Ohne Claude möglich“ heißt: Sie oder ein Ablauf können es ohne Claude-Sitzung erledigen.
 
 | Schritt | Heute | Ohne Claude möglich? | Was nötig ist | Risiko (ehrlich) |
 |---|---|---|---|---|
@@ -139,15 +141,14 @@ Stand 18.12.2026. „Ohne Claude möglich“ heißt: Sie oder ein Ablauf können
 | Merge in `main` | Claude nach Ihrer Freigabe | **ja**: Sie können den Pull Request selbst zusammenführen | Ihre Freigabe; `main`-Schutz bleibt | ohne Claude fehlt die Zusammenfassung der Prüfergebnisse; die Checks im Pull Request zeigen sie aber |
 | App veröffentlichen (GitHub Pages, `vivalink-ai`) | automatisch nach dem Merge | **ja** | nichts | Pages-Störungen bei GitHub; Rückweg: vorherigen Stand zurückführen (Revert-Pull-Request) |
 | Live-Prüfungen nach der Veröffentlichung (`live*.yml`) | automatisch beim Push auf `main`, sonst von Hand | **ja** | nichts | prüfen mit künstlichen Daten, nicht mit Ihrem Tresor |
-| KI-Worker bereitstellen | Sie, über `ki-bereitstellung.yml` | **ja** (seit 11.12.2026, Läufe #16/#17 am 18.12.2026) | Ihre Freigabe im Environment; Token nur für `vivalink-ki`, läuft am 10.01.2027 ab | Token-Erneuerung nur durch Sie |
-| Hintergrund-Agent bereitstellen | Claude (Token in der Claude-Umgebung) | **vorbereitet**: `agent-bereitstellung.yml` | Environment `agent-bereitstellung`, Secret mit Einzel-Worker-Token (`docs/AGENT-BEREITSTELLUNG.md`), Ihre Freigabe je Lauf | Zeitplanlesen mit Einzel-Worker-Token noch nicht praktisch belegt (erster `probe`-Lauf); Zeitplan- und Datenbankänderungen bleiben gesonderte Schritte |
-| VL Test aktualisieren | Claude | **vorbereitet**: dieser Ablauf | einmalig Ablauf ablegen und Pages-Quelle umstellen (Abschnitt 4); kein Secret | erster echter Lauf steht aus |
+| KI-Worker bereitstellen | Sie, über `ki-bereitstellung.yml` | **ja** (Probeläufe #18/#19 am 22.12.2026) | Ihre Freigabe im Environment; Token nur für `vivalink-ki`, gültig bis 22.03.2027 | Token-Erneuerung nur durch Sie |
+| Hintergrund-Agent bereitstellen | Sie, über `agent-bereitstellung.yml` | **ja** (Probe #1 grün am 22.12.2026; erster Lauf `bereitstellen` steht aus) | Ihre Freigabe je Lauf; Token nur für `vivalink-agent`, gültig bis 22.03.2027 | bisheriges Claude-Token danach entbehrlich |
+| VL Test aktualisieren | Sie, über den Ablauf im Test-Repository | **ja** (Läufe #2/#3 am 22.12.2026) | nichts; kein Secret | Symbol-Erhalt auf dem iPhone geprüft |
 | Synchronisierungs-Worker (`vivalink-sync`) bereitstellen | Claude, selten | **nein** | eigenes Token und eigener Ablauf wären nötig; bewusst nicht vorbereitet | höchstes Datenrisiko; bleibt ein begleiteter Schritt |
 | Datenbank-Änderungen (D1-Tabellen, Bindungen, Zeitplan) | Claude mit Freigabe | **nein** | gesonderte Freigabe; die Bereitstellungsabläufe verweigern das absichtlich | – |
 | Abschlussprüfung (`scripts/systemstand.mjs`, Selbstdiagnose, Wächter) | teils automatisch (Selbstdiagnose 2× täglich, Wächter alle 3 Stunden) | **teilweise** | nichts | die vergleichende Gesamtbewertung und der Bericht kommen heute von Claude |
 | Entwicklungsstand und Bericht (`docs/ENTWICKLUNGSSTAND.md`) | Claude | **nein** | – | reine Dokumentation |
 
 **Kurz:**
-- Ohne Claude laufen heute Tests, Merge (durch Sie), App-Veröffentlichung, Live-Prüfungen und die KI-Worker-Bereitstellung.
-- Nach Ihrer Einrichtung kommen Agent-Bereitstellung und VL Test hinzu.
+- Ohne Claude laufen seit 22.12.2026: Tests, Merge (durch Sie), App-Veröffentlichung, Live-Prüfungen, KI-Worker-Bereitstellung, Agent-Bereitstellung (Probe belegt) und VL Test.
 - Bei Claude bleiben neue Versionen selbst (Code, Tests, Versionsnummer, Änderungsprotokoll), Bereitstellungen mit Daten- oder Zeitplanänderung und die Berichte.

@@ -1,6 +1,8 @@
 # Hintergrund-Agent ohne Claude bereitstellen (Entwurf, ab Agent 1.16.0)
 
-Stand 21.12.2026 (Token-Rechte geprüft 18.12. für 2.53; Erneuerung des KI-Tokens ergänzt in 2.54). **Vorbereitet, nicht aktiviert.** Der Ablauf `.github/workflows/agent-bereitstellung.yml` liegt im Repository. Er kann erst etwas bereitstellen, wenn Sie Environment und Secret anlegen. Bis dahin bricht `scripts/agent-bereitstellung.mjs` ohne Token vor jedem Cloudflare-Aufruf ab. Claude legt weder Environment noch Secret noch Token an.
+**Stand 22.12.2026: eingerichtet.** Environment, Secret und Variable sind angelegt; Probe #1 war vollständig grün (nur `vivalink-agent`, Zeitplan und Bindungen unverändert); das Token gilt bis 22.03.2027. Der erste Lauf `bereitstellen` steht aus (Agent 1.20.0). Das bisherige Claude-Token wird danach entbehrlich (`docs/AUFTRAG-257.md`, Nachtrag 2).
+
+Früherer Stand 21.12.2026 (Token-Rechte geprüft 18.12. für 2.53; Erneuerung des KI-Tokens ergänzt in 2.54): **Vorbereitet, nicht aktiviert.** Der Ablauf `.github/workflows/agent-bereitstellung.yml` liegt im Repository. Er kann erst etwas bereitstellen, wenn Sie Environment und Secret anlegen. Bis dahin bricht `scripts/agent-bereitstellung.mjs` ohne Token vor jedem Cloudflare-Aufruf ab. Claude legt weder Environment noch Secret noch Token an.
 
 Vorbild ist der geschützte Ablauf des KI-Workers (`ki-bereitstellung.yml`), der seit den Läufen #16 und #17 funktioniert.
 

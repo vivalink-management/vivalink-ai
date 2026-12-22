@@ -258,5 +258,10 @@ test("Ablauf für das Test-Repository: nur manuell, Standard „pruefen“, kein
   expect(abgleich).not.toMatch(/pages: write|id-token: write/);
   expect(pages).toMatch(/permissions:\n      pages: write\n      id-token: write\n/);
   expect(pages).not.toMatch(/contents: write|vivalink-ai\b|npm |node /);
+  // ab 22.12.2026: nur Aktionen mit Node-24-Laufzeit (keine Node-20-Warnungen); versteckte Dateien bleiben ausgeschlossen
+  expect(y).toMatch(/uses: actions\/upload-pages-artifact@v5\b/);
+  expect(y).toMatch(/uses: actions\/deploy-pages@v5\b/);
+  expect(y).not.toMatch(/(upload-pages-artifact|deploy-pages|checkout|setup-node)@v[1-4]\b/);
+  expect(y).not.toMatch(/include-hidden-files/);
   expect(pages).toMatch(/if: inputs\.modus == 'aktualisieren'/);
 });

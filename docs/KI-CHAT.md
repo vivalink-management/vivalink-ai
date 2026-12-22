@@ -160,7 +160,7 @@ Ein Assistent, ein Gesprächsverlauf: Schreiben und Sprechen landen im selben Ch
 - **Kosten:** Das kostenlose Kontingent beträgt 10.000 „Neurons“ pro Tag (Rücksetzung 0 Uhr UTC).
   - **Im kostenlosen Workers-Tarif** schlagen Anfragen über dem Kontingent fehl. Es kann dann nichts berechnet werden.
   - **Im kostenpflichtigen Workers-Tarif** (5 $/Monat) würde zusätzlicher Verbrauch berechnet. Dagegen begrenzt
-    der Worker selbst auf **8.000** Neurons pro Tag:
+    der Worker selbst auf **7.200** Neurons pro Tag (bis KI-Worker 1.5.0: 8.000):
     - Er bucht die geschätzten Kosten vor jedem Aufruf.
     - Er schätzt Modelle ohne bekannten Preis vorsichtig.
     - Er lehnt ab, bevor das Budget überschritten würde.

@@ -331,7 +331,7 @@ const msgs = [
 ];
 
 test("2.49 KI-Worker 1.4.0: feste Modellliste, Antwortformen vereinheitlicht, Token und Abbruchgrund zurück, Verbrauch aus echten Token", async () => {
-  expect(KI_VERSION).toMatch(/^1\.(4\.0|5\.0)$/); // 1.5.0: nur Tageszähler im Status
+  expect(KI_VERSION).toMatch(/^1\.(4\.0|5\.0|6\.0)$/); // 1.6.0: Budget 7.200, ohne DeepSeek; 1.5.0: nur Tageszähler im Status
   expect(Object.keys(CODE_MODELLE)).toContain(CODE_STANDARD);
   // jedes erlaubte Modell hat bekannte Neurons-Werte (sonst würde vorsichtig, aber ungenau geschätzt)
   for (const m of Object.keys(CODE_MODELLE)) expect(rateVon(m)[1], m).toBeLessThan(400000 / 1e6);
@@ -348,13 +348,17 @@ test("2.49 KI-Worker 1.4.0: feste Modellliste, Antwortformen vereinheitlicht, To
   // gewähltes Modell, eigene Grenze und Zusatzparameter; Antwort mit Metadaten
   ai = fakeAi([{ choices: [{ message: { content: "URSACHE: x" }, finish_reason: "stop" }], usage: { prompt_tokens: 3000, completion_tokens: 500 } }]);
   const store = memStore();
-  const r = await rufe({ zweck: "code", messages: msgs, modell: "@cf/deepseek-ai/deepseek-v4.1-flash-1214" }, { ai, store });
+  // ab 1.6.0: DeepSeek (nur mit bezahltem Zahlungsmittel nutzbar) ist nicht mehr wählbar → 400, kein KI-Aufruf
+  expect((await rufe({ zweck: "code", messages: msgs, modell: "@cf/deepseek-ai/deepseek-v4.1-flash-1214" }, { ai, store })).status).toBe(400);
+  expect(ai.calls.length).toBe(0);
+  expect(Object.keys(CODE_MODELLE).some((m) => /deepseek/.test(m))).toBe(false);
+  const r = await rufe({ zweck: "code", messages: msgs, modell: "@cf/google/gemma-4-26b-a4b-it" }, { ai, store });
   expect(r.status).toBe(200);
   const j = JSON.parse(r.body);
-  expect(ai.calls[0].model).toBe("@cf/deepseek-ai/deepseek-v4.1-flash-1214");
-  expect(ai.calls[0].input).toMatchObject({ max_tokens: 5000, reasoning_effort: "low" });
-  expect(j).toMatchObject({ text: "URSACHE: x", model: "@cf/deepseek-ai/deepseek-v4.1-flash-1214", abbruch: "stop", usage: { eingabe: 3000, ausgabe: 500, grenze: 5000 } });
-  expect(j.usage.neurons).toBe(Math.ceil(3000 * 0.027273 + 500 * 0.109091));
+  expect(ai.calls[0].model).toBe("@cf/google/gemma-4-26b-a4b-it");
+  expect(ai.calls[0].input).toMatchObject({ max_tokens: 3000, chat_template_kwargs: { enable_thinking: false } });
+  expect(j).toMatchObject({ text: "URSACHE: x", model: "@cf/google/gemma-4-26b-a4b-it", abbruch: "stop", usage: { eingabe: 3000, ausgabe: 500, grenze: 3000 } });
+  expect(j.usage.neurons).toBe(Math.ceil(3000 * 0.009091 + 500 * 0.027273));
   // Standard ohne Angabe; Variable CODE_MODELL wirkt nur mit erlaubtem Modell
   ai = fakeAi([{ response: "y", usage: { prompt_tokens: 1, completion_tokens: 1 } }, { response: "z", usage: { prompt_tokens: 1, completion_tokens: 1 } }, { response: "w", usage: { prompt_tokens: 1, completion_tokens: 1 } }]);
   await rufe({ zweck: "code", messages: msgs }, { ai, store: memStore() });

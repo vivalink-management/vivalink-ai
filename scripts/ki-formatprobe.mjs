@@ -33,7 +33,6 @@ import { schwaerzen } from "./ki-analyse.mjs";
 export const PROBE_MODELLE = Object.freeze([
   "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
   "@cf/openai/gpt-oss-120b",
-  "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
   "@cf/qwen/qwen2.5-coder-32b-instruct",
   "@cf/google/gemma-4-26b-a4b-it",
   "@cf/mistralai/mistral-small-3.1-24b-instruct",

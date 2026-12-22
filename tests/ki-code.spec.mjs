@@ -138,7 +138,7 @@ test("KI /v1/ki/code: ohne Freigabe (KORREKTUR_AKTIV) 404 – auch mit gültigem
   expect(gh.abrufe.length).toBe(0); // nicht einmal die Schlüsselliste wird abgerufen
   const st = JSON.parse((await handleKi({ method: "GET", path: "/v1/ki/status" }, { ai, store })).body);
   expect(st).toMatchObject({ version: KI_VERSION, korrektur: false });
-  expect(KI_VERSION).toMatch(/^1\.(4\.0|5\.0)$/); // 1.5.0: nur Tageszähler im Status
+  expect(KI_VERSION).toMatch(/^1\.(4\.0|5\.0|6\.0)$/); // 1.6.0: Budget 7.200, ohne DeepSeek; 1.5.0: nur Tageszähler im Status
   // ausgelieferte Einstellung: seit der Freigabe vom 16.12.2026 an – weiterhin nur mit OIDC-Nachweis des Ablaufs auf main
   // (Tests oben) und nur, wenn der Ablauf durch KI_KORREKTUR=1 überhaupt startet (tests/ki-ablauf.spec.mjs)
   const toml = readFileSync(new URL("../server/ki-wrangler.toml", import.meta.url), "utf8");

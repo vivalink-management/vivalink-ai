@@ -21,22 +21,25 @@ import { pruefeOidc } from "./oidc.mjs";
 export const KI_MODELS = ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/google/gemma-4-26b-a4b-it"];
 export const KI_MODEL = KI_MODELS[0];
 export const STT_MODEL = "@cf/openai/whisper-large-v3-turbo";
-export const BUDGET = 8000; // Neurons je Tag (kostenlos: 10.000; 2.000 Sicherheitsabstand für Schätzfehler)
+/* ab 1.6.0 (Gründer-Freigabe 22.12.2026): 8.000 → 7.200. Gilt für ALLE Pfade gemeinsam (Chat, Spracherkennung, Agent,
+   Codekorrektur buchen über reserve() auf denselben Tageszähler) – 2.800 Abstand zur kostenlosen Menge (10.000) für
+   Schätzfehler der letzten Anfrage. Im Tarif Workers Free kostet ein Überschreiten ohnehin nichts (nur Fehler). */
+export const BUDGET = 7200; // Neurons je Tag (kostenlos: 10.000)
 export const MAX_TOKENS = 800;
 // ab 2.40 (vorbereitet, wirkt erst nach Bereitstellung des KI-Workers): Antwortlänge je Anfrage. Die App sendet „kurz“
 // für einfache Fragen und „lang“ für Pläne und Analysen; ohne Angabe bleibt es bei 800 (ältere Apps unverändert).
-// 1.200 Ausgabe-Token kosten laut Preisliste rund 245 Neurons – das Tagesbudget (8.000) wird wie bisher vorab reserviert.
+// 1.200 Ausgabe-Token kosten laut Preisliste rund 245 Neurons – das Tagesbudget (ab 1.6.0: 7.200) wird wie bisher vorab reserviert.
 export const LAENGE = { kurz: 400, normal: MAX_TOKENS, lang: 1500 };
 /* ab 1.1.0: „lang“ nur, solange das Tagesbudget reicht; darunter automatisch „normal“ (keine abgeschnittenen Antworten
    durch ein leeres Budget, keine kostenpflichtigen Kontingente) */
 export const LANG_AB_REST = 3000;
-export const KI_VERSION = "1.5.0";
+export const KI_VERSION = "1.6.0";
 /* ab 1.1.0: Agent-Modus (Hintergrund-Agent ohne Gerätezugang): eigenes Teilbudget, Antwortlänge je Zweck, keine Werkzeuge */
 /* ab 1.2.0 (App 2.47, vorbereitet – wirkt erst nach Bereitstellung über den geschützten Ablauf durch den Gründer):
    2.000 → 4.000 Neurons. Der Hintergrund-Agent ist jetzt der primäre Analyst (Analysen zuerst durch den eigenen
    KI-Worker statt Claude, bis 12 Anfragen je Tag). Eine Analyse wird vorsichtig mit etwa 450 Neurons geschätzt, mit 2.000
-   reichten nur rund 4 je Tag. Das Gesamtbudget bleibt 8.000 (kostenlos: 10.000) – keine Kosten; der Chat behält mindestens
-   4.000 je Tag (rund 20 Antworten normaler Länge). */
+   reichten nur rund 4 je Tag. Das Gesamtbudget war 8.000, ab 1.6.0 7.200 (kostenlos: 10.000) – keine Kosten; der Chat behält mindestens 3.200 (bis 1.5.0:
+   4.000) je Tag (rund 16 Antworten normaler Länge). */
 export const AGENT_BUDGET = 4000;
 export const AGENT_ZWECK = Object.freeze({ plan: 700, bewertung: 450, analyse: 900 });
 /* ab 1.3.0: Codeanalyse für den geschützten Korrekturablauf (.github/workflows/ki-korrektur.yml). Zugang nur mit
@@ -51,12 +54,13 @@ export const CODE = Object.freeze({ budget: 2400, aufrufeJeTag: 6, maxTokens: 20
    art: klassisch = {response, usage}; chat = OpenAI-artige Antwort {choices[0].message, finish_reason, usage};
    die Auswertung (antwortLesen) erkennt beide und die Responses-Form ({output: […]}) selbst.
    maxTokens: Antwortgrenze (bei Modellen mit Denkphase inklusive Denken – sonst bliebe für die Antwort nichts übrig). */
+/* ab 1.6.0 (Gründer-Freigabe 22.12.2026): DeepSeek V4.1 Flash entfernt – laut Cloudflare nur mit bezahltem Zahlungsmittel
+   nutzbar („Some models require a paid billing method“). Wird es angefragt, folgt 400 ohne KI-Aufruf. */
 export const CODE_MODELLE = Object.freeze({
   "@cf/meta/llama-3.3-70b-instruct-fp8-fast": { art: "klassisch", maxTokens: 2000 },
   "@cf/qwen/qwen2.5-coder-32b-instruct": { art: "klassisch", maxTokens: 2000 },
   "@cf/mistralai/mistral-small-3.1-24b-instruct": { art: "klassisch", maxTokens: 2000 },
   "@cf/openai/gpt-oss-120b": { art: "chat", maxTokens: 5000 },
-  "@cf/deepseek-ai/deepseek-v4.1-flash-1214": { art: "chat", maxTokens: 5000, extra: { reasoning_effort: "low" } },
   "@cf/google/gemma-4-26b-a4b-it": { art: "chat", maxTokens: 3000, extra: { chat_template_kwargs: { enable_thinking: false } } },
 });
 export const CODE_STANDARD = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
@@ -159,7 +163,6 @@ const RATES = {
   "@cf/qwen/qwen2.5-coder-32b-instruct": [60000 / 1e6, 90909 / 1e6],
   "@cf/mistralai/mistral-small-3.1-24b-instruct": [31876 / 1e6, 50488 / 1e6],
   "@cf/openai/gpt-oss-120b": [31818 / 1e6, 68182 / 1e6],
-  "@cf/deepseek-ai/deepseek-v4.1-flash-1214": [27273 / 1e6, 109091 / 1e6],
   "@cf/google/gemma-4-26b-a4b-it": [9091 / 1e6, 27273 / 1e6],
 };
 export const rateVon = (m) => RATES[m] || RATE_UNKNOWN;
