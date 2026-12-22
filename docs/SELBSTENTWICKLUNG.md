@@ -467,3 +467,27 @@ Ein einzelner Erfolg zählt nicht als Nachweis; Übungs-PRs werden nie zusammeng
 | Auftrag im Ablauf + Abnahmefälle | ✓ | ✓ (echter Playwright-Lauf in temporärem Arbeitsbaum: richtig ✓, falsche Erwartung ✗, fehlende Funktion ✗) | erst nach Merge 2.56 | nein |
 | Ergebnisübernahme (Agent 1.19.0 + App) | ✓ | ✓ | erst nach Bereitstellung 1.19.0 | nein |
 | Zweitvergleich | ✓ | ✓ | erst nach Merge 2.56 | nein |
+
+### 13.5 Echte Läufe am 22.12.2026 (Stand 2.55, gpt-oss-120b, Verfahren `bloecke`) und die gefundene Ursache
+Beide Läufe ohne jeden Lösungshinweis von Claude; Kontingent danach für den Tag aufgebraucht (6 von 6 Aufrufen, rund 1.740 Neurons).
+
+| Lauf | Aufgabe | Ergebnis | Versuche | Grund laut Werkzeug |
+|---|---|---|---|---|
+| 50933037896 | fehler-6 (nur Symptom: KI-Chat nennt keine in dieser Woche fälligen Aufgaben) | fehlgeschlagen, kein PR | 3 (811 Neurons) | 2× Format (Block ohne Trennzeile), 1× Kontext (Suchtext in `js/data.js` nicht vorhanden) |
+| 50933833754 | verbesserung-1 (CSV-Meldung nennt fehlende und erkannte Spalten) | fehlgeschlagen, kein PR | 3 (925 Neurons) | 3× Kontext (Suchtext in `js/finance.js` nicht vorhanden) |
+
+Bewertung nach den neun Schritten (§3): eigene Analyse teilweise (die Ursachenvermutung betraf den richtigen Bereich – Wochenfilter bzw. Meldung –, aber nicht den gezeigten Code), eigene Korrektur ✗, Sicherheitsprüfung, isolierte Tests, Regressionstest, Gegentest, Abnahme, Bewertung und Entwurfs-PR nicht erreicht. **Kein vollständiger Kreislauf, keine eigene Funktion.**
+
+**Eigentliche Ursache (nachgewiesen, nicht vermutet):** Die Fehler- bzw. Zielstelle stand gar nicht im Kontext.
+- fehler-6: Kontext nur `js/chat.js` Zeilen 1–140. `js/assistant.js` (dort liegt die Ursache) galt als „schwacher Kandidat“ (5 von 9 Punkten) und bekam keinen Ausschnitt, weil darin kein Bezeichner aus der Fehlerkennung vorkommt. Das Modell schrieb daraufhin Änderungen an `js/data.js`, das es nie gesehen hatte.
+- verbesserung-1: Kontext `js/finance.js` 35–83 und 456–491, die Meldung steht in Zeilen 270 und 280. „csv“ ist mit 3 Zeichen zu kurz für die Begriffssuche.
+- Messung über alle Übungen auf dem Stand 2.55: **4 von 7** mit Fehler- bzw. Zielstelle im Kontext (es fehlten fehler-4, fehler-6, verbesserung-1). Das erklärt mehr Fehlschläge als die Modellwahl.
+
+**Behebung im Werkzeug (2.56, entwickelt und getestet, erst nach Merge wirksam):** zusätzliche Beschreibungsfenster (`scripts/ki-analyse.mjs`):
+- Wortstämme aus Titel, Beschreibung, Ist- und Soll-Angabe, gewichtet nach Seltenheit in den Kandidatendateien; Wortfolgen aus der Ist-Angabe (meist ein sichtbarer Meldungstext) haben Vorrang.
+- Je Datei bis 3 nicht überlappende Fenster, insgesamt die 4 besten, je höchstens 1.800 Zeichen, eigenes Zusatzbudget 4.500 Zeichen (≈ 75 Neurons je Aufruf). Die bisherige Auswahl (≤ 12.000 Zeichen) bleibt unverändert; geschwärzt und als Daten gekennzeichnet wie alle Ausschnitte.
+- Ergebnis: **7 von 7** Übungen mit Fehler- bzw. Zielstelle im Kontext (`tests/ki-kontext-256.spec.mjs` misst das bei jedem Lauf).
+- **Bewusste Entscheidung, offen benannt:** Die Gesamtgrenze der Anfrage in zwei bestehenden Tests ist ausdrücklich um dieses Zusatzbudget erhöht (vorher ≈ 20.000, jetzt ≈ 24.500 Zeichen). Die Grenze der bisherigen Auswahl wird unverändert geprüft.
+- **Grenze der Aussage:** Die Einstellungen wurden an denselben 7 Übungen abgestimmt; ein unabhängiger Prüfsatz fehlt. Ob die Auswahl bei unbekannten Fehlern trägt, ist **nicht belegt**. Der Kontext ist auch nur eine Voraussetzung: ob das Modell mit dem richtigen Code eine richtige Korrektur und einen gültigen Test schreibt, zeigt erst der nächste echte Lauf.
+
+**Nächster Schritt nach Merge 2.56:** fehler-6 und verbesserung-1 unverändert erneut mit gpt-oss-120b (gleiche Beschreibung, keine Hinweise), dann Vergleich der Verfahren `bloecke`/`zweistufig` mit dem verbleibenden Kontingent.

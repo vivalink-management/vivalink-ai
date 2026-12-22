@@ -21,6 +21,17 @@ Keine neuen Kosten, keine neuen Datenempfänger, keine neuen Berechtigungen, kei
   - bewertet die Übungs-PRs #82, #83 und #84 mit bekannten Urteilen, ohne der KI die Urteile zu nennen;
   - höchstens einmal täglich, nur mit Kontingent-Reserve, ändert nichts.
   - Die Zweitbewertung bleibt beratend und ausgeschaltet.
+- **Kontextauswahl der KI-Korrektur** (`scripts/ki-analyse.mjs`, Einzelheiten `docs/SELBSTENTWICKLUNG.md` 13.5):
+  - Ursache der gescheiterten echten Läufe fehler-6 und verbesserung-1 (22.12.): die Fehler- bzw. Zielstelle stand nicht im Kontext.
+  - Neu: Beschreibungsfenster (seltene Wörter, zitierte Meldungstexte zuerst) mit eigenem Zusatzbudget von 4.500 Zeichen; die bisherige Auswahl bleibt unverändert.
+  - Messung über alle Übungen: 4 von 7 → **7 von 7** mit Fehler- bzw. Zielstelle im Kontext (`tests/ki-kontext-256.spec.mjs`). An denselben Übungen abgestimmt, Wirkung bei unbekannten Fehlern unbelegt.
+  - Gesamtgrenze der Anfrage in zwei Tests ausdrücklich um das Zusatzbudget erhöht (bewusste, offen benannte Entscheidung).
+- **App-Seite für den Gründer** (`js/ergebnisse.js`, `js/fortschritt.js`, `js/arbeit.js`; Einzelheiten `docs/GESCHAEFT-PLAN.md` 7, `docs/AGENT.md` 8i):
+  - Verbleibende Schritte in sechs Gruppen; gebündelte Freigabe; 12 Testszenarien 156 → 97 gezählte Schritte (−38 %, synthetisch, keine gemessene Entlastung). Entscheidungen werden nie zusammengelegt.
+  - Weitere fertige Ergebnisse (Entscheidungsvorlage, Erfolgskontrolle, Wissens-/Aufgabenorganisation, Rechercheauswertung), Marketingplan mit Beitragsentwürfen, Meetup mit Erinnerung und Rückblick.
+  - Lernen aus Korrekturen an App-Vorlagen und vermeidbaren Eingriffen; Übungslösungen nie als Erfahrung.
+  - Agent-Ergebnisse gekennzeichnet übernommen, ohne doppelte Anzeige.
+  - Behobener Fehler: Rundung der Schwelle (881 statt 880).
 - **Gebündelte Einrichtung** `docs/EINRICHTUNG-GEBUENDELT.md`: sieben Schritte des Gründers auf einer Seite, mit tatsächlich durchgesetzten Grenzen und Rückweg. Claude legt nichts davon an.
 - **Messung:** Vorlage der Abschlussauswertung (`docs/AUTONOMIE-MESSUNG.md` Abschnitt 8) nur mit tatsächlich vorhandenen Zählern; fehlende Daten = „unbekannt“; Auswertung erst nach 23.12.2026 23:31 UTC.
 - **Unabhängigkeit von Claude** in fünf Klassen (`docs/UNABHAENGIGKEIT.md` 4e).
