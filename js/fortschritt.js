@@ -674,7 +674,10 @@ function vpEntwicklungsauftrag(v) {
   // ab 2.56: derselbe Auftrag maschinenlesbar für den geschützten Korrekturablauf (Eingabe „auftrag“, quelle=auftrag).
   // Ohne Abnahmefälle: Aus einem Beleg lassen sich keine verlässlichen Ein-/Ausgabewerte ableiten – nichts wird erfunden.
   // Der Ablauf kennzeichnet den Entwurf dann ausdrücklich als „ohne unabhängige Abnahme“.
-  const auftrag = { art: abg === "Fehlerbehebung" ? "fehlerbehebung" : "verbesserung", kennung: vpSchluessel(v.id), titel: str(v.titel, 150), komponente: "App", anforderung, nutzen: str(v.nutzen + "/5 – " + v.beleg, 500), bisher: str(v.beleg, 500), abnahmekriterien: abnahme, herkunft: "app" };
+  // ab 2.57: ursprüngliche Fehlerkennung mitgeben (Praxisprüfung 22.12.2026: ohne sie analysierte der Ablauf nur die
+  // Auftragskennung „vp_rep_…“ und verlor den stärksten Hinweis – die Stelle, an der der Fehler gemeldet wird)
+  const fk = /^rep:/.test(v.id) ? v.id.slice(4) : /^fehl:/.test(v.id) ? "aktion:" + v.id.slice(5) : "";
+  const auftrag = { art: abg === "Fehlerbehebung" ? "fehlerbehebung" : "verbesserung", kennung: vpSchluessel(v.id), ...(/^[\w:.\-/]{2,80}$/.test(fk) ? { fehlerkennung: fk } : {}), titel: str(v.titel, 150), komponente: "App", anforderung, nutzen: str(v.nutzen + "/5 – " + v.beleg, 500), bisher: str(v.beleg, 500), abnahmekriterien: abnahme, herkunft: "app" };
   return { abgrenzung: abg, anforderung, nutzen: v.nutzen, abnahme, text, auftrag, json: JSON.stringify(auftrag) };
 }
 /* Trockenlauf für vorbereitete Datenlösungen (nur doppelte Aufgaben): auf einer Kopie anwenden, Ergebnis prüfen – nichts ändern */

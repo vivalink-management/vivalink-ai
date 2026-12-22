@@ -92,6 +92,8 @@ export function stoerungLesen(o) {
   const st = {
     id: s(o.id, 40).toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/^-+|-+$/g, "") || "",
     fehlerkennung: s(o.fehlerkennung || o.code || o.key, 80),
+    // ab 2.57: Kennung eines Entwicklungsauftrags (nur technische Zeichen; sonst leer)
+    ...(o.kennung && /^[\w:.\-]{3,80}$/.test(String(o.kennung)) ? { kennung: s(o.kennung, 80) } : {}),
     komponente: s(o.komponente, 60),
     version: s(o.version, 20),
     titel: s(o.titel, 160),

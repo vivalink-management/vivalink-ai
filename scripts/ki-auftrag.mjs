@@ -64,13 +64,19 @@ export function auftragPruefen(roh) {
     faelle = faelleGueltig(A.faelle);
     if (!faelle) return { ok: false, grund: "Abnahmefälle ungültig (nur Daten: Funktionsname, Argumente, erwartetes Ergebnis; höchstens 12)" };
   }
-  return { ok: true, auftrag: { art, kennung, titel, komponente: text(A.komponente, 120) || "App", anforderung, nutzen: text(A.nutzen, 600), bisher: text(A.bisher, 600), abnahmekriterien: kriterien, faelle, herkunft: text(A.herkunft, 40) || "eingabe" } };
+  // ab 2.57: ursprüngliche Fehlerkennung (z. B. „err:sync.merge“), damit die Analyse die Meldestelle im Code findet;
+  // optional (ältere Aufträge ohne sie bleiben gültig), nur technische Zeichen
+  const fk = String(A.fehlerkennung || "");
+  if (fk && !/^[\w:.\-/]{2,80}$/.test(fk)) return { ok: false, grund: "Fehlerkennung ungültig" };
+  return { ok: true, auftrag: { art, kennung, fehlerkennung: fk || null, titel, komponente: text(A.komponente, 120) || "App", anforderung, nutzen: text(A.nutzen, 600), bisher: text(A.bisher, 600), abnahmekriterien: kriterien, faelle, herkunft: text(A.herkunft, 40) || "eingabe" } };
 }
 
 /* Störung für die KI: nur Text (Anforderung, Kriterien) – die Fälle bleiben draußen */
 export function auftragStoerung(A, runId = "0") {
   const id = "auftrag-" + A.kennung.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 20) + "-" + String(runId).slice(-8); // Zweig ki/korrektur-<id> ≤ 40 Zeichen
-  const s = { id, titel: A.titel, fehlerkennung: A.kennung, komponente: A.komponente, beschreibung: A.anforderung, erwartet: A.abnahmekriterien.map((k, i) => i + 1 + ") " + k).join(" "), tatsaechlich: A.bisher, auftrag: A.art };
+  // Fehlerkennung = ursprüngliche Störung (falls bekannt), sonst die Auftragskennung; die Auftragskennung selbst bleibt als
+  // „kennung“ erhalten (Rückmeldung des Ergebnisses an die App)
+  const s = { id, titel: A.titel, fehlerkennung: A.fehlerkennung || A.kennung, kennung: A.kennung, komponente: A.komponente, beschreibung: A.anforderung, erwartet: A.abnahmekriterien.map((k, i) => i + 1 + ") " + k).join(" "), tatsaechlich: A.bisher, auftrag: A.art };
   return A.art === "verbesserung" ? { ...s, art: "verbesserung", nutzen: A.nutzen } : s;
 }
 

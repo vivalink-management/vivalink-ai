@@ -27,7 +27,8 @@ test("Auftrag aus der App ist ohne Nacharbeit für den Ablauf gültig; ohne erfu
   expect(P.auftrag).toMatchObject({ art: "fehlerbehebung", kennung: r.key, herkunft: "app", faelle: null }); // keine erfundenen Ein-/Ausgabewerte
   expect(P.auftrag.abnahmekriterien.length).toBeGreaterThanOrEqual(3);
   expect(P.auftrag.anforderung).toContain("render.liste");
-  expect(auftragStoerung(P.auftrag, "1").fehlerkennung).toBe(r.key);
+  // ab 2.57: Fehlerkennung = ursprüngliche Störung (Analyse findet die Meldestelle), Auftragskennung bleibt für die Rückmeldung
+  expect(auftragStoerung(P.auftrag, "1")).toMatchObject({ fehlerkennung: "err:render.liste", kennung: r.key });
   expect(r.nach).toEqual(r.vor); // Vorbereiten startet nichts, legt keine Aufgabe und keine Freigabe an
   sauber(g);
 });
