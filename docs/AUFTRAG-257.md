@@ -109,6 +109,38 @@ Einordnung der 7 Fehlversuche am 22.12.:
 - **Neue, unbekannte Übungen** (`fehler-7`, `fehler-8`) und das Verfahren `gezielt`: erst nach dem Zusammenführen von 2.57.
 - **Anforderungen und Abnahmetests** sind vorab festgelegt und wurden nicht verändert.
 
+### Ergebnis der Läufe vom 23.12.2026 – **bekannte, eingestellte Übungen – eingeschränkter Nachweis**
+Rahmen:
+- Stand `main` `24a3f1e` (2.57.0 mit Werkzeugtoleranz), Modell `@cf/openai/gpt-oss-120b`, Verfahren `bloecke`.
+- KI-Worker 1.5.0 (Codekorrektur: höchstens 2.400 Neuronen bzw. 6 Aufrufe je Tag).
+- Vor dem Start war der Tageszähler 0.
+- Nur kostenlose Kontingente, keine Grenze verändert, `KI_KORREKTUR_AUTO` aus.
+
+| Lauf | Versuch | Ergebnis (technische Metadaten) | Ursache |
+|---|---|---|---|
+| `fehler-6` (#48, `51205444472`) | 1 | Format: Block ohne Trennzeile `=======` (Abbruch `stop`, 465 Neuronen) | **Modell** |
+| | 2 | abgeschnitten: Ausgabegrenze 5.000 Token erreicht, Regressionstest fehlt (540 Neuronen) | **Modell** (Denkanteil verbraucht die Ausgabegrenze); Werkzeug-Grenze bewusst fest |
+| | 3 | Format gültig, Vorschlag passt und wurde angewendet. **Gegentest gescheitert:** Der eigene Test scheitert ohne Korrektur aus technischem Grund (Element nicht gefunden), weist den Fehler also nicht nach. Regressionstest mit Korrektur, betroffene Tests und Abnahmetest **nicht bestanden** (381 Neuronen) | **Modell** (Test und Korrektur fachlich unzureichend). Die Prüfkette urteilte richtig; die Testinfrastruktur lief fehlerfrei |
+| `verbesserung-1` (#49, `51206858719`) | 1 | abgeschnitten: Ausgabegrenze 5.000 Token, Regressionstest fehlt (502 Neuronen) | **Modell** (wie oben) |
+| | 2 | vom KI-Worker mit 429 (Budget) abgelehnt, ohne KI-Aufruf: Die Schätzung für die nächste Anfrage überstieg den Rest der Neuronengrenze (1.888 von 2.400 verbraucht) | **keine Fehlfunktion** – die Tagesgrenze griff wie vorgesehen |
+
+Ergebnis:
+- Beide Läufe sind **fehlgeschlagen**. Kein Entwurfs-PR, keine Änderung an `main`.
+- Verbrauch: 4 KI-Aufrufe, 1.888 Neuronen.
+
+Bewertung entlang der verbindlichen Prüfkette:
+- **erreicht:** Antwortformat (1 von 4 Versuchen), Anwendbarkeit, Syntax, Datenschutz.
+- **nicht erreicht:** fachlich scheiternder eigener Test (Gegentest), Regressionstest mit Änderung, bestehende Tests, verborgener Abnahmetest, Entwurfs-PR.
+- Selbst ein Erfolg wäre nur ein eingeschränkter Nachweis gewesen, weil beide Übungen bekannt sind.
+
+Auffällig:
+- 2 von 4 Antworten endeten an der festen Ausgabegrenze.
+- Bei `gpt-oss-120b` zählt der Denkanteil zur Ausgabe. Mit derselben Grenze bleibt wiederholt zu wenig Platz für den Test.
+- Eine höhere Grenze würde mehr Neuronen je Aufruf kosten. Sie wird **nicht** eigenmächtig geändert, sondern ist nur ein Vorschlag zur Entscheidung.
+- Lösungshinweise wurden nicht gegeben.
+
+**24.12., ab 00:10 UTC (geplant):** unbekannte Übungen `fehler-7`, dann `fehler-8`, Verfahren `gezielt` – getrennt bewertet.
+
 **Nachweis bisher:** Ein vollständig selbstständiger Zyklus mit allen 9 Kriterien ist **noch nicht** erreicht.
 
 ## §7 Entwicklungsauftrag aus einem Verbesserungspotenzial – Praxisprüfung
