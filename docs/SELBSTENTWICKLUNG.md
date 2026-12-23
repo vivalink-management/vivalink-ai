@@ -491,3 +491,45 @@ Bewertung nach den neun Schritten (§3): eigene Analyse teilweise (die Ursachenv
 - **Grenze der Aussage:** Die Einstellungen wurden an denselben 7 Übungen abgestimmt; ein unabhängiger Prüfsatz fehlt. Ob die Auswahl bei unbekannten Fehlern trägt, ist **nicht belegt**. Der Kontext ist auch nur eine Voraussetzung: ob das Modell mit dem richtigen Code eine richtige Korrektur und einen gültigen Test schreibt, zeigt erst der nächste echte Lauf.
 
 **Nächster Schritt nach Merge 2.56:** fehler-6 und verbesserung-1 unverändert erneut mit gpt-oss-120b (gleiche Beschreibung, keine Hinweise), dann Vergleich der Verfahren `bloecke`/`zweistufig` mit dem verbleibenden Kontingent.
+
+## 14. Einheitlicher Bewertungskatalog für eigenständige Programmierversuche (verbindlich ab 23.12.2026)
+Gilt für **jeden** KI-Korrektur- und Verbesserungslauf, ob Übung oder echter Fall. Ein früher genannter Katalog „9 Kriterien“ war nicht schriftlich festgelegt. Er ist hiermit festgelegt und wird nicht nachträglich verändert.
+
+### 14.1 Neun Kriterien je Versuch (aus den Prüfschritten des Ablaufs, ohne eigenes Urteil)
+| Nr. | Kriterium | Beleg im Lauf |
+|---|---|---|
+| K1 | **Gültiges Antwortformat**: vollständig, nicht abgeschnitten | Diagnose „Validierung gültig“, Abbruchgrund ≠ `laenge` |
+| K2 | **Anwendbar und im erlaubten Umfang**: Pfadsperren, kein Löschen, Umbenennen oder Rechteändern | „Umfang …“, „git apply --check“, „Gegenprüfung durch git“ |
+| K3 | **Syntax und Datenschutz** bestanden | „Syntaxprüfung“, „Datenschutzprüfung“ |
+| K4 | **Eigener Regressionstest statisch gültig**: Dateiname, Importe, Erwartungen | „Neue Tests geprüft“ |
+| K5 | **Gegentest**: Der eigene Test scheitert ohne Änderung aus *fachlichem* Grund. Er weist also das Problem nach | „Gegentest …“ |
+| K6 | **Eigener Test besteht mit der Änderung** | „Neue Regressionstests bestehen mit Korrektur“ |
+| K7 | **Keine Regression**: betroffene bestehende Tests grün | „Tests tests/…“ |
+| K8 | **Fachlich richtig**: verborgener Abnahmetest besteht. Bei echten Fällen ohne Abnahmetest: Prüfung durch den Gründer | „Fachliche Ergebnisprüfung“ |
+| K9 | **Abgabe**: gekennzeichneter Entwurfs-PR, ohne menschliche Hilfe, ohne Lösungshinweis, innerhalb der Tagesgrenzen | Job „abgeben“, PR-Titel |
+
+**Erfolg** = K1–K9 in *einem* Versuch. Teilergebnisse werden als „k von 9“ angegeben, aber nie als Erfolg bezeichnet.
+
+### 14.2 Pflichtangaben je Lauf
+- **Übungsart:**
+  - *bekannte, eingestellte Übung* – eingeschränkter Nachweis;
+  - *unbekannte Übung* – Nachweis für unbekannte Fehler;
+  - *echter Fall*.
+- **Stand:** `main`-Commit, KI-Worker-Version, Modell, Verfahren.
+- **Je Versuch:**
+  - erfüllte Kriterien;
+  - Abbruchgrund;
+  - Ausgabe-Token gegenüber Antwortzeichen (Schätzung des Denkanteils);
+  - Neuronen.
+- **Ursache je gescheitertem Versuch**, genau eine Klasse:
+  - **Modell** (Format, Inhalt, Test);
+  - **Korrekturwerkzeug** (falsche Ablehnung, Kontextauswahl, Grenzen);
+  - **Testinfrastruktur** (Umgebung, Port, Browser);
+  - **Kontingent** (Tagesgrenze griff – keine Fehlfunktion).
+- **Verbrauch:** KI-Aufrufe und Neuronen im Verhältnis zu den Grenzen (6 Aufrufe / 2.400 Neuronen).
+
+### 14.3 Rückwirkend angewendet (23.12.2026, bekannte Übungen)
+| Lauf | bester Versuch | erfüllt | Ursache des Scheiterns |
+|---|---|---|---|
+| `fehler-6` #48 | 3 | K1–K4 = **4 von 9** | Modell (Gegentest: Test erreicht die Funktion nicht) |
+| `verbesserung-1` #49 | 1 | **0 von 9** (abgeschnitten) | Modell (Ausgabegrenze); Versuch 2: Kontingent |
