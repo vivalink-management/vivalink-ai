@@ -49,7 +49,10 @@ function erMarketingBedarf(T = S, t = today()) {
 const ER_PRUEF_PROZENT = 10;
 function erSchwelle(z) {
   if (z.wert == null) return null;
-  return Math.max(z.wert + 1, Math.ceil(z.wert * (1 + ER_PRUEF_PROZENT / 100)));
+  // Berechne die Schwelle exakt als ganzzahligen Wert, um Rundungsfehler zu vermeiden
+  const prozent = 100 + ER_PRUEF_PROZENT;
+  const schwelleProzent = Math.ceil((z.wert * prozent) / 100);
+  return Math.max(z.wert + 1, schwelleProzent);
 }
 /* ab 2.56: Text-Entwurf je freiem Termin – nur aus bestätigten Angaben des Markenprofils und der Meetup-Karte */
 function erBeitragsText(x, b, u, anmeldung) {
