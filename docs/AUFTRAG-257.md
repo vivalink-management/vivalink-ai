@@ -139,9 +139,39 @@ Auffällig:
 - Eine höhere Grenze würde mehr Neuronen je Aufruf kosten. Sie wird **nicht** eigenmächtig geändert, sondern ist nur ein Vorschlag zur Entscheidung.
 - Lösungshinweise wurden nicht gegeben.
 
-**24.12., ab 00:10 UTC (geplant):** unbekannte Übungen `fehler-7`, dann `fehler-8`, Verfahren `gezielt` – getrennt bewertet.
+### Ergebnis der Läufe vom 24.12.2026 – **unbekannte, zurückgehaltene Prüffälle** (getrennt von den bekannten Übungen)
+Rahmen:
+- `main` `24a3f1e`, KI-Worker **1.6.0**, `gpt-oss-120b`, Verfahren `gezielt`.
+- Tageszähler vor dem Start 0.
+- Die Fälle wurden **nicht** zur Einstellung der Kontextauswahl verwendet. Keine Nachjustierung, keine Lösungshinweise.
+- Bewertung nach `docs/SELBSTENTWICKLUNG.md` §14 (K1–K9).
 
-**Nachweis bisher:** Ein vollständig selbstständiger Zyklus mit allen 9 Kriterien ist **noch nicht** erreicht.
+| Lauf | Schritt | Ergebnis (technische Metadaten) | erfüllt | Ursache |
+|---|---|---|---|---|
+| `fehler-7` (#51, `51470528563`) | Analyse | 881 Ausgabe-Token, `stop`, 275 N | – | – |
+| | Versuch 1 | Format gültig; eigener Test importiert eine Datei, die es nicht gibt (statische Testprüfung) | K1–K3, nicht K4 → **3 von 9** | **Modell** (Teilursache Werkzeug: Kontext zeigt nicht, wie Tests die App-Skripte laden – vgl. Nachtrag 3, Option E) |
+| | Versuch 2 | Format gültig; eigener Test erwartet einen Export, den die Datei nicht hat | **3 von 9** | wie Versuch 1 |
+| `fehler-8` (#52, `51470874180`) | Analyse | 1.020 Ausgabe-Token, `stop`, 293 N | – | – |
+| | Versuch 1 | **alle 11 Prüfschritte bestanden**: Umfang, Anwendbarkeit, git-Gegenprüfung, Testprüfung, **Gegentest scheitert fachlich**, Syntax, Datenschutz, eigener Test grün, 4 betroffene Testdateien grün, **verborgener Abnahmetest grün** → Entwurfs-PR **#90** | **9 von 9** | – |
+
+Ergebnis:
+- **Erstmals hat die KI einen ihr unbekannten Fehler vollständig selbstständig behoben**, im ersten Versuch und ohne menschliche Hilfe (`fehler-8`).
+- `fehler-7` ist gescheitert.
+- Verbrauch: 5 KI-Aufrufe, 1.511 Neuronen (Grenzen 6 / 2.400). Keine Abschneidung: höchstens 1.504 von 5.000 Ausgabe-Token.
+
+Nachprüfung durch Claude (ohne Rückwirkung auf die KI):
+- Die Korrektur stellt die beabsichtigte ganzzahlige Berechnung wieder her.
+- Gegenüber `main`, das den eingepflanzten Fehler nicht enthält, ist sie **verhaltensgleich**. Geprüft für alle Werte 0–199.999: keine Abweichung.
+- Der Unterschied in PR #90 ist deshalb nur eine Umformulierung des bestehenden Codes. Fachlich zählt die Wirkung in der Arbeitskopie mit dem Fehler.
+- Der eigene Test prüft genau den betroffenen Grenzfall.
+- **PR #90 ist eine Übung und darf nie zusammengeführt werden.**
+
+Einordnung:
+- Belegt ist ein erfolgreicher unbekannter Fall von zwei, nicht eine verlässliche Fähigkeit. Erfolgsquote bei unbekannten Fällen: 1/2. Die Stichprobe ist sehr klein.
+- `fehler-8` war ein eng umrissener Rechenfehler in einer Funktion. `fehler-7` verlangte zusätzlich ein Verständnis, wie Tests die App laden. Daran scheiterte die KI zweimal.
+- Mit `gezielt` blieben alle Antworten kurz (881–1.504 Token). Am 23.12. mit `bloecke` waren es 2.668–5.000. Das stützt Nachtrag 3: Kompakte, gezielte Kontexte verringern das Abschneiden.
+
+**Nachweis bisher (Stand 24.12.2026):** Ein vollständig selbstständiger Zyklus mit allen 9 Kriterien ist **einmal** erreicht: `fehler-8`, ein unbekannter Übungsfehler (PR #90, Übung). Für einen echten Fehler im Betrieb steht der Nachweis noch aus. Bei unbekannten Fällen gelang 1 von 2.
 
 ## §7 Entwicklungsauftrag aus einem Verbesserungspotenzial – Praxisprüfung
 

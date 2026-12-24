@@ -533,3 +533,5 @@ Gilt für **jeden** KI-Korrektur- und Verbesserungslauf, ob Übung oder echter F
 |---|---|---|---|
 | `fehler-6` #48 | 3 | K1–K4 = **4 von 9** | Modell (Gegentest: Test erreicht die Funktion nicht) |
 | `verbesserung-1` #49 | 1 | **0 von 9** (abgeschnitten) | Modell (Ausgabegrenze); Versuch 2: Kontingent |
+| `fehler-7` #51 (unbekannt) | 1 | K1–K3 = **3 von 9** | Modell (Test lädt die App falsch) |
+| `fehler-8` #52 (unbekannt) | 1 | **9 von 9** → PR #90 (Übung) | – |
