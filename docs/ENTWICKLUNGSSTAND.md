@@ -1,7 +1,7 @@
 # Zentrale Entwicklungsübersicht: Vivalink Management AI
 
 **Fortsetzungsdokument für alle weiteren Entwicklungsaufträge.** Bei jedem Auftrag zuerst lesen und am Ende aktualisieren. Arbeitsweise (Tests, Gerätetests, Grenzen): **`CLAUDE.md`**.
-Stand: 23.12.2026 · **Produktion: App 2.57.0 (`24a3f1e`), Agent 1.20.0, KI-Worker 1.6.0** (Budget 7.200, ohne DeepSeek; bereitgestellt vom Gründer: Agent Probe #2 / Bereitstellung #3, KI #20 / #21) · VL Test 2.57.0 · Einrichtung abgeschlossen (Tokens bis 22.03.2027, Workers Free) · bisheriges Agent-Token: Löschung nach bestätigtem störungsfreiem Betrieb
+Stand: 24.12.2026 · **Abschlussprüfung vor 2.58.0: `docs/ABSCHLUSSPRUEFUNG-2026-12-24.md`, Vorschlag `docs/VORSCHLAG-2.58.md` (nicht begonnen)**. Ziele 93/73/32 %. Altes Agent-Token entfernbar. Neues Risiko: Agent-CPU über der Free-Grenze. Messwerte der App fehlen noch (Screenshots) · **Produktion: App 2.57.0 (`24a3f1e`), Agent 1.20.0, KI-Worker 1.6.0** (Budget 7.200, ohne DeepSeek; bereitgestellt vom Gründer: Agent Probe #2 / Bereitstellung #3, KI #20 / #21) · VL Test 2.57.0 · Einrichtung abgeschlossen (Tokens bis 22.03.2027, Workers Free) · bisheriges Agent-Token: Löschung nach bestätigtem störungsfreiem Betrieb
 - ✅ **Einrichtung abgeschlossen (22.12.2026, Gründer)**
   - Workers Free ohne Zahlungsmittel.
   - KI- und Agent-Token nur je ein Worker, gültig bis 22.03.2027; KI-Probeläufe #18/#19, altes KI-Token gelöscht.
