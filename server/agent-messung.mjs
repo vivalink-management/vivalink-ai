@@ -82,6 +82,7 @@ export async function messungLesen(c) {
     // ab 2.54 (Agent-Code, Bereitstellung nur nach Freigabe): feste Auswertung des Messzeitraums – vor dem Ende nur das
     // Enddatum, danach die Bewertung (die laufende Anzeige ist nach Ablauf ein gleitendes Fenster, nicht der Messzeitraum)
     auswertung: await messungAuswertung(c),
+    fortlaufend: await messungFortlaufend(c, start),
   };
 }
 
@@ -156,6 +157,33 @@ export async function messungSichten(c, start) {
   if (kalender.fertig) Object.assign(kalender, await sichtSumme(c, kalTage));
   if (vollstaendig.fertig) Object.assign(vollstaendig, await sichtSumme(c, vollTage));
   return { massgeblich: "vollstaendig", kalender, vollstaendig };
+}
+
+/* ab 1.21.0 (2.58): fortlaufende, vergleichbare Auswertung NACH dem festen Messzeitraum. Der feste Zeitraum (Beginn,
+   Kalender- und 24-h-Sicht, Bewertung) bleibt unverändert; hier kommen nur weitere Wochen hinzu – mit denselben
+   Zählregeln (echtFelder, Routine und Simulation getrennt) und denselben Grenzen (UTC-Kalendertage, 7 Tage je Woche).
+   Woche 1 beginnt am Tag nach dem Ende der Kalendersicht. Höchstens die letzten 4 Wochen (Aufbewahrung 60 Tage);
+   die laufende Woche heißt „läuft“ und ist kein Endwert. Tage ohne Aufzeichnung sind unbekannt, nicht 0. */
+export const FORTLAUFEND = Object.freeze({ wochen: 4 });
+export async function messungFortlaufend(c, start) {
+  if (!start) return [];
+  const tagMs = (t) => Date.parse(t + "T00:00:00Z");
+  const ab = tagMs(start.tag) + MESSUNG.tage * 864e5; // erster Tag nach dem festen Kalenderzeitraum
+  if (c.now < ab) return [];
+  const nWochen = Math.floor((c.now - ab) / (7 * 864e5)) + 1;
+  const W = [];
+  for (let w = Math.max(1, nWochen - FORTLAUFEND.wochen + 1); w <= nWochen; w++) {
+    const von = ab + (w - 1) * 7 * 864e5;
+    const tage = [];
+    for (let i = 0; i < 7; i++) {
+      const t = von + i * 864e5;
+      if (t > c.now) break;
+      tage.push(tag(t + 12 * 36e5));
+    }
+    const fertig = c.now >= von + 7 * 864e5;
+    W.push({ woche: w, von: tage[0], bis: tag(von + 6 * 864e5 + 12 * 36e5), fertig, ...(await sichtSumme(c, tage)) });
+  }
+  return W;
 }
 
 export async function messungAuswertung(c) {

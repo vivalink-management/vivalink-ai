@@ -27,7 +27,7 @@ import { technikMelden, technikAuftrag, technikErgebnis, technikAufraeumen, tech
 import { messungStarten } from "./agent-messung.mjs";
 import { pushStatus, pushAbo, pushAbmelden, pushPruefen, pushBereit } from "./agent-push.mjs";
 import { zfStatus, zfFreigeben, zfSpeichern, zfWiderrufen, ZF_AKTIV } from "./zusammenfassung.mjs";
-export const AGENT_VERSION = "1.20.0";
+export const AGENT_VERSION = "1.21.0";
 
 /* Bereiche: Standardstufe und Obergrenze */
 export const AREAS = {
@@ -458,7 +458,9 @@ export function supabaseZiel(env = {}) {
     return null;
   }
   if (u.protocol !== "https:" || !/^[a-z0-9]{10,40}\.supabase\.co$/.test(u.hostname) || u.username || u.password || u.search || !u.pathname.startsWith("/functions/v1/")) return null;
-  return { key: "supabase", name: "Supabase (Server der Apps)", url: u.href };
+  // ab 1.21.0: Bezeichnung ohne Überdeutung – geprüft wird nur, ob eine Edge Function antwortet (nicht Datenbank, Anmeldung,
+  // Zahlungen); vorher „Supabase (Server der Apps)“, was eine vollständige Prüfung nahelegte. Schlüssel und Verlauf unverändert.
+  return { key: "supabase", name: "Supabase-Funktion (nur Erreichbarkeit)", url: u.href };
 }
 /* ab 1.4.0: die Webseite aus den Einstellungen des Gründers hat den festen Schlüssel „webseite“ – beim Domainwechsel ändert
    sich nur die Adresse, Verlauf und Messwerte (Antwortzeit, Anbieter) bleiben erhalten. Die Variable UEBERWACHUNG bleibt für

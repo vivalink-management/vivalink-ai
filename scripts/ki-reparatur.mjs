@@ -283,7 +283,7 @@ export async function vorschlagen({ root, stoerung = null, zustand = null, test,
     }
     const fokus = verf === "zweistufig" && Z.analyseKi && Z.analyseKi.ok ? Z.analyseKi.fokus : null;
     // ab 2.54: allgemeines Erfahrungswissen aus früheren Läufen (nie Lösungen einzelner Übungen; scripts/ki-erfahrung.mjs)
-    const nachricht = kiAnfrage(a.stoerung, a.kandidaten, ausK, a.tests, Z.vorher, a.muster, { verfahren: verf === "gezielt" ? "bloecke" : verf, fokus, erfahrung: erfahrungLaden().regeln });
+    const nachricht = kiAnfrage(a.stoerung, a.kandidaten, ausK, a.tests, Z.vorher, a.muster, { verfahren: verf === "gezielt" ? "bloecke" : verf, fokus, erfahrung: erfahrungLaden().regeln, regeln: a.testRegeln });
     // letzte Prüfung direkt vor dem Senden: darf nichts Vertrauliches mehr enthalten (alles ist bereits geschwärzt)
     const rest = nachricht.reduce((n, m) => n + schwaerzen(m.content).geschwaerzt, 0);
     if (rest) {

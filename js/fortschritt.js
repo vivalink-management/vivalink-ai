@@ -176,9 +176,19 @@ function vorberichtVerbinden(V, T = S, t = today(), P = null) {
   }
   // Meetup ohne Ort
   if (V.meetup && V.meetup.ohneOrt) {
+    // ab 2.58: „erledigt“ nur, wenn dasselbe Meetup (gleiches Datum) jetzt einen Ort hat – und dann mit einem Titel, der das
+    // Ergebnis nennt (vorher: erledigt, aber Titel „… ohne Ort“). Ein inzwischen anderes Meetup erledigt den Befund nicht.
     const ort = String((T.meetup && T.meetup.place) || "").trim();
+    const gleich = !V.meetup.datum || !(T.meetup && T.meetup.date) || T.meetup.date === V.meetup.datum;
     const mp = paket((p) => /^mt-(ms|no)/.test(p.fid || ""));
-    add("meetup", "Meetup am " + fmt(V.meetup.datum) + " ohne Ort", ort ? "erledigt" : mp ? "im Paket" : "offen", ort ? "Ort inzwischen eingetragen" : mp && mp.verknuepft ? "Vorhandene Aufgabe: " + mp.vorhanden.title : "Ort klären oder Termin verschieben", mp && mp.titel);
+    const fertig = ort && gleich;
+    add(
+      "meetup",
+      "Meetup am " + fmt(V.meetup.datum) + (fertig ? ": Ort eingetragen (im Vorbericht noch ohne Ort)" : " ohne Ort"),
+      fertig ? "erledigt" : mp ? "im Paket" : "offen",
+      fertig ? "Ort inzwischen eingetragen" : !gleich ? "Eingetragen ist jetzt das Meetup am " + fmt(T.meetup.date) + " – der Befund betrifft das frühere Datum" : mp && mp.verknuepft ? "Vorhandene Aufgabe: " + mp.vorhanden.title : "Ort klären oder Termin verschieben",
+      mp && mp.titel,
+    );
   }
   // Datenaktualität
   if (V.aktualitaet && (V.aktualitaet.veraltet || []).length) {

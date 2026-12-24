@@ -1,5 +1,14 @@
 # Änderungsprotokoll
 
+## App 2.58.0 / Agent 1.21.0 (Entwicklungszweig, nicht bereitgestellt) – Eingang, wartende Arbeiten, Messung, Testregeln
+
+- Agent: technische Meldungen mit wechselndem Schlüsselteil (App-Store-Tag/Version, Anbieter, Domain, Korrekturlauf, KI-Zugang) bilden „Familien“; neuester Stand bleibt, ältere werden mit Verweis ersetzt (nichts gelöscht). E-Mails, Belege, Entscheidungen, Aktionen und Claude-Ergebnisse nie. Ursache der 54 technischen Hinweise bei leerer Warteschlange.
+- Agent: fortlaufende Wochenauswertung nach dem festen Messzeitraum (gleiche Zählregeln, höchstens 4 Wochen); fester Zeitraum unverändert. Supabase-Bezeichnung „Supabase-Funktion (nur Erreichbarkeit)“.
+- App: Zusammensetzung und Gründe der wartenden Arbeiten (Belege = finanzielle Entscheidung, Beiträge = Veröffentlichung); Abgrenzung der Zählungen; fortlaufende Wochen; Eingang zeigt ersetzte Stände und Unterschied zur Warteschlange.
+- App: Meetup-Befund „erledigt“ nur für dasselbe Meetup und mit Ergebnis im Titel (vorher erledigt mit Titel „… ohne Ort“).
+- Eigene Codekorrektur: Testregeln aus dem Repository in jeder Anfrage (erlaubte Importe, vorhandene Hilfsfunktionen; js/ keine Module) – Ursache fehler-7. Keine Lösungshinweise (Test gegen Übungs-Patches).
+- Tests: `agent-1210`, `ki-regeln-258`, `ui-258`, Layout erweitert. Bericht: `docs/AUFTRAG-258.md`.
+
 ## KI-Worker 1.6.0 (freigegeben 22.12.2026, Bereitstellung durch den Gründer) – Budget 7.200, ohne DeepSeek
 
 - Gesamtbudget aller Pfade 8.000 → **7.200** Neuronen/Tag; Teilgrenzen unverändert (Agent 4.000, Codekorrektur 2.400 / 6 Aufrufe).

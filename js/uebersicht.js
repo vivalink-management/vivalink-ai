@@ -187,7 +187,8 @@ function persUebersicht(au, now = Date.now(), T = S) {
   const erledigt = A.filter((x) => x.by === "auto" && !/^(snapshot|sync|kpi|task\.fetch|agent\.zf_senden|lauf\.run)/.test(x.name)).length;
   const inc = typeof incidentZahlen === "function" ? incidentZahlen() : { offen: 0 };
   const posts = T.studio && typeof livePosts === "function" && typeof postReady === "function" ? livePosts(T).filter((p) => postReady(p)).length : 0;
-  const belege = typeof belegBuendel === "function" ? belegBuendel(T).vorgaenge || 0 : 0;
+  const BB = typeof belegBuendel === "function" ? belegBuendel(T) : { vorgaenge: 0, fehlt: {} };
+  const belege = BB.vorgaenge || 0;
   const D = typeof decisionsList === "function" ? decisionsList(T) : [];
   const offenAgent = au && au.offen != null ? Number(au.offen) || 0 : null;
   return {
@@ -196,12 +197,28 @@ function persUebersicht(au, now = Date.now(), T = S) {
     vorbereitet: posts + belege,
     entscheidung: D.length,
     einschraenkung: inc.offen || 0,
+    // ab 2.58: Zusammensetzung der wartenden Arbeiten (nichts davon darf die AI selbst abschließen)
+    teile: { beitraege: posts, belege, belegeFehlt: BB.fehlt || {} },
   };
+}
+/* ab 2.58: Warum warten diese Arbeiten? Je Art der Grund und die Grenze der Berechtigung – keine Zählung wird verändert.
+   Beiträge: Veröffentlichen ist immer deine Entscheidung (externe Veröffentlichung). Belege: Buchen ist eine finanzielle
+   Entscheidung; die AI hat die Entwürfe angelegt und Rechnung/Zahlungsbestätigung zusammengeführt (keine Doppelbuchung),
+   fehlende Angaben stehen nur in der E-Mail bzw. im Beleg selbst. */
+function persWartenGruende(P) {
+  const t = (P && P.teile) || {};
+  const G = [];
+  if (t.belege) {
+    const f = Object.entries(t.belegeFehlt || {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => k + " " + n + "×").join(", ");
+    G.push({ k: "belege", n: t.belege, art: "finanzielle Entscheidung", t: pl(t.belege, "Beleg-Vorgang", "Beleg-Vorgänge") + " im Monatsabschluss (Rechnung und Zahlungsbestätigung bereits zusammengeführt)" + (f ? "; es fehlen " + f : "") + ". Buchen nur durch dich." });
+  }
+  if (t.beitraege) G.push({ k: "beitraege", n: t.beitraege, art: "Veröffentlichung", t: pl(t.beitraege, "Beitrag ist", "Beiträge sind") + " fertig geprüft. Veröffentlichen nur durch dich." });
+  return G;
 }
 const PERS_NAME = { erledigt: "Erledigt (7 Tage)", inBearbeitung: "In Bearbeitung (Agent)", vorbereitet: "Vorbereitet, wartet auf dich", entscheidung: "Entscheidung nötig", einschraenkung: "Technische Einschränkung" };
 function persUebersichtHtml(au) {
   const P = persUebersicht(au);
-  return `<div class="card" id="persUebersicht"><b>Dein Überblick</b>${Object.entries(PERS_NAME).map(([k, n]) => `<div class="kv" data-pu="${k}"><span class="lbl">${esc(n)}</span><b class="zahl">${P[k] == null ? "unbekannt" : esc(String(P[k]))}</b></div>`).join("")}<div class="row"><button class="s" data-a="diagKopieren">Diagnosebericht kopieren</button></div></div>`;
+  return `<div class="card" id="persUebersicht"><b>Dein Überblick</b>${Object.entries(PERS_NAME).map(([k, n]) => `<div class="kv" data-pu="${k}"><span class="lbl">${esc(n)}</span><b class="zahl">${P[k] == null ? "unbekannt" : esc(String(P[k]))}</b></div>`).join("")}${persWartenGruende(P).map((g) => `<div class="mut" data-pu-warum="${g.k}" style="font-size:13px">${esc(g.n + " × " + g.art + ": " + g.t)}</div>`).join("")}<div class="mut" id="persAbgrenzung" style="font-size:13px">„Entscheidung nötig“ zählt die Entscheidungen in der App; Entscheidungsvorlagen des Agenten stehen im Eingang des Hintergrund-Agenten und werden dort getrennt gezählt.</div><div class="row"><button class="s" data-a="diagKopieren">Diagnosebericht kopieren</button></div></div>`;
 }
 
 /* ---------- §16/§20 fertige Überarbeitungen statt Empfehlungen ----------

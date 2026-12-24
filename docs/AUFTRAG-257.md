@@ -109,7 +109,69 @@ Einordnung der 7 Fehlversuche am 22.12.:
 - **Neue, unbekannte Übungen** (`fehler-7`, `fehler-8`) und das Verfahren `gezielt`: erst nach dem Zusammenführen von 2.57.
 - **Anforderungen und Abnahmetests** sind vorab festgelegt und wurden nicht verändert.
 
-**Nachweis bisher:** Ein vollständig selbstständiger Zyklus mit allen 9 Kriterien ist **noch nicht** erreicht.
+### Ergebnis der Läufe vom 23.12.2026 – **bekannte, eingestellte Übungen – eingeschränkter Nachweis**
+Rahmen:
+- Stand `main` `24a3f1e` (2.57.0 mit Werkzeugtoleranz), Modell `@cf/openai/gpt-oss-120b`, Verfahren `bloecke`.
+- KI-Worker 1.5.0 (Codekorrektur: höchstens 2.400 Neuronen bzw. 6 Aufrufe je Tag).
+- Vor dem Start war der Tageszähler 0.
+- Nur kostenlose Kontingente, keine Grenze verändert, `KI_KORREKTUR_AUTO` aus.
+
+| Lauf | Versuch | Ergebnis (technische Metadaten) | Ursache |
+|---|---|---|---|
+| `fehler-6` (#48, `51205444472`) | 1 | Format: Block ohne Trennzeile `=======` (Abbruch `stop`, 465 Neuronen) | **Modell** |
+| | 2 | abgeschnitten: Ausgabegrenze 5.000 Token erreicht, Regressionstest fehlt (540 Neuronen) | **Modell** (Denkanteil verbraucht die Ausgabegrenze); Werkzeug-Grenze bewusst fest |
+| | 3 | Format gültig, Vorschlag passt und wurde angewendet. **Gegentest gescheitert:** Der eigene Test scheitert ohne Korrektur aus technischem Grund (Element nicht gefunden), weist den Fehler also nicht nach. Regressionstest mit Korrektur, betroffene Tests und Abnahmetest **nicht bestanden** (381 Neuronen) | **Modell** (Test und Korrektur fachlich unzureichend). Die Prüfkette urteilte richtig; die Testinfrastruktur lief fehlerfrei |
+| `verbesserung-1` (#49, `51206858719`) | 1 | abgeschnitten: Ausgabegrenze 5.000 Token, Regressionstest fehlt (502 Neuronen) | **Modell** (wie oben) |
+| | 2 | vom KI-Worker mit 429 (Budget) abgelehnt, ohne KI-Aufruf: Die Schätzung für die nächste Anfrage überstieg den Rest der Neuronengrenze (1.888 von 2.400 verbraucht) | **keine Fehlfunktion** – die Tagesgrenze griff wie vorgesehen |
+
+Ergebnis:
+- Beide Läufe sind **fehlgeschlagen**. Kein Entwurfs-PR, keine Änderung an `main`.
+- Verbrauch: 4 KI-Aufrufe, 1.888 Neuronen.
+
+Bewertung entlang der verbindlichen Prüfkette:
+- **erreicht:** Antwortformat (1 von 4 Versuchen), Anwendbarkeit, Syntax, Datenschutz.
+- **nicht erreicht:** fachlich scheiternder eigener Test (Gegentest), Regressionstest mit Änderung, bestehende Tests, verborgener Abnahmetest, Entwurfs-PR.
+- Selbst ein Erfolg wäre nur ein eingeschränkter Nachweis gewesen, weil beide Übungen bekannt sind.
+
+Auffällig:
+- 2 von 4 Antworten endeten an der festen Ausgabegrenze.
+- Bei `gpt-oss-120b` zählt der Denkanteil zur Ausgabe. Mit derselben Grenze bleibt wiederholt zu wenig Platz für den Test.
+- Eine höhere Grenze würde mehr Neuronen je Aufruf kosten. Sie wird **nicht** eigenmächtig geändert, sondern ist nur ein Vorschlag zur Entscheidung.
+- Lösungshinweise wurden nicht gegeben.
+
+### Ergebnis der Läufe vom 24.12.2026 – **unbekannte, zurückgehaltene Prüffälle** (getrennt von den bekannten Übungen)
+Rahmen:
+- `main` `24a3f1e`, KI-Worker **1.6.0**, `gpt-oss-120b`, Verfahren `gezielt`.
+- Tageszähler vor dem Start 0.
+- Die Fälle wurden **nicht** zur Einstellung der Kontextauswahl verwendet. Keine Nachjustierung, keine Lösungshinweise.
+- Bewertung nach `docs/SELBSTENTWICKLUNG.md` §14 (K1–K9).
+
+| Lauf | Schritt | Ergebnis (technische Metadaten) | erfüllt | Ursache |
+|---|---|---|---|---|
+| `fehler-7` (#51, `51470528563`) | Analyse | 881 Ausgabe-Token, `stop`, 275 N | – | – |
+| | Versuch 1 | Format gültig; eigener Test importiert eine Datei, die es nicht gibt (statische Testprüfung) | K1–K3, nicht K4 → **3 von 9** | **Modell** (Teilursache Werkzeug: Kontext zeigt nicht, wie Tests die App-Skripte laden – vgl. Nachtrag 3, Option E) |
+| | Versuch 2 | Format gültig; eigener Test erwartet einen Export, den die Datei nicht hat | **3 von 9** | wie Versuch 1 |
+| `fehler-8` (#52, `51470874180`) | Analyse | 1.020 Ausgabe-Token, `stop`, 293 N | – | – |
+| | Versuch 1 | **alle 11 Prüfschritte bestanden**: Umfang, Anwendbarkeit, git-Gegenprüfung, Testprüfung, **Gegentest scheitert fachlich**, Syntax, Datenschutz, eigener Test grün, 4 betroffene Testdateien grün, **verborgener Abnahmetest grün** → Entwurfs-PR **#90** | **9 von 9** | – |
+
+Ergebnis:
+- **Erstmals hat die KI einen ihr unbekannten Fehler vollständig selbstständig behoben**, im ersten Versuch und ohne menschliche Hilfe (`fehler-8`).
+- `fehler-7` ist gescheitert.
+- Verbrauch: 5 KI-Aufrufe, 1.511 Neuronen (Grenzen 6 / 2.400). Keine Abschneidung: höchstens 1.504 von 5.000 Ausgabe-Token.
+
+Nachprüfung durch Claude (ohne Rückwirkung auf die KI):
+- Die Korrektur stellt die beabsichtigte ganzzahlige Berechnung wieder her.
+- Gegenüber `main`, das den eingepflanzten Fehler nicht enthält, ist sie **verhaltensgleich**. Geprüft für alle Werte 0–199.999: keine Abweichung.
+- Der Unterschied in PR #90 ist deshalb nur eine Umformulierung des bestehenden Codes. Fachlich zählt die Wirkung in der Arbeitskopie mit dem Fehler.
+- Der eigene Test prüft genau den betroffenen Grenzfall.
+- **PR #90 ist eine Übung und darf nie zusammengeführt werden.**
+
+Einordnung:
+- Belegt ist ein erfolgreicher unbekannter Fall von zwei, nicht eine verlässliche Fähigkeit. Erfolgsquote bei unbekannten Fällen: 1/2. Die Stichprobe ist sehr klein.
+- `fehler-8` war ein eng umrissener Rechenfehler in einer Funktion. `fehler-7` verlangte zusätzlich ein Verständnis, wie Tests die App laden. Daran scheiterte die KI zweimal.
+- Mit `gezielt` blieben alle Antworten kurz (881–1.504 Token). Am 23.12. mit `bloecke` waren es 2.668–5.000. Das stützt Nachtrag 3: Kompakte, gezielte Kontexte verringern das Abschneiden.
+
+**Nachweis bisher (Stand 24.12.2026):** Ein vollständig selbstständiger Zyklus mit allen 9 Kriterien ist **einmal** erreicht: `fehler-8`, ein unbekannter Übungsfehler (PR #90, Übung). Für einen echten Fehler im Betrieb steht der Nachweis noch aus. Bei unbekannten Fällen gelang 1 von 2.
 
 ## §7 Entwicklungsauftrag aus einem Verbesserungspotenzial – Praxisprüfung
 
@@ -327,3 +389,58 @@ Empfohlene Reihenfolge:
 | Fehlerbehebung im Programmcode | **nein** (nicht nachgewiesen) | Korrekturläufe startbar, Erfolg bei unbekannten Fehlern offen |
 | Recherchen mit belegten Quellen | **nein** | KI-Worker ohne Internetzugang |
 | Berichte, Gesamtbewertung, Entwicklungsstand | **nein** | Claude |
+
+---
+
+## Nachtrag 3 – 23.12.2026: Bereitstellung geprüft; Untersuchung Ausgabegrenze und Codequalität (nur Analyse)
+
+### Aktive Versionen (von Claude live geprüft, 23.12.2026)
+| Dienst | Live | Beleg |
+|---|---|---|
+| Hintergrund-Agent | **1.20.0**, `ok`, Not-Aus aus, keine Störungen | `/v1/agent/health`. Abläufe: Probe #2 und Bereitstellung #3 grün (`24a3f1e`) |
+| KI-Worker | **1.6.0**, `budget: 7200`, `codeModelle: 5` | `/v1/ki/status`. Abläufe: Probe #20 und Bereitstellung #21 grün (`24a3f1e`) |
+| DeepSeek | entfernt | 5 statt 6 Codemodelle. Die Ablehnung mit 400 ist durch Tests belegt; live nur mit gültigem Laufnachweis prüfbar (ohne Nachweis: 401) |
+| Codekorrektur-Grenzen | unverändert 2.400 Neuronen / 6 Aufrufe | `codeHeute` |
+
+### 1. Ursache der Abschneidungen (Daten der Läufe #48/#49)
+- Bei `gpt-oss-120b` zählt das **Denken** zur Ausgabegrenze von 5.000 Token.
+- Die eigentliche Antwort war nur 1.770–2.983 Zeichen lang, etwa 500–850 Token. Verbraucht wurden 2.668–5.000 Ausgabe-Token.
+- Damit sind **rund 80 % der Ausgabe Denkanteil**.
+- Im Vergleich zum 22.12. stieg der Denkanteil mit der größeren 2.57-Kontextauswahl: Eingabe ca. 21.400 statt 16.800 Zeichen, Ausgabe 2.668–5.000 statt 1.554–1.840 Token.
+- Zweiter Effekt: Der KI-Worker reserviert vor jedem Aufruf die **volle** Grenze:
+  - 197 N Eingabe + 5.000 × 0,068 N ≈ **538 N**, tatsächlich verbraucht im Schnitt ~470 N.
+  - Deshalb wurde Versuch 2 von `verbesserung-1` bei 512 N Rest abgelehnt, obwohl ein kürzerer Aufruf noch gepasst hätte.
+
+### 2. Möglichkeiten (Tagesbudget 7.200 und Code-Budget 2.400 bleiben unverändert)
+| Option | Wirkung auf Abschneiden | Wirkung auf Qualität | Kosten/Grenzen | Belegt? |
+|---|---|---|---|---|
+| A. **Denkstufe „low“** für Codeaufrufe (Cloudflare nennt für gpt-oss-120b `low`/`medium` (Standard)/`high`) | stark: weniger Denkanteil | offen: weniger Denken kann schlechter lösen | weniger Neuronen je Aufruf | **nein** – das Eingabeschema nennt kein Feld dafür; muss mit einer Formatprobe geprüft werden |
+| B. **Bedarfsgerechte Grenze**: je Aufruf bis 8.000 Token, gedeckelt auf den Rest des Code-Budgets (Reservierung = tatsächliche Grenze) | stark für den 1. Versuch | indirekt | Budgets bleiben hart; bei 8.000 ≈ 743 N → **3 statt 4** volle Versuche je Tag; der letzte Versuch nutzt den Rest, statt mit 429 abgelehnt zu werden | rechnerisch |
+| C. **Aufteilung „Test zuerst“**: Aufruf 1 schreibt nur den Regressionstest, der Ablauf prüft ihn **ohne KI** (Gegentest); nur wenn er fachlich scheitert, bekommt Aufruf 2 Test und echte Fehlermeldung und schreibt nur die Korrektur | stark: je Antwort ein Teil | **hoch**: setzt genau am heutigen Fehler K5 an; die Korrektur richtet sich nach einem nachweislich scheiternden Test; früher Abbruch spart Aufrufe | 2 kürzere Aufrufe statt 1 langer | nein (neues Verfahren) |
+| D. **Kompakterer Kontext** | mittel (weniger Eingabe → weniger Denken) | zweischneidig: zu wenig Kontext → Suchtext nicht gefunden (Versuch 2 am 22.12.) | Eingabe kostet nur ~200 N je Aufruf | teilweise (`gezielt` ab 2.57, Ergebnis 24.12.) |
+| E. **Allgemeine Testmuster im Kontext**: kurzer Auszug, wie bestehende grüne Oberflächentests Ansichten öffnen | – | hoch für K5 („Element nicht gefunden“) | wenige hundert Zeichen | nein. Allgemeine Muster aus dem Repository, **kein** übungsbezogener Lösungshinweis |
+| F. **Anderes Modell** | gemma-4-26b ohne Denkphase: kein Denkanteil, Ausgabe 2,5× billiger | **unbelegt**; llama-3.3 und qwen2.5-coder scheiterten früher am Format bzw. Verfahren | kostenlos im Kontingent | nein |
+| G. Grenze einfach auf 8.000 erhöhen, ohne Deckelung | stark | – | **verworfen**: nur 3 Aufrufe, Reservierung wächst; keine Qualitätswirkung | – |
+
+### 3. Empfehlung (Reihenfolge; nichts davon umgesetzt)
+1. **Erst die Läufe vom 24.12. unverändert auswerten** (`fehler-7`, `fehler-8`, `gezielt`). So bleibt der Vergleich mit KI-Worker 1.6.0 sauber.
+2. **Messung ohne Programmänderung am Ablauf:** eine Formatprobe mit gleicher neutraler Probe je Denkstufe (`low`, `medium`). Das braucht eine kleine KI-Worker-Erweiterung:
+   - feste Liste erlaubter Werte, nur für gpt-oss;
+   - Bereitstellung durch Sie.
+
+   Aufwand: ≤ 3 Aufrufe aus dem kostenlosen Tageskontingent. Entscheidung danach anhand der Daten.
+3. **B + C gemeinsam als nächstes Verfahren (Vorschlag „testzuerst“):**
+   - bedarfsgerechte Grenze, gedeckelt durch das unveränderte Code-Budget;
+   - Aufteilung Test → Prüfung ohne KI → Korrektur;
+   - zusätzlich E (allgemeine Testmuster).
+
+   Das verbessert die **fachliche Qualität**, nicht nur das Format: Jede Korrektur muss gegen einen Test entstehen, der den Fehler nachweislich zeigt.
+4. **Modellwahl:** gpt-oss-120b bleibt Standard. Nur dieses Modell hat bisher fachlich richtige Korrekturen geliefert (fehler-1, fehler-3). gemma-4-26b ist nur als gemessener Vergleich in der Formatprobe vorgesehen, nicht als Wechsel.
+5. **Bewertung** künftig nur nach `docs/SELBSTENTWICKLUNG.md` §14 (K1–K9, Pflichtangaben, Ursachenklasse).
+
+Unverändert bleiben:
+- keine neuen Kosten, Berechtigungen oder Datenempfänger;
+- Sicherheitsprüfungen und Pfadsperren;
+- keine automatische Übernahme (Entwurfs-PR, nie Merge);
+- `KI_KORREKTUR_AUTO` aus;
+- Tagesbudget 7.200 und Code-Budget 2.400.

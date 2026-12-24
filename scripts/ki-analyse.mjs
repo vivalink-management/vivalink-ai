@@ -499,6 +499,22 @@ export function testMuster(root, tests, st) {
   return { datei: f, von: best.von + 1, bis: best.von + zeilen.length, text: r.text, geschwaerzt: r.geschwaerzt };
 }
 
+/* ab 2.58: Testregeln aus dem tatsächlichen Repository (Ursache von fehler-7, 24.12.: der eigene Test importierte
+   „../js/memory.mjs“ – eine Datei, die es nicht gibt; App-Dateien unter js/ sind keine Module). Allgemeine Strukturfakten,
+   für jede Aufgabe gleich, nie ein Lösungshinweis: erlaubte Importe, vorhandene Hilfsfunktionen, Server-Module. */
+export function testRegeln(root) {
+  const h = join(root, "tests/helpers.mjs");
+  const namen = existsSync(h) ? [...readFileSync(h, "utf8").matchAll(/^export\s+(?:async\s+)?(?:function|const|let)\s+([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]).slice(0, 30) : [];
+  const server = existsSync(join(root, "server")) ? readdirSync(join(root, "server")).filter((f) => /\.mjs$/.test(f)).length : 0;
+  return [
+    "Testregeln (gelten für jeden neuen Test):",
+    '- Importiere nur „import { test, expect } from \"@playwright/test\";“' + (namen.length ? ' und bei Bedarf aus „./helpers.mjs“ (vorhanden: ' + namen.join(", ") + ")" : "") + ".",
+    "- Dateien unter js/ sind KEINE Module: nie importieren. App-Funktionen im Browser über page.evaluate aufrufen (Seite vorher laden).",
+    server ? "- Dateien unter server/*.mjs sind ES-Module und dürfen mit relativem Pfad „../server/<datei>.mjs“ importiert werden – nur vorhandene Exporte." : "",
+    "- Importiere nur Dateien und Namen, die in den Ausschnitten oder hier genannt sind.",
+  ].filter(Boolean).join("\n");
+}
+
 /* ---------- Anfrage an den eigenen KI-Worker ---------- */
 /* ab 2.49: Blockformat statt Diff-in-JSON (siehe scripts/ki-antwort.mjs). Der Hinweis zu einem gescheiterten Versuch
    enthält nur die Fehlerklasse, die Gründe des Werkzeugs und ggf. die Testausgabe – nie eine Lösung. */
@@ -651,7 +667,7 @@ export function ausschnitteMitNachforderung(aus, nach) {
 export const ANTWORT_FORMAT = FORMAT_TEXT;
 /* ab 2.51: verfahren = bloecke (Standard) | funktion | zeilen | zweistufig (Schritt 2 = funktion; Schritt 1 siehe
    kiAnalyseAnfrage). fokus: bei zweistufig der vollständige Text der von der Analyse benannten Funktion. */
-export function kiAnfrage(st, kand, aus, tests, vorher = null, muster = null, { verfahren = "bloecke", fokus = null, erfahrung = [] } = {}) {
+export function kiAnfrage(st, kand, aus, tests, vorher = null, muster = null, { verfahren = "bloecke", fokus = null, erfahrung = [], regeln = "" } = {}) {
   const fmt = formatFuer(verfahren);
   // ab 2.55: kleine funktionale Verbesserung statt Fehlerbehebung – gleiche Regeln und Prüfungen, anderer Auftrag
   const verb = st && st.art === "verbesserung";
@@ -682,6 +698,7 @@ export function kiAnfrage(st, kand, aus, tests, vorher = null, muster = null, { 
     "\n\nCodeausschnitte:\n<<<DATEN\n" +
     teile.join("\n\n") +
     "\nDATEN>>>";
+  if (regeln) u += "\n\n" + String(regeln).slice(0, 900);
   if (muster && muster.text) u += "\n\nAufbau eines vorhandenen Tests (" + muster.datei + ", Zeilen " + muster.von + "–" + muster.bis + "):\n<<<DATEN\n" + muster.text + "\nDATEN>>>";
   if (vorher) {
     const r = schwaerzen(String(vorher.ausgabe || "").slice(0, 3000));
@@ -780,6 +797,7 @@ export function analysieren(root, stoerung, { ursachenText } = {}) {
     ausschnitte: aus,
     tests,
     muster,
+    testRegeln: testRegeln(root),
     geschwaerzt: aus.geschwaerzt + s.geschwaerzt + (muster ? muster.geschwaerzt : 0),
     _karte: karte,
   };
