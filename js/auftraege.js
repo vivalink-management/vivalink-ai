@@ -364,7 +364,7 @@ function messungHtml(m) {
   return `<details class="card agd" id="agMessung"><summary><b>Messung Echtbetrieb</b> <span class="mut">· Tag ${n(m.tag)} von 7${m.abgeschlossen ? " (abgeschlossen)" : ""}</span></summary>
 ${z("selbstständig erledigt", e.selbstErledigt)}${z("KI-Analysen erfolgreich / fehlgeschlagen", n(e.kiAnalysenOk) + " / " + n(e.kiAnalysenFehl))}${z("Rückgriffe auf Claude", e.claudeRueckgriffe)}${z("Störungen selbst behoben (Wirkung belegt)", e.stoerungenSelbstBehoben)}${z("serverseitige Reparaturversuche", e.serverReparaturen)}${z("Codekorrekturen vorbereitet / gescheitert", n(e.korrekturenVorbereitet) + " / " + n(e.korrekturenFehlgeschlagen))}${z("Maßnahmen mit belegter Wirkung", e.wirkungBelegt)}${z("deine Eingriffe", e.eingriffe)}${z("KI-Verbrauch (Neuronen, kostenloses Kontingent)", e.kiNeurons)}${z("GitHub-Actions-Minuten", e.actionsMinuten)}
 ${Object.keys(e.claudeGruende || {}).length ? `<div class="mut" style="font-size:13px">Gründe für Claude: ${liste(e.claudeGruende)}</div>` : ""}${Object.keys(e.kiFehlerKlassen || {}).length ? `<div class="mut" style="font-size:13px">KI-Fehler: ${liste(e.kiFehlerKlassen)}</div>` : ""}
-<div class="mut" style="font-size:13px">Getrennt und nicht mitgezählt: Routine ${n(summe(m.routine))} · Simulation/Prüfaufrufe ${n(summe(m.simuliert))}. Beginn ${esc(m.beginn || "")}. Vorbereitete Codekorrekturen gelten erst nach deiner Übernahme als behoben.</div>${messungAuswertungHtml(m.auswertung)}${messungSichtenHtml(m)}</details>`;
+<div class="mut" style="font-size:13px">Getrennt und nicht mitgezählt: Routine ${n(summe(m.routine))} · Simulation/Prüfaufrufe ${n(summe(m.simuliert))}. Beginn ${esc(m.beginn || "")}. Vorbereitete Codekorrekturen gelten erst nach deiner Übernahme als behoben.</div>${messungAuswertungHtml(m.auswertung)}${messungSichtenHtml(m)}${messungFortlaufendHtml(m.fortlaufend)}${MESS_ABGRENZUNG_HTML}</details>`;
 }
 /* ab 2.55: Messzeitraum eindeutig – zwei Sichten, die Messung wird nie zurückgesetzt:
    (1) 7 Kalendertage (UTC) ab dem Starttag, (2) 7 vollständige 24-Stunden-Abschnitte ab dem ersten Lauf (maßgeblich).
@@ -444,6 +444,29 @@ ${sicht("kalender", "7 Kalendertage", D.kalender.von + " bis " + D.kalender.bis 
 ${sicht("vollstaendig", "7 × 24 Stunden ab dem ersten Lauf", dt(D.vollstaendig.beginnAt) + " bis " + dt(D.vollstaendig.endetAm), D.vollstaendig, D.vollstaendig.fehltTag ? "Der Endtag " + D.vollstaendig.fehltTag + " wird von Agent 1.17 nicht mitgeliefert – Zahlen dieser Sicht erst mit Agent 1.18 (bis dahin unbekannt, nicht 0)." : "")}
 <div class="mut" style="font-size:13px">Maßgeblich ist nach dem Ende die Sicht „7 × 24 Stunden“ (sie enthält den angebrochenen ersten Tag vollständig). Erkannte Probleme, vorgeschlagene Maßnahmen und Zeitersparnis zählt der Agent nicht – dort steht „unbekannt“; die Zeitschätzung unter „Dir abgenommen“ ist keine Messung. Zu finden unter: ${esc(MESS_ORT)}.</div></div>`;
 }
+/* ab 2.58: Abgrenzung der Zählungen – warum dieselbe Woche an verschiedenen Stellen verschiedene Zahlen zeigt.
+   Reine Erklärung der Definitionen (keine Zahl wird umgerechnet oder angeglichen). */
+const MESS_ABGRENZUNG = [
+  ["Messung Echtbetrieb (fest)", "nur Zähler des Agenten, fester Zeitraum ab dem ersten Lauf von Agent 1.13.0, nie zurückgesetzt; Probleme, Maßnahmen und Zeitersparnis zählt der Agent nicht – dort steht „unbekannt“"],
+  ["Selbstständigkeit / Dir abgenommen (7 Tage)", "gleitende 7 Tage bis jetzt; Agent-Aufträge UND Aktionen dieses Geräts; erkannte Probleme und vorbereitete Entscheidungen werden mitgezählt"],
+  ["Routinen und Tests", "Messung: nur Agent-Zähler im festen Zeitraum; gleitende Sicht: Agent-Aufträge und App-Prüfungen der letzten 7 Tage – darum größer"],
+  ["Zeitersparnis", "„geschätzt“ ist eine Rechnung aus festen Minutenwerten je erledigter Art, keine Messung; gemessen wird sie nicht – daher „unbekannt“"],
+  ["Eingang ↔ Warteschlange", "Eingang = offene Vorgänge für dich (bis 14 Tage); Warteschlange = Aufträge, die der Agent noch bearbeitet"],
+  ["Entscheidungen", "„Entscheidung nötig“ in der App zählt App-Entscheidungen; Entscheidungsvorlagen des Agenten stehen im Eingang"],
+];
+const MESS_ABGRENZUNG_HTML = `<details class="agd" id="agMessAbgrenzung"><summary class="mut">Warum die Zahlen an verschiedenen Stellen abweichen</summary><ul class="mut" style="font-size:13px;margin:0 0 0 18px;padding:0">${MESS_ABGRENZUNG.map(([a, b]) => `<li><b>${a}</b>: ${b}</li>`).join("")}</ul></details>`;
+/* ab 2.58 (Agent 1.21.0): fortlaufende Wochen NACH dem festen Messzeitraum – dieselben Zählregeln, je Woche getrennt;
+   der feste Zeitraum oben bleibt unverändert. Ältere Agenten liefern nichts → nichts angezeigt. */
+function messungFortlaufendHtml(W) {
+  if (!Array.isArray(W) || !W.length) return "";
+  const wert = (v) => (v === null || v === undefined ? "unbekannt" : String(v));
+  const zeile = (w) => {
+    const e = w.echt || {};
+    const teile = ["selbst abgeschlossen " + wert(e.selbstErledigt), "KI ok/fehl " + wert(e.kiAnalysenOk) + "/" + wert(e.kiAnalysenFehl), "Claude " + wert(e.claudeRueckgriffe), "Eingriffe " + wert(e.eingriffe), "Wirkung belegt " + wert(e.wirkungBelegt), "Routine " + wert(w.routineGesamt), "Tests " + wert(w.simuliertGesamt)];
+    return `<li data-woche="${esc(String(w.woche))}"><b>Woche ${esc(String(w.woche))}</b> (${esc(w.von || "")} bis ${esc(w.bis || "")}, ${w.fertig ? "abgeschlossen" : "läuft – kein Endwert"}${w.tageOhneDaten ? ", " + esc(String(w.tageOhneDaten)) + " Tag(e) ohne Daten = unbekannt" : ""}): ${esc(teile.join(" · "))}</li>`;
+  };
+  return `<div id="agMessFortlaufend"><div class="mut" style="font-size:13px"><b>Fortlaufend nach dem Messzeitraum</b> · je 7 Kalendertage (UTC), gleiche Zählregeln wie oben, vergleichbar mit der Sicht „7 Kalendertage“. Geschätzte Zeitersparnis ist keine Messung und fehlt hier bewusst.</div><ul class="mut" style="font-size:13px;margin:0 0 0 18px;padding:0">${W.map(zeile).join("")}</ul></div>`;
+}
 /* ab 2.54: Auswertung des festen Messzeitraums (Agent ab 2.54-Code; ältere Agenten liefern sie nicht → nichts angezeigt).
    Nach Ablauf zeigt die Zeile oben ein gleitendes 7-Tage-Fenster; maßgeblich für die Bewertung ist dieser feste Zeitraum. */
 const MESS_ART = { fakt: "Fakt", schluss: "Schluss", hinweis: "Hinweis", keine_aussage: "keine Aussage" };
@@ -464,7 +487,7 @@ function aufErfolgAufteilung(m) {
 function eingangAnalyseHtml(e) {
   if (!e) return "";
   return `<details class="card agd" id="agEingangAnalyse"><summary><b>Eingang geordnet</b> <span class="mut">· ${esc(e.kurz || "")}</span></summary>
-<ul class="mut" style="font-size:13px;margin:0 0 0 18px;padding:0">${Object.entries(e.warum || {}).map(([k, t]) => `<li><b>${esc(String((e.klassen || {})[k] || 0))} × ${esc(k)}</b>: ${esc(t)}${(e.aeltesteTage || {})[k] ? " (ältester " + esc(String(e.aeltesteTage[k])) + " Tage)" : ""}</li>`).join("")}</ul></details>`;
+<ul class="mut" style="font-size:13px;margin:0 0 0 18px;padding:0">${Object.entries(e.warum || {}).map(([k, t]) => `<li><b>${esc(String((e.klassen || {})[k] || 0))} × ${esc(k)}</b>: ${esc(t)}${(e.aeltesteTage || {})[k] ? " (ältester " + esc(String(e.aeltesteTage[k])) + " Tage)" : ""}</li>`).join("")}</ul>${e.ersetzt ? `<div class="mut" id="agEingangErsetzt" style="font-size:13px">${esc(String(e.ersetzt))} ältere technische Stände wurden durch den neuesten ersetzt (unter „Erledigt“ weiter nachlesbar).</div>` : ""}${e.unterschied ? `<div class="mut" id="agEingangUnterschied" style="font-size:13px">${esc(e.unterschied)}</div>` : ""}</details>`;
 }
 /* ab 2.42.0: Benachrichtigungen – Knopf nur, wenn beim Agenten freigegeben (PUSH_AKTIV) und das Gerät Push kann */
 const pushMoeglich = () => typeof window !== "undefined" && "serviceWorker" in navigator && "PushManager" in window && typeof Notification !== "undefined";

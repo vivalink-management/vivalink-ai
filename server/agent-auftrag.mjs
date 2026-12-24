@@ -845,22 +845,56 @@ export function eingangKlasse(i) {
   return "sonstiges";
 }
 const normTitel = (t) => String(t || "").toLowerCase().replace(/\(.*?\)/g, "").replace(/[0-9]+/g, "#").replace(/[^a-zäöüß#]+/g, " ").trim();
+/* ab 1.21.0 (2.58): Ursache des wachsenden Eingangs bei leerer Warteschlange – technische Hinweise, deren Schlüssel einen
+   wechselnden Teil enthalten (Tag, Version, Anbieter, Lauf), wurden nie zusammengeführt: jeder neue Stand war ein neuer
+   Vorgang, die älteren blieben bis zum Verfall (14 Tage) offen. Jetzt bildet der Schlüssel ohne den wechselnden Teil eine
+   „Familie“; der neueste Stand bleibt, ältere werden mit Verweis als „durch neueren Stand ersetzt“ erledigt (nichts wird
+   gelöscht: erledigte Vorgänge bleiben 90 Tage nachlesbar). Nie zusammengeführt: externe Nachrichten (E-Mails, Belege),
+   Entscheidungsvorlagen, Vorgänge mit Aktion, Claude-Ergebnisse. */
+const EINGANG_FAMILIE = Object.freeze([
+  [/^(appstore:bewertung):/, "Bewertung im App Store"],
+  [/^(appstore:version):/, "Version im App Store"],
+  [/^(web_anbieter:[^:]+):/, "Anbieter der Webseite"],
+  [/^(web_domain:[^:]+):/, "Hauptadresse der Webseite"],
+  [/^(technik:auftrag:[^:]+):/, "Ergebnis eines Entwicklungsauftrags"],
+  [/^(technik:[^:]+):/, "Ergebnis des Korrekturablaufs"],
+  [/^(wartung:ki_token):/, "Erneuerung des KI-Zugangs"],
+]);
+export function eingangFamilie(i) {
+  const idem = String((i && i.idem) || "");
+  for (const [re] of EINGANG_FAMILIE) {
+    const m = idem.match(re);
+    if (m) return "f|" + m[1];
+  }
+  return null;
+}
+const zusammenfuehrbar = (i) => !i.extern && i.quelle !== "email" && (!i.action || i.action.type === "hinweis") && ["eigen", "sonstiges"].includes(eingangKlasse(i));
 async function eingangAnalysieren(c, st, kit) {
   const offen = st.items.filter((i) => i.status === "offen");
-  let zusammen = 0;
+  let zusammen = 0,
+    ersetzt = 0;
   if (kit.vorgangErledigen) {
     const gruppen = {};
-    for (const i of offen) if (eingangKlasse(i) === "eigen" && (!i.action || i.action.type === "hinweis")) (gruppen[i.area + "|" + normTitel(i.titel)] = gruppen[i.area + "|" + normTitel(i.titel)] || []).push(i);
-    for (const G of Object.values(gruppen)) {
+    for (const i of offen) {
+      if (!zusammenfuehrbar(i)) continue;
+      const f = eingangFamilie(i);
+      // eigene Hinweise wie bisher nach Bereich und Titel; technische Familien nach dem Schlüssel ohne wechselnden Teil
+      const k = f || (eingangKlasse(i) === "eigen" ? i.area + "|" + normTitel(i.titel) : null);
+      if (k) (gruppen[k] = gruppen[k] || []).push(i);
+    }
+    for (const [k, G] of Object.entries(gruppen)) {
       if (G.length < 2) continue;
       G.sort((x, y) => y.created - x.created);
+      const fam = k.startsWith("f|");
       for (const alt of G.slice(1)) {
-        if (zusammen >= GRENZEN.dublettenJeLauf) break;
-        if (await kit.vorgangErledigen(c, alt.idem, "zusammengeführt mit „" + str(G[0].titel, 80) + "“ (" + G[0].id.slice(0, 8) + ")")) zusammen++;
+        if (zusammen + ersetzt >= GRENZEN.dublettenJeLauf) break;
+        const grund = (fam ? "durch neueren Stand ersetzt: „" : "zusammengeführt mit „") + str(G[0].titel, 80) + "“ (" + G[0].id.slice(0, 8) + ")";
+        if (await kit.vorgangErledigen(c, alt.idem, grund)) fam ? ersetzt++ : zusammen++;
       }
     }
-    if (zusammen) {
-      zaehle(c, "dubletten", zusammen);
+    if (ersetzt) zaehle(c, "ersetzt", ersetzt);
+    if (zusammen) zaehle(c, "dubletten", zusammen);
+    if (zusammen || ersetzt) {
       st.items = await c.store.listItems({ statuses: ["offen", "freigegeben"], limit: 100 });
     }
   }
@@ -888,11 +922,13 @@ async function eingangAnalysieren(c, st, kit) {
       if (v) zuVorlage.push({ item: i.id, vorlage: v.id });
     }
   }
-  const E = { at: c.now, tag: tag(c.now), offen: rest.length, zusammengefuehrt: zusammen, zuVorlage, klassen, aeltesteTage: alter, laengerAls14Tage: lange, warum: Object.fromEntries(Object.keys(klassen).map((k) => [k, EINGANG_GRUND[k]])) };
-  E.kurz = rest.length + " offen (" + Object.entries(klassen).map(([k, n]) => n + " " + k).join(", ") + ")" + (zusammen ? ", " + zusammen + " doppelte zusammengeführt" : "") + (zuVorlage.length ? ", " + zuVorlage.length + " Recherche-Ergebnis(se) gehören zu einer Entscheidungsvorlage" : "") + (lange ? ", " + lange + " länger als 14 Tage offen" : "");
+  const E = { at: c.now, tag: tag(c.now), offen: rest.length, zusammengefuehrt: zusammen, ersetzt, zuVorlage, klassen, aeltesteTage: alter, laengerAls14Tage: lange, warum: Object.fromEntries(Object.keys(klassen).map((k) => [k, EINGANG_GRUND[k]])) };
+  // ab 1.21.0: Unterschied Eingang ↔ Warteschlange (Ursache der Rückfrage „87 im Eingang, 0 Aufträge“)
+  E.unterschied = "Eingang = offene Vorgänge für dich (Hinweise, Nachrichten, Belege, Vorlagen; verfallen nach 14 Tagen ohne Entscheidung). Warteschlange = Aufträge, die der Agent selbst noch bearbeitet. 0 Aufträge heißt: alles bearbeitet – die Ergebnisse liegen im Eingang.";
+  E.kurz = rest.length + " offen (" + Object.entries(klassen).map(([k, n]) => n + " " + k).join(", ") + ")" + (zusammen ? ", " + zusammen + " doppelte zusammengeführt" : "") + (ersetzt ? ", " + ersetzt + " ältere technische Stände ersetzt" : "") + (zuVorlage.length ? ", " + zuVorlage.length + " Recherche-Ergebnis(se) gehören zu einer Entscheidungsvorlage" : "") + (lange ? ", " + lange + " länger als 14 Tage offen" : "");
   await c.store.putMeta("eingang:analyse", E, c.now + 60 * 864e5);
   const V = ((await c.store.getMeta("eingang:verlauf", c.now)) || { v: [] }).v.filter((x) => x.tag !== E.tag);
-  await c.store.putMeta("eingang:verlauf", [...V, { tag: E.tag, offen: E.offen, klassen, zusammengefuehrt: zusammen }].slice(-30), c.now + 60 * 864e5);
+  await c.store.putMeta("eingang:verlauf", [...V, { tag: E.tag, offen: E.offen, klassen, zusammengefuehrt: zusammen, ersetzt }].slice(-30), c.now + 60 * 864e5);
   return E;
 }
 

@@ -598,7 +598,7 @@ for (const small of [false, 375, 320]) {
       expect(g.errors).toEqual([]);
     });
 
-    test("Hintergrund-Agent (ab 2.19): Eingang mit langen Texten, Stufen, Bestätigung, Protokoll", async ({ page }) => {
+    test("Hintergrund-Agent (ab 2.19): Eingang mit langen Texten, Stufen, Bestätigung, Protokoll", async ({ page }, info) => {
       const g = await guard(page);
       // Beim Einrichten der Synchronisierung fragt die App den neuen Tresor ab: 404 („noch leer“) ist dort gewollt
       const n404 = [];
@@ -704,7 +704,12 @@ for (const small of [false, 375, 320]) {
         if (!j.autonomie) return route.fulfill({ response: r, json: j });
         // ab 2.48.0: 7-Tage-Messung mit langen Gründen (Umbruch prüfen)
         const messung = { laeuft: true, beginn: "2026-12-17", tag: 4, abgeschlossen: false, echt: { selbstErledigt: 12, kiAnalysenOk: 31, kiAnalysenFehl: 2, kiFehlerKlassen: { zeitueberschreitung: 1, ungueltige_antwort: 1 }, claudeRueckgriffe: 1, claudeGruende: { recherche_ohne_freigabe: 1, ki_nicht_ausreichend_fuer_codekorrektur: 1 }, stoerungenSelbstBehoben: 2, serverReparaturen: 3, serverReparaturenWirksam: 2, korrekturenVorbereitet: 1, korrekturenFehlgeschlagen: 1, wirkungBelegt: 1, eingriffe: 2, kiNeurons: 14876, actionsMinuten: 38 }, routine: { routineErledigt: 96 }, simuliert: { simuliertErledigt: 4 }, jeTag: [], beginnAt: "2026-12-16T23:31:07.000Z", auswertung: { fertig: true, von: "2026-12-16", bis: "2026-12-22", endetAm: "2026-12-23T23:31:07.000Z", sichten: { kalender: { echt: { selbstErledigt: 11, eingriffe: 2, wirkungBelegt: 1, korrekturenVorbereitet: 1 }, routineGesamt: 90, simuliertGesamt: 4 }, vollstaendig: { echt: { selbstErledigt: 12, eingriffe: 2, wirkungBelegt: 1, korrekturenVorbereitet: 1 }, routineGesamt: 96, simuliertGesamt: 4 } }, tageMitDaten: 6, tageOhneDaten: 1, bewertung: [{ art: "hinweis", t: "1 von 7 Tagen ohne Aufzeichnung – dort ist die Leistung unbekannt, nicht 0.", grundlage: "x" }, { art: "schluss", t: "1 Rückgriff(e) auf Claude – Gründe: recherche ohne freigabe 1, ki nicht ausreichend fuer codekorrektur 1.", grundlage: "x" }], hinweis: "Fester Zeitraum ab Messbeginn; nur echte Arbeit bewertet; Routine und Simulation getrennt; keine Hochrechnung, geschätzte Zeiten sind keine Messung." } }; // ab 2.54: feste Auswertung
-        await route.fulfill({ response: r, json: { ...j, messung, eingang: { kurz: "17 offen (6 entscheidung, 4 extern, 3 claude, 3 eigen, 1 sonstiges), 2 doppelte zusammengeführt, 5 länger als 14 Tage offen", klassen: { entscheidung: 6, extern: 4, claude: 3, eigen: 3, sonstiges: 1 }, aeltesteTage: { entscheidung: 21, extern: 9 }, warum: { entscheidung: "wartet auf deine Entscheidung oder Freigabe", extern: "externe Nachricht – Antwort oder Bearbeitung nur durch dich", claude: "Ergebnis von Claude – zur Kenntnis oder Übernahme", eigen: "Hinweis des Agenten – erledigt sich, sobald die Ursache behoben ist", sonstiges: "Meldung der Überwachung oder manuell angelegt" } } } });
+        // ab 2.58: fortlaufende Wochen nach dem festen Zeitraum (lange Zeilen, Umbruch prüfen)
+        messung.fortlaufend = [
+          { woche: 1, von: "2026-12-24", bis: "2026-12-30", fertig: true, tageOhneDaten: 1, echt: { selbstErledigt: 3, kiAnalysenOk: 7, kiAnalysenFehl: 0, claudeRueckgriffe: 0, eingriffe: 1, wirkungBelegt: 0 }, routineGesamt: 96, simuliertGesamt: 12 },
+          { woche: 2, von: "2026-12-31", bis: "2027-01-06", fertig: false, tageOhneDaten: 0, echt: { selbstErledigt: 1, kiAnalysenOk: 2, kiAnalysenFehl: 1, claudeRueckgriffe: 0, eingriffe: 0, wirkungBelegt: 0 }, routineGesamt: 30, simuliertGesamt: 4 },
+        ];
+        await route.fulfill({ response: r, json: { ...j, messung, eingang: { ersetzt: 4, unterschied: "Eingang = offene Vorgänge für dich (Hinweise, Nachrichten, Belege, Vorlagen; verfallen nach 14 Tagen ohne Entscheidung). Warteschlange = Aufträge, die der Agent selbst noch bearbeitet. 0 Aufträge heißt: alles bearbeitet – die Ergebnisse liegen im Eingang.", kurz: "17 offen (6 entscheidung, 4 extern, 3 claude, 3 eigen, 1 sonstiges), 2 doppelte zusammengeführt, 5 länger als 14 Tage offen", klassen: { entscheidung: 6, extern: 4, claude: 3, eigen: 3, sonstiges: 1 }, aeltesteTage: { entscheidung: 21, extern: 9 }, warum: { entscheidung: "wartet auf deine Entscheidung oder Freigabe", extern: "externe Nachricht – Antwort oder Bearbeitung nur durch dich", claude: "Ergebnis von Claude – zur Kenntnis oder Übernahme", eigen: "Hinweis des Agenten – erledigt sich, sobald die Ursache behoben ist", sonstiges: "Meldung der Überwachung oder manuell angelegt" } } } });
       });
       await page.click('#sheet button[data-a="close"]');
       await page.click('button[data-a="agent"]');
@@ -724,8 +729,17 @@ for (const small of [false, 375, 320]) {
       await expect(page.locator("#agMessSichten")).toBeVisible();
       await page.locator('#agMessSichten [data-messsicht="vollstaendig"]').scrollIntoViewIfNeeded();
       await check("Hintergrund-Agent/Messung zwei Sichten");
+      // ab 2.58: fortlaufende Wochen und Abgrenzung der Zählungen
+      await expect(page.locator('#agMessFortlaufend li[data-woche="2"]')).toContainText("läuft – kein Endwert");
+      await page.locator("#agMessAbgrenzung").scrollIntoViewIfNeeded();
+      await check("Hintergrund-Agent/Messung fortlaufend und Abgrenzung");
+      await page.locator("#agMessFortlaufend").scrollIntoViewIfNeeded();
+      await page.screenshot({ path: info.outputPath("messung-fortlaufend-2580.png"), fullPage: false });
+      await expect(page.locator("#agEingangUnterschied")).toBeVisible();
+      await expect(page.locator("#agEingangErsetzt")).toContainText("4 ältere technische Stände");
       await page.locator("#agEingangAnalyse").scrollIntoViewIfNeeded();
       await check("Hintergrund-Agent/Eingang geordnet und Benachrichtigungen");
+      await page.screenshot({ path: info.outputPath("eingang-2580.png"), fullPage: false });
       await page.unroute("**/agent/v1/agent/status");
       await page.unroute("**/agent/v1/agent/auftraege");
       await page.evaluate(() => document.querySelectorAll("#sheet details").forEach((d) => (d.open = false)));

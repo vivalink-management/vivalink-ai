@@ -74,7 +74,7 @@ test("Vorprüfung (ab 1.3.0): Supabase-Adresse zusätzlich, App Store über Appl
   let t = T0;
   const e = await probeLauf({ ueberwachung: "", supabase: SB, appstore: "123456789", runden: 2, fetchFn: f, jetzt: () => (t += 20e3), warte: async () => {} });
   expect(e.ok).toBe(true);
-  expect(e.ziele).toEqual(["Supabase (Server der Apps)"]);
+  expect(e.ziele).toEqual(["Supabase-Funktion (nur Erreichbarkeit)"]); // ab 1.21.0 eindeutige Bezeichnung (vorher „Supabase (Server der Apps)“)
   expect(e.appstore).toEqual({ abfrage: "ok", gefunden: true, version: "2.0.1", bewertungen: 7 });
   expect(calls.every((c) => c.method === "GET")).toBe(true);
   expect(calls.filter((c) => c.url === SB)).toHaveLength(2);
