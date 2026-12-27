@@ -7,8 +7,8 @@ Feste Zielbewertung und Abhängigkeitsliste: `docs/ZIELBEWERTUNG.md`.
 ## 1. Programmierfähigkeit (§1)
 
 ### Analyse der fehler-7-Fehlschläge (24.12. Lauf 51470528563, 27.12. Lauf 52105704662)
-- **Kontext war nicht die Ursache.** Messung ohne KI: Die Zielstelle lag in beiden Läufen im Kontext (`js/insights.js` an Position 5, `externalSuggestions` im Ausschnitt).
-- **Ursache: erfundene Namen.** Das Modell erfand `js/memory.mjs`, `parseExternalSuggestion` und einen `memCreate`-Import. Außerdem schrieb es in die Top-Datei `server/agent-auftrag.mjs`, weil dort das Wort „claude“ vorkommt.
+- **Kontext war eine Hauptursache (korrigiert am 27.12.; die erste Fassung dieses Berichts war hier falsch).** Messung ohne KI auf dem Stand vor 2.60 (`main` 7994a13): `js/insights.js` stand nur auf Platz 5 der Kandidaten, **kein** Ausschnitt dieser Datei lag im Kontext, die Funktion `externalSuggestions` (Zeilen 55–79) also nicht. Der echte Lauf vom 27.12. bestätigt das: Die KI änderte `server/agent-auftrag.mjs`. Mit 2.60 liegen die Zeilen 55–79 im Kontext (Abdeckung der Fehlerübungen 7/12 → 11/12). Ob das allein reicht, zeigt erst ein neuer KI-Lauf.
+- **Zweite Ursache: erfundene Namen** (Folge des fehlenden Kontexts). Das Modell erfand `js/memory.mjs`, `parseExternalSuggestion` und einen `memCreate`-Import. Außerdem schrieb es in die Top-Datei `server/agent-auftrag.mjs`, weil dort das Wort „claude“ vorkommt.
 - **Schwache Rückmeldung.** Beim zweiten Versuch hieß sie nur „Suchtext nicht gefunden“. Das half nicht weiter.
 
 ### Umgesetzt
