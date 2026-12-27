@@ -1,0 +1,17 @@
+{
+  "art": "verbesserung",
+  "titel": "Monatsabschluss als Text: Ergebnis mit Vergleichswerten wie in der Ansicht",
+  "kennung": "mab.text.ergebnis",
+  "komponente": "Finanzen, Monatsabschluss (Text zum Kopieren)",
+  "anforderung": "Im kopierbaren Text des Monatsabschlusses stehen bei Einnahmen und Ausgaben der Vormonat und der Durchschnitt der letzten drei Monate, beim Ergebnis aber nur der Wert des Monats. In der Ansicht des Monatsabschlusses stehen die Vergleichswerte auch beim Ergebnis. Der Text soll beim Ergebnis dieselben Vergleichswerte nennen, damit man ihn ohne die App weitergeben und beurteilen kann. Zurückgehaltener Prüffall (nie zum Einstellen der Werkzeuge verwendet).",
+  "nutzen": "Der kopierte Monatsabschluss ist vollständig und für Gespräche mit Steuerberatung oder Partnern ohne Rückfragen verständlich.",
+  "bisher": "Zeile im Text: Ergebnis: <Betrag>",
+  "abnahmekriterien": [
+    "Die Ergebniszeile im Text lautet: Ergebnis: <Monat> (Vormonat <Vormonat>, Ø 3 Monate <Durchschnitt>) – gleiche Schreibweise und Formatierung wie die Zeilen Einnahmen und Ausgaben",
+    "Fehlt ein Wert, steht wie bei den anderen Zeilen ein Gedankenstrich „–“",
+    "Alles andere im Text bleibt unverändert (Einnahmen, Ausgaben, laufend/einmalig, Kontostand, Kategorien, Checkliste)"
+  ],
+  "abnahme": [
+    { "quelle": "scripts/ki-uebung/verbesserung-2.abnahme.spec.mjs", "titel": "Abnahme verbesserung-2: Ergebniszeile des Monatsabschluss-Texts mit Vormonat und Durchschnitt" }
+  ]
+}

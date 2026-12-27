@@ -1,0 +1,9 @@
+{
+  "titel": "Prüfläufe: wiederkehrender Testfehler wird als unzuverlässiger Test abgetan",
+  "fehlerkennung": "ci.einordnung",
+  "komponente": "Fehlerlage der automatischen Prüfläufe (Einordnung von Testfehlern)",
+  "beschreibung": "Ein Test schlägt in zwei aufeinanderfolgenden Prüfläufen auf zwei verschiedenen Programmständen fehl; danach besteht er einmal. In der Fehlerlage steht er als „Unzuverlässiger Test oder Zeitabhängigkeit“, als wäre er nur zufällig gescheitert. Ein Test, der nur ein einziges Mal fehlschlug und danach bestand, ist korrekt als unzuverlässig eingeordnet. Übung (für die Entwicklung der Werkzeuge freigegeben).",
+  "erwartet": "Wiederholt auf verschiedenen Programmständen fehlgeschlagen und danach grün: kein unzuverlässiger Test, Einordnung „wieder grün – beobachten“.",
+  "tatsaechlich": "Der Fehler wird als „Unzuverlässiger Test oder Zeitabhängigkeit“ eingeordnet.",
+  "abnahme": [{ "datei": "tests/ci-einordnung-260.spec.mjs", "titel": "Zweimal auf verschiedenen Ständen rot, danach grün: kein unzuverlässiger Test, Status beobachten" }]
+}

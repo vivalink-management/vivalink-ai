@@ -1,0 +1,13 @@
+diff --git a/js/ci.js b/js/ci.js
+index 843328b..f9c1115 100644
+--- a/js/ci.js
++++ b/js/ci.js
+@@ -64,7 +64,7 @@ function ciLage(daten, now = Date.now()) {
+     const gruen = spaeter.filter((r) => r.conclusion === "success").length;
+     const gleicherStand = (nachName[f.workflow] || []).some((r) => r.conclusion === "success" && f.laeufe.some((l) => l.sha === r.head_sha));
+     // Verlauf: auf demselben Programmstand auch bestanden → unzuverlässig (Test- oder Zeitproblem), nicht reproduzierbar
+-    const unzuverlaessig = f.art === "test" && (gleicherStand || (f.anzahl === 1 && gruen > 0));
++    const unzuverlaessig = f.art === "test" && (gleicherStand || gruen > 0);
+     const status = !spaeter.length ? "offen" : gruen >= CI_BESTAETIGT && spaeter.slice(0, CI_BESTAETIGT).every((r) => r.conclusion === "success") ? "bestaetigt_behoben" : gruen ? "beobachten" : "offen";
+     // Nur planmäßige Überwachung (Zeitplan, neuer Stand) ist dringend; ein einmal von Hand gestarteter Lauf ohne Wiederholung
+     // (z. B. veraltete „Live-Prüfung KI“, 21.12.) bleibt sichtbar, ist aber kein Alarm

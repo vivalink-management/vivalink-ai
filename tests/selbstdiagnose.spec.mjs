@@ -167,10 +167,19 @@ test("ab 2.59: 7-Tage-Verlauf aller Abläufe – wiederkehrender Fehler als Hinw
   const b = r.befunde.find((x) => x.key === "hinweis:ci_verlauf:tests/x.spec.mjs:7");
   expect(b).toMatchObject({ sev: 1 });
   expect(b.analyse.katalog).toBe("tests-verlauf");
-  expect(b.detail).toContain("Korrektur-Kandidat; nicht automatisch übergeben");
+  // ab 2.60 (Auftrag 2.60 §3, „keine Versuche bei nicht reproduzierbaren Fehlern“): seitdem grün → beobachten, KEIN
+  // Korrektur-Kandidat; der Grund steht im Hinweis. Den Fall „offen und reproduzierbar → Kandidat“ prüft ci-kette-260.
+  expect(b.detail).toContain("kein KI-Auftrag: seitdem grün – nicht reproduzierbar, beobachten");
+  expect(b.detail).not.toContain("Korrektur-Kandidat");
   expect(r.ok).toBe(true); // Hinweis, keine Störung: die Störung meldet der Ablauf selbst
-  expect(r.ciVerlauf[0]).toMatchObject({ anzahl: 2, status: "beobachten", kandidat: { fehlerkennung: "ci:tests/x.spec.mjs:7" } });
-  expect(r.ciVerlauf[0].kandidat.beschreibung).toContain("Zeitüberschreitung");
+  expect(r.ciVerlauf[0]).toMatchObject({ anzahl: 2, status: "beobachten", kandidat: null, vorpruefung: expect.stringMatching(/nicht reproduzierbar/) });
+  // offen und auf späteren Ständen weiter rot (kein Gegenbeweis) → Kandidat mit Beobachtung, ohne Lösung
+  const offen = await ciLageLaden({ fetchFn, repo: "o/r" });
+  offen.fehler[0] = { ...offen.fehler[0], status: "offen", unzuverlaessig: false };
+  const r3 = await run({}, { ciLage: async () => offen });
+  expect(r3.ciVerlauf[0].kandidat).toMatchObject({ fehlerkennung: "ci:tests/x.spec.mjs:7" });
+  expect(r3.ciVerlauf[0].kandidat.beschreibung).toContain("Zeitüberschreitung");
+  expect(r3.befunde.find((x) => x.key === "hinweis:ci_verlauf:tests/x.spec.mjs:7").detail).toContain("Korrektur-Kandidat; nicht automatisch übergeben");
   // letzter Testlauf rot und derselbe Fehler offen: eine Störung mit Verlauf, kein zusätzlicher Hinweis (zusammengeführt)
   const rot = await ciLageLaden({ fetchFn, repo: "o/r" });
   rot.fehler[0].status = "offen";

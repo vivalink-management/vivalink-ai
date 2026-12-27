@@ -1,0 +1,14 @@
+diff --git a/server/agent-messung.mjs b/server/agent-messung.mjs
+index d732773..54fe5d8 100644
+--- a/server/agent-messung.mjs
++++ b/server/agent-messung.mjs
+@@ -48,8 +48,8 @@ export function claudeGrund(why) {
+   if (/Testkanal|Repository/i.test(w)) return "repository_oder_test";
+   if (/nicht für den KI-Worker vorgesehen/i.test(w)) return "art_nicht_vorgesehen";
+   if (/nicht eingebunden/i.test(w)) return "ki_nicht_eingebunden";
+-  if (/unbrauchbar/i.test(w)) return "ki_antwort_unbrauchbar";
+   if (/KI-Worker/i.test(w)) return "ki_nicht_verfuegbar";
++  if (/unbrauchbar/i.test(w)) return "ki_antwort_unbrauchbar";
+   return "sonstiges";
+ }
+ 

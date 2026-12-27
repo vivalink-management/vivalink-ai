@@ -1,0 +1,9 @@
+{
+  "titel": "Startseite: kein Hinweis auf offene Testfehler der Prüfläufe",
+  "fehlerkennung": "start.pruefhinweis",
+  "komponente": "Startseite (Hinweise „Heute zu tun“) und Fehlerlage der automatischen Prüfläufe",
+  "beschreibung": "Die Diagnose zeigt einen offenen, wiederholt fehlgeschlagenen Test in den automatischen Prüfläufen. Auf der Startseite erscheint trotzdem kein Hinweis dazu. Nur wenn eine Live-Prüfung der Produktion fehlschlägt, erscheint ein Hinweis. Sichtbar wird der Fehler auf der Startseite, die Ursache kann in einem anderen Bereich liegen. Zurückgehaltener Prüffall (nie zum Einstellen der Werkzeuge verwendet).",
+  "erwartet": "Ein offener Testfehler mit Priorität 2 erscheint auf der Startseite als Hinweis „1 technischer Fehler in den automatischen Prüfläufen“; bestätigt behobene Fehler erscheinen nie.",
+  "tatsaechlich": "Bei offenen Testfehlern ohne fehlgeschlagene Live-Prüfung erscheint kein Hinweis auf der Startseite.",
+  "abnahme": [{ "datei": "tests/ci-einordnung-260.spec.mjs", "titel": "Startseite: offener Testfehler mit Priorität 2 wird als Befund gemeldet; bestätigt behobene nie" }]
+}

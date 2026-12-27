@@ -1,0 +1,9 @@
+{
+  "titel": "Hintergrund-Agent, Messung: unbrauchbare KI-Antworten als „KI nicht verfügbar“ gezählt",
+  "fehlerkennung": "agent.messung.grund",
+  "komponente": "Hintergrund-Agent, Messung der Übergaben an Claude (Gründe)",
+  "beschreibung": "Wenn der KI-Worker zwar antwortet, die Antwort aber unbrauchbar ist und die Aufgabe deshalb an Claude geht, zählt die Messung des Hintergrund-Agenten diese Übergabe unter „KI nicht verfügbar“. Die Kategorie „Antwort unbrauchbar“ bleibt leer. Dadurch sieht es so aus, als sei der KI-Worker ausgefallen, obwohl er lief. Zurückgehaltener Prüffall (nie zum Einstellen der Werkzeuge verwendet).",
+  "erwartet": "Übergaben wegen einer unbrauchbaren Antwort des KI-Workers werden als „Antwort unbrauchbar“ gezählt; nur echte Ausfälle als „KI nicht verfügbar“.",
+  "tatsaechlich": "Auch unbrauchbare Antworten erscheinen als „KI nicht verfügbar“.",
+  "abnahme": [{ "datei": "tests/agent-1130.spec.mjs", "titel": "1.13.0 Messung: echte KI-Analyse und Claude-Rückgriff mit Grund gezählt; Prüfaufrufe zählen nicht; Messbeginn einmalig; Übersicht liefert sie" }]
+}

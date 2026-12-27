@@ -55,7 +55,8 @@ export function uebungLaden(name, { dir = UEBUNG_DIR } = {}) {
   const D = vorschlagLesen(patch);
   // Der Übungsfehler selbst muss eine kleine Änderung an einer KI-änderbaren Programmdatei sein (keine Abläufe, Tests, Skripte)
   const d = D[0];
-  const ok = !D.kopf.length && D.length === 1 && d.art === "aendern" && /^js\/[\w.-]+\.js$/.test(d.datei) && !KORREKTUR.gesperrt.some((r) => r.test(d.datei)) && d.plus <= 5 && d.minus <= 5;
+  // ab 2.60: auch Programmcode des Hintergrund-Agenten (server/…, außerhalb der gesperrten Dateien) – Übungen zum Agenten
+  const ok = !D.kopf.length && D.length === 1 && d.art === "aendern" && (/^js\/[\w.-]+\.js$/.test(d.datei) || /^server\/[\w.-]+\.mjs$/.test(d.datei)) && !KORREKTUR.gesperrt.some((r) => r.test(d.datei)) && d.plus <= 5 && d.minus <= 5;
   if (!ok) return { ok: false, grund: "Übungsfehler außerhalb der Grenzen" };
   return { ok: true, name: n, patch, datei: d.datei, stoerung: { titel: st.titel, fehlerkennung: st.fehlerkennung, komponente: st.komponente, beschreibung: st.beschreibung, erwartet: st.erwartet, tatsaechlich: st.tatsaechlich } };
 }

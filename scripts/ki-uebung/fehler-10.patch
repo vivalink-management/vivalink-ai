@@ -1,0 +1,13 @@
+diff --git a/js/monat.js b/js/monat.js
+index 73d2ece..cf1a79f 100644
+--- a/js/monat.js
++++ b/js/monat.js
+@@ -376,7 +376,7 @@ function mabSheet(m) {
+   const zeile = (n, a, b, c, neg) => `<div class="mabzeile"><div class="row sp" style="flex-wrap:nowrap"><span>${n}</span><b class="${neg ? "neg" : ""}">${a}</b></div><div class="mut">Vormonat ${b} · Ø 3 Monate ${c}</div></div>`;
+   sheet(`<h1>Monatsabschluss</h1><p class="mut">Aus deinen Einträgen unter „Finanzen“ berechnet. Bewertungen sind Einschätzungen. Nur auf deinen Geräten.</p>
+ <div class="row"><button class="s" data-a="mabPrev">‹ Vormonat</button><b style="flex:1;text-align:center" id="mabMonat">${esc(ymName(r.m))}${r.laufend ? " (läuft)" : ""}</b><button class="s" data-a="mabNext"${r.m >= ym(today()) ? " disabled" : ""}>Nächster ›</button></div>
+-<div class="card" id="mabZahlen">${zeile("Einnahmen", z(r.cur.ein), z(r.prev.ein), z(r.avg.ein))}${zeile("Ausgaben", z(r.cur.aus), z(r.prev.aus), z(r.avg.aus))}${zeile("Ergebnis", z(r.cur.erg), z(r.prev.erg), z(r.avg.erg), r.cur.erg < 0)}
++<div class="card" id="mabZahlen">${zeile("Einnahmen", z(r.cur.ein), z(r.prev.ein), z(r.avg.ein))}${zeile("Ausgaben", z(r.cur.aus), z(r.prev.aus), z(r.avg.aus))}${zeile("Ergebnis", z(r.cur.erg), z(r.prev.erg), z(r.avg.erg), r.cur.erg > 0)}
+ <p class="mut">Davon laufende Kosten ${z(r.cur.fix)}, einmalige ${z(r.cur.var)} · Kontostand Monatsende (berechnet): ${z(r.standEnde)}</p></div>
+ <h2>Nach Kategorien</h2><div class="card" id="mabKat">${r.kat.length ? r.kat.map((x) => `<div class="row sp mabkat" style="flex-wrap:nowrap"><span>${x.art === "einnahme" ? "+" : "−"} ${esc(x.kat)}</span><b class="${x.art === "ausgabe" ? "neg" : ""}">${eur(x.betrag)}</b></div>`).join("") : '<p class="mut">Keine gebuchten Posten in diesem Monat.</p>'}</div>
+ ${typeof stripeMabHtml === "function" ? stripeMabHtml(r.m) : ""}

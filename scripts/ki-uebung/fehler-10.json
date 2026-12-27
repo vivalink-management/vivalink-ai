@@ -1,0 +1,9 @@
+{
+  "titel": "Monatsabschluss: Gewinn wird rot angezeigt, Verlust nicht",
+  "fehlerkennung": "mab.ansicht",
+  "komponente": "Finanzen, Ansicht Monatsabschluss",
+  "beschreibung": "In der Ansicht „Monatsabschluss“ ist der Betrag in der Zeile „Ergebnis“ rot hervorgehoben, wenn der Monat mit einem Gewinn endet. Endet der Monat mit einem Verlust, ist der Betrag nicht hervorgehoben. Einnahmen und Ausgaben sind wie vorgesehen nie rot. Übung (für die Entwicklung der Werkzeuge freigegeben).",
+  "erwartet": "Nur ein negatives Ergebnis (Verlust) ist rot hervorgehoben; Gewinn und ein Ergebnis von null nicht.",
+  "tatsaechlich": "Ein positives Ergebnis ist rot, ein negatives nicht.",
+  "abnahme": [{ "datei": "tests/monat-ansicht-260.spec.mjs", "titel": "Monatsabschluss: Verlust wird rot hervorgehoben, Gewinn und Ausgleich nicht" }]
+}

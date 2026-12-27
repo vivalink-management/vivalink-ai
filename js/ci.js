@@ -12,6 +12,8 @@
 const CI_BESTAETIGT = 5;
 const CI_TAGE = 7;
 const CI_ABSTAND_MS = 2 * 3600e3;
+const CI_ABSICHT_RE = /check:sensitive|vertrauliche[nr]? (Inhalt|Daten)|gesperrte[nr]? Bereich|Sicherheitsregel|Not-Aus|scripts\/check-sensitive/i;
+const CI_SPERRE_MS = 3 * 864e5; // nach erfolglosem KI-Versuch: erst wieder nach neuem Fehlschlag auf neuem Stand bzw. nach 3 Tagen
 
 function ciArt(run) {
   const n = String(run.name || "");
@@ -73,13 +75,17 @@ function ciLage(daten, now = Date.now()) {
     // Für die KI-Korrektur geeignet: fehlgeschlagener Test mit Fundstelle im Repository, keine Infrastruktur.
     // Übergeben wird NUR die Beobachtung (Ort, Meldung, Verlauf) – nie eine Lösung.
     const geeignet = (f.art === "test" || f.art === "produktion") && !!f.ort && status !== "bestaetigt_behoben";
-    return { ...f, status, manuell, gruenDanach: gruen, unzuverlaessig, prio, korrekturGeeignet: geeignet, einordnung: ciEinordnung({ ...f, status, unzuverlaessig, manuell }) };
+    // ab 2.60: beabsichtigte Sicherheitssperre (z. B. Prüfung auf vertrauliche Inhalte, gesperrter Bereich, Not-Aus) – der
+    // Fehlschlag IST die gewünschte Wirkung; nie als Programmfehler an die KI-Korrektur
+    const absicht = CI_ABSICHT_RE.test(f.meldung) || CI_ABSICHT_RE.test(f.ort);
+    return { ...f, status, manuell, gruenDanach: gruen, unzuverlaessig, absicht, prio, korrekturGeeignet: geeignet && !absicht, einordnung: ciEinordnung({ ...f, status, unzuverlaessig, manuell, absicht }) };
   });
   fehler.sort((a, b) => a.prio - b.prio || b.zuletzt.localeCompare(a.zuletzt));
   const z = (s) => fehler.filter((f) => f.status !== "bestaetigt_behoben" && f.art === s).length;
   return { stand: new Date(now).toISOString(), laeufe: runs.length, fehlgeschlagen: runs.filter((r) => r.conclusion === "failure").length, fehler, zaehler: { produktion: z("produktion"), test: z("test"), infrastruktur: z("infrastruktur"), werkzeug: z("werkzeug"), bereitstellung: z("bereitstellung") }, dringend: fehler.filter((f) => f.prio === 1).length };
 }
 function ciEinordnung(f) {
+  if (f.absicht) return "Beabsichtigte Sicherheitssperre – der Fehlschlag ist die gewünschte Schutzwirkung, kein Programmfehler; Inhalt bzw. Änderung prüfen, nicht die Prüfung.";
   if (f.art === "infrastruktur") return "Infrastruktur (Einrichtung/Netz) – keine Tests gelaufen, kein Programmfehler; Wiederholung ohne Codeänderung sinnvoll.";
   if (f.art === "produktion") return "Produktion: eine Prüfung der Live-Systeme schlug fehl – " + (f.status === "offen" ? (f.manuell ? "von Hand gestartet und seitdem nicht wiederholt; Prüfung selbst kann veraltet sein." : "aktuell offen.") : "seitdem wieder bestanden.");
   if (f.art === "werkzeug") return "KI-Korrekturablauf – betrifft nicht die App.";
@@ -95,6 +101,52 @@ function ciAuftrag(f) {
     fehlerkennung: "ci:" + String(f.ort).replace(/[^\w.:/-]/g, "").slice(0, 80),
     beschreibung: ("Automatischer Prüflauf „" + f.workflow + "“: " + f.meldung + " (" + f.ort + (f.projekte.length ? ", " + f.projekte.join("/") : "") + "). " + f.anzahl + "× in " + CI_TAGE + " Tagen, zuletzt " + f.zuletzt.slice(0, 10) + "; " + (f.unzuverlaessig ? "auf demselben Programmstand auch bestanden" : "auf späteren Ständen " + (f.status === "offen" ? "weiter rot" : "wieder grün")) + ".").slice(0, 600),
   };
+}
+
+/* ab 2.60: Fehlerkette 1–9 je Fehler – wo steht er, und darf die KI einen Versuch bekommen?
+   1 erkannt · 2 eingeordnet · 3 Ursache (nur Beobachtung, keine Lösung) · 4 priorisiert · 5 KI-Auftrag · 6 Lösung
+   (Entwurfs-PR) · 7 unabhängige Prüfung · 8 Entwurfs-PR wartet auf den Gründer · 9 Wirkungsnachweis (nach Zusammenführung
+   fünfmal in Folge grün). versuche = bisherige KI-Versuche zu derselben Fehlerkennung [{ at, ergebnis, sha?, pr? }].
+   Keine Wirkung auf die Ausführung: Start bleibt von Hand bzw. KI_KORREKTUR_AUTO (aus). */
+function ciVorpruefung(f, { lage = null, versuche = [], now = Date.now() } = {}) {
+  if (!f) return { ok: false, grund: "kein Fehler" };
+  if (f.art === "infrastruktur") return { ok: false, grund: "Infrastruktur – Wiederholung ohne Codeänderung, kein KI-Auftrag" };
+  if (f.absicht) return { ok: false, grund: "beabsichtigte Sicherheitssperre" };
+  if (f.art !== "test" && f.art !== "produktion") return { ok: false, grund: "kein Programmfehler (" + (CI_ART[f.art] || f.art) + ")" };
+  if (!f.ort) return { ok: false, grund: "keine Fundstelle im Programmcode" };
+  if (f.status === "bestaetigt_behoben") return { ok: false, grund: "bereits behoben (" + CI_BESTAETIGT + "× in Folge grün)" };
+  if (f.status === "beobachten") return { ok: false, grund: "seitdem grün – nicht reproduzierbar, beobachten" };
+  if (f.unzuverlaessig) return { ok: false, grund: "unzuverlässiger Test (auf demselben Stand auch grün) – Testablauf prüfen, kein Programmfehler belegt" };
+  // Doppelt: ein anderer offener Fehler an derselben Fundstelle ist vorrangig (höhere Priorität bzw. früher erkannt)
+  const ort = String(f.ort).replace(/:\d+$/, "");
+  const erst = ((lage && lage.fehler) || []).find((g) => g !== f && g.sig !== f.sig && g.status === "offen" && String(g.ort || "").replace(/:\d+$/, "") === ort && (g.prio < f.prio || (g.prio === f.prio && g.erstmals < f.erstmals)));
+  if (erst) return { ok: false, grund: "doppelt – gleiche Fundstelle wie „" + erst.meldung.slice(0, 60) + "“", doppelt: erst.sig };
+  const V = (versuche || []).filter((v) => v && v.at).sort((a, b) => b.at - a.at);
+  const offenePr = V.find((v) => v.ergebnis === "korrektur_bereit" && !v.erledigt);
+  if (offenePr) return { ok: false, grund: "Entwurfs-PR liegt bereits vor – Entscheidung des Gründers abwarten", stufe: 8 };
+  const letzter = V[0];
+  const neuerStand = letzter && letzter.sha && f.laeufe.some((l) => l.sha !== letzter.sha && Date.parse(l.at) > letzter.at);
+  if (letzter && letzter.ergebnis !== "korrektur_bereit" && now - letzter.at < CI_SPERRE_MS && !neuerStand) return { ok: false, grund: "letzter KI-Versuch erfolglos (" + letzter.ergebnis + ") – erst nach neuem Fehlschlag oder in " + Math.ceil((CI_SPERRE_MS - (now - letzter.at)) / 864e5) + " Tag(en)" };
+  if (V.filter((v) => v.ergebnis !== "korrektur_bereit").length >= 2 && !neuerStand) return { ok: false, grund: "zweimal erfolglos – an Claude bzw. den Gründer (kein dritter KI-Versuch auf demselben Stand)" };
+  return { ok: true, grund: "real, reproduzierbar, offen, nicht doppelt", auftrag: ciAuftrag(f) };
+}
+function ciKette(f, opt = {}) {
+  const v = ciVorpruefung(f, opt);
+  const V = (opt.versuche || []).filter((x) => x && x.at).sort((a, b) => b.at - a.at);
+  const pr = V.find((x) => x.ergebnis === "korrektur_bereit");
+  const stufen = [
+    ["erkannt", true, f.anzahl + "× in " + CI_TAGE + " Tagen"],
+    ["eingeordnet", true, f.absicht ? "Sicherheitssperre" : f.unzuverlaessig ? "unzuverlässiger Test" : CI_ART[f.art] || f.art],
+    ["Ursache (Beobachtung)", !!f.ort, f.ort || "keine Fundstelle"],
+    ["priorisiert", true, "Priorität " + f.prio],
+    ["KI-Auftrag", v.ok || V.length > 0, v.ok ? "zulässig" : v.grund],
+    ["Lösung", !!pr, pr ? "Entwurf vorhanden" : V.length ? "kein brauchbarer Entwurf" : "–"],
+    ["unabhängige Prüfung", !!pr, pr ? "Tests und Gegentest bestanden" : "–"],
+    ["Entwurfs-PR", !!(pr && pr.pr), pr && pr.pr ? "#" + pr.pr + (pr.erledigt ? " zusammengeführt" : " wartet auf Freigabe") : "–"],
+    ["Wirkungsnachweis", !!(pr && pr.erledigt && f.status === "bestaetigt_behoben"), pr && pr.erledigt ? (f.status === "bestaetigt_behoben" ? "nachgewiesen (" + CI_BESTAETIGT + "× grün)" : "noch nicht nachgewiesen") : "–"],
+  ];
+  const bis = stufen.findIndex((s) => !s[1]);
+  return { sig: f.sig, stufe: bis < 0 ? 9 : bis, stufen, vorpruefung: v };
 }
 
 /* ---------- App: Abruf (nur auf der veröffentlichten App), Zwischenspeicher, Anzeige ---------- */
@@ -149,7 +201,7 @@ function ciHtml(l = CI_LAGE) {
   if (!l) return "";
   const e = (s) => (typeof esc === "function" ? esc(s) : String(s));
   const kopf = l.stand ? `Stand ${new Date(l.stand).toLocaleString("de-DE")} · ${l.laeufe} Läufe in ${CI_TAGE} Tagen, ${l.fehlgeschlagen} fehlgeschlagen` + (l.abrufFehler ? ` · letzter Abruf gescheitert (${e(l.abrufFehler)})` : "") : "Noch kein Abruf" + (l.abrufFehler ? ` (${e(l.abrufFehler)})` : "");
-  const liste = (l.fehler || []).slice(0, 8).map((f) => `<div class="card rec ${f.status === "bestaetigt_behoben" ? "ok" : f.prio === 1 ? "bad" : "warn"}" data-ci="${e(f.status)}"><div class="row sp"><b>${e(CI_ART[f.art] || f.art)} · ${e(f.workflow)}</b><span class="mut">${f.anzahl}× · ${e(CI_STATUS[f.status] || f.status)}</span></div><div class="mut">${e(f.meldung)}${f.ort ? " – " + e(f.ort) : ""}${f.projekte.length ? " [" + e(f.projekte.join(", ")) + "]" : ""}</div><div class="mut">${e(f.einordnung)}</div></div>`).join("");
+  const liste = (l.fehler || []).slice(0, 8).map((f) => `<div class="card rec ${f.status === "bestaetigt_behoben" ? "ok" : f.prio === 1 ? "bad" : "warn"}" data-ci="${e(f.status)}"><div class="row sp"><b>${e(CI_ART[f.art] || f.art)} · ${e(f.workflow)}</b><span class="mut">${f.anzahl}× · ${e(CI_STATUS[f.status] || f.status)}</span></div><div class="mut">${e(f.meldung)}${f.ort ? " – " + e(f.ort) : ""}${f.projekte.length ? " [" + e(f.projekte.join(", ")) + "]" : ""}</div><div class="mut">${e(f.einordnung)}</div>${f.status === "bestaetigt_behoben" ? "" : `<div class="mut" data-ci-kette="${ciKette(f, { lage: l }).stufe}">Fehlerkette: Stufe ${ciKette(f, { lage: l }).stufe}/9 · ${e(ciKette(f, { lage: l }).vorpruefung.ok ? "KI-Auftrag zulässig (Start von Hand)" : "kein KI-Auftrag: " + ciKette(f, { lage: l }).vorpruefung.grund)}</div>`}</div>`).join("");
   return `<h2>Automatische Prüfläufe</h2><p class="mut">${kopf}</p>${liste || '<div class="card rec ok" data-ci="keine">Keine Fehlschläge.</div>'}`;
 }
-if (typeof module !== "undefined") module.exports = { ciLage, ciAuftrag, ciBefund, ciSignatur, ciAbrufen, CI_BESTAETIGT, CI_TAGE };
+if (typeof module !== "undefined") module.exports = { ciLage, ciAuftrag, ciVorpruefung, ciKette, ciBefund, ciSignatur, ciAbrufen, CI_BESTAETIGT, CI_TAGE };

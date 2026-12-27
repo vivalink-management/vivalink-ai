@@ -56,8 +56,11 @@ const ALLE = readdirSync(UEB)
 // Zurückgehaltene Prüffälle (fehler-7, fehler-8; aus echten, behobenen Fehlern, nie zum Einstellen verwendet) messen die
 // Übertragbarkeit: Die Grundauswahl deckt sie NICHT ab (Messung 22.12.2026: 0 von 2) – genau dafür gibt es das Verfahren
 // „gezielt“ (tests/ki-gezielt-257.spec.mjs). Die Grundauswahl wird absichtlich nicht an den Prüffällen nachgestellt.
-const EINGESTELLT = ["fehler-1", "fehler-2", "fehler-3", "fehler-4", "fehler-5", "fehler-6", "verbesserung-1"];
-const ZURUECKGEHALTEN = ["fehler-7", "fehler-8"];
+// ab 2.60: fehler-7 wurde zur Entwicklung der Verankerung (scripts/ki-verankerung.mjs) ausgewertet → gilt seitdem als
+// eingestellt; fehler-9/-10 sind Übungen (freigegeben zum Einstellen). Neue zurückgehaltene Prüffälle: fehler-11
+// (Hintergrund-Agent), fehler-12 (Wirkung und Ursache in verschiedenen Dateien), verbesserung-2 (kleine Verbesserung).
+const EINGESTELLT = ["fehler-1", "fehler-2", "fehler-3", "fehler-4", "fehler-5", "fehler-6", "fehler-7", "fehler-9", "fehler-10", "verbesserung-1"];
+const ZURUECKGEHALTEN = ["fehler-8", "fehler-11", "fehler-12", "verbesserung-2"];
 const UEBUNGEN = EINGESTELLT;
 test("2.57 Übungen: jede Übung ist entweder eingestellt oder zurückgehalten (keine ungeprüfte Übung)", () => {
   expect(ALLE).toEqual([...EINGESTELLT, ...ZURUECKGEHALTEN].sort());
@@ -92,11 +95,13 @@ test("2.56 Bisherige Auswahl bleibt unverändert: die Beschreibungsfenster komme
     const st = uebungsStoerung("fehler-2");
     const a = analysieren(d, st);
     const ohne = ausschnitte(d, a.kandidaten, { ...a.stoerung, titel: "", beschreibung: "", erwartet: "", tatsaechlich: "" }, a._karte);
-    // ohne Beschreibung: keine Zusatzfenster, gleiche Grundauswahl
-    expect(ohne.zusatz).toBe(0);
+    // ohne Beschreibung: keine Beschreibungsfenster, gleiche Grundauswahl. Ab 2.60 dürfen Funktionsfenster (passende
+    // Funktionsnamen, eigens gekennzeichnet) hinzukommen – nur im Zusatzbudget, nie anstelle der Grundauswahl.
+    const fnZeichen = ohne.teile.filter((t) => t.funktion).reduce((n, t) => n + t.text.length, 0);
+    expect(ohne.zusatz).toBe(fnZeichen);
     expect(ohne.teile.every((t) => !t.beschreibung)).toBe(true);
-    const grund = a.ausschnitte.teile.filter((t) => !t.beschreibung).map((t) => t.datei + ":" + t.von + "-" + t.bis);
-    expect(grund).toEqual(ohne.teile.map((t) => t.datei + ":" + t.von + "-" + t.bis));
+    const grund = a.ausschnitte.teile.filter((t) => !t.beschreibung && !t.funktion).map((t) => t.datei + ":" + t.von + "-" + t.bis);
+    expect(grund).toEqual(ohne.teile.filter((t) => !t.funktion).map((t) => t.datei + ":" + t.von + "-" + t.bis));
   } finally {
     rmSync(d, { recursive: true, force: true });
   }
