@@ -155,3 +155,81 @@ Unverändert und vorbereitet (Quellenkatalog, Kennzeichnung, Injektionsschutz). 
 - Keine neuen Rechte, Geheimnisse oder Kosten. Keine Änderungen an Rork, Supabase, der Kunden-App oder dem VL-Test-Symbol.
 - Der Messbericht und die Instagram-Wochenarbeit enthalten keine Adressen oder Kontakte (geprüft).
 - `KI_KORREKTUR_AUTO` ist aus. Not-Aus, `main-schutz` und Verschlüsselung sind unverändert.
+
+## Nachtrag 27.12.2026: Klärungen nach Rückfrage des Gründers (kein neuer Entwicklungsauftrag umgesetzt)
+
+### A. fehler-7: Widerspruch geklärt
+Die erste Fassung dieses Berichts war falsch. Gemessen ohne KI auf dem Stand vor 2.60 (`main` 7994a13) und bestätigt durch den echten Lauf 52105704662:
+- **Vor 2.60:** `js/insights.js` stand nur auf Platz 5 der Kandidaten. Kein Ausschnitt dieser Datei lag im Kontext, die Funktion `externalSuggestions` (Zeilen 55–79) also nicht. Die KI änderte deshalb `server/agent-auftrag.mjs`.
+- **Mit 2.60:** Die Zeilen 55–79 liegen im Kontext.
+- **Folge:** Fehlender Kontext war eine Hauptursache, die erfundenen Namen waren eine Folge davon. Ob die neue Auswahl reicht, zeigt erst ein KI-Lauf.
+
+### B. Vollständiger Testlauf
+- Der erste vollständige Lauf (2.385 bestanden, 9 Fehlschläge mit zwei Ursachen) lief **vor** den Korrekturen.
+- Danach liefen nur die betroffenen Dateien (56 Tests) sowie Layout und Studio (122 Tests).
+- Am 27.12. wurde der vollständige Lauf auf dem korrigierten Stand wiederholt. Das Ergebnis steht in `docs/ENTWICKLUNGSSTAND.md`.
+
+### C. Blindtests vorbereitet (ohne Lösungen)
+- **Aufgabentexte:** Die Aufgabentexte von fehler-9 bis fehler-12 beschreiben nur Symptome, verbesserung-2 nur Anforderung und Nutzen.
+- **Abnahmetests:** Sie werden getrennt übergeben und sind für die KI unsichtbar (`scripts/ki-korrektur-ablauf.mjs`, Zeile 37). Die zurückgehaltenen Fälle (fehler-11, fehler-12, verbesserung-2) wurden nie zum Einstellen der Werkzeuge verwendet.
+- **Reihenfolge:** Höchstens 2 Läufe je Tag im bestehenden kostenlosen Tageskontingent, Budget unverändert:
+  1. fehler-9, fehler-10;
+  2. fehler-11, fehler-12;
+  3. verbesserung-2, fehler-7.
+- **Voraussetzung:** Die Zusammenführung von PR #94, weil der Ablauf nur auf `main` läuft.
+- **Bewertung je Lauf.** Ein grüner Workflow allein gilt nicht als Nachweis. Festes Raster mit je Ja / Nein / nicht prüfbar:
+  1. richtige Datei;
+  2. richtige Ursache;
+  3. Regressionstest sinnvoll (scheitert ohne Korrektur fachlich);
+  4. Korrektur wirksam;
+  5. Korrektur minimal;
+  6. keine erfundenen Dateien oder Funktionen;
+  7. alle unabhängigen Prüfungen bestanden, einschließlich des verborgenen Abnahmetests;
+  8. gültiger Entwurfs-PR;
+  9. Nachweis über den verborgenen Abnahmetest statt nur über den eigenen Test der KI.
+
+### D. CPU-Risiko des Agenten (untersucht, nichts geändert)
+- **Grenze:** Workers Free erlaubt 10 ms CPU-Zeit je Cron-Aufruf. Gemessen wurde am 23.12. auf Agent 1.20.0 ein Median von 56 ms (90 % bei 111 ms, 99 % bei 144–186 ms).
+- **Bisher nicht umgesetzt:** Agent 1.21.0 enthielt **keine** der in `VORSCHLAG-2.58.md` vorgeschlagenen Senkungen.
+- **Lokale Messung** (Agent 1.21.0, künstliche Daten, Node.js, 288 Läufe im 15-Minuten-Takt):
+  - Reine Rechenzeit eines normalen Laufs ohne Datenbank: Median 0,6 ms, 90 % bei 1,9 ms.
+  - Erster Lauf des Tages mit Gesundheitsprüfung: bis 32 ms.
+  - Je normalem Lauf **45 Datenbankaufrufe**. Davon sind 16 Einzelabfragen nach einzelnen Schlüsseln (`job:*`, `*:letzter` …), die sich zu einer Abfrage zusammenfassen ließen.
+  - Das Agent-Paket ist 383 KiB groß (107 KiB gezippt). Das Laden kostet lokal 21–27 ms. Ob Cloudflare das der Cron-CPU-Zeit zurechnet, ist nicht belegt.
+- **Einschätzung:** Die eigentliche Logik ist nicht der Treiber. Wahrscheinlich sind es das Laden des Pakets bei Kaltstarts, die vielen Datenbankaufrufe und echte Datenmengen, die lokal fehlen. Das ist nicht nachgewiesen, denn ohne Cloudflare-Zugang ist nur lokal messbar.
+- **Folgen bei Überschreitung:** Es entstehen keine Kosten. Cloudflare kann einzelne Läufe abbrechen (`exceededCpu`). Bisher gab es keine Abbrüche.
+- **Kostenlose Optimierungen.** Jede davon erfordert eine Bereitstellung des Agenten und damit eine Freigabe:
+  1. Schlüssel-Lesezugriffe bündeln (`WHERE k IN (…)`): etwa 45 → 30 Aufrufe je Lauf, ohne Verhaltensänderung.
+  2. Frühes Ende, wenn nichts fällig ist: Management-Kreislauf und Lagebild nur bei einer Änderung (Änderungszähler), sonst nur Sperre, Einstellungen, Kontingent und Selbstprüfung. Das sind etwa 10 Aufrufe.
+  3. Selten genutzte, große Teile (Vorbericht, Lagebild, Messauswertung) erst bei Bedarf laden (`import()`). Das verkleinert die Startarbeit, die Wirkung ist aber unsicher.
+  4. Takt von 15 auf 30 Minuten senken. Das halbiert Aufrufe, Datenbanklast und Gesamt-CPU, senkt aber nicht die CPU je Lauf. Diese Abwägung liegt beim Gründer, weil E-Mail und Fristen langsamer reagieren.
+- **Empfehlung:** Zuerst Maßnahme 1 und 2 mit einem Test, der die Zahl der Datenbankaufrufe je Lauf begrenzt. Danach misst der Gründer im Cloudflare-Dashboard nach (Metrics: CPU-Zeit, „exceededCpu“).
+
+### E. Instagram: gemeinsames Konto „vivalink.meetups“ (Planungsgrundlage, keine Änderung an Konten)
+- Künftig ist ein gemeinsames Konto für mehrere Städte (Städtenamen nicht im öffentlichen Repository) vorgesehen.
+- Folgen für die Planung:
+  - Jeder Beitrag braucht eine Stadtangabe, oder er wird ausdrücklich als „alle Städte“ gekennzeichnet.
+  - Der Wochenplan verteilt Termine fair über die Städte.
+  - Wiederholungen werden je Stadt und über alle Städte geprüft.
+  - Ergebnisse werden je Stadt getrennt ausgewertet, wenn Daten vorliegen.
+- Umgesetzt ist nichts. Keine Konten, Verbindungen, Profile oder Veröffentlichungen wurden geändert.
+
+### F. Nächste Phase: Geschäftsarbeit vorrangig (nur Bestandsaufnahme, nichts umgesetzt)
+- **Ziel:** Anhand echter Daten erkennen, welche Meetups in welcher Stadt, für welche Altersgruppe, zu welchem Thema und zu welcher Zeit sinnvoll sind. Dazu gehören:
+  - Nachfrage;
+  - Meetup-Planung;
+  - Zahlungsbereitschaft;
+  - Wiederbuchungsquote;
+  - Absagerisiken;
+  - Werbeeffizienz.
+- **Datenlage heute:**
+  - Die geprüften Kennzahlen (`js/kpi.js`) liefern nur **Gesamtwerte**: Anmeldungen, Auslastung, Absagen, Wiederkaufrate, wiederkehrende Kunden, Zahlungen und Erstattungen.
+  - Es gibt **keine** Aufschlüsselung nach Stadt, Altersgruppe, Thema oder Wochentag und Uhrzeit.
+  - Eine Werbeeffizienz ist nicht berechenbar. Es gibt keine Werbeausgaben und keine Zuordnung von Anmeldungen zu Beiträgen.
+- **Was dafür nötig wäre:**
+  - zusammengefasste, anonyme Kennzahlen je Stadt, Altersgruppe, Thema und Zeitfenster;
+  - Mindestgruppengrößen, damit keine Rückschlüsse auf Einzelpersonen möglich sind.
+  - Das erfordert eine Erweiterung der Kennzahl-Abfrage in Supabase und damit eine **gesonderte Freigabe** des Gründers.
+- **Feste Regeln:**
+  - Historische kostenlose Forms-Anmeldungen zählen weder als Registrierungen noch als potenzielle Kunden. Sie dürfen höchstens getrennt und gekennzeichnet als „historische Nachfrage“ dienen, und nur, wenn der Gründer das freigibt.
+  - Fehlende Werte bleiben „Daten unzureichend“ und werden nie geschätzt oder erfunden.
