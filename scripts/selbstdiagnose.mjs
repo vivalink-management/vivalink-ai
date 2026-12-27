@@ -29,7 +29,7 @@ export function ciModul() {
   vm.runInNewContext(read("js/ci.js").toString("utf8"), ctx);
   return ctx.module.exports;
 }
-const { ciAuftrag } = ciModul();
+const { ciAuftrag, ciVorpruefung } = ciModul();
 export async function ciLageLaden({ fetchFn = fetch, repo = process.env.GITHUB_REPOSITORY, tok = process.env.GITHUB_TOKEN } = {}) {
   if (!repo) return null;
   const m = ciModul();
@@ -129,7 +129,9 @@ export async function diagnose(deps = {}) {
   const ciVerlauf = [];
   for (const f of (lage && lage.fehler) || []) {
     if (f.status === "bestaetigt_behoben" || f.prio > 2) continue;
-    const k = ciAuftrag(f);
+    // ab 2.60: Vorprüfung der Fehlerkette – nur reale, reproduzierbare, offene, nicht doppelte Fehler werden Kandidat
+    const vp = ciVorpruefung(f, { lage, now });
+    const k = vp.ok ? ciAuftrag(f) : null;
     // Zusammenführen statt doppelt melden: im letzten Testlauf noch offen → Verlauf an die bestehende Störung anhängen
     const offen = f.workflow === "Tests" && f.status === "offen" && B.find((b) => b.key === "live:ci_failed");
     if (offen) {
@@ -137,8 +139,8 @@ export async function diagnose(deps = {}) {
       ciVerlauf.push({ sig: f.sig, art: f.art, status: f.status, anzahl: f.anzahl, prio: f.prio, unzuverlaessig: f.unzuverlaessig, kandidat: k, zusammengefuehrt: "live:ci_failed" });
       continue;
     }
-    add("hinweis:ci_verlauf:" + (f.ort || f.sig).replace(/[^\w.:/-]/g, "").slice(0, 80), 1, f.workflow + ": " + f.anzahl + "× in 7 Tagen – " + (f.status === "offen" ? "offen" : "seitdem grün, beobachten"), f.einordnung + " " + f.meldung + (f.ort ? " (" + f.ort + ")" : "") + (k ? " – Korrektur-Kandidat; nicht automatisch übergeben (KI_KORREKTUR_AUTO aus)." : ""), { url: (f.laeufe[0] || {}).url });
-    ciVerlauf.push({ sig: f.sig, art: f.art, status: f.status, anzahl: f.anzahl, prio: f.prio, unzuverlaessig: f.unzuverlaessig, kandidat: k });
+    add("hinweis:ci_verlauf:" + (f.ort || f.sig).replace(/[^\w.:/-]/g, "").slice(0, 80), 1, f.workflow + ": " + f.anzahl + "× in 7 Tagen – " + (f.status === "offen" ? "offen" : "seitdem grün, beobachten"), f.einordnung + " " + f.meldung + (f.ort ? " (" + f.ort + ")" : "") + (k ? " – Korrektur-Kandidat; nicht automatisch übergeben (KI_KORREKTUR_AUTO aus)." : " – kein KI-Auftrag: " + vp.grund + "."), { url: (f.laeufe[0] || {}).url });
+    ciVerlauf.push({ sig: f.sig, art: f.art, status: f.status, anzahl: f.anzahl, prio: f.prio, unzuverlaessig: f.unzuverlaessig, kandidat: k, vorpruefung: vp.grund });
   }
   const sev = B.reduce((m, b) => Math.max(m, b.sev), 0);
   return { ciVerlauf, at: new Date(now).toISOString(), version: liveVersion, ok: sev < 2, sev, befunde: B };
