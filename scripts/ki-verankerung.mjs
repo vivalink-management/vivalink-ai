@@ -23,7 +23,7 @@ export function namensTeile(name) {
 }
 // zwei Teile passen, wenn sie gleich sind oder einen gemeinsamen Anfang von mindestens 5 Zeichen haben
 // (suggestion/suggestions, extern/external) – keine Übersetzung, kein Fachwörterbuch
-function teilPasst(a, b) {
+export function teilPasst(a, b) {
   if (a === b) return true;
   const n = Math.min(a.length, b.length);
   if (n < 5) return false;

@@ -1,0 +1,13 @@
+diff --git a/js/ci.js b/js/ci.js
+index 843328b..2643870 100644
+--- a/js/ci.js
++++ b/js/ci.js
+@@ -136,7 +136,7 @@ const CI_STATUS = { offen: "offen", beobachten: "seitdem grün – beobachten",
+ /* Befund für die Startseite: nur, was wirklich Aufmerksamkeit braucht (Produktion offen oder wiederkehrender Test) */
+ function ciBefund(l = CI_LAGE) {
+   if (!l || !Array.isArray(l.fehler)) return null;
+-  const w = l.fehler.filter((f) => f.status !== "bestaetigt_behoben" && f.prio <= 2);
++  const w = l.fehler.filter((f) => f.status !== "bestaetigt_behoben" && f.prio < 2);
+   if (!w.length) return null;
+   const top = w[0];
+   return {

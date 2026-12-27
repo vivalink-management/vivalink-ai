@@ -14,7 +14,7 @@
    Aufruf (nur lesend, ändert nichts):
      node scripts/ki-analyse.mjs <stoerung.json>       Analyse ausgeben (was an die KI ginge, ohne KI-Aufruf)
 */
-import { aehnlicheFunktionen, aehnlicheDateien, funktionsVerzeichnis } from "./ki-verankerung.mjs";
+import { aehnlicheFunktionen, aehnlicheDateien, funktionsVerzeichnis, namensTeile, teilPasst } from "./ki-verankerung.mjs";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { FORMAT_TEXT, FORMAT_ERINNERUNG, FORMAT_ANALYSE, FORMAT_GEZIELT, ENDE_ZEILE, formatFuer, antwortZerlegen, aenderungenZuDiff, herkunftPruefen } from "./ki-antwort.mjs";
@@ -40,6 +40,7 @@ export const KONTEXT = Object.freeze({
   beschreibungMaxFenster: 4, // je Datei höchstens 3 nicht überlappende Fenster; insgesamt die 4 besten
   beschreibungFensterZeichen: 1800, // ein Fenster wird um seine Mitte auf diese Länge gekürzt
   beschreibungMinPunkte: 6, // Summe der Seltenheit (IDF) verschiedener Beschreibungswörter im Fenster (oder ein zitierter Meldungstext)
+  funktionFensterZeichen: 1500, // ab 2.60: Funktionen mit passendem Namen (passendeFunktionen) – Anfang der Funktion, im Zusatzbudget
   beschreibungZeichen: 4500, // eigenes Zusatzbudget (≈ 1.300 Token, ≈ 75 Neurons je Aufruf; kleinster gemessener Wert mit 7 von 7 Übungen abgedeckt); die bisherige Auswahl bleibt unverändert
   // Muster eines vorhandenen Tests (Aufbau, Hilfsfunktionen), damit ein Regressionstest im Stil des Projekts entsteht
   // ab 2.57 (Verfahren „gezielt“): Dateiübersicht für Schritt 1 und Fundstellen zu den Suchbegriffen des Modells für
@@ -231,6 +232,21 @@ export function kandidaten(st, karte, { ursachenText = "" } = {}) {
     const eintrag = i >= 0 ? ursachenText.slice(Math.max(0, ursachenText.lastIndexOf("{", i)), ursachenText.indexOf("}", i) + 1) : "";
     for (const f of karte.dateien) if (eintrag.includes(f)) add(f, 3, "im Ursachenkatalog zu dieser Störung genannt");
   }
+  // ab 2.60: zitierte Texte („…“) aus der Beschreibung im gesamten freigegebenen Code suchen (Repository-Suche vor der
+  // Korrektur). Befund Übung fehler-9: der wörtlich zitierte Meldungstext stand in einer Datei, die keine Kandidatin war.
+  // Nur seltene Fundstellen zählen (höchstens 3 Dateien); ohne wörtlichen Treffer Teilfolgen aus 4 Wörtern.
+  for (const z of zitate(st)) {
+    const finde = (t) => karte.dateien.filter((f) => karte.inhalt[f].toLowerCase().includes(t));
+    let F = finde(z);
+    if (!F.length) {
+      const W = z.split(" ");
+      for (let i = 0; i + 4 <= W.length && !F.length; i++) {
+        const t = W.slice(i, i + 4).join(" ");
+        if (t.replace(/[^a-zäöüß]/g, "").length >= 15) F = finde(t);
+      }
+    }
+    if (F.length >= 1 && F.length <= 3) for (const f of F) add(f, 6, "zitierter Text „" + z.slice(0, 40) + "“ steht hier");
+  }
   // Nachbarn der stärksten Datei (wer sie nutzt / was sie nutzt) mit geringem Gewicht
   const top = Object.values(P).sort((a, b) => b.punkte - a.punkte)[0];
   if (top) {
@@ -240,6 +256,44 @@ export function kandidaten(st, karte, { ursachenText = "" } = {}) {
   return Object.values(P)
     .sort((a, b) => b.punkte - a.punkte || a.datei.localeCompare(b.datei))
     .slice(0, KONTEXT.maxDateien);
+}
+
+/* ab 2.60: zitierte Texte aus Titel, Beschreibung, Soll/Ist (in „…“ oder "…"), klein geschrieben, ohne Platzhalter */
+export function zitate(st) {
+  const txt = [st.titel, st.beschreibung, st.erwartet, st.tatsaechlich].join(" ");
+  const Z = new Set();
+  for (const m of txt.matchAll(/„([^“”]{12,120})[“”]|"([^"]{12,120})"/g)) {
+    const t = String(m[1] || m[2]).toLowerCase().replace(/\s+/g, " ").replace(/[ .…]+$/, "").trim();
+    // nur Wortfolgen (mindestens zwei Wörter) – einzelne Kennzeichen wie „[Empfehlung]“ sind kein Meldungstext
+    if (t.length >= 12 && !/[<>]/.test(t) && t.split(" ").filter((w) => /[a-zäöüß]{2}/.test(w)).length >= 2) Z.add(t);
+  }
+  return [...Z].slice(0, 6);
+}
+/* ab 2.60: Funktionen der Kandidatendateien, deren Namensteile zu Begriffen der Störung passen (Seltenheit unter allen
+   Funktionsnamen) – Befund Übung fehler-7: die betroffene Funktion lag in einer Kandidatendatei, deren Ausschnitte das
+   Zeichenbudget nicht mehr erreichten (Ausschnitt leer). Höchstens 2 Funktionen, im Zusatzbudget. */
+export function passendeFunktionen(st, kand, karte, anzahl = 2) {
+  const T = [...new Set([...begriffe(st).slice(1), ...beschreibungsBegriffe(st).woerter].map((t) => t.toLowerCase().replace(/[^a-z0-9]/g, "")).filter((t) => t.length >= 5))];
+  const namen = Object.keys(karte.ort);
+  const teile = new Map(namen.map((n) => [n, namensTeile(n)]));
+  const df = {};
+  for (const t of T) df[t] = namen.filter((n) => teile.get(n).some((q) => teilPasst(t, q))).length;
+  const out = [];
+  for (const k of kand) {
+    for (const d of karte.definiert[k.datei] || []) {
+      const Q = teile.get(d.name) || [];
+      const hit = T.filter((t) => df[t] && Q.some((q) => teilPasst(t, q)));
+      if (!hit.length) continue;
+      // je Namensteil nur einmal gezählt (der seltenste passende Begriff) – „extern“ und „externer“ sind ein Treffer
+      const p = Q.reduce((n, q) => {
+        const w = hit.filter((t) => teilPasst(t, q)).map((t) => Math.log2((namen.length + 1) / df[t]));
+        return n + (w.length ? Math.max(...w) : 0);
+      }, 0);
+      out.push({ datei: k.datei, name: d.name, zeile: d.zeile, punkte: Math.round(p * 10) / 10, begriffe: hit });
+    }
+  }
+  out.sort((a, b) => b.punkte - a.punkte || a.zeile - b.zeile);
+  return out.filter((x) => x.punkte >= 9).slice(0, anzahl);
 }
 
 /* ---------- ab 2.56: Fundstellen aus der Beschreibung ----------
@@ -340,6 +394,24 @@ export function ausschnitte(root, kand, st, karte = null) {
   // zitierter Meldungstext zuerst, dann die Summe der Seltenheit
   W.sort((x, y) => y.folge - x.folge || y.punkte - x.punkte);
   const fenster = W.slice(0, KONTEXT.beschreibungMaxFenster);
+  // ab 2.60: passende Funktionen (Namensteile) vor den Beschreibungsfenstern – ganze Funktion, um die Mitte gekürzt
+  if (karte) {
+    const fn = [];
+    for (const p of passendeFunktionen(st, kand, karte)) {
+      const z = karte.inhalt[p.datei].split("\n");
+      const a = p.zeile - 1;
+      let e = Math.min(z.length - 1, a + KONTEXT.maxFunktion);
+      const einr = (z[a].match(/^\s*/) || [""])[0];
+      for (let j = a + 1; j < Math.min(z.length, a + KONTEXT.maxFunktion); j++) if (z[j].startsWith(einr + "}") || z[j].startsWith(einr + ");")) {
+        e = j;
+        break;
+      }
+      while (z.slice(a, e + 1).join("\n").length > KONTEXT.funktionFensterZeichen && e > a) e--;
+      fn.push({ datei: p.datei, von: a, bis: e, mitte: a, punkte: p.punkte, folge: 0, funktion: p.name, text: z.slice(a, e + 1).join("\n") });
+    }
+    // bestes Beschreibungsfenster bleibt vorn (zitierter Meldungstext bzw. höchste Seltenheit), dann die Funktionen
+    fenster.splice(Math.min(1, fenster.length), 0, ...fn);
+  }
   const erst = ausschnitteGrund(root, kand, st, karte, KONTEXT.maxZeichen);
   const { zeichen } = erst;
   let { geschwaerzt } = erst;
@@ -351,7 +423,8 @@ export function ausschnitte(root, kand, st, karte = null) {
     geschwaerzt += r.geschwaerzt;
     if (extra + r.text.length > KONTEXT.beschreibungZeichen) continue;
     extra += r.text.length;
-    out.push({ datei: w.datei, von: w.von + 1, bis: w.bis + 1, text: r.text, beschreibung: w.punkte });
+    // ab 2.60: Funktionsfenster eigens gekennzeichnet (funktion), Beschreibungsfenster wie bisher (beschreibung)
+    out.push(w.funktion ? { datei: w.datei, von: w.von + 1, bis: w.bis + 1, text: r.text, funktion: w.funktion } : { datei: w.datei, von: w.von + 1, bis: w.bis + 1, text: r.text, beschreibung: w.punkte });
   }
   // zeichen = bisherige Auswahl (Grenze KONTEXT.maxZeichen, unverändert); zusatz = Beschreibungsfenster (Grenze beschreibungZeichen)
   return { teile: out, zeichen, zusatz: extra, geschwaerzt };
@@ -668,8 +741,8 @@ export function nachfordern(root, { suche = [], funktion = "", funktionen = [], 
 /* Ausschnitte für Schritt 2: Grundauswahl unverändert; Fundstellen der Nachforderung zuerst im Zusatzbudget, danach die
    Beschreibungsfenster, soweit noch Platz ist. Summe des Zusatzes ≤ beschreibungZeichen (wie bisher). */
 export function ausschnitteMitNachforderung(aus, nach) {
-  const grund = aus.teile.filter((t) => t.beschreibung == null);
-  const fenster = aus.teile.filter((t) => t.beschreibung != null);
+  const grund = aus.teile.filter((t) => t.beschreibung == null && t.funktion == null);
+  const fenster = aus.teile.filter((t) => t.beschreibung != null || t.funktion != null);
   const out = [...grund];
   let extra = 0;
   for (const t of [...nach.teile, ...fenster]) {

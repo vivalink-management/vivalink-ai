@@ -21,12 +21,17 @@ export function uebungsMerkmale(dir = join(HIER, "ki-uebung")) {
   const M = new Set();
   if (!existsSync(dir)) return M;
   for (const f of readdirSync(dir).filter((x) => x.endsWith(".patch"))) {
-    for (const z of readFileSync(join(dir, f), "utf8").split("\n")) {
+    // ab 2.60: Zeichenketten, die in der alten UND der neuen Fassung derselben Datei vorkommen (z. B. „test“ als
+    // unveränderter Vergleichswert in einer geänderten Zeile), sind Kontext und kein Merkmal der Lösung
+    const P = readFileSync(join(dir, f), "utf8").split("\n");
+    const lit = (c) => new Set(P.filter((z) => z.startsWith(c) && !z.startsWith(c + c)).flatMap((z) => [...z.matchAll(/(["'`])([^"'`]{3,40})\1/g)].map((m) => m[2].trim())));
+    const beide = ((a, b) => new Set([...a].filter((x) => b.has(x))))(lit("-"), lit("+"));
+    for (const z of P) {
       const h = /^@@[^@]*@@\s*(?:.*?\bfunction\s+)?([A-Za-z_$][\w$]{3,})/.exec(z);
       if (h) M.add(h[1]);
       if (!/^[+-](?![+-])/.test(z)) continue;
       for (const m of z.matchAll(/[A-Za-z_$][\w$]{4,}/g)) if (/[a-z][A-Z]|_|\$|^[a-z]+[A-Z]/.test(m[0]) || /^[A-Z]{3,}$/.test(m[0])) M.add(m[0]);
-      for (const m of z.matchAll(/(["'`])([^"'`]{3,40})\1/g)) if (/[A-Za-zÄÖÜäöü]{3}/.test(m[2])) M.add(m[2].trim());
+      for (const m of z.matchAll(/(["'`])([^"'`]{3,40})\1/g)) if (/[A-Za-zÄÖÜäöü]{3}/.test(m[2]) && !beide.has(m[2].trim())) M.add(m[2].trim());
     }
   }
   return M;
