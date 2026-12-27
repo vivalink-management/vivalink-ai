@@ -34,6 +34,7 @@
 import { readFileSync, writeFileSync, appendFileSync, mkdtempSync, rmSync, existsSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { befundeZuAblehnung, testBezeichnerPruefen } from "./ki-verankerung.mjs";
 import { analysieren, kiAnfrage, kiAnalyseAnfrage, kiAnalyseLesen, kiAntwortLesen, kiGezieltAnfrage, kiGezieltLesen, nachfordern, ausschnitteMitNachforderung, dateiUebersicht, risikoBewerten, schwaerzen } from "./ki-analyse.mjs";
 import { diagnose, diagnoseText, neueTestTitel, protokollSicher, VERFAHREN } from "./ki-antwort.mjs";
 import { anwendenIn, vorschlagEinspielen, sh, abnahmeGueltig, vorschlagLesen } from "./ki-korrektur.mjs";
@@ -260,7 +261,7 @@ export async function vorschlagen({ root, stoerung = null, zustand = null, test,
     // nur die Begriffe – die Fundstellen werden in jedem Schritt aus demselben Stand neu bestimmt.
     if (verf === "gezielt" && !Z.analyseKi) {
       Z.kiAufrufe++;
-      const k0 = await ki(kiGezieltAnfrage(a.stoerung, a.kandidaten, a.ausschnitte, dateiUebersicht(root, a._karte)));
+      const k0 = await ki(kiGezieltAnfrage(a.stoerung, a.kandidaten, a.ausschnitte, dateiUebersicht(root, a._karte), a._karte));
       if (k0 && k0.neurons) Z.neurons += k0.neurons;
       if (!k0 || !k0.ok) {
         Z.diagnose.push(diagnose({ text: "", ki: k0 || {}, versuch: 0 }));
@@ -271,7 +272,8 @@ export async function vorschlagen({ root, stoerung = null, zustand = null, test,
       Z.diagnose.push({ ...diagnose({ text: k0.text, zerlegung: an.zerlegung, ki: k0, versuch: 0, auszugErlaubt: Z.auszugErlaubt, schwaerzen }), stufe: "analyse", validierung: an.ok ? "gültig" : "abgelehnt", fehler: an.ok ? [] : an.fehler });
       if (an.ok) {
         const nf = nachfordern(root, an, { karte: a._karte });
-        Z.analyseKi = { ok: true, verfahren: "gezielt", datei: an.datei, funktion: an.funktion, suche: an.suche, ursache: kurz(an.ursache, 300), nachgefordert: nf.teile.map((t) => ({ datei: t.datei, von: t.von, bis: t.bis, grund: t.nachgefordert })), nutzer: nf.nutzer, zeichen: nf.zeichen };
+        Z.analyseKi = { ok: true, verfahren: "gezielt", datei: an.datei, funktion: an.funktion, funktionen: an.funktionen || [], suche: an.suche, ursache: kurz(an.ursache, 300), nachgefordert: nf.teile.map((t) => ({ datei: t.datei, von: t.von, bis: t.bis, grund: t.nachgefordert })), nutzer: nf.nutzer, zeichen: nf.zeichen };
+        if (an.befunde && an.befunde.length) Z.befunde = [...(Z.befunde || []), ...an.befunde].slice(-6);
       } else Z.analyseKi = { ok: false, verfahren: "gezielt", fehler: an.fehler };
       continue;
     }
@@ -283,7 +285,7 @@ export async function vorschlagen({ root, stoerung = null, zustand = null, test,
     }
     const fokus = verf === "zweistufig" && Z.analyseKi && Z.analyseKi.ok ? Z.analyseKi.fokus : null;
     // ab 2.54: allgemeines Erfahrungswissen aus früheren Läufen (nie Lösungen einzelner Übungen; scripts/ki-erfahrung.mjs)
-    const nachricht = kiAnfrage(a.stoerung, a.kandidaten, ausK, a.tests, Z.vorher, a.muster, { verfahren: verf === "gezielt" ? "bloecke" : verf, fokus, erfahrung: erfahrungLaden().regeln, regeln: a.testRegeln });
+    const nachricht = kiAnfrage(a.stoerung, a.kandidaten, ausK, a.tests, Z.vorher, a.muster, { verfahren: verf === "gezielt" ? "bloecke" : verf, fokus, erfahrung: erfahrungLaden().regeln, regeln: a.testRegeln, befunde: Z.befunde || [] });
     // letzte Prüfung direkt vor dem Senden: darf nichts Vertrauliches mehr enthalten (alles ist bereits geschwärzt)
     const rest = nachricht.reduce((n, m) => n + schwaerzen(m.content).geschwaerzt, 0);
     if (rest) {
@@ -307,6 +309,12 @@ export async function vorschlagen({ root, stoerung = null, zustand = null, test,
       const dgA = /Dateiname/.test(ant.fehler.join(" ")) ? diagnoseFuer(["Umfang und Inhalt geprüft", false, "Dateiname"]) : ant.klasse === "format" || ant.klasse === "abgeschnitten" ? { kategorie: "antwortformat", hinweis: null } : { kategorie: null, hinweis: null };
       Z.versuche[Z.versuche.length - 1].kategorie = dgA.kategorie || ant.klasse;
       Z.vorher = { klasse: ant.klasse, kategorie: dgA.kategorie, hinweis: dgA.hinweis, grund: ant.fehler.slice(0, 4).join("; "), ausgabe: "" };
+      // ab 2.60: Repository-Suche zu abgelehnten Angaben (wo steht der Suchtext wirklich, welche Datei gibt es)
+      const bA = ant.klasse === "kontext" ? befundeZuAblehnung(a._karte, (ant.zerlegung && ant.zerlegung.aenderungen) || [], ant.fehler) : [];
+      if (bA.length) {
+        Z.befunde = [...(Z.befunde || []), ...bA].slice(-6);
+        Z.versuche[Z.versuche.length - 1].befunde = bA.map((b) => b.slice(0, 300));
+      }
       continue;
     }
     if (ant.wahrscheinlichkeit < grenzen.mindestWahrscheinlichkeit) {
@@ -327,6 +335,13 @@ export async function vorschlagen({ root, stoerung = null, zustand = null, test,
     }
     // ab 2.54: neue Tests statisch prüfen, bevor ein Testauftrag Zeit kostet (führt nichts aus)
     const tp = testDateienPruefen(root, ant.diff);
+    // ab 2.60: Aufrufe nicht vorhandener Funktionen in neuen Tests (mit ähnlichen vorhandenen Namen als Befund)
+    const tb = testBezeichnerPruefen(a._karte, ant.diff);
+    if (!tb.ok) {
+      tp.ok = false;
+      tp.fehler = [...tp.fehler, ...tb.fehler];
+      Z.befunde = [...(Z.befunde || []), ...tb.fehler.map((f) => f.text)].slice(-6);
+    }
     if (!tp.ok) {
       const kat = tp.fehler[0].kategorie;
       const dg = diagnoseFuer(["Neue Tests geprüft", false, tp.fehler.map((f) => f.text).join("; ")]);

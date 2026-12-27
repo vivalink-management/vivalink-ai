@@ -14,6 +14,7 @@
    Aufruf (nur lesend, ändert nichts):
      node scripts/ki-analyse.mjs <stoerung.json>       Analyse ausgeben (was an die KI ginge, ohne KI-Aufruf)
 */
+import { aehnlicheFunktionen, aehnlicheDateien, funktionsVerzeichnis } from "./ki-verankerung.mjs";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { FORMAT_TEXT, FORMAT_ERINNERUNG, FORMAT_ANALYSE, FORMAT_GEZIELT, ENDE_ZEILE, formatFuer, antwortZerlegen, aenderungenZuDiff, herkunftPruefen } from "./ki-antwort.mjs";
@@ -537,7 +538,7 @@ export function dateiUebersicht(root, karte = null) {
   }
   return Z.join("\n");
 }
-export function kiGezieltAnfrage(st, kand, aus, uebersicht) {
+export function kiGezieltAnfrage(st, kand, aus, uebersicht, karte = null) {
   const verb = st && st.art === "verbesserung";
   const sys =
     "Du bist der Wartungsentwickler der Vivalink Management AI (statische PWA, globale Funktionen). Schritt 1 von 2: " +
@@ -553,6 +554,8 @@ export function kiGezieltAnfrage(st, kand, aus, uebersicht) {
     uebersicht +
     "\nDATEN>>>\n\nVorauswahl: " +
     kand.map((k) => k.datei).join(", ") +
+    // ab 2.60: vorhandene Funktionen der Vorauswahl (Name@Zeile, kein Code) – Namen wählen statt erfinden
+    (karte ? "\n\nVorhandene Funktionen dieser Dateien (Name@Zeile; nur diese Namen gibt es dort):\n<<<DATEN\n" + schwaerzen(funktionsVerzeichnis(karte, kand.map((k) => k.datei))).text + "\nDATEN>>>" : "") +
     "\n\nCodeausschnitte der Vorauswahl:\n<<<DATEN\n" +
     teile.join("\n\n") +
     "\nDATEN>>>\n\nAntworte jetzt im Format. Letzte Zeile: " +
@@ -571,17 +574,28 @@ export function kiGezieltLesen(text, { root, karte = null }) {
   const F = [];
   if (!m.ursache) F.push("URSACHE fehlt");
   const datei = m.datei && K.inhalt[m.datei] != null ? m.datei : "";
-  if (m.datei && !datei) F.push("DATEI nicht im freigegebenen Programmcode");
+  // ab 2.60: nicht vorhandene Datei INNERHALB der freigegebenen Ordner → Befund statt Abbruch (Pfade außerhalb bleiben abgelehnt)
+  const erfunden = m.datei && !datei && /^(js|server)\/[\w.-]+$/.test(m.datei) && !m.datei.includes("..");
+  if (m.datei && !datei && !erfunden) F.push("DATEI nicht im freigegebenen Programmcode");
   const funktion = /^[A-Za-z_$][\w$]{2,60}$/.test(m.funktion || "") && K.ort[m.funktion] ? m.funktion : "";
+  // ab 2.60: genannte, aber nicht vorhandene Funktion → die ähnlichsten vorhandenen (Namensteile, Seltenheit) werden
+  // nachgefordert und als Befund gemeldet; vorher wurde die Angabe stillschweigend verworfen
+  const aehnlich = m.funktion && !funktion ? aehnlicheFunktionen(K, m.funktion, { anzahl: 3 }) : [];
   const suche = m.suche || [];
-  if (!suche.length && !funktion) F.push("SUCHE fehlt (oder keine vorhandene FUNKTION)");
+  if (!suche.length && !funktion && !aehnlich.length) F.push("SUCHE fehlt (oder keine vorhandene FUNKTION)");
   if (F.length) return { ok: false, klasse: z.abgeschnitten ? "abgeschnitten" : "format", fehler: F, zerlegung: z };
-  return { ok: true, ursache: m.ursache, wahrscheinlichkeit: m.wahrscheinlichkeit, datei, funktion, suche, zerlegung: z };
+  const befunde = [];
+  if (erfunden) {
+    const ae = aehnlicheDateien(K, m.datei);
+    befunde.push("Die in Schritt 1 genannte Datei " + String(m.datei).slice(0, 80) + " gibt es nicht." + (ae.length ? " Vorhandene ähnliche Dateien: " + ae.join(", ") + "." : ""));
+  }
+  if (aehnlich.length) befunde.push("Die in Schritt 1 genannte Funktion „" + String(m.funktion).slice(0, 80) + "“ gibt es nicht. Vorhandene ähnliche Funktionen: " + aehnlich.map((x) => x.name + " (" + x.datei + ", Zeile " + x.zeile + ")").join(", ") + ".");
+  return { ok: true, ursache: m.ursache, wahrscheinlichkeit: m.wahrscheinlichkeit, datei, funktion, funktionen: aehnlich.slice(0, 2).map((x) => x.name), suche, befunde, zerlegung: z };
 }
 /* Fundstellen zu den Suchbegriffen und zur benannten Funktion (deterministisch aus demselben Stand – der Zustand des
    Ablaufs speichert nur Begriffe, nie Code). Rangfolge: benannte Funktion vollständig (höchstens maxFunktion Zeilen),
    dann Fenster mit den meisten verschiedenen Begriffen, bei Gleichstand Dateien, in denen der Begriff seltener ist. */
-export function nachfordern(root, { suche = [], funktion = "", datei = "" } = {}, { karte = null, budget = KONTEXT.beschreibungZeichen } = {}) {
+export function nachfordern(root, { suche = [], funktion = "", funktionen = [], datei = "" } = {}, { karte = null, budget = KONTEXT.beschreibungZeichen } = {}) {
   const K = karte || komponentenKarte(root);
   const teile = [];
   let zeichen = 0,
@@ -597,9 +611,11 @@ export function nachfordern(root, { suche = [], funktion = "", datei = "" } = {}
     return true;
   };
   const fn = funktion && K.ort[funktion];
-  if (fn) {
-    const z = K.inhalt[fn].split("\n");
-    const d = (K.definiert[fn] || []).find((x) => x.name === funktion);
+  // ab 2.60: zusätzlich die ähnlichsten vorhandenen Funktionen zu einem erfundenen Namen (höchstens zwei)
+  for (const name of [...new Set([funktion, ...(Array.isArray(funktionen) ? funktionen : [])])].filter((n) => n && K.ort[n]).slice(0, 3)) {
+    const fd = K.ort[name];
+    const z = K.inhalt[fd].split("\n");
+    const d = (K.definiert[fd] || []).find((x) => x.name === name);
     if (d) {
       let e = d.zeile;
       const einr = (z[d.zeile - 1].match(/^\s*/) || [""])[0];
@@ -608,7 +624,7 @@ export function nachfordern(root, { suche = [], funktion = "", datei = "" } = {}
         break;
       }
       if (e === d.zeile) e = Math.min(z.length, d.zeile + KONTEXT.suchFenster * 2);
-      nimm(fn, d.zeile, e, "Funktion " + funktion);
+      nimm(fd, d.zeile, e, "Funktion " + name);
     }
   }
   const B = suche.map((b) => String(b).toLowerCase()).filter((b) => b.length >= 3);
@@ -667,7 +683,7 @@ export function ausschnitteMitNachforderung(aus, nach) {
 export const ANTWORT_FORMAT = FORMAT_TEXT;
 /* ab 2.51: verfahren = bloecke (Standard) | funktion | zeilen | zweistufig (Schritt 2 = funktion; Schritt 1 siehe
    kiAnalyseAnfrage). fokus: bei zweistufig der vollständige Text der von der Analyse benannten Funktion. */
-export function kiAnfrage(st, kand, aus, tests, vorher = null, muster = null, { verfahren = "bloecke", fokus = null, erfahrung = [], regeln = "" } = {}) {
+export function kiAnfrage(st, kand, aus, tests, vorher = null, muster = null, { verfahren = "bloecke", fokus = null, erfahrung = [], regeln = "", befunde = [] } = {}) {
   const fmt = formatFuer(verfahren);
   // ab 2.55: kleine funktionale Verbesserung statt Fehlerbehebung – gleiche Regeln und Prüfungen, anderer Auftrag
   const verb = st && st.art === "verbesserung";
@@ -710,6 +726,9 @@ export function kiAnfrage(st, kand, aus, tests, vorher = null, muster = null, { 
     // ab 2.54: gezielter, allgemeiner Hinweis zur erkannten Fehlerkategorie (aus scripts/ki-testpruefung.mjs, nie eine Lösung)
     if (vorher.hinweis) u += "\nDiagnose (" + String(vorher.kategorie || "").slice(0, 40) + "): " + String(vorher.hinweis).slice(0, 400);
   }
+  // ab 2.60: Befunde der Repository-Suche (Fakten aus dem Code: was es gibt und wo – nie eine Lösung)
+  const BF = (Array.isArray(befunde) ? befunde : []).filter((b) => typeof b === "string" && b).slice(0, 6);
+  if (BF.length) u += "\n\nBefunde des Werkzeugs (Abgleich deiner bisherigen Angaben mit dem Programmcode):\n<<<DATEN\n" + BF.map((b) => "- " + schwaerzen(b.slice(0, 400)).text).join("\n") + "\nDATEN>>>\nVerwende nur Dateien, Funktionen und Suchtexte, die es im Programmcode gibt.";
   u += "\n\nAntworte jetzt im Format. Letzte Zeile: " + ENDE_ZEILE;
   return [
     { role: "system", content: sys },
