@@ -364,7 +364,40 @@ function messungHtml(m) {
   return `<details class="card agd" id="agMessung"><summary><b>Messung Echtbetrieb</b> <span class="mut">· Tag ${n(m.tag)} von 7${m.abgeschlossen ? " (abgeschlossen)" : ""}</span></summary>
 ${z("selbstständig erledigt", e.selbstErledigt)}${z("KI-Analysen erfolgreich / fehlgeschlagen", n(e.kiAnalysenOk) + " / " + n(e.kiAnalysenFehl))}${z("Rückgriffe auf Claude", e.claudeRueckgriffe)}${z("Störungen selbst behoben (Wirkung belegt)", e.stoerungenSelbstBehoben)}${z("serverseitige Reparaturversuche", e.serverReparaturen)}${z("Codekorrekturen vorbereitet / gescheitert", n(e.korrekturenVorbereitet) + " / " + n(e.korrekturenFehlgeschlagen))}${z("Maßnahmen mit belegter Wirkung", e.wirkungBelegt)}${z("deine Eingriffe", e.eingriffe)}${z("KI-Verbrauch (Neuronen, kostenloses Kontingent)", e.kiNeurons)}${z("GitHub-Actions-Minuten", e.actionsMinuten)}
 ${Object.keys(e.claudeGruende || {}).length ? `<div class="mut" style="font-size:13px">Gründe für Claude: ${liste(e.claudeGruende)}</div>` : ""}${Object.keys(e.kiFehlerKlassen || {}).length ? `<div class="mut" style="font-size:13px">KI-Fehler: ${liste(e.kiFehlerKlassen)}</div>` : ""}
-<div class="mut" style="font-size:13px">Getrennt und nicht mitgezählt: Routine ${n(summe(m.routine))} · Simulation/Prüfaufrufe ${n(summe(m.simuliert))}. Beginn ${esc(m.beginn || "")}. Vorbereitete Codekorrekturen gelten erst nach deiner Übernahme als behoben.</div>${messungAuswertungHtml(m.auswertung)}${messungSichtenHtml(m)}${messungFortlaufendHtml(m.fortlaufend)}${MESS_ABGRENZUNG_HTML}</details>`;
+<div class="mut" style="font-size:13px">Getrennt und nicht mitgezählt: Routine ${n(summe(m.routine))} · Simulation/Prüfaufrufe ${n(summe(m.simuliert))}. Beginn ${esc(m.beginn || "")}. Vorbereitete Codekorrekturen gelten erst nach deiner Übernahme als behoben.</div>${messungAuswertungHtml(m.auswertung)}${messungSichtenHtml(m)}${messungFortlaufendHtml(m.fortlaufend)}${MESS_ABGRENZUNG_HTML}<div class="row" style="margin-top:6px"><button class="s" data-a="messKopieren">Messbericht kopieren</button><span class="mut" style="font-size:13px">nur Zählerwerte, ohne Inhalte</span></div></details>`;
+}
+/* ab 2.60: kopierbarer Messbericht – nur Zählerwerte und feste Kategorienamen (keine Titel, Texte, Adressen oder Beträge),
+   damit er ohne Schwärzung weitergegeben werden kann. Was der Agent nicht getrennt zählt, steht als „nicht getrennt erfasst“. */
+const MESS_BERICHT = [
+  ["technische Routine", (m, e, sum) => sum(m.routine)],
+  ["künstliche Tests und Prüfaufrufe (nicht mitgezählt)", (m, e, sum) => sum(m.simuliert)],
+  ["selbstständige KI-Analysen (erfolgreich / fehlgeschlagen)", (m, e) => (e.kiAnalysenOk ?? "?") + " / " + (e.kiAnalysenFehl ?? "?")],
+  ["vorbereitete Arbeiten (Codekorrekturen; nicht übernommen = nicht erledigt)", (m, e) => e.korrekturenVorbereitet],
+  ["abgeschlossene Geschäftsaufgaben", () => null],
+  ["selbst abgeschlossen (technisch und geschäftlich zusammen)", (m, e) => e.selbstErledigt],
+  ["selbst gelöste Probleme (Wirkung belegt)", (m, e) => e.stoerungenSelbstBehoben],
+  ["nachgewiesene Ergebnisse (Wirkung belegt)", (m, e) => e.wirkungBelegt],
+  ["menschliche Beteiligung (deine Eingriffe)", (m, e) => e.eingriffe],
+  ["Claude-Abhängigkeit (Rückgriffe)", (m, e) => e.claudeRueckgriffe],
+];
+function messungBericht(m, now = Date.now()) {
+  if (!m || !m.laeuft) return "Messbericht: Messung noch nicht gestartet.";
+  const e = m.echt || {};
+  const sum = (o) => Object.values(o || {}).reduce((a, b) => a + (typeof b === "number" ? b : 0), 0);
+  const w = (v) => (v === null || v === undefined || v === "" ? "nicht getrennt erfasst" : String(v));
+  const code = (o) => Object.entries(o || {}).map(([k, v]) => String(k).replace(/[^a-z0-9_]/gi, "").replace(/_/g, " ") + " " + (Number(v) || 0)).join(", ");
+  const L = ["Messbericht Vivalink-KI (" + new Date(now).toISOString().slice(0, 10) + ", Tag " + (m.tag ?? "?") + " von 7" + (m.abgeschlossen ? ", abgeschlossen" : "") + ")", "Nur Zählerwerte des Hintergrund-Agenten – keine Inhalte, Namen oder Beträge.", ""];
+  for (const [k, f] of MESS_BERICHT) L.push("- " + k + ": " + w(f(m, e, sum)));
+  if (Object.keys(e.claudeGruende || {}).length) L.push("- Gründe für Claude: " + code(e.claudeGruende));
+  if (Object.keys(e.kiFehlerKlassen || {}).length) L.push("- KI-Fehlerarten: " + code(e.kiFehlerKlassen));
+  const E2 = messungEinordnung({ echt: e, routineGesamt: sum(m.routine), simuliertGesamt: sum(m.simuliert) });
+  L.push("", "Einordnung: " + E2.t);
+  for (const x of Array.isArray(m.fortlaufend) ? m.fortlaufend : []) {
+    const f = x.echt || {};
+    L.push("Woche " + String(x.woche).replace(/[^\w.-]/g, "") + (x.fertig ? "" : " (läuft)") + ": selbst abgeschlossen " + w(f.selbstErledigt) + ", KI ok/fehl " + w(f.kiAnalysenOk) + "/" + w(f.kiAnalysenFehl) + ", Claude " + w(f.claudeRueckgriffe) + ", Eingriffe " + w(f.eingriffe) + ", Wirkung belegt " + w(f.wirkungBelegt));
+  }
+  L.push("", "Zeitersparnis: nicht gemessen. Geschäftsaufgaben zählt der Agent nicht getrennt von technischen Vorgängen.");
+  return L.join("\n");
 }
 /* ab 2.55: Messzeitraum eindeutig – zwei Sichten, die Messung wird nie zurückgesetzt:
    (1) 7 Kalendertage (UTC) ab dem Starttag, (2) 7 vollständige 24-Stunden-Abschnitte ab dem ersten Lauf (maßgeblich).

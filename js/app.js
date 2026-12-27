@@ -20,7 +20,14 @@ document.addEventListener("click", async (e) => {
       toast("Kopieren nicht möglich");
     }
   }
-  else if (a === "iwKopieren" && typeof instaWocheText === "function") {
+  else if (a === "messKopieren" && typeof messungBericht === "function") {
+    try {
+      await navigator.clipboard.writeText(messungBericht(typeof AUF !== "undefined" && AUF.daten ? AUF.daten.messung : null));
+      toast("Messbericht kopiert – nur Zählerwerte.");
+    } catch (e) {
+      toast("Kopieren nicht möglich");
+    }
+  } else if (a === "iwKopieren" && typeof instaWocheText === "function") {
     // ab 2.60: Instagram-Wochenarbeit der eigenen KI – nur App-Daten, nichts wird veröffentlicht
     try {
       await navigator.clipboard.writeText(instaWocheText());

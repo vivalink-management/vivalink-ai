@@ -272,12 +272,27 @@ function agentItemHtml(it, gruppe = [it]) {
    zusammengeführt; der neueste Stand steht vorn, Verlauf und Einzelmeldungen bleiben erreichbar. */
 const AG_WEBSEC = /^Sicherheit der Webseite verbessern/;
 const agHinweisArt = (it) => !it.action || it.action.type === "hinweis";
+/* ab 2.60: Ursache der vielen Einzelvorgänge (87 im Eingang, davon 55 technische Hinweise nach Agent 1.21.0): technische
+   E-Mails (z. B. GitHub-Meldungen „Run failed“) sind extern und wurden nie zusammengefasst – jede Meldung ein Vorgang; Hinweise
+   mit Aktion „hinweis“ ebenfalls nie; gleiche Hinweise mit wechselnden Zahlen (Laufnummer, Uhrzeit, Anzahl) auch nicht.
+   Jetzt: technische Meldungen nach Betreff ohne Zahlen, Prüfsummen und Laufnummern; Hinweise nach Titel und erster
+   Detailzeile ohne Zahlen. Kundennachrichten, Belege, Entscheidungen und Vorgänge mit Aktion bleiben einzeln. */
+const agOhneZahlen = (s) => String(s || "").split("\n")[0].replace(/\b[0-9a-f]{7,40}\b/gi, "#").replace(/#?\d+([.,:]\d+)*/g, "#").replace(/\s+/g, " ").trim();
+function agGruppenSchluessel(it, offen) {
+  if (offen && AG_WEBSEC.test(it.titel || "")) return "websec";
+  if (it.status !== "offen") return null;
+  const kat = agKat(it)[0];
+  if (kat === "technik" && (!it.action || it.action.type === "hinweis")) return "technik\u0000" + agOhneZahlen(it.titel);
+  if (agHinweisArt(it) && !it.extern && (kat === "hinweis" || kat === "kritisch")) return "hinweis\u0000" + agOhneZahlen(it.titel) + "\u0000" + agOhneZahlen(it.detail);
+  // wie bisher: übrige Hinweise ohne Aktion nur bei genau gleichem Titel und Inhalt
+  return !it.action && !it.extern && kat !== "beleg" ? it.titel + "\u0000" + (it.detail || "") : null;
+}
 function agGruppen(items) {
   const out = [],
     by = new Map();
   for (const it of items) {
     const offen = it.status === "offen" || it.status === "spaeter";
-    const k = offen && AG_WEBSEC.test(it.titel || "") ? "websec" : agHinweisArt(it) && !it.action && !it.extern && it.status === "offen" && agKat(it)[0] !== "beleg" ? it.titel + "\u0000" + (it.detail || "") : null;
+    const k = agGruppenSchluessel(it, offen);
     if (k && by.has(k)) by.get(k).push(it);
     else {
       const g = [it];
