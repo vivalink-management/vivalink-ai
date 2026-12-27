@@ -70,6 +70,7 @@ ${Object.keys(weeks)
   .join("")}
 ${!P.length ? `<p class="mut">${stFilter === "alle" ? "Für diesen Monat gibt es noch keine Beiträge. Tippe auf „Monatsplan erstellen“." : "Keine Beiträge in dieser Auswahl."}</p>` : ""}
 ${undated.length ? `<h2>Ohne Termin</h2>${undated.map(postCard).join("")}` : ""}
+${typeof instaWocheHtml === "function" ? instaWocheHtml() : ""}
 <h2>Auswertung</h2><div class="card">${L.n ? `<div>${esc(L.summary)}</div><div class="mut">Annahme auf Basis von ${L.n} ausgewerteten Beiträgen. Der Monatsplan berücksichtigt die Reihenfolge automatisch.</div>` : '<div class="mut">Noch keine Ergebnisse. Trage nach der Veröffentlichung Reichweite und Interaktionen ein (Beitrag öffnen → Ergebnisse).</div>'}${unrated.length ? `<div class="mut" style="margin-top:6px">${unrated.length} veröffentlichte Beiträge ohne Ergebnisse.</div>` : ""}</div>`;
 }
 function postCard(p) {

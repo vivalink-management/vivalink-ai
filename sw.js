@@ -41,6 +41,7 @@ const F = [
   "js/icons.js",
   "js/views.js",
   "js/studio-view.js",
+  "js/insta-woche.js",
   "js/diag.js",
   "js/ci.js",
   "js/sync.js",
