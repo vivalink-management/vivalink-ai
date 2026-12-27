@@ -3,7 +3,7 @@
 import { test, expect } from "@playwright/test";
 import { open, guard, stubClipboard, waitClip, expectToast } from "./helpers.mjs";
 
-const M = { laeuft: true, beginn: "2026-12-17", tag: 7, abgeschlossen: true, echt: { selbstErledigt: 1, kiAnalysenOk: 9, kiAnalysenFehl: 1, kiFehlerKlassen: { zeitueberschreitung: 1 }, claudeRueckgriffe: 4, claudeGruende: { "ki_nicht_ausreichend<script>": 3, "x@beispiel.invalid": 1 }, stoerungenSelbstBehoben: 0, korrekturenVorbereitet: 1, wirkungBelegt: 0, eingriffe: 2 }, routine: { routineErledigt: 40 }, simuliert: { simuliertErledigt: 3 }, fortlaufend: [{ woche: 1, von: "2026-12-24", bis: "2026-12-30", fertig: false, echt: { selbstErledigt: 0, kiAnalysenOk: 2, kiAnalysenFehl: 0, claudeRueckgriffe: 1, eingriffe: 0, wirkungBelegt: 0 } }] };
+const M = { laeuft: true, beginn: "2026-12-17", tag: 7, abgeschlossen: true, echt: { selbstErledigt: 1, kiAnalysenOk: 9, kiAnalysenFehl: 1, kiFehlerKlassen: { zeitueberschreitung: 1 }, claudeRueckgriffe: 4, claudeGruende: { "ki_nicht_ausreichend<script>": 3, "x@example.invalid": 1 }, stoerungenSelbstBehoben: 0, korrekturenVorbereitet: 1, wirkungBelegt: 0, eingriffe: 2 }, routine: { routineErledigt: 40 }, simuliert: { simuliertErledigt: 3 }, fortlaufend: [{ woche: 1, von: "2026-12-24", bis: "2026-12-30", fertig: false, echt: { selbstErledigt: 0, kiAnalysenOk: 2, kiAnalysenFehl: 0, claudeRueckgriffe: 1, eingriffe: 0, wirkungBelegt: 0 } }] };
 
 test("Messbericht: alle Kategorien getrennt, nicht Erfasstes ehrlich benannt, keine Inhalte oder Adressen", async ({ page }) => {
   await open(page);

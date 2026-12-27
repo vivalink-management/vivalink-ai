@@ -1,5 +1,15 @@
 # Änderungsprotokoll
 
+## App 2.60.0 (Entwicklungszweig, nicht veröffentlicht) – Programmierfähigkeit, Fehlerkette, Instagram-Wochenarbeit, Messbericht
+
+- KI-Korrektur: neue Verankerung (`scripts/ki-verankerung.mjs`) – Funktionsverzeichnis, ähnliche Funktionen/Dateien statt erfundener Namen, Ortung des Suchtexts, Prüfung der Testaufrufe; Befunde an den nächsten Versuch. Kontextauswahl: zitierte Texte im ganzen Code, passende Funktionsnamen (Abdeckung 7/12 → 11/12 Fehlerübungen).
+- Neue Blindübungen fehler-9/10 (Übung), fehler-11/12 und verbesserung-2 (zurückgehalten); Übungen auch für nicht gesperrte `server/*.mjs`. Neue Abnahmetests `ci-einordnung-260`, `monat-ansicht-260`.
+- Fehlerkette 1–9 (`ciVorpruefung`, `ciKette`): kein KI-Auftrag bei unzuverlässigen, behobenen, nicht reproduzierbaren, doppelten Fehlern, Infrastruktur, Sicherheitssperren und erfolglosen Wiederholungen; Wirkungsnachweis erst nach Zusammenführung und 5× grün. Selbstdiagnose nutzt die Vorprüfung. Tests `ci-kette-260`.
+- Neu `js/insta-woche.js`: Instagram-Wochenarbeit der eigenen KI im Bereich Insta (Bewertung, Wiederholung, 7-Tage-Plan, Prioritäten, Ergebnisse nur mit Daten, Verbesserungen, Vergleich mit der Claude-Aufgabe, kopierbar). Tests `insta-woche-260`.
+- Agent-Eingang: technische Meldungen und Hinweise mit wechselnden Zahlen werden zusammengefasst (Ursache der 87/55 Einzelvorgänge). Tests `agent-eingang-260`.
+- Kopierbarer Messbericht (nur Zählerwerte). Tests `messbericht-260`.
+- Feste Zielbewertung und Abhängigkeitsliste A–D: `docs/ZIELBEWERTUNG.md`. Bericht: `docs/AUFTRAG-260.md`.
+
 ## App 2.59.0 (Entwicklungszweig, nicht veröffentlicht) – Fehlerursachen, automatische Fehlerlage der Prüfläufe
 
 - Tests: Ursache #666/#586 behoben – `reloadReady` wartet die erste Service-Worker-Installation ab (Neuladen währenddessen ließ WebKit in „installing“ hängen); echte Installationsfehler werden gemeldet. Keine Zeitgrenze erhöht.
