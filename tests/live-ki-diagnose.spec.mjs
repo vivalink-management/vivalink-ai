@@ -1,3 +1,6 @@
+// HINWEIS (27.12.2026): Kein Ablauf startet diese Prüfung mehr. Seit 02.12.2026 weist der KI-Worker künstliche Test-Tresore
+// absichtlich mit 403 ab (nur der Tresor des Gründers darf die KI nutzen); die Sicherheitsprüfungen liegen in
+// tests/live-ki-schutz.spec.mjs (Ablauf „Live-Prüfung KI-Schutz“). Datei bleibt als Grundlage für eine spätere Qualitätsprüfung.
 // LIVE-Diagnose (nur manuell, LIVE_DIAG=1): Welche Nachrichtenform für den zweiten Schritt (Werkzeugergebnisse zurück
 // an das Modell) akzeptiert der Worker/Workers AI? Ausschließlich künstliche Inhalte, vorübergehender Test-Zugang,
 // danach gesperrt. Wenige Dutzend kostenlose Neurons.

@@ -138,3 +138,39 @@ Bewusst **nicht** an die KI gegeben:
   - Ursachen nicht-deterministischer Fehler finden und beheben (1.1, 1.2);
   - Abgrenzung beabsichtigter Alarme (1.3);
   - Programmierung außerhalb eng umrissener Logikfehler (fehler-7).
+
+## 7. Nachtrag 27.12.2026 (nach den Freigaben des Gründers)
+### 7.1 „Live-Prüfung KI“ entfernt – Nachweis der Gleichwertigkeit
+Jede Sicherheitsprüfung der alten Prüfung liegt jetzt in `tests/live-ki-schutz.spec.mjs` (Ablauf „Live-Prüfung KI-Schutz“). Gegen den echten KI-Worker 1.6.0 geprüft: 1 bestanden (27.12., ohne KI-Aufruf, ohne Verbrauch).
+
+| Prüfung (alt) | Quelle alt | in KI-Schutz |
+|---|---|---|
+| Status 200, `service: vivalink-ki` | live-ki.spec | schon vorher |
+| Tagesgrenze `budget < 10000` | live-ki.spec | **übernommen** |
+| CORS-Antwort nur für die App-Adresse | live-ki.spec | **übernommen** |
+| Status von fremder Webseite → 403 | live-ki.spec | **übernommen** |
+| Chat von fremder Webseite → 403 | – | schon vorher |
+| ohne Zugang / Zufallszugang / ungültige Tresor-Kennung → 401 `{"error":"unauthorized"}` | live-ki.spec | **übernommen** (vorher nur Zufallszugang, ohne Fehlerform) |
+| GET auf Chat → 404 | live-ki.spec | **übernommen** |
+| gelöschter Test-Zugang → 401 | live-ki-funktion.spec | **übernommen** |
+| fremder, gültiger Tresor: Chat und Spracherkennung → 403 ohne Modellaufruf | – | schon vorher |
+
+Nicht übernommen, weil keine Sicherheitsprüfung: echte KI-Antwort, Werkzeugaufruf, Nachrichtenformen, Spracherkennung, Gesprächsqualität, Qualitäts-Testset. Diese Prüfungen brauchen einen künstlichen Test-Tresor. Den weist der Worker seit 02.12. absichtlich ab, deshalb sind sie nicht mehr ausführbar. Die Dateien bleiben mit Hinweis erhalten (Grundlage für eine spätere Qualitätsprüfung mit dem Tresor des Gründers). Entfernt: `.github/workflows/live-ki.yml` und `tests/live-ki.spec.mjs` (vollständig übertragen).
+
+### 7.2 Privates Repository
+- Zweig nach `main` zusammengeführt (Freigabe), danach meldeart-Tests 8/8.
+- Am echten Protokoll (80 Einträge) ergibt die Einordnung „bekannt seit 17.12., 31 Läufe“. Damit kommt:
+  - bei jedem Lauf ein sichtbarer Hinweis;
+  - **einmal pro Woche eine Fehler-E-Mail als Erinnerung**;
+  - **sofort eine Fehler-E-Mail** bei neuer oder veränderter Abweichung.
+- Neu im privaten Repository: eine nur lesende Abfrage zur Aufschlüsselung der Abweichung.
+  - Eine Zeile je Zahlung: Zeitpunkt, Betrag, Kontokürzel, Einstufung, Stripe-Modus, Gründe.
+  - Ohne Personendaten; Summen auf künstlichen Daten gegen den Abgleich geprüft.
+- Beträge und Zeitpunkte stehen nur dort, nicht in diesem öffentlichen Repository.
+
+### 7.3 Geplante Claude-Aufgaben
+- Sie laufen: Die Störungsprüfung startet viermal täglich, zuletzt 27.12. 11:37 Uhr (Berlin), mit dem Ergebnis „Keine offene Störungsmeldung, kein Agent-Auftrag“ nach 15 s.
+- Ohne Befund gibt es bewusst keine Push-Nachricht.
+- Die Wochenaufgaben laufen montags (zuletzt 21.12., nächster Lauf 28.12.).
+- Am 24.12. endeten nur die einmaligen KI-Übungsläufe.
+- Kein Fehler, keine Änderung nötig.

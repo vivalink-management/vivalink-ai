@@ -1,7 +1,10 @@
+// HINWEIS (27.12.2026): Kein Ablauf startet diese Prüfung mehr. Seit 02.12.2026 weist der KI-Worker künstliche Test-Tresore
+// absichtlich mit 403 ab (nur der Tresor des Gründers darf die KI nutzen); die Sicherheitsprüfungen liegen in
+// tests/live-ki-schutz.spec.mjs (Ablauf „Live-Prüfung KI-Schutz“). Datei bleibt als Grundlage für eine spätere Qualitätsprüfung.
 // LIVE-Funktionsprüfung des Workers „vivalink-ki“ mit AUSSCHLIESSLICH künstlichen Inhalten (keine Unternehmensdaten):
 // legt einen vorübergehenden Test-Zugang (Zufallsschlüssel, leerer verschlüsselter Block) im Synchronisierungs-Server an,
 // stellt eine neutrale Testfrage mit einem Test-Werkzeug und sperrt den Test-Zugang danach wieder.
-// Verbraucht wenige hundert der 10.000 kostenlosen Neurons. Nur mit LIVE=1 (Ablauf „Live-Prüfung KI“, manuell).
+// Verbraucht wenige hundert der 10.000 kostenlosen Neurons. Nur mit LIVE=1.
 import { test, expect } from "@playwright/test";
 import { randomBytes } from "node:crypto";
 

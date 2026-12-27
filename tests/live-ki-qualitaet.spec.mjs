@@ -1,3 +1,6 @@
+// HINWEIS (27.12.2026): Kein Ablauf startet diese Prüfung mehr. Seit 02.12.2026 weist der KI-Worker künstliche Test-Tresore
+// absichtlich mit 403 ab (nur der Tresor des Gründers darf die KI nutzen); die Sicherheitsprüfungen liegen in
+// tests/live-ki-schutz.spec.mjs (Ablauf „Live-Prüfung KI-Schutz“). Datei bleibt als Grundlage für eine spätere Qualitätsprüfung.
 // LIVE (nur manuell, LIVE_QUALITAET=1): Qualitäts-Testset gegen das echte kostenlose Modell (Worker „vivalink-ki“),
 // einmal mit der VERÖFFENTLICHTEN App (Basis) und einmal mit der neuen App (lokal ausgeliefert, nicht veröffentlicht;
 // künstliches Testprofil und Playbook freigegeben). Künstliche Daten in frischen Browsern, vorübergehende Test-Zugänge,

@@ -191,7 +191,7 @@ Ein Assistent, ein Gesprächsverlauf: Schreiben und Sprechen landen im selben Ch
 **Einrichtung nach deiner Freigabe (in 2.11.0 bereits vorbereitet):**
 1. Ich stelle den Worker bereit (`cd server && npx -y wrangler@4.168.0 deploy -c ki-wrangler.toml`). Der
    Cloudflare-Zugang liegt geschützt in der Claude-Umgebung.
-2. Ich starte die „Live-Prüfung KI“ (ohne KI-Aufruf).
+2. Ich starte die „Live-Prüfung KI-Schutz“ (ohne KI-Aufruf; seit 27.12.2026 enthält sie auch die Prüfungen der früheren „Live-Prüfung KI“).
 3. Du tippst in der App „KI-Chat › KI-Einstellungen › Verbindung prüfen“, schaltest das KI-Modell ein und hakst die
    Bereiche an, die es nutzen darf.
 
