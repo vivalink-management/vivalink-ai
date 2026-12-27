@@ -167,7 +167,7 @@ Die erste Fassung dieses Berichts war falsch. Gemessen ohne KI auf dem Stand vor
 ### B. Vollständiger Testlauf
 - Der erste vollständige Lauf (2.385 bestanden, 9 Fehlschläge mit zwei Ursachen) lief **vor** den Korrekturen.
 - Danach liefen nur die betroffenen Dateien (56 Tests) sowie Layout und Studio (122 Tests).
-- Am 27.12. wurde der vollständige Lauf auf dem korrigierten Stand wiederholt. Das Ergebnis steht in `docs/ENTWICKLUNGSSTAND.md`.
+- Am 27.12. wurde der vollständige Lauf auf dem korrigierten Stand wiederholt: **2.410 bestanden, 0 fehlgeschlagen**, 236 übersprungen (WebKit nur in GitHub Actions; Deno-Tests lokal ohne Netzzugang).
 
 ### C. Blindtests vorbereitet (ohne Lösungen)
 - **Aufgabentexte:** Die Aufgabentexte von fehler-9 bis fehler-12 beschreiben nur Symptome, verbesserung-2 nur Anforderung und Nutzen.
