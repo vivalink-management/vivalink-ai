@@ -1,3 +1,6 @@
+// HINWEIS (27.12.2026): Kein Ablauf startet diese Prüfung mehr. Seit 02.12.2026 weist der KI-Worker künstliche Test-Tresore
+// absichtlich mit 403 ab (nur der Tresor des Gründers darf die KI nutzen); die Sicherheitsprüfungen liegen in
+// tests/live-ki-schutz.spec.mjs (Ablauf „Live-Prüfung KI-Schutz“). Datei bleibt als Grundlage für eine spätere Qualitätsprüfung.
 // LIVE (nur manuell, LIVE_STT=1): Spracherkennung über den bereitgestellten Worker „vivalink-ki“ (Whisper) mit
 // KÜNSTLICH erzeugter Sprache (espeak-ng, ein fester Testsatz) in den Formaten, die iPhone/iPad aufnehmen (MP4/AAC,
 // auch fragmentiert) sowie WebM/Opus. Vorübergehender Test-Zugang, danach gesperrt. Verbrauch: wenige Neurons.

@@ -17,9 +17,22 @@ test("Live: KI-Worker nimmt nur den Tresor des Gründers an; Status, Herkunft un
   const sj = await st.json();
   console.log("ERGEBNIS status " + JSON.stringify(sj));
   expect(sj).toMatchObject({ ok: true, service: "vivalink-ki" });
+  // übernommen aus der früheren „Live-Prüfung KI“ (tests/live-ki.spec.mjs, 27.12.2026 entfernt): Tagesgrenze, CORS, Fehlerform
+  expect(sj.budget).toBeLessThan(10000);
+  expect(st.headers.get("access-control-allow-origin")).toBe(APP);
+  expect((await fetch(KI + "/v1/ki/status", { headers: { origin: "https://example.com" } })).status).toBe(403);
+  expect((await fetch(KI + "/v1/ki/chat", { method: "GET", headers: { origin: APP } })).status).toBe(404);
   const post = (path, body, token, origin = APP) => fetch(KI + path, { method: "POST", headers: { "content-type": "application/json", ...(origin ? { origin } : {}), ...(token ? { authorization: "Bearer " + token } : {}) }, body: JSON.stringify(body) });
   expect((await post("/v1/ki/chat", { vault: hex(16), messages: [{ role: "user", content: "x" }] }, hex(32), "https://example.com")).status).toBe(403);
-  expect((await post("/v1/ki/chat", { vault: hex(16), messages: [{ role: "user", content: "x" }] }, hex(32))).status).toBe(401);
+  for (const [name, token, vault] of [
+    ["ohne Zugang", "", hex(16)],
+    ["zufälliger Zugang", hex(32), hex(16)],
+    ["ungültige Tresor-Kennung", hex(32), "x"],
+  ]) {
+    const r = await post("/v1/ki/chat", { vault, messages: [{ role: "user", content: "x" }] }, token);
+    expect(r.status, name).toBe(401);
+    expect(await r.text(), name).toBe('{"error":"unauthorized"}');
+  }
   // gültiger, aber fremder Tresor (jeder kann einen anlegen) → 403 ohne Modellaufruf
   const v = hex(16),
     t = hex(32);
@@ -31,4 +44,7 @@ test("Live: KI-Worker nimmt nur den Tresor des Gründers an; Status, Herkunft un
   expect(s.status).toBe(403);
   expect(Object.keys(await c.json())).toEqual(["error"]);
   expect((await fetch(SY + "/v1/vault/" + v, { method: "DELETE", headers: { authorization: "Bearer " + t } })).status).toBe(200);
+  // gesperrter Test-Zugang darf danach nicht mehr angenommen werden (übernommen aus tests/live-ki-funktion.spec.mjs)
+  const nach = await post("/v1/ki/chat", { vault: v, messages: [{ role: "user", content: "x" }] }, t);
+  expect(nach.status).toBe(401);
 });
