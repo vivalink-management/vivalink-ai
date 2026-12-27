@@ -31,7 +31,8 @@ test("Wochenarbeit: Wiederholung erkannt, freigabebereite Entwürfe zuerst, Plan
   const ok = r.bewertung.find((b) => b.titel === "Warum Vivalink");
   expect(r.bewertung.indexOf(ok)).toBeLessThan(r.bewertung.indexOf(wdh));
   expect(r.plan.geplant.map((x) => x.titel)).toEqual(expect.arrayContaining(["Neue Leute kennenlernen", "Warum Vivalink"]));
-  expect(r.prioritaeten.join(" ")).toMatch(/Prüfhinweis überarbeiten/);
+  expect(r.prioritaeten.join(" ")).toMatch(/1 Entwurf ähnelt einem bestehenden Beitrag stark – vor der Freigabe prüfen/);
+  expect(r.prioritaeten.join(" ")).not.toMatch(/Entwurf\/Entwürfe/);
   expect(r.verbesserungen.join(" ")).toMatch(/Wiederholungen vermeiden/);
   // zu wenige Ergebnisse: ausdrücklich keine Aussage über Wirkung
   expect(r.ergebnisse.stand).toBe("daten_unzureichend");

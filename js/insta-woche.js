@@ -7,6 +7,7 @@
 const IW_WIEDERHOLUNG = 0.6; // Wortüberschneidung mit einem Beitrag der letzten 60 Tage ab hier = Wiederholung
 const IW_MIN_ERGEBNISSE = 3; // weniger ausgewertete Beiträge: keine Aussage über Wirkung
 const IW_QUELLE = { regel: "eigene KI (Regeln der App)", "ki-aufgabe": "Claude-Aufgabe", ki: "eingefügte KI-Antwort", manuell: "von Hand" };
+const iwN = (n, eins, mehr) => n + " " + (n === 1 ? eins : mehr);
 const iwGruppe = (p) => (p.source === "regel" ? "eigen" : p.source === "ki-aufgabe" ? "claude" : "andere");
 
 function iwText(p) {
@@ -50,19 +51,23 @@ function instaWoche(T = S, heute = today()) {
     else if (!mc.remind && T.meetup.date <= addDays(heute, 7)) prioritaeten.push("Meetup am " + T.meetup.date + ": Erinnerung (bis 3 Tage vorher) fehlt");
   }
   const bereit = bewertung.filter((b) => b.freigabebereit);
-  if (bereit.length) prioritaeten.push(bereit.length + " Entwurf/Entwürfe ohne Prüfhinweis – Freigabe durch dich möglich");
-  if (bewertung.length - bereit.length) prioritaeten.push(bewertung.length - bereit.length + " Entwurf/Entwürfe mit Prüfhinweis überarbeiten");
-  if (frei.length) prioritaeten.push(frei.length + " freie Termine in den nächsten 7 Tagen");
+  if (bereit.length) prioritaeten.push(iwN(bereit.length, "Entwurf", "Entwürfe") + " ohne Hinweis – Freigabe durch dich möglich");
+  const fakt = bewertung.filter((b) => b.probleme.some((x) => x.startsWith("Fakt:"))).length;
+  const nurWdh = bewertung.filter((b) => b.probleme.length && b.probleme.every((x) => x.startsWith("Wiederholung:"))).length;
+  if (fakt) prioritaeten.push(iwN(fakt, "Entwurf", "Entwürfe") + " mit Prüfhinweis (Fakten) überarbeiten");
+  // Wiederholung prüft nur die Wochenarbeit; die Beitragskarte kann trotzdem „Freigabebereit“ zeigen
+  if (nurWdh) prioritaeten.push(iwN(nurWdh, "Entwurf ähnelt", "Entwürfe ähneln") + " einem bestehenden Beitrag stark – vor der Freigabe prüfen");
+  if (frei.length) prioritaeten.push(iwN(frei.length, "freier Termin", "freie Termine") + " in den nächsten 7 Tagen");
   // Ergebnisse: nur mit genügend eingetragenen Werten eine Aussage; sonst ausdrücklich „Daten unzureichend“
   const L = learn(T);
   const ohneWerte = livePosts(T).filter((p) => p.status === "veroeffentlicht" && !p.metrics).length;
   const ergebnisse = L.n >= IW_MIN_ERGEBNISSE ? { stand: "auswertbar", text: L.summary, n: L.n } : { stand: "daten_unzureichend", text: "Zu wenige ausgewertete Beiträge (" + L.n + " von mindestens " + IW_MIN_ERGEBNISSE + ") – keine Aussage über Wirkung.", n: L.n };
   const verbesserungen = [];
   const wdh = bewertung.filter((b) => b.wiederholung >= IW_WIEDERHOLUNG * 100);
-  if (wdh.length) verbesserungen.push("Wiederholungen vermeiden: " + wdh.length + " Entwurf/Entwürfe ähneln bestehenden Beiträgen stark – anderen Blickwinkel wählen.");
+  if (wdh.length) verbesserungen.push("Wiederholungen vermeiden: " + iwN(wdh.length, "Entwurf ähnelt", "Entwürfe ähneln") + " bestehenden Beiträgen stark – anderen Blickwinkel wählen.");
   const ohneCta = offen.filter((p) => (p.hints || []).some((h) => /Handlungsaufforderung|Aufforderung/i.test(h))).length;
-  if (ohneCta) verbesserungen.push(ohneCta + " Entwurf/Entwürfe ohne klare Handlungsaufforderung.");
-  if (ohneWerte) verbesserungen.push(ohneWerte + " veröffentlichte Beiträge ohne eingetragene Ergebnisse – ohne Werte lernt die Planung nicht.");
+  if (ohneCta) verbesserungen.push(iwN(ohneCta, "Entwurf", "Entwürfe") + " ohne klare Handlungsaufforderung.");
+  if (ohneWerte) verbesserungen.push(iwN(ohneWerte, "veröffentlichter Beitrag", "veröffentlichte Beiträge") + " ohne eingetragene Ergebnisse – ohne Werte lernt die Planung nicht.");
   if (L.n >= IW_MIN_ERGEBNISSE && L.order && L.order.length) verbesserungen.push("Bewährter Bereich laut Ergebnissen: " + L.order[0] + " (Annahme, " + L.n + " Beiträge).");
   return { woche: weekKey(heute), heute, bewertung, plan: { geplant: geplant.map((p) => ({ datum: p.date, titel: p.title, status: p.status })), frei }, prioritaeten, ergebnisse, verbesserungen, vergleich: instaVergleich(T, heute) };
 }
@@ -114,6 +119,6 @@ function instaWocheHtml() {
     return "";
   }
   const v = r.vergleich;
-  return `<h2>Wochenarbeit der KI</h2><div class="card" data-iw="woche"><div class="mut">${esc(r.woche)} · ${r.bewertung.length} offene Entwürfe · ${r.plan.frei.length} freie Termine (7 Tage)</div>${r.prioritaeten.length ? `<ul class="iwliste">${r.prioritaeten.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : '<div class="mut">Keine offenen Punkte.</div>'}<div class="mut">Ergebnisse: ${esc(r.ergebnisse.text)}</div>${r.verbesserungen.length ? `<div class="mut">Verbesserungen: ${esc(r.verbesserungen.join(" "))}</div>` : ""}<div class="mut">Vergleich mit Claude (8 Wochen): ${esc(v.aussage)}</div><div class="row" style="margin-top:6px"><button class="s" data-a="iwKopieren">Wochenarbeit kopieren</button></div></div>`;
+  return `<h2>Wochenarbeit der KI</h2><div class="card" data-iw="woche"><div class="mut">${esc(r.woche)} · ${iwN(r.bewertung.length, "offener Entwurf", "offene Entwürfe")} · ${iwN(r.plan.frei.length, "freier Termin", "freie Termine")} (7 Tage)</div>${r.prioritaeten.length ? `<ul class="iwliste">${r.prioritaeten.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : '<div class="mut">Keine offenen Punkte.</div>'}<div class="mut">Ergebnisse: ${esc(r.ergebnisse.text)}</div>${r.verbesserungen.length ? `<div class="mut">Verbesserungen: ${esc(r.verbesserungen.join(" "))}</div>` : ""}<div class="mut">Vergleich mit Claude (8 Wochen): ${esc(v.aussage)}</div><div class="row" style="margin-top:6px"><button class="s" data-a="iwKopieren">Wochenarbeit kopieren</button></div></div>`;
 }
 if (typeof module !== "undefined") module.exports = { instaWoche, instaVergleich, instaWocheText, IW_WIEDERHOLUNG, IW_MIN_ERGEBNISSE };
