@@ -414,9 +414,21 @@ test("Neu gekoppeltes Gerät ohne Komprimierung (z. B. altes iOS): verständlich
   const d = await ctx.newPage();
   d.errors = [];
   d.on("pageerror", (e) => d.errors.push("alt: " + e.message));
+  // ab 2.59: jede schreibende Anfrage des alten Geräts festhalten – die eigentliche Aussage „nichts verändert“
+  const dSchreibt = [];
+  d.on("request", (q) => q.method() !== "GET" && /\/v1\/vault\//.test(q.url()) && !/\/pair\//.test(q.url()) && dSchreibt.push(q.method() + " " + q.url()));
   await d.goto("/");
   await ready(d);
   const before = await d.evaluate(() => JSON.stringify([S.memory, S.tasks]));
+  // Ursache Lauf #663 (WebKit iPad, 24.12.2026): Gerät c synchronisierte nach der Kopplung regulär automatisch (syncSoon,
+  // bis 4 s später) und schrieb Version 8, während die Momentaufnahme Version 7 enthielt. Darum zuerst die automatischen
+  // Durchgänge der anderen Geräte abschließen, dann die Momentaufnahme; geprüft wird weiterhin der ganze Tresor.
+  for (const p of [a, b, c])
+    await p.evaluate(async () => {
+      clearTimeout(syncTimer);
+      await syncOnce();
+      clearTimeout(syncTimer);
+    });
   const server = await blobOf(base);
   const code = await a.evaluate(async () => (await pairStart()).code);
   const jd = await d.evaluate((x) => pairJoin(x), code);
@@ -434,6 +446,7 @@ test("Neu gekoppeltes Gerät ohne Komprimierung (z. B. altes iOS): verständlich
   expect(r.f).toMatchObject({ sev: 2, title: "Dieses Gerät kann die synchronisierten Daten nicht lesen" });
   expect(await d.evaluate(() => JSON.stringify([S.memory, S.tasks]))).toBe(before);
   expect(await blobOf(base)).toEqual(server);
+  expect(dSchreibt).toEqual([]);
   expect([...a.errors, ...b.errors, ...c.errors, ...d.errors]).toEqual([]);
 });
 

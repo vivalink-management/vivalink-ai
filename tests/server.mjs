@@ -46,7 +46,7 @@ const kpiBody = (variant) => {
 
 // Nur für Tests: Gegenstelle im Format v2 (gleiche Logik buildKpisV2 wie die Edge Function) mit künstlichen Werten.
 // Varianten: ok | start (Startzustand: alles 0, Quoten nicht verfügbar) | incomplete | pruef | abw (unerklärte Abweichung)
-//            | fehler (Invariante verletzt) | legacyX (abweichende Altwerte) | 503once (erster Abruf 503) | bad (legacy ohne Sperre)
+//            | fehler (Invariante verletzt) | abwgeld (Live-Geld eines Testkontos, ab 2.59) | legacyX (abweichende Altwerte) | 503once (erster Abruf 503) | bad (legacy ohne Sperre)
 const v2Seen = new Set();
 const kpiBodyV2 = (variant, now = Date.now()) => {
   const start = variant === "start";
@@ -64,7 +64,7 @@ const kpiBodyV2 = (variant, now = Date.now()) => {
   const history = start ? [] : [1, 2, 3].map((d) => ({ date: day(d), ...Object.fromEntries(V2_HISTORY_KEYS.map((k) => [k, (cur[k] ?? 0) - d])) }));
   const inv = ["live_zahlungen_hoechstens_alte_zahlungen", "kernfunktion_gleich_verlauf_heute", "klassen_summe_gleich_profile", "live_plus_test_gleich_alle_bezahlten", "keine_registrierung_vor_zaehlbeginn", "steuersatz_nicht_geschaetzt"]
     .map((k, i) => ({ art: "invariante", kennzahl: k, alt: null, neu: null, differenz: null, ursache: null, ergebnis: variant === "fehler" && i === 2 ? "fehler" : "ok" }));
-  const cmp = [{ art: "vergleich", kennzahl: "registrierungen_gesamt", alt: 46, neu: cur.registrierungen_gesamt, differenz: cur.registrierungen_gesamt - 46, ursache: variant === "abw" ? "unerklaert" : "zaehlbeginn,testkonto_automatisch", ergebnis: "info" }, { art: "vergleich", kennzahl: "zahlungen_30_tage_eur", alt: 12.34, neu: 0, differenz: -12.34, ursache: "testmodus", ergebnis: "info" }, ...inv];
+  const cmp = [{ art: "vergleich", kennzahl: "registrierungen_gesamt", alt: 46, neu: cur.registrierungen_gesamt, differenz: cur.registrierungen_gesamt - 46, ursache: variant === "abw" ? "unerklaert" : "zaehlbeginn,testkonto_automatisch", ergebnis: "info" }, { art: "vergleich", kennzahl: "zahlungen_30_tage_eur", alt: 12.34, neu: variant === "abwgeld" ? 39.95 : 0, differenz: variant === "abwgeld" ? 27.61 : -12.34, ursache: variant === "abwgeld" ? "testmodus,unerklaert" : "testmodus", ergebnis: "info" }, ...inv];
   const parts = {
     current: variant === "incomplete" ? null : cur,
     history,

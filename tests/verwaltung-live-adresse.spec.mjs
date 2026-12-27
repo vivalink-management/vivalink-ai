@@ -15,12 +15,14 @@ test("Ausgelieferte Konfiguration: Adresse per HTTPS, in der Sicherheitsrichtlin
   const csp = html.match(/Content-Security-Policy" content="([^"]+)"/)[1];
   const connect = csp.split(";").map((x) => x.trim()).find((x) => x.startsWith("connect-src")).split(/\s+/).slice(1);
   // genau diese Ziele, kein Platzhalter: Synchronisierung, Verwaltung, KI-Gegenstelle (ab 2.11, ohne Wirkung bis zum Einschalten),
-  // Hintergrund-Agent (ab 2.19, ohne Wirkung bis zur eingetragenen Adresse)
-  expect(connect).toEqual(["'self'", "https://vivalink-sync.hidden-art-0326.workers.dev", HOST, "https://vivalink-ki.hidden-art-0326.workers.dev", "https://vivalink-agent.hidden-art-0326.workers.dev"]);
+  // Hintergrund-Agent (ab 2.19, ohne Wirkung bis zur eingetragenen Adresse), öffentliche GitHub-Schnittstelle (ab 2.59, nur
+  // lesend, ohne Zugangsdaten, nur in der veröffentlichten App: Fehlerlage der automatischen Prüfläufe)
+  expect(connect).toEqual(["'self'", "https://vivalink-sync.hidden-art-0326.workers.dev", HOST, "https://vivalink-ki.hidden-art-0326.workers.dev", "https://vivalink-agent.hidden-art-0326.workers.dev", "https://api.github.com"]);
   expect(csp).toContain("default-src 'self'");
   await page.goto("/");
   await ready(page);
   expect(await page.evaluate(() => window.VL_KPI_URL)).toBe(URL_KPI);
+  expect(await page.evaluate(() => window.VL_CI_URL)).toBe(""); // Testadresse: keine Abfrage
   // Ziele außerhalb der Richtlinie blockiert der Browser (Beispiel: andere Supabase-Adresse)
   // (Nachweis über das Verstoß-Ereignis der Richtlinie, nicht nur über einen Netzwerkfehler)
   await page.route("https://example.supabase.co/**", (r) => r.fulfill({ status: 200, body: "{}" }));

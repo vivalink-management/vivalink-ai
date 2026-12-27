@@ -452,6 +452,9 @@ function findingsCalc() {
   // Anbindung der Verwaltung gestört (nur wenn eingerichtet)
   const kf = typeof kpiFinding === "function" ? kpiFinding() : null;
   if (kf) add("sys-kpi", "system", 2, "fakt", kf.title, kf.detail, ["Mehr › Verwaltung"], "more");
+  // ab 2.59: Fehler der automatischen Prüfläufe (Produktion offen oder wiederkehrend) – ohne GitHub ansehen zu müssen
+  const cif = typeof ciBefund === "function" ? ciBefund() : null;
+  if (cif) add("sys-ci", "system", cif.sev, "fakt", cif.title, cif.detail, ["Mehr › Diagnose › Automatische Prüfläufe"], "more");
   const agf = typeof agentFinding === "function" ? agentFinding() : null;
   if (agf) add("sys-agent", "system", agf.sev, "fakt", agf.title, agf.detail, ["Mehr › Hintergrund-Agent"], "more");
   const sf = typeof syncFinding === "function" ? syncFinding() : null;

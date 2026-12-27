@@ -748,6 +748,8 @@ document.addEventListener("change", (e) => {
   syncSoon(1500);
   if (SYNC_STATE && typeof syncSelfTest === "function") setTimeout(syncSelfTest, 5000); // Gerätegrenzen früh erkennen (Fehler → Protokoll → Störungsmeldung)
   window.VL_READY = true; // Start vollständig abgeschlossen (für Tests und Diagnose)
+  // ab 2.59: Fehlerlage der automatischen Prüfläufe (höchstens alle 2 Stunden, nur veröffentlichte App), danach neu anzeigen
+  if (typeof ciAktualisieren === "function") setTimeout(() => ciAktualisieren().then((l) => l && l.fehler && l.fehler.length && typeof render === "function" && render()).catch(() => {}), 3000);
   const startMs = typeof performance !== "undefined" && performance.now ? performance.now() : NaN;
   setTimeout(() => typeof updateSelfCheck === "function" && updateSelfCheck(startMs), 8000); // nach dem Start, ohne ihn zu verzögern
   // Wieder geöffnet (App lag im Hintergrund): Zyklus höchstens alle 6 Stunden erneut

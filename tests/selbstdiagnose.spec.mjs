@@ -6,7 +6,7 @@
 // Nur künstliche Daten; keine Anfragen an echte Server.
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { diagnose, markdown, appFiles, katalog, ciLatest } from "../scripts/selbstdiagnose.mjs";
+import { diagnose, markdown, appFiles, katalog, ciLatest, ciLageLaden } from "../scripts/selbstdiagnose.mjs";
 import { open } from "./helpers.mjs";
 
 const P = "https://pages.test/app/",
@@ -145,6 +145,40 @@ test("Abgebrochener Testlauf: Zeitgrenze ist eine Störung, planmäßig ersetzte
   expect((await run({}, { ci: async () => ci })).befunde.find((x) => x.key === "live:ci_failed")).toBeTruthy();
   // ohne Repository (lokal): keine Abfrage
   expect(await ciLatest({ fetchFn: gh([]), repo: "" })).toBeNull();
+});
+
+test("ab 2.59: 7-Tage-Verlauf aller Abläufe – wiederkehrender Fehler als Hinweis mit Katalog und Korrektur-Kandidat, auch wenn der letzte Lauf grün ist", async () => {
+  const t = (h) => new Date(Date.now() - h * 3600e3).toISOString();
+  const runs = [
+    { id: 3, name: "Tests", run_number: 3, event: "push", status: "completed", conclusion: "success", created_at: t(1), head_sha: "b" },
+    { id: 2, name: "Tests", run_number: 2, event: "push", status: "completed", conclusion: "failure", created_at: t(5), head_sha: "b" },
+    { id: 1, name: "Tests", run_number: 1, event: "push", status: "completed", conclusion: "failure", created_at: t(50), head_sha: "a" },
+  ];
+  const ann = [{ path: "tests/x.spec.mjs", start_line: 7, annotation_level: "failure", title: "[webkit-iphone] › x", message: "Error: Zeitüberschreitung 30000 ms" }];
+  const urls = [];
+  const fetchFn = async (u, o) => {
+    urls.push([u, o.headers.authorization || ""]);
+    const body = /actions\/runs\?/.test(u) ? { workflow_runs: runs } : /\/jobs/.test(u) ? { jobs: [{ id: 9, conclusion: "failure", steps: [{ name: "Tests", conclusion: "failure" }] }] } : ann;
+    return { ok: true, json: async () => body };
+  };
+  const lage = await ciLageLaden({ fetchFn, repo: "o/r", tok: "nur-lesen" });
+  expect(urls.every(([u, a]) => u.startsWith("https://api.github.com/repos/o/r/") && a === "Bearer nur-lesen")).toBe(true);
+  const r = await run({}, { ciLage: async () => lage });
+  const b = r.befunde.find((x) => x.key === "hinweis:ci_verlauf:tests/x.spec.mjs:7");
+  expect(b).toMatchObject({ sev: 1 });
+  expect(b.analyse.katalog).toBe("tests-verlauf");
+  expect(b.detail).toContain("Korrektur-Kandidat; nicht automatisch übergeben");
+  expect(r.ok).toBe(true); // Hinweis, keine Störung: die Störung meldet der Ablauf selbst
+  expect(r.ciVerlauf[0]).toMatchObject({ anzahl: 2, status: "beobachten", kandidat: { fehlerkennung: "ci:tests/x.spec.mjs:7" } });
+  expect(r.ciVerlauf[0].kandidat.beschreibung).toContain("Zeitüberschreitung");
+  // letzter Testlauf rot und derselbe Fehler offen: eine Störung mit Verlauf, kein zusätzlicher Hinweis (zusammengeführt)
+  const rot = await ciLageLaden({ fetchFn, repo: "o/r" });
+  rot.fehler[0].status = "offen";
+  const r2 = await run({}, { ciLage: async () => rot, ci: async () => ({ conclusion: "failure", at: t(1), url: "u", failed: ["test › Tests"] }) });
+  expect(r2.befunde.filter((x) => x.key.startsWith("hinweis:ci_verlauf"))).toEqual([]);
+  expect(r2.befunde.find((x) => x.key === "live:ci_failed").detail).toContain("Verlauf: 2× in 7 Tagen (tests/x.spec.mjs:7)");
+  expect(r2.ciVerlauf[0].zusammengefuehrt).toBe("live:ci_failed");
+  expect(await ciLageLaden({ fetchFn, repo: "" })).toBeNull();
 });
 
 test("Bericht verständlich und ehrlich; Skript ohne schreibende Zugriffe", async () => {

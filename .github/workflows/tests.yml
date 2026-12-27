@@ -72,7 +72,7 @@ jobs:
       # Systempakete installiert der nächste Schritt weiterhin jedes Mal
       - name: Browser-Zwischenspeicher
         if: steps.umfang.outputs.nurDoku != 'true'
-        uses: actions/cache@v4
+        uses: actions/cache@v5 # ab 2.59: Node 24 (v4 erzeugte die Warnung „Node.js 20 is deprecated“, Lauf #666); Eingaben unverändert
         with:
           path: ~/.cache/ms-playwright
           key: pw-${{ runner.os }}-${{ hashFiles('package-lock.json') }}

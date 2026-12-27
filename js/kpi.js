@@ -419,6 +419,13 @@ function kpiMeetupFinding() {
   return d && S.meetup.date === d.own ? { title: "Meetup-Datum weicht von der Verwaltung ab", detail: `In der App: ${fmt(d.own)}, in der Verwaltung: ${fmt(d.verwaltung)}. Bitte prüfen und in der Meetup-Karte korrigieren.` } : null;
 }
 /* Befund, wenn die Anbindung nicht mehr funktioniert (Grundlage für die automatische Auswertung fehlt) */
+/* ab 2.59: Bedeutung einer unerklärten Geld-Differenz in Klartext (im Parallelbetrieb seit 17.12.2026 aufgetreten):
+   Der Abgleich ist bewusst so gebaut, dass echtes Live-Geld eines als Test-/internes Konto eingestuften Kontos Alarm gibt –
+   dahinter kann ein fälschlich ausgeschlossener echter Kunde stecken. Werte werden nicht verändert. */
+function kpiParBedeutung(u) {
+  if (!(u || []).some((k) => /^(zahlungen|erstattungen)_30_tage_eur$/.test(k))) return "";
+  return " Bedeutung: echtes Geld (Stripe-Live) von einem als Testkonto eingestuften Konto oder für ein Beispiel-Meetup. Zu prüfen: Ist ein echter Kunde fälschlich als Testkonto eingestuft (Einstufung korrigieren) oder war es ein eigener Test mit echter Karte (ggf. erstatten)?";
+}
 function kpiFinding() {
   const c = KPI_STATE;
   if (!c) return null;
@@ -431,7 +438,7 @@ function kpiFinding() {
   if (c.format === 2 && c.v2 && c.v2.incomplete)
     return { title: "Verwaltung: Geschäftskennzahlen unvollständig", detail: "Es fehlen: " + (c.v2.missing || []).map((k) => KPI_V2_LABEL[k] || k).join(", ") + ". Fehlende Werte werden nicht geschätzt." };
   if (KPI_PAR && KPI_PAR.last && KPI_PAR.last.ok === false)
-    return { title: "Parallelbetrieb: Abweichung beim letzten Abgleich", detail: [KPI_PAR.last.fehler.length ? "Invariante verletzt: " + KPI_PAR.last.fehler.join(", ") : "", KPI_PAR.last.unerklaert.length ? "unerklärte Differenz: " + KPI_PAR.last.unerklaert.join(", ") : "", KPI_PAR.last.incomplete ? "Antwort unvollständig" : ""].filter(Boolean).join("; ") + ". Die 7 Tage beginnen nach der Korrektur neu." };
+    return { title: "Parallelbetrieb: Abweichung beim letzten Abgleich", detail: [KPI_PAR.last.fehler.length ? "Invariante verletzt: " + KPI_PAR.last.fehler.join(", ") : "", KPI_PAR.last.unerklaert.length ? "unerklärte Differenz: " + KPI_PAR.last.unerklaert.join(", ") : "", KPI_PAR.last.incomplete ? "Antwort unvollständig" : ""].filter(Boolean).join("; ") + ". Die 7 Tage beginnen nach der Korrektur neu." + kpiParBedeutung(KPI_PAR.last.unerklaert) };
   if (c.meta && !c.meta.excludesTestAccounts && c.last)
     return { title: "Verwaltung: Kennzahlen enthalten möglicherweise Testkonten", detail: "Werte aus der Verwaltung werden erst verwendet, wenn Testkonten gekennzeichnet sind (Anleitung: Mehr › Verwaltung). Bis dahin beruhen Empfehlungen nur auf deinen eigenen Eingaben." };
   return null;

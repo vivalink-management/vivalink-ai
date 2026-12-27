@@ -27,7 +27,9 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: 0,
-  reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : [["list"]],
+  // ab 2.59: „github“ schreibt jeden fehlgeschlagenen Test als öffentliche Anmerkung (Datei, Zeile, Meldung) – Grundlage der
+  // Fehlerlage in der App und der Selbstdiagnose (js/ci.js), ohne Protokolle mit Zugangsdaten lesen zu müssen
+  reporter: process.env.CI ? [["list"], ["github"], ["html", { open: "never" }]] : [["list"]],
   use: { baseURL: "http://127.0.0.1:" + PORT, trace: "off", serviceWorkers: "block" },
   webServer: { command: "node tests/server.mjs", env: { PORT: String(PORT) }, url: "http://127.0.0.1:" + PORT + "/index.html", reuseExistingServer: !process.env.CI && !process.env.PW_EIGENER_SERVER }, // PW_EIGENER_SERVER: nie einen fremden Server mitbenutzen (isolierte Korrekturtests, scripts/ki-korrektur.mjs)
   projects: [
