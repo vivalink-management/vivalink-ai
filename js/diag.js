@@ -349,6 +349,7 @@ async function diagSheet() {
 <h2>Integritätsprüfung</h2>${c.integrity.length ? c.integrity.map((i) => `<div class="card rec ${i.sev >= 2 ? "bad" : "warn"}" data-issue="${esc(i.code)}">${esc(i.msg)}</div>`).join("") : '<div class="card rec ok" data-issue="none">Keine Auffälligkeiten.</div>'}
 ${c.darstellung ? darstellungHtml(c.darstellung) : ""}
 ${actionsHtml()}
+${typeof ciHtml === "function" ? ciHtml() : ""}
 <h2>Technisches Protokoll</h2>${L.length ? L.map((e) => `<div class="card ${e.level === "error" ? "rec bad" : e.level === "warn" ? "rec warn" : ""}" data-log="${esc(e.code)}"><div class="row sp"><b>${esc(e.code)}${e.n ? " ×" + e.n : ""}</b><span class="mut">${new Date(e.at).toLocaleString("de-DE")}</span></div><div class="mut">${esc(e.msg)}</div></div>`).join("") : '<p class="mut">Keine Einträge.</p>'}
 <p class="mut">Der Diagnosebericht enthält Versionen, Prüfergebnisse, Zähler und technische Meldungen, aber keine Inhalte. Du kannst ihn in einen Reparaturauftrag für Claude Code einfügen.</p>
 <textarea id="diagTxt" readonly style="min-height:120px">${esc(diagText(c))}</textarea>

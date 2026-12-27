@@ -241,12 +241,17 @@ test("Hinweise: v1-Server → „noch nicht geprüft“; unvollständig → Lüc
     ["pruef", "Registrierungen enthalten 3 Prüffälle", null],
     ["abw", null, "Parallelbetrieb: Abweichung beim letzten Abgleich"],
     ["fehler", null, "Parallelbetrieb: Abweichung beim letzten Abgleich"],
+    ["abwgeld", null, "Parallelbetrieb: Abweichung beim letzten Abgleich"],
   ]) {
     const d = await dev(browser, variant);
     expect((await d.p.evaluate(() => kpiSync())).ok, variant).toBe(true);
     if (expectLage) expect(await d.p.evaluate(() => kpiLageV2().map((b) => b.t).join("\n")), variant).toContain(expectLage);
     expect(await d.p.evaluate(() => (findings().find((f) => f.id === "sys-kpi") || {}).title || null), variant).toBe(finding);
     if (variant === "incomplete") expect((await kv(d.p, "kpi-config")).v2).toMatchObject({ incomplete: true, current: {} }); // nichts geschätzt
+    // ab 2.59: Geld-Differenz bekommt eine verständliche Bedeutung mit konkretem Prüfschritt; andere Abweichungen nicht
+    const detail = await d.p.evaluate(() => (findings().find((f) => f.id === "sys-kpi") || {}).action || "");
+    if (variant === "abwgeld") expect(detail).toMatch(/unerklärte Differenz: zahlungen_30_tage_eur.*fälschlich als Testkonto eingestuft/);
+    if (variant === "abw") expect(detail).not.toContain("fälschlich als Testkonto");
     await d.ctx.close();
   }
 });

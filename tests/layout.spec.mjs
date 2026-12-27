@@ -376,8 +376,20 @@ for (const small of [false, 375, 320]) {
       await check("Verwaltung/geprüfte Kennzahlen und Parallelbetrieb");
       await page.click('#sheet button[data-a="close"]');
       await page.evaluate(async () => ((window.VL_KPI_URL = ""), await kvPut("kpi-config", null), await kvPut("kpi-parallel", null), await loadKpiState()));
+      // ab 2.59: Fehlerlage der Prüfläufe mit langen Meldungen und Fundstellen (künstlich)
+      await page.evaluate(() => {
+        const t = (h) => new Date(Date.now() - h * 3600e3).toISOString();
+        const runs = [
+          { id: 1, name: "Live-Prüfung Veröffentlichung", run_number: 1, status: "completed", conclusion: "failure", created_at: t(1), head_sha: "a" },
+          { id: 2, name: "Tests", run_number: 2, status: "completed", conclusion: "failure", created_at: t(5), head_sha: "a" },
+          { id: 3, name: "Tests", run_number: 3, status: "completed", conclusion: "success", created_at: t(4), head_sha: "a" },
+        ];
+        const details = { 1: { jobs: [{ id: 10, conclusion: "failure", steps: [{ name: "Veröffentlichte App mit allen Offline-Dateien vergleichen", conclusion: "failure" }] }], ann: [] }, 2: { jobs: [{ id: 20, conclusion: "failure", steps: [{ name: "Tests", conclusion: "failure" }] }], ann: [{ path: "tests/update-testdaten-mit-sehr-langem-dateinamen.spec.mjs", start_line: 69, annotation_level: "failure", title: "[webkit-iphone] › x", message: "Error: Service Worker nach 30 s nicht bereit – Version 2.9.0, Zustand installierend, Steuerung keine, Registrierungen 1" }] } };
+        CI_LAGE = ciLage({ runs, details });
+      });
       await page.click('button[data-a="diag"]');
       await page.waitForTimeout(400);
+      await expect(page.locator("#sheet")).toContainText("Automatische Prüfläufe");
       await check("Diagnose");
       await page.click('#sheet button[data-a="close"]');
       await nav(page, "more");

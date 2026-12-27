@@ -27,6 +27,7 @@ export async function ready(page) {
    der Start dauert, während der neue Service Worker installiert (CI 30.11.2026). Gewartet wird auf den
    App-Start (Navigation und Daten) – bis 30 s, ohne erneutes Laden, damit echte Startfehler weiterhin auffallen. */
 export async function reloadReady(page) {
+  await swInstallAbwarten(page);
   await page.reload({ waitUntil: "commit" });
   // versionsunabhängig (auch alte Versionen ohne VL_READY): Navigation sichtbar und Daten geladen
   const ok = () => page.evaluate(() => !!document.querySelector('nav button[data-id="home"]') && typeof S !== "undefined" && !!S && Array.isArray(S.tasks)).catch(() => false);
@@ -57,6 +58,31 @@ export async function reloadReady(page) {
     throw e;
   }
   await ready(page);
+}
+/* ab 2.59: Nie neu laden, während ein Service Worker installiert. Ursache der wiederkehrenden WebKit-Fehler „Service Worker
+   nach 30 s nicht bereit … installierend“ (CI 16.12. Lauf #586, 27.12. Lauf #666): Wurde die einzige Seite mitten in der
+   ERSTEN Installation neu geladen, blieb WebKit unter Last dauerhaft in „installing“ stehen. e4bf3e8 behob das nur in einem
+   Test; das gleiche Muster (goto → Daten setzen → reloadReady) steckte in weiteren Tests. Jetzt gilt es für alle Tests.
+   Hängt die Installation schon OHNE Neuladen, ist das ein echter Fehler: Der Test schlägt mit eigener Meldung fehl.
+   Ohne Service Worker (serviceWorkers „block“, alte Versionen ohne sw.js) wird nicht gewartet. */
+export async function swInstallAbwarten(page, ms = 30_000) {
+  const r = await page
+    .evaluate(async (ms) => {
+      const sw = navigator.serviceWorker;
+      if (!sw) return "kein";
+      const reg = await Promise.race([sw.getRegistration(), new Promise((r) => setTimeout(() => r(null), 2000))]);
+      const w = reg && reg.installing;
+      if (!w) return "kein";
+      return new Promise((ok) => {
+        const fertig = () => w.state !== "installing" && ok(w.state);
+        w.addEventListener("statechange", fertig);
+        fertig();
+        setTimeout(() => ok("haengt"), ms);
+      });
+    }, ms)
+    .catch(() => "nicht auswertbar"); // Seite navigiert gerade: dann gibt es nichts abzuwarten
+  if (r === "haengt") throw new Error("Service Worker hängt " + ms / 1000 + " s in „installing“, OHNE dass neu geladen wurde – echter Installationsfehler, kein Testablauf-Problem");
+  return r;
 }
 /* Warten, bis ein Service Worker aktiv ist – höchstens 30 s statt unbegrenzt. Kommt keiner (WebKit, CI 04.12.2026: Test
    hing bis zur Testgrenze), schlägt der Test mit dem Zustand der Registrierung und den Protokolleinträgen der App zum

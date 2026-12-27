@@ -1,5 +1,16 @@
 # Änderungsprotokoll
 
+## App 2.59.0 (Entwicklungszweig, nicht veröffentlicht) – Fehlerursachen, automatische Fehlerlage der Prüfläufe
+
+- Tests: Ursache #666/#586 behoben – `reloadReady` wartet die erste Service-Worker-Installation ab (Neuladen währenddessen ließ WebKit in „installing“ hängen); echte Installationsfehler werden gemeldet. Keine Zeitgrenze erhöht.
+- Tests: Ursache #663 behoben – Sync-Größentest stellt Geräte vor der Momentaufnahme ruhig und prüft zusätzlich, dass Gerät d nichts schreibt.
+- Neu `js/ci.js`: Prüfläufe der letzten 7 Tage erkennen, einordnen (Produktion/Test/Infrastruktur/Werkzeug/Bereitstellung, unzuverlässig), zusammenfassen, priorisieren, Wirkung prüfen (bestätigt erst nach 5 grünen Folgeläufen), Übergabe-Beobachtung ohne Lösung. Anzeige in „Mehr › Diagnose“ und als Befund `sys-ci`; nur veröffentlichte App, öffentliche GitHub-Schnittstelle nur lesend (CSP `api.github.com`).
+- Selbstdiagnose: 7-Tage-Verlauf mit Katalogeintrag `tests-verlauf`, Zusammenführung mit der Störung des letzten Laufs, `ciVerlauf` im JSON.
+- Playwright-Reporter `github` (Fundstellen der fehlgeschlagenen Tests als öffentliche Anmerkungen).
+- Kennzahlen: verständliche Bedeutung bei Geld-Abweichung im Parallelbetrieb (Live-Geld auf Testkonto).
+- Abläufe: `actions/cache@v5` (Node 24).
+- Tests: `ci-lage-259`, Erweiterungen `selbstdiagnose`, `layout`, `kpi-v2`, `verwaltung-live-adresse`. Bericht: `docs/AUFTRAG-259.md`.
+
 ## App 2.58.0 / Agent 1.21.0 (Entwicklungszweig, nicht bereitgestellt) – Eingang, wartende Arbeiten, Messung, Testregeln
 
 - Agent: technische Meldungen mit wechselndem Schlüsselteil (App-Store-Tag/Version, Anbieter, Domain, Korrekturlauf, KI-Zugang) bilden „Familien“; neuester Stand bleibt, ältere werden mit Verweis ersetzt (nichts gelöscht). E-Mails, Belege, Entscheidungen, Aktionen und Claude-Ergebnisse nie. Ursache der 54 technischen Hinweise bei leerer Warteschlange.

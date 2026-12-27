@@ -148,6 +148,18 @@ const URSACHEN = [
     rueckweg: "Zusammenführung rückgängig machen, falls die App betroffen ist.",
   },
   {
+    // ab 2.59: Verlauf der letzten 7 Tage (js/ci.js) – wiederkehrende oder unzuverlässige Fehler, die im jeweils letzten Lauf
+    // nicht mehr sichtbar sind (Anlass: #586 und #666 gleiche Ursache, dazwischen grün)
+    id: "tests-verlauf",
+    match: /^hinweis:ci_verlauf:/,
+    titel: "Wiederkehrender oder unzuverlässiger Fehler in den Prüfläufen",
+    ursachen: ["Wettlauf zwischen Test und App (z. B. Neuladen während einer Installation)", "Zeitabhängigkeit unter Last", "Echte, nur gelegentlich sichtbare Regression"],
+    pruefung: "Fundstelle und Verlauf ansehen (gleicher Programmstand auch grün?); die Ursache im Ablauf suchen, bevor Zeitgrenzen geändert werden.",
+    vorschlag: "Ursache nachweisen und an der Quelle beheben; Wirkung erst nach mehreren grünen Folgeläufen als bestätigt werten.",
+    risiko: "mittel",
+    rueckweg: "Korrektur nur auf eigenem Zweig mit Pull Request; Zusammenführung rückgängig machen.",
+  },
+  {
     id: "tests-zeitgrenze",
     match: /^live:ci_timeout$/,
     titel: "Automatische Tests auf main: Zeitgrenze überschritten",

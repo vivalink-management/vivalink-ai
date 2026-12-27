@@ -23,6 +23,19 @@ export function katalog() {
   return ctx.module.exports;
 }
 /* Dateien, die die App offline vorhält (Liste aus sw.js) */
+/* ab 2.59: gemeinsame Einordnung der Prüfläufe (js/ci.js) – dieselbe Logik wie in der App */
+export function ciModul() {
+  const ctx = { module: { exports: {} } };
+  vm.runInNewContext(read("js/ci.js").toString("utf8"), ctx);
+  return ctx.module.exports;
+}
+const { ciAuftrag } = ciModul();
+export async function ciLageLaden({ fetchFn = fetch, repo = process.env.GITHUB_REPOSITORY, tok = process.env.GITHUB_TOKEN } = {}) {
+  if (!repo) return null;
+  const m = ciModul();
+  const f = (u, o) => fetchFn(u, { ...o, headers: { ...o.headers, ...(tok ? { authorization: "Bearer " + tok } : {}) } });
+  return m.ciLage(await m.ciAbrufen("https://api.github.com/repos/" + repo, f));
+}
 export function appFiles() {
   const sw = read("sw.js").toString("utf8");
   const list = [...sw.slice(sw.indexOf("const F = ["), sw.indexOf("];", sw.indexOf("const F = ["))).matchAll(/"([^"]+)"/g)].map((m) => m[1]).filter((f) => f !== "./");
@@ -110,8 +123,25 @@ export async function diagnose(deps = {}) {
     else if (ci.conclusion === "cancelled" && ci.grund === "abgeloest") add("hinweis:ci_abgeloest", 1, "Testlauf auf main durch einen neueren Lauf ersetzt", "Planmäßig abgebrochen, kein Fehler." + neuer, { url: ci.url });
     else add("live:ci_failed", 2, "Tests auf main fehlgeschlagen", (ci.failed && ci.failed.length ? "Fehlgeschlagen: " + ci.failed.slice(0, 5).join("; ") + ". " : "") + "Ergebnis: " + ci.conclusion + "." + zeit + neuer, { url: ci.url });
   }
+  // 4. ab 2.59: Verlauf der letzten 7 Tage (alle Abläufe auf main) – wiederkehrende und unzuverlässige Fehler, auch wenn der
+  // letzte Lauf grün ist; nur Hinweise (Stufe 1), die Störung selbst meldet Abschnitt 3 bzw. der jeweilige Ablauf
+  const lage = deps.ciLage ? await deps.ciLage().catch(() => null) : null;
+  const ciVerlauf = [];
+  for (const f of (lage && lage.fehler) || []) {
+    if (f.status === "bestaetigt_behoben" || f.prio > 2) continue;
+    const k = ciAuftrag(f);
+    // Zusammenführen statt doppelt melden: im letzten Testlauf noch offen → Verlauf an die bestehende Störung anhängen
+    const offen = f.workflow === "Tests" && f.status === "offen" && B.find((b) => b.key === "live:ci_failed");
+    if (offen) {
+      offen.detail += " Verlauf: " + f.anzahl + "× in 7 Tagen" + (f.ort ? " (" + f.ort + ")" : "") + (f.unzuverlaessig ? ", auf demselben Programmstand auch bestanden" : "") + ".";
+      ciVerlauf.push({ sig: f.sig, art: f.art, status: f.status, anzahl: f.anzahl, prio: f.prio, unzuverlaessig: f.unzuverlaessig, kandidat: k, zusammengefuehrt: "live:ci_failed" });
+      continue;
+    }
+    add("hinweis:ci_verlauf:" + (f.ort || f.sig).replace(/[^\w.:/-]/g, "").slice(0, 80), 1, f.workflow + ": " + f.anzahl + "× in 7 Tagen – " + (f.status === "offen" ? "offen" : "seitdem grün, beobachten"), f.einordnung + " " + f.meldung + (f.ort ? " (" + f.ort + ")" : "") + (k ? " – Korrektur-Kandidat; nicht automatisch übergeben (KI_KORREKTUR_AUTO aus)." : ""), { url: (f.laeufe[0] || {}).url });
+    ciVerlauf.push({ sig: f.sig, art: f.art, status: f.status, anzahl: f.anzahl, prio: f.prio, unzuverlaessig: f.unzuverlaessig, kandidat: k });
+  }
   const sev = B.reduce((m, b) => Math.max(m, b.sev), 0);
-  return { at: new Date(now).toISOString(), version: liveVersion, ok: sev < 2, sev, befunde: B };
+  return { ciVerlauf, at: new Date(now).toISOString(), version: liveVersion, ok: sev < 2, sev, befunde: B };
 }
 
 export function markdown(r) {
@@ -162,7 +192,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     return i > 0 ? process.argv[i + 1] : null;
   };
   const mainAgeMin = process.env.MAIN_COMMIT_AT ? Math.round((Date.now() - Date.parse(process.env.MAIN_COMMIT_AT)) / 60e3) : null;
-  const r = await diagnose({ ci: ciLatest, mainAgeMin });
+  const r = await diagnose({ ci: ciLatest, ciLage: ciLageLaden, mainAgeMin });
   const md = markdown(r);
   console.log(md);
   if (arg("--json")) writeFileSync(arg("--json"), JSON.stringify(r, null, 2));
