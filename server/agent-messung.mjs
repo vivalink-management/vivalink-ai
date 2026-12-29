@@ -48,6 +48,9 @@ export function claudeGrund(why) {
   if (/Testkanal|Repository/i.test(w)) return "repository_oder_test";
   if (/nicht für den KI-Worker vorgesehen/i.test(w)) return "art_nicht_vorgesehen";
   if (/nicht eingebunden/i.test(w)) return "ki_nicht_eingebunden";
+  // „unbrauchbar“ muss vor dem allgemeinen KI‑Worker‑Check geprüft werden,
+  // sonst wird bei Texten wie „Antwort des KI-Workers unbrauchbar …“ fälschlich
+  // die Klasse „ki_nicht_verfuegbar“ zurückgegeben.
   if (/unbrauchbar/i.test(w)) return "ki_antwort_unbrauchbar";
   if (/KI-Worker/i.test(w)) return "ki_nicht_verfuegbar";
   return "sonstiges";
