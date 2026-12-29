@@ -48,8 +48,8 @@ export function claudeGrund(why) {
   if (/Testkanal|Repository/i.test(w)) return "repository_oder_test";
   if (/nicht für den KI-Worker vorgesehen/i.test(w)) return "art_nicht_vorgesehen";
   if (/nicht eingebunden/i.test(w)) return "ki_nicht_eingebunden";
-  if (/unbrauchbar/i.test(w)) return "ki_antwort_unbrauchbar";
   if (/KI-Worker/i.test(w)) return "ki_nicht_verfuegbar";
+  if (/unbrauchbar/i.test(w)) return "ki_antwort_unbrauchbar";
   return "sonstiges";
 }
 
