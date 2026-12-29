@@ -57,4 +57,41 @@ Die Erkenntnisse sind festgehalten, aber **nicht umgesetzt**, weil die Werkzeuge
 ### Nebenbefund: Testlauf auf `main` nach der Zusammenführung
 - **Lauf 52167425183 rot:** Der Paketspiegel für die Browser-Systempakete brauchte zu lange. Das ist Infrastruktur und kein Programmfehler.
 - **Schwachstelle im Ablauf:** Der Wiederholungsversuch scheiterte an der apt-Sperre, weil der abgebrochene erste Vorgang noch lief.
-- **Wiederholung:** Ein Wiederholungslauf wurde gestartet (höchstens einer erlaubt). Das Ergebnis wird unten nachgetragen.
+- **Wiederholung:** Der eine erlaubte Wiederholungslauf (Versuch 2) war **grün**. Der planmäßige Lauf vom 28.12. auf demselben Stand war ebenfalls grün.
+
+## Tag 2 – 29.12.2026
+
+### fehler-11 (Übung, Server/Agent) – Lauf 52416029164: **Erfolg**
+- **2 KI-Aufrufe**, 610 Neurons, 1 Korrekturversuch.
+- **Diagnose:** richtige Datei (`server/agent-messung.mjs`) und richtige Funktion (`claudeGrund`). Die Ursache ist exakt benannt: Die Prüfung auf „KI-Worker“ greift vor der Prüfung auf „unbrauchbar“.
+- **Korrektur:** Die KI hat die beiden Prüfungen in die richtige Reihenfolge getauscht und einen Kommentar ergänzt. Das ist minimal.
+- **Regressionstest** `tests/claudeGrund-unbrauchbar.spec.mjs`: 7 Zeilen, scheitert ohne Korrektur (Gegentest „ok“) und besteht mit ihr.
+- **Prüfungen:** Alle unabhängigen Prüfungen und der verborgene Abnahmetest der Übung im Ablauf haben bestanden.
+- **Entwurfs-PR #95**, gekennzeichnet als „ÜBUNG – NICHT ZUSAMMENFÜHREN“. Er wird **nie zusammengeführt**.
+
+| 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+|---|---|---|---|---|---|---|---|---|
+| Ja | Ja | Ja | Ja | Ja | Ja | Ja | Ja | Ja |
+
+### fehler-12 (Übung, Startseiten-Befund) – Lauf 52416552906: **fehlgeschlagen (Regressionstest), Korrektur richtig**
+- **4 KI-Aufrufe**, 2 Korrekturversuche. Das Tageskontingent ist ausgeschöpft.
+- **Diagnose:** richtige Datei (`js/ci.js`) und richtige Funktion (`ciBefund`). Die Ursache ist exakt benannt: Der Filter `f.prio < 2` schließt Priorität 2 aus.
+- **Korrektur:** `f.prio < 3`. Bei ganzzahligen Prioritäten ist das gleichwertig zum Original `<= 2`. Die Korrektur ist minimal. Der verborgene Abnahmetest hat im Ablauf in **beiden** Versuchen bestanden.
+- **Abgelehnt** wurde der Vorschlag wegen des eigenen Regressionstests der KI (`tests/ci-befund-prio2.spec.mjs`):
+  - Er importiert nur `test`/`expect`.
+  - Er benutzt aber `ciLage`, `lauf`, `det`, `a` und `NOW`. Diese Hilfsfunktionen stehen nur in anderen Testdateien und sind in seiner eigenen Datei nicht definiert.
+  - Folge: Der Test scheitert mit und ohne Korrektur. Damit sind „Gegentest“ und „besteht mit Korrektur“ beide „nein“.
+- Der zweite Versuch hat denselben Fehler wiederholt. Es gab **keinen Entwurfs-PR**. Das ist richtig so, weil ein ungeprüfter Test nicht abgegeben wird.
+
+| 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+|---|---|---|---|---|---|---|---|---|
+| Ja | Ja | Nein | Ja | Ja | teilweise (Hilfsfunktionen ohne Definition) | Nein | Nein | Ja (Abnahmetest bestanden, aber nicht abgegeben) |
+
+### Erkenntnisse Tag 2
+Die Erkenntnisse sind festgehalten, aber **nicht umgesetzt**, weil die Werkzeuge während der Blindtests unverändert bleiben.
+- **Erster vollständiger Blinderfolg:** fehler-11 erfüllt alle 9 Kriterien.
+- Bei allen 4 Blindübungen bisher stimmten **Datei und Stelle**. Bei 3 von 4 war die Korrektur inhaltlich richtig.
+- **Engpass bei Werkzeug und Testerstellung, nicht bei der Diagnose:**
+  - Tag 1: Einrückung, doppelte Blöcke, Herkunftsprüfung.
+  - Tag 2: Der Test übernimmt Hilfsfunktionen aus dem Kontext, ohne sie zu definieren oder zu importieren.
+- **Möglicher späterer Ansatz** (nach den Blindtests, nur mit Freigabe): Die Rückmeldung an die KI könnte bei einem `ReferenceError` den fehlenden Namen nennen. Alternativ könnte die Testprüfung undefinierte Bezeichner schon vor dem Lauf erkennen.
