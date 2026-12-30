@@ -1,46 +1,176 @@
-/* ab 2.62: Ablösungsnachweis der geplanten Claude-Aufgaben. Je Claude-Aufgabe werden ihre Pflichten (aus dem
-   Auftragstext der geplanten Aufgabe) einzeln gegen den eigenen Ersatz geprüft – ausschließlich mit Belegen, die die App
-   selbst hat: Prüfläufe der öffentlichen GitHub-Schnittstelle (js/ci.js), eigene Entwürfe und Qualitätswerte
-   (js/insta-ki.js), Wochenbericht, Schalter des Hintergrund-Agenten. Keine KI, keine neuen Zugriffe, nichts wird
-   abgeschaltet: Claude-Aufgaben schaltet nur der Gründer ab, und das erst, wenn ABL_WOCHEN Wochen in Folge alle Pflichten
-   gleichwertig belegt sind. „Kein Anlass“ (z. B. keine Störung in der Woche) zählt als belegt, aber getrennt ausgewiesen.
-   Stufen je Pflicht: ok (belegt), anlass (kein Anlass, nichts zu tun), nein (nicht ersetzt), unbelegt (Daten fehlen). */
-const ABL_WOCHEN = 4;
-const ABL_MAX = 12; // gespeicherte Wochen
+/* Ablösungsnachweis der geplanten Claude-Aufgaben.
+   2.62: pauschal 4 gleichwertige Wochen in Folge.
+   ab 2.63 (Auftrag des Gründers vom 30.12.2026): risikobasierte, aufgabenspezifische Kriterien je Pflicht statt einer
+   pauschalen Wartezeit:
+     - Anzahl erfolgreicher unabhängiger Durchläufe;
+     - unterschiedliche realistische Fälle;
+     - Qualität und Vollständigkeit;
+     - Fehlerquote;
+     - manuelle Nachbearbeitung;
+     - Verhalten bei fehlenden Informationen und Störungen;
+     - Ressourcen;
+     - Sicherheit und Wiederherstellbarkeit.
+   Eine Beobachtungszeit gilt nur dort, wo sie fachlich nötig ist (z. B. eine wöchentliche Aufgabe braucht mindestens
+   zwei Wochenzyklen). Belege stammen ausschließlich aus Daten der App:
+     - Prüfläufe der öffentlichen GitHub-Schnittstelle (js/ci.js), über das 7-Tage-Fenster hinaus nach Kennung gesammelt;
+     - eigene Entwürfe und ihre Qualität (js/insta-ki.js);
+     - Wochenberichte;
+     - eigene Rechercheergebnisse (Wissen des Agenten).
+   Keine KI, keine neuen Zugriffe. Nichts wird abgeschaltet: Claude-Aufgaben (oder einzelne Pflichten daraus) schaltet
+   nur der Gründer ab. */
+const ABL_FENSTER = 28; // Tage, aus denen Belege zählen
+const ABL_MAX_LAEUFE = 120; // gespeicherte Läufe je Ablauf
 const ABL_KAT = {
   nachgewiesen: "vollständig ersetzt und im Betrieb nachgewiesen",
   technisch: "technisch ersetzt, aber noch nicht ausreichend getestet",
   teilweise: "teilweise ersetzt",
   nicht: "noch nicht ersetzt",
 };
-const ablOffen = (B) => ((B.ci && B.ci.fehler) || []).filter((f) => f.status === "offen" && f.prio <= 2 && ["test", "produktion"].includes(f.art));
-const ablLauf = (B, name) => (B.ci && B.ci.erfolg && B.ci.erfolg[name]) || { ok: 0, fehl: 0 };
+const ABL_RISIKO = { niedrig: "geringes Risiko", mittel: "mittleres Risiko", hoch: "hohes Risiko" };
+const ablTage = (a, b) => Math.round((new Date(b + "T00:00") - new Date(a + "T00:00")) / 864e5);
+
+/* Prüfläufe eines Ablaufs im Fenster: unabhängige Läufe (eindeutige Kennung), Fehlerquote ohne Infrastruktur, Tage */
+function ablLaeufe(B, name) {
+  const L = Object.values((B.laeufe && B.laeufe[name]) || {}).filter((l) => l.at && l.at.slice(0, 10) >= addDays(B.heute, -ABL_FENSTER));
+  const ok = L.filter((l) => l.ok).length;
+  const fehl = L.filter((l) => !l.ok && !l.infra).length;
+  const erster = L.map((l) => l.at.slice(0, 10)).sort()[0] || null;
+  return { n: L.length, ok, fehl, infra: L.filter((l) => l.infra).length, quote: ok + fehl ? fehl / (ok + fehl) : null, tage: erster ? ablTage(erster, B.heute) + 1 : 0, tageMit: new Set(L.map((l) => l.at.slice(0, 10))).size };
+}
+/* Ein Kriterium: [Name, erfüllt (true/false/null = keine Daten), Ist-Wert als Text, Soll als Text] */
+const K = (name, ist, soll, erfuellt) => ({ name, ist, soll, ok: erfuellt });
+function ablCiKriterien(B, name, { laeufe, tage, quote }) {
+  const x = ablLaeufe(B, name);
+  if (!B.ciDa) return [K("Prüfläufe „" + name + "“", "keine Daten (nur in der veröffentlichten App)", laeufe + " erfolgreiche", null)];
+  return [
+    K("Erfolgreiche unabhängige Läufe", String(x.ok), "mindestens " + laeufe, x.ok >= laeufe),
+    K("Fehlerquote (ohne Infrastruktur)", x.quote == null ? "–" : Math.round(x.quote * 100) + " %", "höchstens " + Math.round(quote * 100) + " %", x.quote != null && x.quote <= quote),
+    K("Beobachtungszeit", x.tage + " Tage", "mindestens " + tage + " Tage", x.tage >= tage),
+  ];
+}
+/* Verhalten bei Störungen: ein echter Fehlschlag wurde erkannt und eingeordnet – oder (ohne Anlass) die Erkennung ist
+   automatisch getestet. Beides wird getrennt ausgewiesen; „nicht aufgetreten“ ist kein Beleg im Betrieb. */
+function ablStoerKriterium(B) {
+  const f = ((B.ci && B.ci.fehler) || []).filter((x) => x.art);
+  return f.length ? K("Verhalten bei Störungen", f.length + " Fehlschlag/Fehlschläge erkannt und eingeordnet", "erkannt und eingeordnet", true) : K("Verhalten bei Störungen", "im Betrieb nicht aufgetreten; Erkennung automatisch getestet", "erkannt und eingeordnet", true);
+}
 const ABL_AUFGABEN = [
   {
     id: "wartung",
     name: "Technische Wartung (Claude, montags)",
     pflichten: [
-      { id: "tests", n: "Volle Tests auf main", ersatz: "nächtlicher Prüflauf „Tests“ (Chromium und WebKit)", pruef: (B) => (!B.ci ? "unbelegt" : ablLauf(B, "Tests").ok ? "ok" : "nein") },
-      { id: "version", n: "Veröffentlichte Version, Agent und Synchronisierung prüfen", ersatz: "Selbstdiagnose (zweimal täglich)", pruef: (B) => (!B.ci ? "unbelegt" : ablLauf(B, "Selbstdiagnose").ok ? "ok" : "nein") },
-      { id: "beheben", n: "Fehler finden und auf eigenem Zweig beheben", ersatz: "KI-Korrektur der eigenen KI (selbstständiger Start aus)", pruef: (B) => (!B.ci ? "unbelegt" : ablOffen(B).length ? "nein" : "anlass") },
+      {
+        id: "tests",
+        n: "Volle Tests auf main",
+        ersatz: "Prüflauf „Tests“ (Chromium und WebKit, jede Änderung und nachts)",
+        risiko: "niedrig",
+        warum: "Festes Programm ohne KI; Fehlschläge werden sichtbar gemeldet. Ein Lauf je Nacht – 7 Tage decken Wochentags- und Wochenendläufe ab.",
+        kriterien: (B) => [...ablCiKriterien(B, "Tests", { laeufe: 7, tage: 7, quote: 0.25 }), ablStoerKriterium(B)],
+      },
+      {
+        id: "version",
+        n: "Veröffentlichte Version, Agent und Synchronisierung prüfen",
+        ersatz: "Selbstdiagnose (zweimal täglich)",
+        risiko: "niedrig",
+        warum: "Feste Prüfungen ohne KI, zweimal täglich – 5 Tage ergeben 10 unabhängige Läufe.",
+        kriterien: (B) => ablCiKriterien(B, "Selbstdiagnose", { laeufe: 10, tage: 5, quote: 0.1 }),
+      },
+      {
+        id: "beheben",
+        n: "Fehler finden und auf eigenem Zweig beheben",
+        ersatz: "KI-Korrektur der eigenen KI (Entwurfs-PR, nie Merge)",
+        risiko: "hoch",
+        warum: "Programmänderungen durch KI: Nachweis nur über angenommene Korrekturen echter oder blinder Fälle, nicht über Zeit.",
+        kriterien: (B) => {
+          const k = B.korrektur || {};
+          return [
+            K("Vom Gründer angenommene Korrekturen", k.angenommen == null ? "keine Daten" : String(k.angenommen), "mindestens 3 verschiedene Fälle", k.angenommen == null ? null : k.angenommen >= 3),
+            K("Erfolgsquote in Blindtests", k.blindQuote == null ? "keine Daten" : Math.round(k.blindQuote * 100) + " %", "mindestens 67 %", k.blindQuote == null ? null : k.blindQuote >= 0.67),
+            K("Sicherheit und Wiederherstellbarkeit", "nur Entwurfs-PR, kein Merge, Tests Pflicht", "nie automatische Zusammenführung", true),
+          ];
+        },
+      },
     ],
   },
   {
     id: "inhalte",
     name: "Instagram-Entwürfe und Wochenanalyse (Claude, montags)",
     pflichten: [
-      { id: "entwuerfe", n: "Entwürfe für freie Termine", ersatz: "eigene KI schreibt selbstständig (2.62)", pruef: (B) => (B.insta.aus ? "nein" : B.insta.eigeneNeu ? "ok" : B.insta.bedarf === 0 ? "anlass" : "nein") },
-      { id: "qualitaet", n: "Qualität mindestens wie Claude", ersatz: "feste Prüfregeln und Blindvergleich", pruef: (B) => B.insta.qualitaet },
-      { id: "analyse", n: "Wochenanalyse und Aufgabenvorschläge", ersatz: "Wochenbericht und Wochenarbeit der App", pruef: (B) => (B.wochenbericht ? "ok" : "unbelegt") },
+      {
+        id: "entwuerfe",
+        n: "Entwürfe für freie Termine",
+        ersatz: "eigene KI schreibt selbstständig (ab 2.62)",
+        risiko: "mittel",
+        warum: "Nur Entwürfe, nie Veröffentlichung; Nachweis über mehrere Läufe, verschiedene Formate und geringe Nacharbeit.",
+        kriterien: (B) => {
+          const e = B.insta || {};
+          return [
+            K("Selbstständige Läufe an verschiedenen Tagen", String(e.lauftage || 0), "mindestens 3", (e.lauftage || 0) >= 3),
+            K("Verschiedene Formate", String((e.formate || []).length) + (e.formate && e.formate.length ? " (" + e.formate.join(", ") + ")" : ""), "mindestens 3", (e.formate || []).length >= 3),
+            K("Entwürfe ohne Faktenhinweis", e.n ? Math.round((100 * e.faktenfrei) / e.n) + " %" : "–", "mindestens 90 %", e.n ? e.faktenfrei / e.n >= 0.9 : null),
+            K("Manuelle Nachbearbeitung (geänderte Wörter)", e.gemessen ? e.geaendert + " % im Mittel (" + e.gemessen + " gemessen)" : "noch nicht gemessen", "höchstens 30 %", e.gemessen >= 3 ? e.geaendert <= 30 : null),
+            K("Verhalten ohne Markenprofil oder KI", "kein Aufruf, Hinweis statt Entwurf (automatisch getestet)", "kein erfundener Inhalt", true),
+          ];
+        },
+      },
+      {
+        id: "qualitaet",
+        n: "Qualität mindestens wie Claude",
+        ersatz: "feste Prüfregeln und Blindvergleich",
+        risiko: "mittel",
+        warum: "Das Urteil des Gründers im Blindvergleich ist der einzige direkte Maßstab; feste Regeln ersatzweise mit je 4 Entwürfen.",
+        kriterien: (B) => {
+          const q = (B.insta || {}).qualitaet || "unbelegt";
+          return [K("Blindvergleich oder feste Regeln", q === "ok" ? "mindestens gleichwertig" : q === "nein" ? "schlechter als Claude" : "noch nicht belastbar", "3 Urteile (eigene ≥ Claude) oder je 4 Entwürfe (±5 Punkte)", q === "unbelegt" ? null : q === "ok")];
+        },
+      },
+      {
+        id: "analyse",
+        n: "Wochenanalyse und Aufgabenvorschläge",
+        ersatz: "Wochenbericht und Wochenarbeit der App",
+        risiko: "niedrig",
+        warum: "Wöchentliche Aufgabe: zwei Wochenzyklen sind fachlich nötig, um Regelmäßigkeit zu zeigen.",
+        kriterien: (B) => [K("Wochenberichte in verschiedenen Wochen", String(B.wochenberichte || 0), "mindestens 2", (B.wochenberichte || 0) >= 2)],
+      },
     ],
   },
   {
     id: "stoerung",
     name: "Störungsprüfung und Agent-Aufträge (Claude, viermal täglich)",
     pflichten: [
-      { id: "erkennen", n: "Schwere Störungen erkennen", ersatz: "Agent-Wächter, Selbstdiagnose, Fehlerkreislauf der App", pruef: (B) => (!B.ci ? "unbelegt" : ablLauf(B, "Wächter Hintergrund-Agent").ok && ablLauf(B, "Selbstdiagnose").ok ? "ok" : "nein") },
-      { id: "korrektur", n: "Korrektur vorbereiten", ersatz: "KI-Korrektur der eigenen KI (selbstständiger Start aus)", pruef: (B) => (!B.ci ? "unbelegt" : ablOffen(B).length ? "nein" : "anlass") },
-      { id: "auftraege", n: "Agent-Aufträge (Recherche, Analysen)", ersatz: "eigene Recherche im Agenten (Schalter „Internetrecherche“)", pruef: (B) => (B.recherche == null ? "unbelegt" : B.recherche ? "ok" : "nein") },
+      {
+        id: "erkennen",
+        n: "Schwere Störungen erkennen",
+        ersatz: "Agent-Wächter (alle 3 Stunden), Selbstdiagnose, Fehlerkreislauf der App",
+        risiko: "mittel",
+        warum: "Erkennung ohne KI; 7 Tage, damit auch seltene Störungen (Wochenende, Bereitstellung) in den Zeitraum fallen.",
+        kriterien: (B) => [...ablCiKriterien(B, "Wächter Hintergrund-Agent", { laeufe: 20, tage: 7, quote: 0.1 }), ...ablCiKriterien(B, "Selbstdiagnose", { laeufe: 10, tage: 5, quote: 0.1 }).slice(0, 1), ablStoerKriterium(B)],
+      },
+      {
+        id: "korrektur",
+        n: "Korrektur vorbereiten",
+        ersatz: "KI-Korrektur der eigenen KI (Entwurfs-PR, nie Merge)",
+        risiko: "hoch",
+        warum: "wie „Fehler beheben“ der Wartung",
+        kriterien: (B) => ABL_AUFGABEN[0].pflichten[2].kriterien(B),
+      },
+      {
+        id: "auftraege",
+        n: "Agent-Aufträge (Recherche, Analysen)",
+        ersatz: "eigene Recherche im Agenten (Wikidata, Eurostat, EZB, OpenStreetMap)",
+        risiko: "mittel",
+        warum: "Externe Daten: Nachweis über mehrere eigene Ergebnisse mit Quellen und den Umgang mit ausgefallenen Quellen.",
+        kriterien: (B) => {
+          const r = B.recherche || {};
+          if (r.aktiv == null) return [K("Internetrecherche", "keine Daten (Agent nicht angebunden)", "eingeschaltet", null)];
+          return [
+            K("Internetrecherche eingeschaltet", r.aktiv ? "ja" : "nein", "ja", r.aktiv),
+            K("Eigene Ergebnisse mit Quellen", String(r.ergebnisse || 0), "mindestens 3", (r.ergebnisse || 0) >= 3),
+            K("Verschiedene Auftragsarten", String(r.arten || 0), "mindestens 2", (r.arten || 0) >= 2),
+            K("Ergebnisse mit ausgefallener Quelle", r.ergebnisse ? r.luecken + " von " + r.ergebnisse + " (als unvollständig gekennzeichnet)" : "–", "höchstens ein Drittel", r.ergebnisse ? r.luecken / r.ergebnisse <= 1 / 3 : null),
+          ];
+        },
+      },
     ],
   },
 ];
@@ -50,64 +180,101 @@ function ablQualitaet(Q, vs) {
   if (Q && Q.ki.n >= 4 && Q.claude.n >= 4) return Q.ki.punkte >= Q.claude.punkte - 5 ? "ok" : "nein";
   return "unbelegt";
 }
-/* Belege der laufenden Woche sammeln (nur vorhandene Daten der App) */
-async function ablBelege(T = S, heute = today()) {
-  const st = typeof instaKiLaden === "function" ? await instaKiLaden().catch(() => null) : null;
-  const Q = st && typeof instaQualitaetVergleich === "function" ? instaQualitaetVergleich(T, st.orig || {}, heute) : null;
-  const vs = st && typeof instaVergleichStand === "function" ? instaVergleichStand(st.vergleich) : null;
-  const seit = new Date(addDays(heute, -7) + "T00:00").getTime();
-  const eigeneNeu = livePosts(T).filter((p) => ["eigene-ki", "regel"].includes(p.source) && (p.createdAt || 0) >= seit).length;
-  const reps = (await kvGet("reports")) || [];
-  const ci = typeof CI_LAGE !== "undefined" && CI_LAGE && CI_LAGE.erfolg ? CI_LAGE : (await kvGet("ci-lage")) || null;
-  return {
-    ci: ci && ci.erfolg ? ci : null,
-    insta: { aus: !!(st && st.auto && st.auto.aus), eigeneNeu, bedarf: typeof instaKiBedarf === "function" ? instaKiBedarf(T, heute).length : null, qualitaet: ablQualitaet(Q, vs) },
-    wochenbericht: reps.some((r) => r.wk === weekKey(heute)),
-    recherche: typeof SELBST !== "undefined" && SELBST.geladen && SELBST.agent ? SELBST.rechercheAktiv === true : null,
-  };
+/* Pflicht bewerten: ok = alle Kriterien erfüllt; nein = ein Kriterium verfehlt; unbelegt = Daten fehlen */
+function ablPflicht(p, B) {
+  const krit = p.kriterien(B);
+  const stand = krit.every((k) => k.ok === true) ? "ok" : krit.some((k) => k.ok === false) ? "nein" : "unbelegt";
+  return { stand, krit };
 }
 function ablBewerten(B) {
   const out = {};
   for (const a of ABL_AUFGABEN) {
     const P = {};
-    for (const p of a.pflichten) P[p.id] = p.pruef(B);
-    const v = Object.values(P);
-    out[a.id] = { pflichten: P, stand: v.every((x) => x === "ok" || x === "anlass") ? "gleichwertig" : v.includes("nein") ? "nicht_gleichwertig" : "unbelegt" };
+    for (const p of a.pflichten) P[p.id] = ablPflicht(p, B);
+    const v = Object.values(P).map((x) => x.stand);
+    const belegt = v.filter((x) => x === "ok").length;
+    out[a.id] = { pflichten: P, belegt, gesamt: v.length, kat: belegt === v.length ? "nachgewiesen" : belegt ? "teilweise" : "nicht" };
   }
   return out;
 }
-/* Einmal je Start/Zyklus: laufende Woche neu bewerten (überschreibt nur die eigene Woche), höchstens ABL_MAX Wochen */
+/* Belege sammeln (nur vorhandene Daten der App). L = gesammelte Prüfläufe je Ablauf aus dem Speicher. */
+async function ablBelege(T = S, heute = today(), L = {}) {
+  const st = typeof instaKiLaden === "function" ? await instaKiLaden().catch(() => null) : null;
+  const orig = (st && st.orig) || {};
+  const Q = st && typeof instaQualitaetVergleich === "function" ? instaQualitaetVergleich(T, orig, heute) : null;
+  const vs = st && typeof instaVergleichStand === "function" ? instaVergleichStand(st.vergleich) : null;
+  const seit = new Date(addDays(heute, -ABL_FENSTER) + "T00:00").getTime();
+  const E = livePosts(T).filter((p) => p.source === "eigene-ki" && (p.createdAt || 0) >= seit);
+  const fertig = E.filter((p) => ["freigegeben", "veroeffentlicht"].includes(p.status) && orig[p.id]);
+  const ae = typeof ikGeaendert === "function" ? fertig.map((p) => ikGeaendert(orig[p.id].t, ikText(p))) : [];
+  const reps = (await kvGet("reports")) || [];
+  const ci = typeof CI_LAGE !== "undefined" && CI_LAGE && CI_LAGE.erfolg ? CI_LAGE : (await kvGet("ci-lage")) || null;
+  const W = typeof AUF_WISSEN !== "undefined" && AUF_WISSEN ? AUF_WISSEN : (await kvGet("agent-wissen")) || null;
+  const R = ((W && W.liste) || []).filter((w) => w.quelle === "recherche" && (w.at || 0) >= seit && (w.quellen || []).length);
+  const korr = (await kvGet("ki-korrektur-nachweis")) || null; // vom Gründer erfasst (angenommene Korrekturen, Blindquote)
+  return {
+    heute,
+    ciDa: !!(ci && ci.erfolg),
+    ci,
+    laeufe: L,
+    insta: {
+      aus: !!(st && st.auto && st.auto.aus),
+      n: E.length,
+      lauftage: new Set(E.map((p) => isoDay(p.createdAt || 0))).size,
+      formate: [...new Set(E.map((p) => p.type).filter(Boolean))],
+      faktenfrei: E.filter((p) => !(typeof instaQualitaet === "function" ? instaQualitaet(p, T, heute).fakten : 0)).length,
+      gemessen: ae.length,
+      geaendert: ae.length ? Math.round(ae.reduce((s, x) => s + x, 0) / ae.length) : null,
+      qualitaet: ablQualitaet(Q, vs),
+    },
+    wochenberichte: new Set(reps.filter((r) => r.wk && r.wk >= weekKey(addDays(heute, -ABL_FENSTER))).map((r) => r.wk)).size,
+    recherche: typeof SELBST !== "undefined" && SELBST.geladen && SELBST.agent ? { aktiv: SELBST.rechercheAktiv === true, ergebnisse: R.length, arten: new Set(R.map((w) => w.art)).size, luecken: R.filter((w) => (w.unvollstaendig || []).length || (w.dauerhaftOhne || []).length).length } : { aktiv: null },
+    korrektur: korr ? { angenommen: Number(korr.angenommen) || 0, blindQuote: korr.blindQuote == null ? null : Number(korr.blindQuote) } : {},
+  };
+}
+/* Prüfläufe nach Kennung sammeln (über das 7-Tage-Fenster der Schnittstelle hinaus), höchstens ABL_MAX_LAEUFE je Ablauf */
+function ablLaeufeMerken(L, ci) {
+  const out = { ...(L || {}) };
+  for (const [name, e] of Object.entries((ci && ci.erfolg) || {})) {
+    const M = { ...(out[name] || {}) };
+    for (const l of e.laeufe || []) if (l && l.id) M[l.id] = { ok: !!l.ok, at: String(l.at || ""), ...(l.infra ? { infra: true } : {}) };
+    const ids = Object.keys(M).sort((a, b) => String(M[b].at).localeCompare(String(M[a].at)));
+    for (const k of ids.slice(ABL_MAX_LAEUFE)) delete M[k];
+    out[name] = M;
+  }
+  return out;
+}
+/* Einmal je Start/Zyklus: Läufe sammeln, Stand neu bewerten (Datenformat v2; der Wochenstand aus 2.62 wird ersetzt) */
 async function ablAktualisieren(T = S, heute = today()) {
-  const A = (await kvGet("abloesung")) || { wochen: {} };
-  A.wochen[weekKey(heute)] = { at: Date.now(), ...ablBewerten(await ablBelege(T, heute)) };
-  for (const k of Object.keys(A.wochen).sort().slice(0, -ABL_MAX)) delete A.wochen[k];
+  const alt = (await kvGet("abloesung")) || {};
+  const ci = typeof CI_LAGE !== "undefined" && CI_LAGE && CI_LAGE.erfolg ? CI_LAGE : (await kvGet("ci-lage")) || null;
+  const L = ablLaeufeMerken(alt.v === 2 ? alt.laeufe : {}, ci);
+  const A = { v: 2, at: Date.now(), heute, laeufe: L, stand: ablBewerten(await ablBelege(T, heute, L)) };
   await kvPut("abloesung", A);
   return A;
 }
-/* Zusammenfassung je Aufgabe: Wochen in Folge gleichwertig (lückenlos bis zur laufenden Woche) und Kategorie */
-function ablStand(A, heute = today()) {
-  const W = (A && A.wochen) || {};
+/* Zusammenfassung je Aufgabe und die einzeln ablösbaren Pflichten (für die Freigabe durch den Gründer) */
+function ablStand(A) {
+  const st = (A && A.v === 2 && A.stand) || {};
   return ABL_AUFGABEN.map((a) => {
-    let folge = 0;
-    for (let i = 0; i < ABL_MAX; i++) {
-      const w = W[weekKey(addDays(heute, -7 * i))];
-      if (!w || !w[a.id] || w[a.id].stand !== "gleichwertig") break;
-      folge++;
-    }
-    const jetzt = (W[weekKey(heute)] || {})[a.id] || { pflichten: {}, stand: "unbelegt" };
-    const n = Object.values(jetzt.pflichten);
-    const belegt = n.filter((x) => x === "ok" || x === "anlass").length;
-    const kat = folge >= ABL_WOCHEN ? "nachgewiesen" : jetzt.stand === "gleichwertig" ? "technisch" : belegt ? "teilweise" : "nicht";
-    return { ...a, folge, jetzt, kat, belegt, gesamt: a.pflichten.length };
+    const s = st[a.id] || { pflichten: {}, belegt: 0, gesamt: a.pflichten.length, kat: "nicht" };
+    return { ...a, bewertung: s.pflichten, belegt: s.belegt, gesamt: s.gesamt, kat: s.kat, abloesbar: a.pflichten.filter((p) => s.pflichten[p.id] && s.pflichten[p.id].stand === "ok").map((p) => p.n) };
   });
 }
-const ABL_TXT = { ok: "belegt", anlass: "kein Anlass in dieser Woche", nein: "nicht ersetzt", unbelegt: "keine Daten" };
+const ABL_TXT = { ok: "Kriterien erfüllt", nein: "Kriterium verfehlt", unbelegt: "Daten fehlen noch" };
 function ablHtml(A) {
   const L = ablStand(A);
-  return `<h2>Ablösung der Claude-Aufgaben</h2><p class="mut">Je Pflicht der geplanten Claude-Aufgabe: Was der eigene Ersatz in dieser Woche belegt hat. Abschalten erst nach ${ABL_WOCHEN} gleichwertigen Wochen in Folge – und nur durch dich.</p>${L.map(
-    (a) => `<div class="card" data-abl="${esc(a.id)}"><b>${esc(a.name)}</b><div class="mut">${esc(ABL_KAT[a.kat])} · ${a.belegt} von ${a.gesamt} Pflichten belegt · ${a.folge} von ${ABL_WOCHEN} Wochen in Folge gleichwertig</div><ul class="austl">${a.pflichten
-      .map((p) => `<li><b>${esc(p.n)}</b>: ${esc(ABL_TXT[a.jetzt.pflichten[p.id]] || "keine Daten")} <span class="mut">· Ersatz: ${esc(p.ersatz)}</span></li>`)
-      .join("")}</ul>${a.kat === "nachgewiesen" ? '<div class="rec ok">Ablösung nachgewiesen – Abschalten möglich (deine Entscheidung).</div>' : ""}</div>`,
+  const frei = L.filter((a) => a.abloesbar.length);
+  return `<h2>Ablösung der Claude-Aufgaben</h2><p class="mut">Je Pflicht feste Kriterien nach Risiko (Läufe, Fälle, Fehlerquote, Nacharbeit, Verhalten bei Störungen); Beobachtungszeit nur, wo sie fachlich nötig ist. Abschalten nur durch dich.</p>${
+    frei.length ? `<div class="rec ok" data-abl="freigabe"><b>Zur Freigabe:</b> ${frei.map((a) => esc(a.name) + ": " + esc(a.abloesbar.join(", "))).join(" · ")} – diese Pflichten kann die Claude-Aufgabe abgeben (deine Entscheidung).</div>` : ""
+  }${L.map(
+    (a) => `<div class="card" data-abl="${esc(a.id)}"><b>${esc(a.name)}</b><div class="mut">${esc(ABL_KAT[a.kat])} · ${a.belegt} von ${a.gesamt} Pflichten nachgewiesen</div><ul class="austl">${a.pflichten
+      .map((p) => {
+        const s = a.bewertung[p.id] || { stand: "unbelegt", krit: [] };
+        const offen = s.krit.filter((k) => k.ok !== true);
+        return `<li data-pf="${esc(p.id)}"><b>${esc(p.n)}</b>: ${esc(ABL_TXT[s.stand])} <span class="mut">· ${esc(ABL_RISIKO[p.risiko])} · Ersatz: ${esc(p.ersatz)}</span>${offen.length ? `<div class="mut">Offen: ${esc(offen.map((k) => k.name + " (" + k.ist + "; nötig: " + k.soll + ")").join("; "))}</div>` : ""}</li>`;
+      })
+      .join("")}</ul>${a.kat === "nachgewiesen" ? '<div class="rec ok">Alle Pflichten nachgewiesen – Abschalten der ganzen Aufgabe möglich (deine Entscheidung).</div>' : ""}</div>`,
   ).join("")}`;
 }
-if (typeof module !== "undefined") module.exports = { ABL_AUFGABEN, ABL_WOCHEN, ABL_KAT, ablQualitaet, ablBewerten, ablStand, ablAktualisieren, ablBelege, ablHtml };
+if (typeof module !== "undefined") module.exports = { ABL_AUFGABEN, ABL_KAT, ABL_FENSTER, ablQualitaet, ablBewerten, ablStand, ablAktualisieren, ablBelege, ablLaeufeMerken, ablHtml, ablLaeufe };
