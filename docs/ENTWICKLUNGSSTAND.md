@@ -2,7 +2,7 @@
 
 **Fortsetzungsdokument für alle weiteren Entwicklungsaufträge.** Bei jedem Auftrag zuerst lesen und am Ende aktualisieren. Arbeitsweise (Tests, Gerätetests, Grenzen): **`CLAUDE.md`**.
 Stand: 30.12.2026 · **App 2.61.0 veröffentlicht** (`07c27bd`, Freigabe 30.12.); **2.62.0 entwickelt und getestet auf dem Entwicklungszweig, nicht zusammengeführt** (wartet auf Freigabe, frühestens nach den Blindtests am 04.01.). Agent 1.21.0 und KI-Worker 1.6.0 unverändert. Bericht und Plan bis 14.01.2027: `docs/AUFTRAG-262.md`; Blindtests: `docs/BLINDTESTS-261.md`; Zielbewertung unverändert 71 / 77 / 34 % (`docs/ZIELBEWERTUNG.md`).
-- 🛠️ **2.62.0 vorbereitet (30.12.2026) – Einzelheiten `docs/AUFTRAG-262.md`, `CHANGELOG.md`**
+- 🛠️ **2.62.0 vorbereitet (30.12.2026, Entwurfs-PR #98, nicht zusammengeführt; `npm run test:local` 2466 bestanden, 0 fehlgeschlagen) – Einzelheiten `docs/AUFTRAG-262.md`, `CHANGELOG.md`**
   - **Instagram:** Bedarf selbst erkennen, eigene KI schreibt Entwürfe im Hintergrund (1×/Tag, abschaltbar, nie Veröffentlichung), feste Qualitätsbewertung, Vergleich je Herkunft, Blindvergleich A/B mit Claude (Urteil durch den Gründer).
   - **Ablösung der Claude-Aufgaben:** Nachweis je Pflicht, „nachgewiesen“ erst nach 4 Wochen in Folge; nichts wird automatisch abgeschaltet; alle drei Claude-Aufgaben bleiben eingeschaltet.
   - **KI-Programmierung:** Selbstprüfung jedes Vorschlags vor dem Testlauf und betroffene Tests (Aufrufer geänderter Funktionen, nie Abnahmetests).
