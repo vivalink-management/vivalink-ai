@@ -199,14 +199,14 @@ test("2.62 Blindvergleich: eigene KI schreibt zu Claude-Entwürfen Alternativen 
   await nav(page, "studio");
   const vg = page.locator('[data-ik="vergleich"]');
   await expect(vg).toContainText("welcher Text ist besser");
-  await vg.locator("summary", { hasText: "Text A" }).click();
+  await vg.locator("summary", { hasText: "Text A" }).first().click();
   const offen = (await kv(page, "insta-vergleich")).proben.find((p) => !p.urteil); // die Ansicht zeigt die erste offene Probe
   await expect(vg.locator(".ikText").first()).toContainText(offen.eigeneZuerst ? "Testbeitrag eigene KI" : "Claude Testbeitrag");
   // Layout: kein waagerechtes Überlaufen, Knöpfe groß genug
   const lay = await page.evaluate(() => ({ sw: document.scrollingElement.scrollWidth, w: innerWidth, h: [...document.querySelectorAll('[data-ik="vergleich"] button')].map((b) => b.getBoundingClientRect().height) }));
   expect(lay.sw).toBeLessThanOrEqual(lay.w);
   for (const h of lay.h) expect(h).toBeGreaterThanOrEqual(32);
-  await vg.locator('button[data-w="A"]').click();
+  await vg.locator('button[data-w="A"]').first().click(); // ab 2.63 alle offenen Proben gebündelt; die erste ist die gezeigte
   await expectToast(page, offen.eigeneZuerst ? "von der eigenen KI" : "von Claude");
   const V2 = await kv(page, "insta-vergleich");
   const be = V2.proben.find((p) => p.id === offen.id);
@@ -214,11 +214,64 @@ test("2.62 Blindvergleich: eigene KI schreibt zu Claude-Entwürfen Alternativen 
   await expect(page.locator('[data-ik="vergleich"]')).toContainText("1 bewertet");
   // zweites Urteil für dieselbe Probe nicht möglich
   expect(await page.evaluate((id) => instaVergleichUrteil(id, "B"), offen.id)).toEqual({ ok: false, error: "Vergleich nicht offen" });
-  // innerhalb einer Woche keine neue Probe
+  // solange eine Probe offen ist (ab 2.63 statt „innerhalb einer Woche“), keine neue
   await page.reload();
   await page.waitForFunction(() => window.VL_READY === true);
   await page.waitForTimeout(5500);
   expect(sent.length).toBe(1);
   if (info.project.name === "chromium-iphone") await page.screenshot({ path: info.outputPath("vergleich-iphone.png") });
+  expect(g.errors).toEqual([]);
+});
+
+test("2.63 Blindvergleich gebündelt: alle offenen Proben auf einmal, nächste Probe erst nach allen Urteilen (frühestens am Folgetag), Ende nach 6 Urteilen", async ({ page }, info) => {
+  const g = await guard(page);
+  const sent = await mitKi(page, antwortFuerTermine);
+  await seed(page, { state: brandOk(v2State()), "sync-config": SYNC, "ki-config": { on: true, freigaben: {} }, "insta-ki-auto": { tag: "2026-03-02" } });
+  await page.evaluate(async () => {
+    const posts = planSlots(sm())
+      .slice(0, 4)
+      .map((x, i) => ({ date: x.date, time: "18:00", pillar: "community", type: "einzelbild", title: "Claude Testbeitrag " + ["eins", "zwei", "drei", "vier"][i], hook: "Einstieg von Claude", caption: "Ein Text der Claude-Aufgabe zum Vergleich. Freundlich und ruhig.\n\nMehr auf vivalink.me", hashtags: ["#Vivalink", "#NeueLeute", "#Testregion"], facts: ["F1"] }));
+    importPlan(JSON.stringify({ posts }), S, "ki-aufgabe");
+    await save();
+    await kvPut("insta-vergleich", null);
+  });
+  await page.reload();
+  await page.waitForFunction(() => window.VL_READY === true);
+  await expect.poll(async () => (((await kv(page, "insta-vergleich")) || {}).proben || []).length, { timeout: 15_000 }).toBe(2);
+  await nav(page, "studio");
+  const vg = page.locator('[data-ik="vergleich"]');
+  await expect(vg.locator("[data-ikp]")).toHaveCount(2); // beide Paare gleichzeitig
+  await expect(vg.locator('[data-ik="buendel"]')).toContainText("2 Vergleiche offen");
+  if (info.project.name === "chromium-iphone") await vg.screenshot({ path: info.outputPath("vergleich-buendel-iphone.png") });
+  const lay = await page.evaluate(() => ({ sw: document.scrollingElement.scrollWidth, w: innerWidth }));
+  expect(lay.sw).toBeLessThanOrEqual(lay.w);
+  for (const w of ["A", "gleich"]) {
+    await vg.locator(`[data-ikp] button[data-w="${w}"]`).first().click();
+    await expect(vg.locator("[data-ikp]")).toHaveCount(w === "A" ? 1 : 0);
+  }
+  await expect(vg).toContainText("Noch 4 Urteil(e)");
+  // am selben Tag keine neue Probe, auch nach Neustart
+  await page.reload();
+  await page.waitForFunction(() => window.VL_READY === true);
+  await page.waitForTimeout(5500);
+  expect(sent.length).toBe(1);
+  // nächster Tag: alle bewertet → neue Probe für die übrigen Claude-Entwürfe
+  const r = await page.evaluate(() => instaVergleichProbe(S, addDays(today(), 1)));
+  expect(r).toMatch(/Vergleichsprobe/);
+  expect(sent.length).toBe(2);
+  // mit 6 Urteilen ist der Vergleich abgeschlossen: keine weitere Probe, Hinweis sichtbar
+  await page.evaluate(async () => {
+    const V = await kvGet("insta-vergleich");
+    for (const p of V.proben) p.urteil = p.urteil || "gleich";
+    const fehlt = Math.max(0, 6 - V.proben.length);
+    V.proben.push(...Array.from({ length: fehlt }, (_, i) => i).map((i) => ({ id: "x" + i, postId: "x" + i, datum: today(), eigeneZuerst: true, eigen: { text: "e", punkte: 80 }, claude: { text: "c", punkte: 80 }, urteil: "eigen" })));
+    await kvPut("insta-vergleich", V);
+  });
+  expect(await page.evaluate(() => instaVergleichProbe(S, addDays(today(), 3)))).toBeNull();
+  expect(sent.length).toBe(2);
+  await page.evaluate(() => instaKiLaden());
+  await nav(page, "home");
+  await nav(page, "studio");
+  await expect(page.locator('[data-ik="vergleichFertig"]')).toContainText("6 Urteile");
   expect(g.errors).toEqual([]);
 });

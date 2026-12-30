@@ -75,7 +75,9 @@ const instaKiMeldung = (r) =>
    keinen Beitrag, schreibt die eigene KI dafür höchstens einmal je Tag Entwürfe (höchstens IK.maxBeitraege Termine,
    ein KI-Aufruf). Ohne eingeschaltete KI, ohne vollständiges Markenprofil oder ohne Bedarf: kein Aufruf, kein Protokoll.
    Ergebnis sind ausschließlich Entwürfe – nichts wird freigegeben, veröffentlicht oder gesendet. */
-const IK_AUTO = Object.freeze({ vorlaufTage: 10, vergleichTage: 7, vergleichMax: 2 });
+// ab 2.63 (Auftrag 30.12.: Vergleich so früh wie möglich, Bewertungen bündeln): neue Probe, sobald alle bisherigen bewertet
+// sind (höchstens eine je vergleichTage), bis vergleichZiel Urteile vorliegen – keine Woche Wartezeit mehr
+const IK_AUTO = Object.freeze({ vorlaufTage: 10, vergleichTage: 1, vergleichMax: 2, vergleichZiel: 6 });
 const ikMarkeBereit = (T = S) => !!(T.studio && T.studio.brand && T.studio.brand.region && T.studio.brand.colorsConfirmed);
 function instaKiBedarf(T = S, heute = today()) {
   if (!ikMarkeBereit(T)) return [];
@@ -199,7 +201,8 @@ function instaQualitaetVergleich(T = S, orig = {}, heute = today()) {
 /* Direkter Vergleich ohne Wochen zu warten: Für bis zu IK_AUTO.vergleichMax Entwürfe der Claude-Aufgabe schreibt die
    eigene KI für denselben Termin eine Alternative. Sie wird NICHT als Beitrag angelegt, sondern nur zum Vergleich
    gespeichert (lokal). Du siehst beide Texte ohne Herkunft (A/B, zufällige Reihenfolge) und entscheidest, welcher besser
-   ist; erst danach werden Herkunft und feste Punkte gezeigt. Höchstens ein KI-Aufruf je IK_AUTO.vergleichTage Tage. */
+   ist; erst danach werden Herkunft und feste Punkte gezeigt. Höchstens ein KI-Aufruf je IK_AUTO.vergleichTage Tage und nur,
+   wenn keine Probe mehr offen ist (ab 2.63). */
 function instaVergleichKandidaten(T = S, heute = today()) {
   return livePosts(T)
     .filter((p) => p.source === "ki-aufgabe" && p.status === "entwurf" && p.date && p.date >= heute)
@@ -208,6 +211,8 @@ function instaVergleichKandidaten(T = S, heute = today()) {
 }
 async function instaVergleichProbe(T = S, heute = today(), zufall = Math.random) {
   const V = (await kvGet("insta-vergleich")) || { proben: [] };
+  if ((V.proben || []).some((x) => !x.urteil)) return null; // erst die offenen Proben gebündelt bewerten
+  if (instaVergleichStand(V).bewertet >= IK_AUTO.vergleichZiel) return null; // genug Urteile für eine belastbare Aussage
   if (V.letzte && V.letzte > addDays(heute, -IK_AUTO.vergleichTage)) return null;
   const K = instaVergleichKandidaten(T, heute).filter((p) => !V.proben.some((x) => x.postId === p.id));
   if (!K.length || !ikMarkeBereit(T)) return null;
@@ -273,14 +278,18 @@ function instaKiKarte(T = S) {
   const z = (g, name) => (Q[g].n ? `${name}: ${Q[g].punkte} Punkte · Nachbearbeitung nötig ${Q[g].nachbearbeitung} %${Q[g].gemessen ? ` · tatsächlich geändert ${Q[g].geaendert} % (${Q[g].gemessen} freigegeben)` : ""} (${Q[g].n})` : `${name}: keine Entwürfe`);
   const V = st.vergleich || { proben: [] };
   const vs = instaVergleichStand(V);
-  const offen = (V.proben || []).find((p) => !p.urteil);
-  const ab = offen ? (offen.eigeneZuerst ? [offen.eigen, offen.claude] : [offen.claude, offen.eigen]) : null;
+  const offenL = (V.proben || []).filter((p) => !p.urteil);
+  const paar = (o) => {
+    const ab = o.eigeneZuerst ? [o.eigen, o.claude] : [o.claude, o.eigen];
+    return `<div class="ikPaar" data-ikp="${esc(o.id)}" style="margin-top:8px"><div class="mut">Termin ${esc(fmt(o.datum))} – welcher Text ist besser? Die Herkunft siehst du erst nach deinem Urteil.</div><details><summary>Text A</summary>${ikPre(ab[0].text)}</details><details><summary>Text B</summary>${ikPre(ab[1].text)}</details><div class="row" style="margin-top:6px"><button data-a="stIkUrteil" data-id="${esc(o.id)}" data-w="A">A besser</button><button data-a="stIkUrteil" data-id="${esc(o.id)}" data-w="B">B besser</button><button data-a="stIkUrteil" data-id="${esc(o.id)}" data-w="gleich">Gleich gut</button></div></div>`;
+  };
+  const fertig = vs.bewertet >= IK_AUTO.vergleichZiel;
   return `<h2>Eigene KI für Instagram</h2><div class="card" data-ik="auto"><div class="row sp"><b>Selbstständig schreiben</b><button data-a="stIkAuto">${a.aus ? "Einschalten" : "Ausschalten"}</button></div>
 <div class="mut">${a.aus ? "Ausgeschaltet – die eigene KI schreibt nur, wenn du „Mit eigener KI schreiben“ wählst." : markeFehlt ? "Wartet auf das Markenprofil (Region und bestätigte Farben) – vorher schreibt die KI nichts selbstständig." : B.length ? pl(B.length, "freier Veröffentlichungstag", "freie Veröffentlichungstage") + " in den nächsten " + IK_AUTO.vorlaufTage + " Tagen – die KI schreibt höchstens einmal täglich bis zu " + IK.maxBeitraege + " Entwürfe (nur wenn die KI-Gegenstelle eingeschaltet ist)." : "Alle Veröffentlichungstage der nächsten " + IK_AUTO.vorlaufTage + " Tage sind belegt – kein Bedarf."} Nur Entwürfe, nichts wird freigegeben oder veröffentlicht.</div>
 <div class="mut">${esc(lauf)}</div>
 <div style="margin-top:8px"><b>Qualität nach Herkunft (feste Prüfregeln, 8 Wochen)</b><div class="mut">${esc(z("ki", "Eigene KI"))}<br>${esc(z("claude", "Claude-Aufgabe"))}<br>${esc(z("regel", "Regeln der App"))}<br>${esc(Q.aussage)}</div></div>
-<div style="margin-top:8px" data-ik="vergleich"><b>Blindvergleich eigene KI ↔ Claude</b><div class="mut">${vs.bewertet ? `${vs.bewertet} bewertet: eigene KI besser ${vs.eigen}, Claude besser ${vs.claude}, gleich gut ${vs.gleich}` : "Noch kein Urteil."} Die eigene KI schreibt höchstens einmal je Woche für einen Claude-Entwurf denselben Termin neu; der Text wird nur hier gezeigt und nicht als Beitrag angelegt.</div>
-${offen ? `<div class="mut" style="margin-top:6px">Termin ${esc(fmt(offen.datum))} – welcher Text ist besser? Die Herkunft siehst du erst nach deinem Urteil.</div><details><summary>Text A</summary>${ikPre(ab[0].text)}</details><details><summary>Text B</summary>${ikPre(ab[1].text)}</details><div class="row" style="margin-top:6px"><button data-a="stIkUrteil" data-id="${esc(offen.id)}" data-w="A">A besser</button><button data-a="stIkUrteil" data-id="${esc(offen.id)}" data-w="B">B besser</button><button data-a="stIkUrteil" data-id="${esc(offen.id)}" data-w="gleich">Gleich gut</button></div>` : ""}</div></div>`;
+<div style="margin-top:8px" data-ik="vergleich"><b>Blindvergleich eigene KI ↔ Claude</b><div class="mut">${vs.bewertet ? `${vs.bewertet} bewertet: eigene KI besser ${vs.eigen}, Claude besser ${vs.claude}, gleich gut ${vs.gleich}` : "Noch kein Urteil."} Die eigene KI schreibt zu Claude-Entwürfen denselben Termin neu, sobald alle offenen Proben bewertet sind (höchstens einmal täglich, bis ${IK_AUTO.vergleichZiel} Urteile vorliegen); der Text wird nur hier gezeigt und nicht als Beitrag angelegt.</div>
+${offenL.length > 1 ? `<div class="mut" style="margin-top:6px" data-ik="buendel"><b>${offenL.length} Vergleiche offen</b> – alle auf einmal bewerten; danach schreibt die eigene KI die nächsten Proben.</div>` : ""}${offenL.map(paar).join("")}${fertig ? `<div class="mut" style="margin-top:6px" data-ik="vergleichFertig">${vs.bewertet} Urteile liegen vor – der Vergleich ist abgeschlossen (keine weiteren Proben).</div>` : !offenL.length ? `<div class="mut" style="margin-top:6px">Noch ${IK_AUTO.vergleichZiel - vs.bewertet} Urteil(e) bis zur belastbaren Aussage; neue Proben entstehen automatisch zu Entwürfen der Claude-Aufgabe.</div>` : ""}</div></div>`;
 }
 async function instaKiSchalten() {
   const a = (await kvGet("insta-ki-auto")) || {};
