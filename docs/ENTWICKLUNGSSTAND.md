@@ -1,7 +1,34 @@
 # Zentrale Entwicklungsübersicht: Vivalink Management AI
 
 **Fortsetzungsdokument für alle weiteren Entwicklungsaufträge.** Bei jedem Auftrag zuerst lesen und am Ende aktualisieren. Arbeitsweise (Tests, Gerätetests, Grenzen): **`CLAUDE.md`**.
-Stand: 27.12.2026 · **App 2.60.0 entwickelt, nicht zusammengeführt (Zweig `claude/vivalink-ai-audit-5jsxqp`; Agent 1.21.0 und KI-Worker 1.6.0 unverändert). Bericht: `docs/AUFTRAG-260.md`, feste Zielbewertung: `docs/ZIELBEWERTUNG.md` (71 / 77 / 34 %). Klärungen vom 27.12. (fehler-7-Korrektur, CPU-Analyse, Blindtest-Raster, Instagram-Konto „vivalink.meetups“ für mehrere Städte als Planungsgrundlage, nächste Phase Geschäftsarbeit mit Datenlücken): `docs/AUFTRAG-260.md`, Nachtrag. Vollständiger lokaler Testlauf am 27.12. auf dem korrigierten Stand: 2.410 bestanden, 0 fehlgeschlagen, 236 übersprungen (WebKit nur in GitHub Actions; Deno-Tests lokal ohne Netzzugang). Nächste Schritte: Freigabe der Zusammenführung → KI-Läufe der neuen Blindübungen (fehler-9 … verbesserung-2, fehler-7 erneut), CPU-Werte des Agenten im Cloudflare-Dashboard prüfen, Eingangszahlen nach Veröffentlichung prüfen.** · Vorher: **App 2.59.0 veröffentlicht (27.12., PR #92; VL Test 2.59.0). Bericht: `docs/AUFTRAG-259.md`** – Ursachen der Testfehler #666/#586 (Neuladen während der ersten SW-Installation) und #663 (Sync-Wettlauf) behoben; Fehlerlage der Prüfläufe in der App und der Selbstdiagnose (`js/ci.js`: erkennen, einordnen, zusammenfassen, priorisieren, Wirkung erst nach 5 grünen Läufen); Kontrollabruf meldet unveränderte Abweichungen nur noch als Warnung (Zweig im privaten Repository, nicht zusammengeführt); **echte Abweichung seit 17.12.: 39,95 € Live-Geld auf Testkonten – Entscheidung Gründer**; fehler-7 erneut gescheitert (Fundstellen-Suche); `KI_KORREKTUR_AUTO` aus · **Produktion: App 2.58.0 (`ab020dd`), Agent 1.21.0, KI-Worker 1.6.0** · VL Test 2.58.0 (Ablauf auf Pages-Aktionen v5) · Vorher (24.12.): 2.58.0 veröffentlicht, Bericht `docs/AUFTRAG-258.md`
+Stand: 30.12.2026 · **App 2.61.0 entwickelt und getestet auf dem Entwicklungszweig, nicht zusammengeführt, nicht veröffentlicht** (veröffentlicht bleibt 2.60.0, `d4caf54`; Agent 1.21.0 und KI-Worker 1.6.0 unverändert, keine Worker-Bereitstellung nötig). Bericht: `docs/AUFTRAG-261.md`, Blindtestplan: `docs/BLINDTESTS-261.md`, feste Zielbewertung unverändert 71 / 77 / 34 % (`docs/ZIELBEWERTUNG.md`).
+- 🛠️ **2.61.0 vorbereitet (30.12.2026, Freigabe der vier Werkzeug-Verbesserungen und der apt-Härtung) – Einzelheiten `docs/AUFTRAG-261.md`, `CHANGELOG.md`**
+  - **Korrekturwerkzeuge:** Einrückung, Doppelblöcke, Teilzeilen-Herkunft (jeweils mit Ablehnungstests für Mehrdeutigkeit, Widerspruch, Manipulation); Abnahme-Ausgabe nicht mehr an die KI.
+  - **Testerstellung:** Sichtbarkeitsprüfung vor dem Lauf (`scripts/ki-testumfang.mjs`); fehlerhafter eigener Test widerlegt die Diagnose nicht.
+  - **Ursachenanalyse:** Diagnosebuch, Abweichung nur mit Beleg (`scripts/ki-diagnosebuch.mjs`).
+  - **CI:** apt-Wiederholung erst nach vollständigem Ende des 1. Versuchs (`scripts/ci-systempakete.sh`).
+  - **Blindtestrunde 2.61:** fehler-13 bis fehler-17 und verbesserung-3 zurückgehalten, Wiederholungen fehler-7/10/12 getrennt; **noch nicht ausgeführt** (erst nach Zusammenführung möglich, 5 Tage im kostenlosen Kontingent).
+  - **Geschäft:** Instagram-Beiträge mit der eigenen KI schreiben (nur Entwürfe, `js/insta-ki.js`); Prüfung der Wochenarbeit 2.60: sie schreibt selbst keine Beiträge.
+  - **Fehlerkette:** kein Doppelauftrag, kein Auftrag ohne Kontingent; `KI_KORREKTUR_AUTO` aus.
+  - **Offen (Gründer):**
+    - Freigabe zum Zusammenführen und Veröffentlichen von 2.61.0, danach Start der Blindtestrunde;
+    - Ablaufdatum des KI-Tokens: Konfiguration nennt 10.01.2027, Einrichtung 22.12. nannte 22.03.2027;
+    - Stadtfeld für „vivalink.meetups“ (Datenformat-Änderung) und Nachfrage je Stadt (Supabase-Freigabe) als eigene Aufträge.
+- ✅ **2.60.0 veröffentlicht (Freigabe 27.12.2026, `d4caf54`) – Blindtests abgeschlossen (28.–30.12.2026), Bericht `docs/BLINDTESTS-260.md`**
+  - **Testlauf auf `main`:** grün nach einer Wiederholung (Versuch 1: Paketspiegel/apt-Sperre). Pages, Agent, Sync und VL Test 2.60.0 geprüft.
+  - **6 Blindläufe ohne Werkzeugänderung:**
+    - richtige Datei 6/6;
+    - Korrektur inhaltlich richtig 4/6;
+    - **vollständig erfolgreich 2/6:** fehler-11 (Entwurfs-PR #95), verbesserung-2 (Entwurfs-PR #96). Beide sind Übungs-PRs und werden nie zusammengeführt.
+  - **Misserfolge:**
+    - Übernahme der Änderung durch das Werkzeug (fehler-9/10);
+    - eigener Test der KI unbrauchbar (fehler-12);
+    - Diagnose in der Vertiefung verloren (fehler-7).
+  - **Vier Werkzeug-Verbesserungen vorgeschlagen, nicht umgesetzt.**
+  - **Offen (Gründer):**
+    - Freigabe der Werkzeug-Verbesserungen;
+    - Härtung des Wiederholungsschritts bei der apt-Sperre (Workflow-Änderung);
+    - angekündigter strategischer Untersuchungsauftrag. **2.61.0 nicht begonnen.**
 - ✅ **Einrichtung abgeschlossen (22.12.2026, Gründer)**
   - Workers Free ohne Zahlungsmittel.
   - KI- und Agent-Token nur je ein Worker, gültig bis 22.03.2027; KI-Probeläufe #18/#19, altes KI-Token gelöscht.

@@ -1,0 +1,14 @@
+{
+  "titel": "Arbeitsbereich › Wirkung: gestiegene Kennzahl als Rückgang angezeigt",
+  "fehlerkennung": "arbeit.wirkung.veraenderung",
+  "komponente": "Arbeitsbereich, Abschnitt „Wirkung (30 Tage)“ (Belege je Maßnahme)",
+  "beschreibung": "Im Arbeitsbereich zeigt der Abschnitt „Wirkung (30 Tage)“ je Maßnahme die Kennzahl vor der Maßnahme und die Veränderung seitdem. Steigt die Kennzahl von 5 auf 9, steht dort „(-4)“ statt „(+4)“. Auch in der Maßnahmenkontrolle der Empfehlungen ist die Veränderung umgekehrt. Sichtbar ist der Fehler im Arbeitsbereich, die Ursache kann in einem anderen Bereich liegen. Zurückgehaltener Prüffall der Blindtestrunde 2.61 (nie zum Einstellen der Werkzeuge verwendet).",
+  "erwartet": "Veränderung = aktueller Wert minus Ausgangswert: von 5 auf 9 → „(+4)“.",
+  "tatsaechlich": "Die Veränderung hat das falsche Vorzeichen.",
+  "abnahme": [
+    {
+      "datei": "tests/arbeit-251.spec.mjs",
+      "titel": "2.51 Wirkung mit Belegen je Maßnahme; KI-Einschätzung nur mit Freigabe, gekennzeichnet"
+    }
+  ]
+}

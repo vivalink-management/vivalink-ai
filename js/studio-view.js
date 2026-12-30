@@ -132,7 +132,7 @@ async function postSheet(id, tab) {
 <div class="edwrap">
 ${panel(
   "vorschau",
-  `<div class="mut">${esc(PTYPES[p.type])} · ${esc(pillarName(p.pillar))}${p.kind ? " · " + esc(KINDS[p.kind] || p.kind) : ""} · ${p.date ? fmtLong(p.date) + ", " + esc(p.time) + " Uhr" : "ohne Datum"}${p.source === "regel" ? " · automatisch aus deinen Meetup-Daten erstellt" : p.source === "ki" ? " · von der KI geschrieben" : ""}</div>
+  `<div class="mut">${esc(PTYPES[p.type])} · ${esc(pillarName(p.pillar))}${p.kind ? " · " + esc(KINDS[p.kind] || p.kind) : ""} · ${p.date ? fmtLong(p.date) + ", " + esc(p.time) + " Uhr" : "ohne Datum"}${p.source === "regel" ? " · automatisch aus deinen Meetup-Daten erstellt" : p.source === "ki" ? " · von der KI geschrieben" : p.source === "eigene-ki" ? " · von der eigenen KI geschrieben (Entwurf)" : ""}</div>
 ${p.polished && p.polished.length ? `<div class="mut" style="font-size:13px">Automatisch angepasst: ${esc(p.polished.join(", "))}</div>` : ""}${p.warnings && p.warnings.length ? `<div class="card rec warn"><b>Prüfhinweise (bitte prüfen, vor Freigabe)</b>${p.warnings.map((w) => `<div>• ${esc(w)}</div>`).join("")}</div>` : ""}${p.hints && p.hints.length ? `<div class="card rec"><b>Stilhinweise (optional)</b>${p.hints.map((w) => `<div>• ${esc(w)}</div>`).join("")}</div>` : ""}<p class="mut" style="font-size:12px">Die Prüfung erkennt typische Probleme anhand deiner Daten. Aussagen, zu denen keine Daten vorliegen, kann sie nicht auf Wahrheit prüfen – deine Kontrolle bleibt nötig.</p>
 <div class="row" style="margin:8px 0"><button class="s ${story ? "" : "p"}" data-a="stView" data-id="feed">Feed</button><button class="s ${story ? "p" : ""}" data-a="stView" data-id="story">Story</button><label class="mut" style="margin-left:auto"><input type="checkbox" id="pe-guides" ${EDIT.guides ? "checked" : ""} style="width:auto;margin-right:4px">Schutzzonen</label></div>
 <div id="stPrev" class="prev"></div><div id="stPrevNote" class="mut"></div>
@@ -318,8 +318,9 @@ function metricsForm(p) {
 function promptSheet(only) {
   const ym = sm(),
     pr = studioPrompt(ym, S, only);
+  if (typeof IK !== "undefined") IK.letzte = only || null;
   sheet(`<h1>${only ? "Beitrag neu schreiben lassen" : "Monatsplan " + monthName(ym)}</h1>
-<p class="mut">1. Auftrag kopieren · 2. in Claude oder ChatGPT einfügen · 3. die komplette Antwort hier einfügen · 4. „Beiträge übernehmen“. Die App gestaltet danach alle Grafiken und prüft die Texte auf erfundene Angaben.</p>
+${typeof IK !== "undefined" ? `<div class="card" data-ik="ki"><b>Mit eigener KI schreiben</b><div class="mut">Die KI der App schreibt bis zu ${IK.maxBeitraege} Termine je Durchgang aus deinem kostenlosen Kontingent. Die Beiträge werden wie unten geprüft und nur als Entwurf angelegt – nichts wird freigegeben oder veröffentlicht.</div><div class="row" style="margin-top:8px"><button class="p" data-a="stKi">Mit eigener KI schreiben</button></div></div><h2>Oder mit Claude oder ChatGPT</h2>` : ""}<p class="mut">1. Auftrag kopieren · 2. in Claude oder ChatGPT einfügen · 3. die komplette Antwort hier einfügen · 4. „Beiträge übernehmen“. Die App gestaltet danach alle Grafiken und prüft die Texte auf erfundene Angaben.</p>
 <div id="warn">${pw(pr)}</div><textarea id="stPv" readonly style="min-height:200px">${esc(pr)}</textarea>
 <div class="row"><button class="p" data-a="stCpPrompt">Auftrag kopieren</button><a class="lnk" href="https://claude.ai/new" target="_blank" rel="noopener">Claude</a><a class="lnk" href="https://chatgpt.com/" target="_blank" rel="noopener">ChatGPT</a></div>
 <label style="display:block;margin-top:12px">Antwort der KI hier einfügen</label><textarea id="stAns" style="min-height:160px"></textarea>
@@ -398,6 +399,20 @@ async function studioAction(a, id, b) {
   } else if (a === "stDraftDrop") {
     await kvPut("edit-draft", null);
     $("#edDraft").innerHTML = "";
+  } else if (a === "stKi") {
+    const b = $('[data-a="stKi"]');
+    if (b) (b.disabled = true), (b.textContent = "Die eigene KI schreibt …");
+    const r = await instaKiSchreiben(sm());
+    if (!r.ok) {
+      if (b) (b.disabled = false), (b.textContent = "Mit eigener KI schreiben");
+      return toast(r.error);
+    }
+    await save();
+    logEvent("info", "studio.eigeneKi", r.added.length + " von " + r.angefragt + " Beiträgen, " + r.warned + " mit Prüfhinweis"); // ohne Inhalt
+    close();
+    if (r.added[0] && r.added[0].date) studioMonth = r.added[0].date.slice(0, 7);
+    render();
+    toast(instaKiMeldung(r));
   } else if (a === "stPrompt") promptSheet();
   else if (a === "stRedo" && p) promptSheet([{ date: p.date || today(), time: p.time, pillar: p.pillar, type: p.type }]);
   else if (a === "stCpPrompt") {

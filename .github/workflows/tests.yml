@@ -86,16 +86,8 @@ jobs:
         if: steps.umfang.outputs.nurDoku != 'true'
         timeout-minutes: 20
         run: |
-          printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' | sudo tee /etc/apt/apt.conf.d/80-vl-netz
-          ok=0
-          for v in 1 2; do
-            if timeout 7m npx playwright install-deps chromium webkit; then ok=1; break; fi
-            echo "::warning title=Infrastruktur::Versuch $v: Systempakete der Browser nicht rechtzeitig geladen (Netz/Paketspiegel, kein Programmfehler)"
-            # zweiter Versuch: offizieller Ubuntu-Spiegel statt des Anbieter-Spiegels
-            for f in /etc/apt/sources.list /etc/apt/sources.list.d/ubuntu.sources; do [ -f "$f" ] && sudo sed -i 's#http://azure.archive.ubuntu.com/ubuntu#http://archive.ubuntu.com/ubuntu#g' "$f"; done
-            sudo apt-get clean
-          done
-          if [ "$ok" != 1 ]; then echo "::error title=Infrastruktur::Systempakete der Browser konnten in 2 Versuchen nicht geladen werden – kein Programmfehler, Tests nicht gelaufen"; exit 1; fi
+          # ab 2.61: Systempakete mit vollständigem Beenden eines gescheiterten Versuchs vor dem zweiten (scripts/ci-systempakete.sh)
+          bash scripts/ci-systempakete.sh
           if ! timeout 5m npx playwright install chromium webkit; then echo "::error title=Infrastruktur::Browser-Download gescheitert – kein Programmfehler, Tests nicht gelaufen"; exit 1; fi
       - name: Echten Cloudflare Worker lokal starten (wrangler dev, lokaler D1-Speicher, ohne Konto und ohne Zugangsdaten)
         if: steps.umfang.outputs.nurDoku != 'true'

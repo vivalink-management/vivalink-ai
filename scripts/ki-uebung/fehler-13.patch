@@ -1,0 +1,13 @@
+diff --git a/js/maildraft.js b/js/maildraft.js
+index 647d192..5270281 100644
+--- a/js/maildraft.js
++++ b/js/maildraft.js
+@@ -64,7 +64,7 @@ function mailCheck(draft, src, ziel) {
+   const zahlen = (t) => String(t || "").replace(/\[[^\]]*\]/g, " ").match(/\d+(?:[.,:]\d+)*/g) || [];
+   const bekannt = new Set([...zahlen(src), ...zahlen(ziel)]); // ganze Werte vergleichen („20“ ist nicht in „2026“ enthalten)
+   const out = [];
+-  const nums = [...new Set(zahlen(d).filter((x) => !bekannt.has(x)))];
++  const nums = [...new Set(zahlen(d).filter((x) => ![...bekannt].some((b) => b.includes(x))))];
+   if (nums.length) out.push("Zahlen oder Daten, die nicht in der E-Mail oder deiner Vorgabe stehen: " + nums.slice(0, 6).join(", ") + " – bitte prüfen.");
+   // Zusagen sind nur durch DEINE Vorgabe gedeckt – dass der Absender z. B. nach einer Erstattung fragt, reicht nicht
+   const vorgabe = String(ziel || "").toLowerCase();

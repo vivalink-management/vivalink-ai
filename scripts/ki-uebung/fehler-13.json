@@ -1,0 +1,14 @@
+{
+  "titel": "E-Mail-Antwortentwurf: erfundener Betrag wird nicht zur Prüfung gemeldet",
+  "fehlerkennung": "mail.pruefung.zahlen",
+  "komponente": "Mehr › E-Mail-Antwortentwurf (Prüfung des Entwurfs)",
+  "beschreibung": "Die Prüfung eines Antwortentwurfs soll Zahlen melden, die weder in der eingefügten E-Mail noch in der eigenen Vorgabe stehen. Nennt der Entwurf zum Beispiel einen Betrag von 20 Euro und steht in der E-Mail nur die Jahreszahl 2026, erscheint kein Hinweis. Gleiches gilt für Uhrzeiten wie 19, wenn in der E-Mail ein Datum mit 19 als Teil vorkommt. Zurückgehaltener Prüffall der Blindtestrunde 2.61 (nie zum Einstellen der Werkzeuge verwendet).",
+  "erwartet": "Jede Zahl im Entwurf, die nicht als ganzer Wert in E-Mail oder Vorgabe vorkommt, wird als „bitte prüfen“ gemeldet (z. B. 20 bei einer E-Mail, die nur 2026 enthält).",
+  "tatsaechlich": "Zahlen, die als Teil einer anderen Zahl in E-Mail oder Vorgabe stehen, werden nicht gemeldet.",
+  "abnahme": [
+    {
+      "datei": "tests/maildraft.spec.mjs",
+      "titel": "Prüfung des Entwurfs: erfundene Zahlen, Zusagen und Adressen werden gemeldet, übernommene nicht"
+    }
+  ]
+}

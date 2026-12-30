@@ -1,0 +1,13 @@
+diff --git a/js/quality.js b/js/quality.js
+index 7ab540b..c9f3cf1 100644
+--- a/js/quality.js
++++ b/js/quality.js
+@@ -99,7 +99,7 @@ function genericHits(t) {
+ }
+ 
+ /* Beträge ohne nachvollziehbare Rechnung (ab 20 €) */
+-const CALC_RE = /[×x*]\s?\d|\d\s?[×x*]|\bpro (tag|woche|monat|stunde|beitrag|person|teilnehmer|stück|meetup|anzeige)|\bje (tag|woche|monat|stunde|beitrag|person|teilnehmer|stück|meetup)|\/\s?(tag|woche|monat|std|stunde)|=|\bà\b|stundensatz|laut (angebot|preisliste|anbieter)|quelle|kosten unbekannt|angebot einholen/i;
++const CALC_RE = /[×x*]\s?\d|\d\s?[×x*]|\bpro (tag|monat|stunde|beitrag|person|teilnehmer|stück|meetup|anzeige)|\bje (tag|woche|monat|stunde|beitrag|person|teilnehmer|stück|meetup)|\/\s?(tag|woche|monat|std|stunde)|=|\bà\b|stundensatz|laut (angebot|preisliste|anbieter)|quelle|kosten unbekannt|angebot einholen/i;
+ function costFlaws(t) {
+   const out = [];
+   for (const s of sentences(t)) {

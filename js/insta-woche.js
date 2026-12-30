@@ -6,9 +6,9 @@
    Entwürfe (Regeln der App) mit Entwürfen der Claude-Aufgabe – aus vorhandenen Ergebnissen, ohne doppelte Arbeit. */
 const IW_WIEDERHOLUNG = 0.6; // Wortüberschneidung mit einem Beitrag der letzten 60 Tage ab hier = Wiederholung
 const IW_MIN_ERGEBNISSE = 3; // weniger ausgewertete Beiträge: keine Aussage über Wirkung
-const IW_QUELLE = { regel: "eigene KI (Regeln der App)", "ki-aufgabe": "Claude-Aufgabe", ki: "eingefügte KI-Antwort", manuell: "von Hand" };
+const IW_QUELLE = { regel: "eigene KI (Regeln der App)", "eigene-ki": "eigene KI (KI-Worker)", "ki-aufgabe": "Claude-Aufgabe", ki: "eingefügte KI-Antwort", manuell: "von Hand" };
 const iwN = (n, eins, mehr) => n + " " + (n === 1 ? eins : mehr);
-const iwGruppe = (p) => (p.source === "regel" ? "eigen" : p.source === "ki-aufgabe" ? "claude" : "andere");
+const iwGruppe = (p) => (p.source === "regel" || p.source === "eigene-ki" ? "eigen" : p.source === "ki-aufgabe" ? "claude" : "andere");
 
 function iwText(p) {
   return [p.title, p.hook, p.caption, ...(p.slides || []).map((s) => (typeof s === "string" ? s : [s.title, s.text].join(" ")))].join(" ");

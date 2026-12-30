@@ -1,0 +1,14 @@
+{
+  "titel": "KI-Chat, Qualitätsprüfung: Kosten „pro Woche“ als Betrag ohne Rechnung bemängelt",
+  "fehlerkennung": "chat.qualitaet.kosten",
+  "komponente": "KI-Chat, Qualitätsprüfung der Antworten (Kostenangaben)",
+  "beschreibung": "Die Qualitätsprüfung fordert bei Beträgen ab 20 € ohne nachvollziehbare Rechnung eine Nachbesserung an. Eine Antwort wie „Anzeige für 35 € pro Woche“ wird seit Kurzem ebenfalls bemängelt und löst einen unnötigen Nachfass aus, obwohl die Angabe eine Rechengrundlage nennt. „35 € pro Monat“ oder „pro Tag“ werden dagegen akzeptiert. Zurückgehaltener Prüffall der Blindtestrunde 2.61 (nie zum Einstellen der Werkzeuge verwendet).",
+  "erwartet": "Beträge mit einer Angabe je Zeiteinheit (pro Tag, pro Woche, pro Monat …) gelten als nachvollziehbar und werden nicht gemeldet; Beträge ohne jede Grundlage weiterhin schon.",
+  "tatsaechlich": "„… pro Woche“ wird als Betrag ohne Rechnung gemeldet.",
+  "abnahme": [
+    {
+      "datei": "tests/qualitaet-2150.spec.mjs",
+      "titel": "Kosten: Beträge ohne Rechnung → Nachfass; kostenlos zuerst mit vorhandenen Mitteln"
+    }
+  ]
+}

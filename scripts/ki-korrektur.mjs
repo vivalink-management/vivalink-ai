@@ -355,6 +355,7 @@ export function anwendenIn(cwd, diffText, tests = [], { testZeitMs = 12 * 60e3, 
   schritt("Datenschutzprüfung (keine Geheimnisse, keine personenbezogenen Daten)", sen.ok, sen.ok ? "" : sen.out.slice(-300));
   let ausgabe = (syn.ok ? "" : syn.out) + (sen.ok ? "" : sen.out) + (gt && !gt.ok && gt.out ? gt.out : "");
   const ergebnisse = [];
+  let abnahmeAusgabe = "";
   // ab 2.54: eigener Schritt – jeder neue Regressionstest muss MIT der Korrektur tatsächlich laufen und bestehen
   // (gezählt, nicht nur „Datei grün“); vorher konnte ein Test, der gar nicht lief, als bestanden durchgehen
   if (regression.length && syn.ok && sen.ok) {
@@ -387,9 +388,12 @@ export function anwendenIn(cwd, diffText, tests = [], { testZeitMs = 12 * 60e3, 
     const a = syn.ok && sen.ok ? abnahmeTesten(cwd, abnahme, { testZeitMs, pwConfig, env }) : { ok: false, zahlen: "", grund: "nicht ausgeführt (Syntax- oder Datenschutzprüfung gescheitert)" };
     schritt("Fachliche Ergebnisprüfung (Abnahmetest der Übung)", a.ok, a.ok ? a.zahlen : a.grund + (a.zahlen ? " (" + a.zahlen + ")" : ""));
     if (a.portBelegt) ergebnisse.push({ tests: [], ok: false, zahlen: "", portBelegt: true });
-    if (!a.ok && a.out) ausgabe += testAusgabeKern(a.out);
+    // ab 2.61: die Ausgabe des verborgenen Abnahmetests geht NIE in „ausgabe“ (die Rückmeldung an die KI im nächsten
+    // Versuch) – sonst sähe die KI im zweiten Versuch dessen Erwartungen (Befund fehler-7, 30.12.2026). Sie bleibt nur
+    // im Protokoll für den Gründer (abnahmeAusgabe), die KI erfährt nur „bestanden/nicht bestanden“.
+    if (!a.ok && a.out) abnahmeAusgabe = testAusgabeKern(a.out);
   }
-  return { ok: S.every((x) => x[1]), schritte: S, pruefung: p, tests: ergebnisse, ausgabe: ausgabe.slice(-6000) };
+  return { ok: S.every((x) => x[1]), schritte: S, pruefung: p, tests: ergebnisse, ausgabe: ausgabe.slice(-6000), ...(abnahmeAusgabe ? { abnahmeAusgabe: abnahmeAusgabe.slice(-3000) } : {}) };
 }
 
 /* Abnahmetests einer Übung: [{datei, titel}] – nur bestehende Testdateien, in der Fassung aus HEAD. Bestanden nur, wenn

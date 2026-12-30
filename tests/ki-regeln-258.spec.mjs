@@ -3,7 +3,7 @@
 // gleich (kein Lösungs- oder Übungsbezug), enthalten nichts Vertrauliches und erreichen die KI-Anfrage.
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { testRegeln, kiAnfrage, schwaerzen } from "../scripts/ki-analyse.mjs";
+import { testRegeln, kiAnfrage, schwaerzen, REGELN_MAX } from "../scripts/ki-analyse.mjs";
 import { vorschlagen } from "../scripts/ki-reparatur.mjs";
 
 const root = new URL("..", import.meta.url).pathname.replace(/\/$/, "");
@@ -19,7 +19,9 @@ test("2.58 Testregeln: erlaubte Importe und vorhandene Hilfsfunktionen aus dem R
   expect(genannt.length).toBeGreaterThan(3);
   for (const n of genannt) expect(helpers, n).toMatch(new RegExp("^export\\s+(async\\s+)?(function|const|let)\\s+" + n.replace(/\$/g, "\\$") + "\\b", "m"));
   expect(schwaerzen(r).geschwaerzt).toBe(0);
-  expect(r.length).toBeLessThan(900);
+  // ab 2.61: Budget gemeinsam mit der Anfrage (REGELN_MAX); die Regeln dürfen dort nie abgeschnitten werden
+  expect(REGELN_MAX).toBeLessThanOrEqual(1600);
+  expect(r.length).toBeLessThan(REGELN_MAX);
 });
 
 test("2.58 Testregeln: für jede Übung gleich – kein Bezug auf Lösung, Fehlerkennung oder Abnahmetest", () => {

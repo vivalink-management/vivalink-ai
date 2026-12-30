@@ -35,10 +35,12 @@ import { readFileSync, writeFileSync, appendFileSync, mkdtempSync, rmSync, exist
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { befundeZuAblehnung, testBezeichnerPruefen } from "./ki-verankerung.mjs";
+import { testUmfangPruefen, testFehlerDeuten } from "./ki-testumfang.mjs";
+import { diagnoseBuch, diagnoseEintragen, diagnoseErgebnis, abweichungPruefen } from "./ki-diagnosebuch.mjs";
 import { analysieren, kiAnfrage, kiAnalyseAnfrage, kiAnalyseLesen, kiAntwortLesen, kiGezieltAnfrage, kiGezieltLesen, nachfordern, ausschnitteMitNachforderung, dateiUebersicht, risikoBewerten, schwaerzen } from "./ki-analyse.mjs";
 import { diagnose, diagnoseText, neueTestTitel, protokollSicher, VERFAHREN } from "./ki-antwort.mjs";
 import { anwendenIn, vorschlagEinspielen, sh, abnahmeGueltig, vorschlagLesen } from "./ki-korrektur.mjs";
-import { testDateienPruefen, diagnoseFuer, bezugPruefen } from "./ki-testpruefung.mjs";
+import { testDateienPruefen, diagnoseFuer, bezugPruefen, geaenderteFunktionen } from "./ki-testpruefung.mjs";
 import { erfahrungLaden } from "./ki-erfahrung.mjs";
 
 /* ab 2.53: Abnahmetests einer Übung (Feld „abnahme“ in scripts/ki-uebung/<name>.json). Nur der vertrauenswürdige
@@ -188,6 +190,7 @@ export function testAuswerten(Z, test) {
   const grund = t.fehlt ? "Testauftrag ohne Ergebnis" : t.ok ? null : rotS[0] + (rotS[2] ? ": " + String(rotS[2]).slice(0, 300) : "");
   Z.versuche.push({ nr: o.nr, ok: t.ok, klasse: t.ok ? null : t.fehlt || t.tests.some((x) => x.portBelegt) ? "modell" : "fachlich", ursache: o.ursache, wahrscheinlichkeit: o.wahrscheinlichkeit, schritte: t.schritte, tests: t.tests, risiko: o.risiko, grund });
   Z.offen = null;
+  if (t.ok) diagnoseErgebnis(Z, "alle Prüfungen bestanden");
   if (t.ok) {
     Z.erfolg = o;
     Z.ende = "korrektur_bereit";
@@ -201,8 +204,37 @@ export function testAuswerten(Z, test) {
     const dg = diagnoseFuer(f);
     Z.versuche[Z.versuche.length - 1].kategorie = dg.kategorie;
     Z.vorher = { klasse: "fachlich", kategorie: dg.kategorie, hinweis: dg.hinweis, grund: f.slice(0, 3).join(": "), ausgabe: t.ausgabe };
+    // ab 2.61: Test fehlerhaft oder Korrektur fehlerhaft? Scheitert der EIGENE neue Test aus technischem Grund (nicht
+    // definierter Name, Import, Syntax, TypeError), hat er die Programmänderung gar nicht beurteilt. Dann wird die
+    // Programmänderung unverändert mitgegeben und nur der Test soll repariert werden. Ein fachliches Scheitern (Erwartung)
+    // lässt beide Möglichkeiten offen und wird so benannt. Grundlage ist nur die Ausgabe der eigenen Tests.
+    const eigene = (o.regression || []).map((x) => x.datei);
+    const tf = /^(Gegentest|Neue Regressionstests)/.test(f[0]) ? testFehlerDeuten(t.ausgabe, eigene) : null;
+    if (tf && tf.technisch) {
+      Z.programmAenderung = programmTeil(o.diff);
+      const was = tf.ref.length ? "nicht definierte Namen im Test: " + tf.ref.join(", ") : tf.importF ? "Import im Test" : tf.syntax ? "Syntaxfehler" : "TypeError im Test (" + tf.typ.join("; ").slice(0, 160) + ")";
+      Object.assign(Z.vorher, { klasse: "testdatei", testFehler: true, kategorie: "test_fehlerhaft", hinweis: "Dein eigener Test ist fehlerhaft (" + was + ") und hat die Programmänderung nicht beurteilt. Behalte die Programmänderung bei, wenn deine Analyse sie stützt, und repariere nur den Test: jede Hilfe in der eigenen Datei definieren oder importieren, App-Funktionen nur in page.evaluate." });
+      Z.versuche[Z.versuche.length - 1].kategorie = "test_fehlerhaft";
+    }
+    // widerlegt nur durch fachliches Scheitern, nie durch einen fehlerhaften eigenen Test
+    diagnoseErgebnis(Z, (tf && tf.technisch ? "eigener Test fehlerhaft: " : "gescheitert: ") + f[0], { widerlegt: !(tf && tf.technisch) && !/^(Neue Tests geprüft|Gegentest)/.test(f[0]) });
+    if (tf && !tf.technisch && /^Neue Regressionstests/.test(f[0])) Z.vorher.hinweis = (Z.vorher.hinweis || "") + " Der Test scheitert fachlich auch mit der Änderung: entweder prüft der Test etwas anderes als gefordert oder die Änderung ist unvollständig – beides anhand der Anforderung prüfen.";
   }
   return Z;
+}
+
+/* Programmteil eines Vorschlags (ohne Testdateien) – wird nach einem reinen Testfehler unverändert wieder mitgegeben */
+export function programmTeil(diff) {
+  const out = [];
+  let an = false;
+  for (const z of String(diff || "").split("\n")) {
+    if (z.startsWith("--- ")) an = true;
+    const m = /^\+\+\+ (?:b\/)?(.+)$/.exec(z);
+    if (m) an = !/^tests\//.test(m[1].trim());
+    if (z.startsWith("--- ")) continue;
+    if (an) out.push(z);
+  }
+  return out.join("\n").slice(0, 4000);
 }
 
 /* Vorschlagsschritt: führt NIE vorgeschlagenen Code aus (nur KI-Aufruf, Textprüfung, git apply --check). */
@@ -238,7 +270,7 @@ export async function vorschlagen({ root, stoerung = null, zustand = null, test,
     }
     if (Z.kiAufrufe >= grenzen.kiAufrufe) break;
     // eine Formatwiederholung nur, wenn noch kein fachlicher Versuch die Überarbeitung verbraucht hat
-    if (nr === grenzen.kiAufrufe && !Z.versuche.some((v) => ["format", "abgeschnitten", "kontext", "testdatei"].includes(v.klasse))) break;
+    if (nr === grenzen.kiAufrufe && !Z.versuche.some((v) => ["format", "abgeschnitten", "kontext", "testdatei", "abweichung"].includes(v.klasse))) break;
     const verf = VERFAHREN.includes(Z.verfahren) ? Z.verfahren : "bloecke";
     // ab 2.51: zweistufig – zuerst eine reine Analyse (Datei, Funktion, Ursache; kein Code). Sie zählt als KI-Aufruf,
     // aber nicht als fachlicher Versuch. Scheitert sie, folgt die Korrektur mit den gewöhnlichen Ausschnitten.
@@ -254,6 +286,7 @@ export async function vorschlagen({ root, stoerung = null, zustand = null, test,
       const an = kiAnalyseLesen(k0.text, { erlaubteDateien: erlaubt, root });
       Z.diagnose.push({ ...diagnose({ text: k0.text, zerlegung: an.zerlegung, ki: k0, versuch: 0, auszugErlaubt: Z.auszugErlaubt, schwaerzen }), stufe: "analyse", validierung: an.ok ? "gültig" : "abgelehnt", fehler: an.ok ? [] : an.fehler });
       Z.analyseKi = an.ok ? { ok: true, datei: an.datei, funktion: an.funktion, ursache: kurz(an.ursache, 300), fokus: an.fokus } : { ok: false, fehler: an.fehler };
+      if (an.ok) diagnoseEintragen(Z, { stufe: "analyse", datei: an.datei, funktion: an.funktion, ursache: an.ursache, wahrscheinlichkeit: an.wahrscheinlichkeit });
       continue;
     }
     // ab 2.57: gezielt – Schritt 1 = Analyse mit Dateiübersicht und Suchbegriffen (zählt als KI-Aufruf, nicht als
@@ -273,6 +306,7 @@ export async function vorschlagen({ root, stoerung = null, zustand = null, test,
       if (an.ok) {
         const nf = nachfordern(root, an, { karte: a._karte });
         Z.analyseKi = { ok: true, verfahren: "gezielt", datei: an.datei, funktion: an.funktion, funktionen: an.funktionen || [], suche: an.suche, ursache: kurz(an.ursache, 300), nachgefordert: nf.teile.map((t) => ({ datei: t.datei, von: t.von, bis: t.bis, grund: t.nachgefordert })), nutzer: nf.nutzer, zeichen: nf.zeichen };
+        diagnoseEintragen(Z, { stufe: "analyse", datei: an.datei, funktion: an.funktion, ursache: an.ursache, wahrscheinlichkeit: an.wahrscheinlichkeit });
         if (an.befunde && an.befunde.length) Z.befunde = [...(Z.befunde || []), ...an.befunde].slice(-6);
       } else Z.analyseKi = { ok: false, verfahren: "gezielt", fehler: an.fehler };
       continue;
@@ -285,7 +319,8 @@ export async function vorschlagen({ root, stoerung = null, zustand = null, test,
     }
     const fokus = verf === "zweistufig" && Z.analyseKi && Z.analyseKi.ok ? Z.analyseKi.fokus : null;
     // ab 2.54: allgemeines Erfahrungswissen aus früheren Läufen (nie Lösungen einzelner Übungen; scripts/ki-erfahrung.mjs)
-    const nachricht = kiAnfrage(a.stoerung, a.kandidaten, ausK, a.tests, Z.vorher, a.muster, { verfahren: verf === "gezielt" ? "bloecke" : verf, fokus, erfahrung: erfahrungLaden().regeln, regeln: a.testRegeln, befunde: Z.befunde || [] });
+    // ab 2.61: Diagnosebuch (frühere Diagnosen mit Ergebnis) und – nach einem Testfehler – die beibehaltene Programmänderung
+    const nachricht = kiAnfrage(a.stoerung, a.kandidaten, ausK, a.tests, Z.vorher, a.muster, { verfahren: verf === "gezielt" ? "bloecke" : verf, fokus, erfahrung: erfahrungLaden().regeln, regeln: a.testRegeln, befunde: Z.befunde || [], diagnosen: diagnoseBuch(Z), programmAenderung: Z.vorher && Z.vorher.testFehler ? Z.programmAenderung : null });
     // letzte Prüfung direkt vor dem Senden: darf nichts Vertrauliches mehr enthalten (alles ist bereits geschwärzt)
     const rest = nachricht.reduce((n, m) => n + schwaerzen(m.content).geschwaerzt, 0);
     if (rest) {
@@ -317,6 +352,16 @@ export async function vorschlagen({ root, stoerung = null, zustand = null, test,
       }
       continue;
     }
+    const fnGeaendert = geaenderteFunktionen(root, ant.diff);
+    const aenderungZeilen = programmTeil(ant.diff).split("\n").filter((z) => /^[+-](?![+-]{2})/.test(z)).join("\n");
+    const ab = abweichungPruefen(Z, { funktionen: fnGeaendert, aenderung: aenderungZeilen, vergleich: ant.vergleich });
+    diagnoseEintragen(Z, { stufe: "versuch " + nr, datei: (ant.dateien || []).find((d) => !/^tests\//.test(d)) || null, funktion: fnGeaendert.join(", ") || null, ursache: ant.ursache, wahrscheinlichkeit: ant.wahrscheinlichkeit, vergleich: ant.vergleich || null, abweichung: ab.abweichung, unbelegt: ab.abweichung && !ab.begruendet });
+    if (ab.abweichung && !ab.begruendet) {
+      // Ursache gewechselt, ohne die frühere Diagnose mit einem Beleg zu widerlegen: kein Testlauf, eine Nachfrage
+      Z.versuche.push({ nr, ok: false, klasse: "abweichung", kategorie: "diagnose_ohne_beleg", ursache: ant.ursache, wahrscheinlichkeit: ant.wahrscheinlichkeit, grund: ab.text });
+      Z.vorher = { klasse: "abweichung", kategorie: "diagnose_ohne_beleg", hinweis: ab.text, grund: ab.text, ausgabe: "" };
+      continue;
+    }
     if (ant.wahrscheinlichkeit < grenzen.mindestWahrscheinlichkeit) {
       Z.versuche.push({ nr, ok: false, klasse: "fachlich", grund: "KI selbst unsicher (Wahrscheinlichkeit " + ant.wahrscheinlichkeit + ")", ursache: ant.ursache });
       Z.unsicher = { ursache: ant.ursache, begruendung: ant.begruendung };
@@ -342,6 +387,15 @@ export async function vorschlagen({ root, stoerung = null, zustand = null, test,
       tp.fehler = [...tp.fehler, ...tb.fehler];
       Z.befunde = [...(Z.befunde || []), ...tb.fehler.map((f) => f.text)].slice(-6);
     }
+    // ab 2.61 (Blindtest fehler-12): Sichtbarkeit – App-Funktionen nur im Browser, Hilfen anderer Testdateien nie,
+    // Node-Konstanten nicht im Browser. Befund nennt, wo es den Namen gibt und wie er erreichbar wird.
+    const tu = testUmfangPruefen(root, a._karte, ant.diff);
+    if (!tu.ok) {
+      tp.ok = false;
+      tp.fehler = [...tp.fehler, ...tu.fehler.filter((f) => !tp.fehler.some((g) => g.text === f.text))];
+      Z.befunde = [...(Z.befunde || []), ...tu.fehler.map((f) => f.text)].slice(-6);
+    }
+    if (!tp.ok) Z.programmAenderung = programmTeil(ant.diff);
     if (!tp.ok) {
       const kat = tp.fehler[0].kategorie;
       const dg = diagnoseFuer(["Neue Tests geprüft", false, tp.fehler.map((f) => f.text).join("; ")]);
@@ -370,6 +424,9 @@ export function testen({ cwd, zustand, testsAusfuehren = true, grenzen = GRENZEN
   // ab 2.56 ebenso bei Abnahmefällen eines Entwicklungsauftrags
   const abnahmeVorher = vorabNoetig(zustand);
   const r = anwendenIn(cwd, o.diff, testsAusfuehren ? tests : [], { testZeitMs: grenzen.testZeitMs, pwConfig, regression: testsAusfuehren ? regression : [], abnahme, abnahmeVorher });
+  // ab 2.61: die Ausgabe des verborgenen Abnahmetests geht nur ins Auftragsprotokoll (für den Gründer), nie in das
+  // Ergebnis, das der nächste Vorschlagsauftrag liest
+  if (r.abnahmeAusgabe) console.error("[Abnahmetest – nur Protokoll, nicht an die KI]\n" + r.abnahmeAusgabe);
   return { nr: o.nr, ok: r.ok, schritte: r.schritte, tests: r.tests || [], ausgabe: r.ausgabe || "" };
 }
 

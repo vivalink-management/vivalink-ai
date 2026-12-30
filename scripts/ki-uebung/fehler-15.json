@@ -1,0 +1,14 @@
+{
+  "titel": "Instagram-Studio: Monatsplan zählt abgelehnte Beiträge als geplant",
+  "fehlerkennung": "studio.monatsplan.anzeige",
+  "komponente": "Instagram-Studio, Karte „Monatsplan“ (Anzeige)",
+  "beschreibung": "In der Karte „Monatsplan“ des Studios steht die Zahl der geplanten Beiträge in Klammern. Wird ein Beitrag abgelehnt, wird sein Termin richtig wieder als frei gezählt, die Zahl der geplanten Beiträge in derselben Zeile bleibt aber unverändert. Beispiel: 3 geplante Beiträge, 1 abgelehnt → Anzeige „10 freie Termine (4 Beiträge geplant)“. Zurückgehaltener Prüffall der Blindtestrunde 2.61 (nie zum Einstellen der Werkzeuge verwendet).",
+  "erwartet": "Abgelehnte Beiträge zählen nicht als geplant: „10 freie Termine (3 Beiträge geplant)“.",
+  "tatsaechlich": "Abgelehnte Beiträge werden in „… Beiträge geplant“ mitgezählt.",
+  "abnahme": [
+    {
+      "datei": "tests/studio.spec.mjs",
+      "titel": "Monatsplan bleibt bearbeitbar: belegte Termine werden nicht doppelt geplant"
+    }
+  ]
+}
