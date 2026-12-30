@@ -53,6 +53,16 @@ Es gilt die Wertung: **Erledigt** heißt im Betrieb wirksam. **Vorbereitet** hei
   - Kein Merge vor dem Ende der Runde. Dadurch gibt es keine Port- oder Merge-Konflikte: die Läufe laufen in GitHub Actions, die Entwicklung lokal.
 - Nichts an den laufenden Übungen wird nachträglich verändert. Die KI bekommt keine Lösungs- oder Abnahmeinformationen.
 
+### Nachtrag: Können die Blindtests auf `07c27bd` festgeschrieben werden?
+- **Nein, nicht ohne Änderung der Testbedingungen.**
+  - `ki-korrektur.yml` läuft nur bei `github.ref == refs/heads/main` und checkt `github.sha` aus, also den jeweils neuesten Stand von `main`. Es gibt keinen Eingang für einen festen Commit.
+  - Der kurzlebige Nachweis für den KI-Worker ist an den Zweig `main` und genau diese Workflow-Datei gebunden.
+  - Ein Lauf auf einem anderen Zweig oder Tag wäre deshalb nur mit Änderungen am Workflow oder an der Vertrauensregel des KI-Workers möglich. Das wäre eine Veränderung der Bedingungen.
+- **Folge:** 2.62 ändert `scripts/ki-korrektur.mjs`, also das Werkzeug der Blindtests. Eine Zusammenführung vor dem 04.01. würde die Runde verfälschen. **2.62 wird deshalb erst nach dem letzten Blindlauf zusammengeführt.**
+- **Agent-Bereitstellung:** Auch sie läuft nur von `main` aus (`agent-bereitstellung.yml`). Das berichtigte Token-Datum wird deshalb unmittelbar nach der Zusammenführung von 2.62 bereitgestellt.
+  - Seit der letzten Bereitstellung (`ab020dd`) ist der Agentencode auf `main` unverändert, Version 1.21.0.
+  - Es ändert sich also nur das Datum.
+
 ## 3. Entwicklungsplan bis 14.01.2027
 
 **Ziel:** Eine eigene KI, die Geschäftsarbeit und technische Wartung weitgehend selbst übernimmt und Claude-Aufgaben **ersetzt**. Nicht gemeint ist eine KI, die nur Claude beauftragt.
@@ -189,9 +199,9 @@ Die App zeigt den Stand der drei geplanten Claude-Aufgaben ab 2.62 laufend unter
 - Am Token selbst ändert sich nichts.
 
 ### Kontrollabruf bis 31.01.2027
-- Der Ablauf liegt im privaten Repository. Er gehört nicht zu dieser Sitzung und ist hier nicht änderbar.
-- Ohne Verlängerung **endet er am 31.12.2026** (Kostenbremse).
-- **Offener Punkt für dich**, siehe Abschnitt 8.
+- **Berichtigung (30.12.2026, abends):** Laut `docs/AUFTRAG-260.md` Abschnitt 11 ist der Kontrollabruf **bereits bis 31.01.2027 verlängert**. Die Kostenbremse von 100 Läufen pro Monat bleibt. Meine frühere Aussage „endet sonst am 31.12.“ war falsch.
+- Prüfen kann ich das hier nicht: Der Ablauf liegt im privaten Repository, auf das diese Sitzung bewusst keinen Zugriff hat.
+- Nachprüfen kann es eine Sitzung mit diesem Repository: Workflow des Kontrollabrufs öffnen, Enddatum (31.01.2027) und Kostenbremse ablesen, letzte Läufe ansehen.
 
 ### Internet-Recherche ist aus
 - **Ursache:** Der Schalter `rechercheAktiv` ist bewusst aus.
@@ -233,7 +243,7 @@ Die App zeigt den Stand der drei geplanten Claude-Aufgaben ab 2.62 laufend unter
 ## 8. Gebündelte Entscheidungen für dich
 1. **Freigabe 2.62.0:** Merge und Veröffentlichung, frühestens nach dem Ende der Blindtests (04.01.).
 2. **Agent-Bereitstellung** nur zur Berichtigung von `KI_TOKEN_ABLAUF`: beendet die falsche Erinnerung. Ohne Bereitstellung kommt die Erinnerung weiter, ist aber harmlos.
-3. **Kontrollabruf:** bis 31.01.2027 verlängern (privates Repository, kostenlos im Free-Kontingent) oder am 31.12. enden lassen.
+3. **Kontrollabruf:** laut 2.60-Bericht bereits bis 31.01.2027 verlängert; nur noch Nachprüfung in einer Sitzung mit dem privaten Repository.
 4. **Recherche einschalten** (neue Datenübermittlung an vier öffentliche Quellen): ja oder nein.
 5. **Blindurteile Instagram:** nach Veröffentlichung von 2.62 im Studio 2–3 Vergleiche bewerten. Das ist die einzige Grundlage für „gleichwertig zu Claude“.
 6. **Stadtfeld und Nachfrage je Stadt** (Datenformat- bzw. Supabase-Änderung): weiterhin als eigene Aufträge.
