@@ -27,7 +27,7 @@ import { technikMelden, technikAuftrag, technikErgebnis, technikAufraeumen, tech
 import { messungStarten } from "./agent-messung.mjs";
 import { pushStatus, pushAbo, pushAbmelden, pushPruefen, pushBereit } from "./agent-push.mjs";
 import { zfStatus, zfFreigeben, zfSpeichern, zfWiderrufen, ZF_AKTIV } from "./zusammenfassung.mjs";
-export const AGENT_VERSION = "1.21.0";
+export const AGENT_VERSION = "1.22.0"; // 1.22.0 (2.63): Recherchebedarf aus Aufgaben, Suchbegriffprüfung, Kennzeichnung, Wirtschaftslage ohne KI
 
 /* Bereiche: Standardstufe und Obergrenze */
 export const AREAS = {
