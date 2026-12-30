@@ -54,6 +54,6 @@ Die Rückmeldung an die App wurde angepasst. Neue Form: „Actions: Tests … vo
 - Eine absichtlich erzeugte Störung als Gegenprobe ist nicht vorgesehen: Sie würde in Produktivsysteme eingreifen. Die Erkennung ist durch die Tests mit künstlichen Daten belegt und durch die 15 echten Befunde im Dezember.
 
 ## Nicht geändert
-- **V3 (Störungsprüfung 4× täglich):** vom Gründer vorerst nicht genehmigt. Die Häufigkeit bleibt; die Vorbereitung steht in `docs/AUFTRAG-265.md`.
+- **V3 (Störungsprüfung 4× täglich):** vom Gründer vorerst nicht genehmigt. Die Häufigkeit bleibt; die Vorbereitung (Kriterien für eine spätere Reduktion ohne Überwachungslücke) steht in `docs/AUFTRAG-265.md`, Abschnitt 8.
 - **V4 (Recherche):** wartet auf Bereitstellung und Funktionsprüfung der eigenen Recherche (Agent 1.22.0 mit 2.63). Die Aufgabe „Störungsprüfung + Agent-Aufträge“ bleibt bis dahin unverändert.
 - **Instagram-Entwürfe und Wochenanalyse:** unverändert.

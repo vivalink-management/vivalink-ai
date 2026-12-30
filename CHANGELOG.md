@@ -1,5 +1,14 @@
 # Änderungsprotokoll
 
+## App 2.65.0 (Entwicklungszweig, nicht veröffentlicht) – Folgeänderungen ganzheitlich, keine Wiederholung erfolgloser Vorschläge, Festschreibung vorab geprüft, V1/V2, Vorbewertung der Erfolgskontrolle
+
+- V1/V2 umgesetzt (Freigabe 30.12.): Die wöchentliche Wartung liest die Actions-Läufe statt alles selbst zu testen und springt bei Auffälligkeiten ein. `scripts/selbstdiagnose.mjs` erkennt fehlende, veraltete (30/54 h) und widersprüchliche Ergebnisse (Agent „ok“ ohne frischen Lauf, ohne Version) und den Wächter. Der Wächter prüft umgekehrt die Selbstdiagnose. Keine neuen Rechte. Dokumentiert mit Rückweg in `docs/CLAUDE-AUFGABEN-AENDERUNGEN.md`. Tests `selbstdiagnose-265`.
+- `scripts/ki-folgen.mjs` ganzheitlich: Anwendung im Speicher, mehrzeilige Parameter und Aufrufe, Import/Export mit Alias und Namensraum, entfernte Exporte, globale Werte, Gültigkeitsbereiche. Messung (`scripts/ki-folgen-messung.mjs`): entfernte Exporte 25/25 statt 0/25, Parameter 23/23, 0 Fehlblockaden in 150 Commits. Tests `ki-folgen-265`.
+- `scripts/ki-reparatur.mjs`: identische Wiederholung eines fachlich gescheiterten Vorschlags ohne Testlauf zurückgewiesen, Grund an die KI. Fehler aus 2.64 behoben: Nach einer Zurückweisung wegen Folgeänderungen bleibt der dritte Aufruf erlaubt. Tests `ki-wiederholung-265`.
+- `scripts/ki-festschreibung.mjs`: Vorabprüfung im Pull Request (Vorgänger, Prüfsumme an Stand und HEAD, Übungen, Modellliste, KI-Worker-Version, Zeitgrenzen), Altersgrenze zur Laufzeit, Nachweis je Auftrag. Angriffsfälle in echtem git-Repository. Tests `ki-festschreibung-265`.
+- Vorbewertung der Erfolgskontrolle (`measureVorbewertung`): wirksam, nicht wirksam oder unklar aus echten Messwerten mit Trendvergleich und Datenlage; festgehalten wird erst nach Bestätigung. Tests `vorbewertung-265`.
+- Bericht: `docs/AUFTRAG-265.md`.
+
 ## App 2.64.0 (Entwicklungszweig, nicht veröffentlicht) – entkoppelte Blindtests, Folgeänderungen, Recherche im Einsatz, gezielte Testauswahl
 
 - Neu `scripts/ki-festschreibung.mjs` + Schritt `stand` im Korrekturablauf: Blindrunden laufen auf einem per Pull Request festgeschriebenen, auf `main` geprüften Stand (Übungen, Modell, Verfahren, Prüfsumme des Ablaufs, KI-Worker-Version, Ablauf). Prüfung mit dem Code von `main`; jede Abweichung beendet die Runde, nie Rückfall auf `main`. Keine neuen Rechte. Runde 2.61 unverändert, keine Festschreibung angelegt. Tests `ki-festschreibung-264`.
