@@ -767,6 +767,7 @@ document.addEventListener("change", (e) => {
   // ab 2.59: Fehlerlage der automatischen Prüfläufe (höchstens alle 2 Stunden, nur veröffentlichte App), danach neu anzeigen
   if (typeof ciAktualisieren === "function") setTimeout(() => ciAktualisieren().then((l) => l && l.fehler && l.fehler.length && typeof render === "function" && render()).catch(() => {}), 3000);
   // ab 2.62: Instagram-Bedarf – die eigene KI schreibt Entwürfe für freie Termine im Hintergrund (höchstens einmal täglich)
+  if (typeof ablAktualisieren === "function") setTimeout(() => ablAktualisieren().catch(() => {}), 9000); // ab 2.62: Ablösungsnachweis der Claude-Aufgaben (nach CI-Abruf)
   if (typeof instaKiHintergrund === "function") setTimeout(() => instaKiHintergrund().then((m) => m.length && $("#sheet").hidden && render()).catch(() => {}), 4000);
   const startMs = typeof performance !== "undefined" && performance.now ? performance.now() : NaN;
   setTimeout(() => typeof updateSelfCheck === "function" && updateSelfCheck(startMs), 8000); // nach dem Start, ohne ihn zu verzögern
