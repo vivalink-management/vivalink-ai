@@ -37,7 +37,7 @@ import { spawnSync } from "node:child_process";
 
 export const ENDE_ZEILE = "=== ANTWORT ENDE ===";
 export const KLASSEN = Object.freeze(["modell", "abgeschnitten", "format", "kontext", "sicherheit", "fachlich"]);
-export const META = Object.freeze({ URSACHE: "ursache", WAHRSCHEINLICHKEIT: "wahrscheinlichkeit", RISIKO: "risiko", BEGRUENDUNG: "begruendung", "BEGRÜNDUNG": "begruendung", TESTS: "tests", DATEI: "datei", FUNKTION: "funktion", SUCHE: "suche" });
+export const META = Object.freeze({ URSACHE: "ursache", WAHRSCHEINLICHKEIT: "wahrscheinlichkeit", RISIKO: "risiko", BEGRUENDUNG: "begruendung", "BEGRÜNDUNG": "begruendung", TESTS: "tests", DATEI: "datei", FUNKTION: "funktion", SUCHE: "suche", VERGLEICH: "vergleich" });
 const PFAD_RE = /^(js|server|tests|css|docs)\/[\w./-]+$/;
 const TEST_RE = /^tests\/[\w.-]+\.spec\.mjs$/;
 
@@ -279,6 +279,8 @@ export function antwortZerlegen(text, { abbruch = null, testPflicht = true } = {
     })(),
     risiko: kurz(meta.risiko, 400),
     begruendung: kurz(meta.begruendung, 1500),
+    // ab 2.61: optional – Begründung mit Beleg, warum eine frühere Diagnose verworfen wird (scripts/ki-diagnosebuch.mjs)
+    vergleich: kurz(meta.vergleich, 600),
     datei: kurz(meta.datei, 120).replace(/^[`"']+|[`"']+$/g, ""),
     funktion: kurz(meta.funktion, 80).replace(/[()`"']/g, "").trim(),
     tests: String(meta.tests || "")
@@ -377,10 +379,14 @@ function finden(inhalt, suchZeilen, T) {
    inhaltlich exakter Block, aber 2 Leerzeichen zu tief eingerückt). Nur bei genau einem Treffer, mindestens 2 nicht leeren
    Zeilen und nur Leerzeichen; der Ersatz wird um denselben Betrag verschoben. Inhalt muss sonst Zeichen für Zeichen passen. */
 const einr = (z) => z.length - z.replace(/^ +/, "").length;
+export const EINRUECKUNG_EINZEL_MIN = 25;
 function einrueckungFinden(L, S, T) {
   const nichtLeer = S.filter((z) => z.trim());
   const nein = { ok: false, grund: "Suchtext nicht im vorhandenen Code gefunden" };
-  if (nichtLeer.length < 2 || S.some((z) => /^\s*\t/.test(z))) return nein;
+  // ab 2.61 (Blindtest fehler-9, 28.12.2026): auch EINE Zeile, wenn sie markant ist (mindestens EINRUECKUNG_EINZEL_MIN
+  // Zeichen ohne Einrückung, enthält Buchstaben, keine reine Klammer). Eindeutigkeit wird unten wie bisher verlangt.
+  const einzelnOk = nichtLeer.length === 1 && nichtLeer[0].trim().length >= EINRUECKUNG_EINZEL_MIN && /[A-Za-z]{3}/.test(nichtLeer[0]);
+  if ((nichtLeer.length < 2 && !einzelnOk) || S.some((z) => /^\s*\t/.test(z))) return nein;
   const treffer = [];
   for (let i = 0; i + S.length <= L.length; i++) {
     let d = null,
@@ -399,7 +405,12 @@ function einrueckungFinden(L, S, T) {
     if (ok && d) treffer.push({ i, d });
   }
   if (treffer.length > 1) return { ok: false, grund: "Suchtext kommt " + treffer.length + "-mal vor (nicht eindeutig, Einrückung abweichend)" };
-  if (!treffer.length) return nein;
+  if (!treffer.length) {
+    // ab 2.61: konkrete Rückmeldung – Inhalt passt Zeile für Zeile, nur die Einrückung nicht (uneinheitlich)
+    const T0 = S.map((z) => z.trim());
+    for (let i = 0; i + S.length <= L.length; i++) if (T0.every((t, j) => L[i + j].trim() === t)) return { ok: false, grund: "Suchtext nicht im vorhandenen Code gefunden (Inhalt ab Zeile " + (i + 1) + " gleich, aber Einrückung abweichend – Einrückung exakt übernehmen)" };
+    return nein;
+  }
   const { i, d } = treffer[0];
   T.add("Einrückung des Suchtexts einheitlich um " + d + " Leerzeichen angepasst");
   const r = bereich(L, i, i + S.length - 1);
@@ -473,8 +484,10 @@ export function zeileFinden(alt, a, T) {
 }
 /* Herkunftsprüfung: jede hinzugefügte, nicht leere Zeile des Diffs steht (bis auf Rand-Leerzeichen) in der Modellantwort.
    Sichert zu, dass das Werkzeug nur die Form verändert und keinen eigenen Inhalt einbringt. */
-export function herkunftPruefen(diff, text) {
+export function herkunftPruefen(diff, text, teilzeilen = []) {
   const Z = new Set();
+  // ab 2.61: aus Dateitext und KI-Ersatz zusammengesetzte Teilzeilen (von aenderungenZuDiff bestimmt, nie vom Modell)
+  for (const z of Array.isArray(teilzeilen) ? teilzeilen : []) if (typeof z === "string") Z.add(z.trim());
   for (const z of String(text || "").replace(/\r\n?/g, "\n").split("\n")) {
     Z.add(z.trim());
     Z.add(z.replace(/^\s*(NEU|ALT)\s*:\s?/i, "").trim());
@@ -494,12 +507,30 @@ function git(args, cwd) {
 }
 
 /* root: Arbeitskopie (gleicher Stand wie für die Tests). lesen(datei) → Inhalt oder null. Ergebnis: diff oder Fehler mit Klasse. */
+export const TEILZEILE_MIN = 8;
 export function aenderungenZuDiff(root, aenderungen, { erlaubteDateien = [], lesen } = {}) {
   const T = new Set();
   const F = [];
   const lies = lesen || ((d) => (existsSync(join(root, d)) ? readFileSync(join(root, d), "utf8") : null));
   const frei = new Set(erlaubteDateien);
   const jeDatei = new Map();
+  // ab 2.61 (Blindtest fehler-10): Zeichen für Zeichen identische Blöcke (gleiche Datei, Art, Suchtext, Ersatz) werden zu
+  // einem zusammengefasst und vermerkt. Blöcke mit gleichem Suchtext, aber anderem Ersatz bleiben widersprüchlich → Ablehnung.
+  const gesehen = new Set();
+  let doppelt = 0;
+  const eindeutig = [];
+  for (const a of aenderungen) {
+    const k = JSON.stringify([a.datei, a.art, a.suchen, a.ersetzen, a.name, a.zeile, a.alt, a.neu]);
+    if (gesehen.has(k)) {
+      doppelt++;
+      continue;
+    }
+    gesehen.add(k);
+    eindeutig.push(a);
+  }
+  if (doppelt) T.add(doppelt + " identische(r) doppelte(r) Änderungsblock/-blöcke zusammengefasst");
+  aenderungen = eindeutig;
+  const zusatz = new Set();
   for (const a of aenderungen) {
     if (!jeDatei.has(a.datei)) jeDatei.set(a.datei, []);
     jeDatei.get(a.datei).push(a);
@@ -542,13 +573,25 @@ export function aenderungenZuDiff(root, aenderungen, { erlaubteDateien = [], les
           fehler("kontext", datei + ": " + f.grund);
           continue;
         }
-        B.push({ von: f.von, bis: f.bis, neu: verschieben(a.ersetzen, f.verschiebung).join("\n") });
+        B.push({ von: f.von, bis: f.bis, neu: verschieben(a.ersetzen, f.verschiebung).join("\n"), suchen: a.suchen.join("\n") });
       }
       if (B.length !== liste.length) continue;
       B.sort((x, y) => x.von - y.von);
       if (B.some((b, k) => k && b.von < B[k - 1].bis)) {
-        fehler("format", datei + ": Änderungen überlappen sich");
+        const gleich = B.some((b, k) => k && b.von === B[k - 1].von && b.bis === B[k - 1].bis);
+        fehler("format", datei + ": " + (gleich ? "widersprüchliche Änderungsblöcke für dieselbe Stelle (gleicher Suchtext, unterschiedlicher Ersatz)" : "Änderungen überlappen sich"));
         continue;
+      }
+      // ab 2.61 (Blindtest fehler-10): Herkunft bei Teilzeilen. Trifft ein Suchtext nur einen Teil einer Zeile, entsteht die
+      // neue Zeile aus unverändertem Dateitext links/rechts und dem Ersatz der KI. Genau diese zusammengesetzten Zeilen
+      // (und nur sie) gelten als belegt; jedes vom Werkzeug ergänzte Zeichen wäre weiterhin ein Herkunftsfehler.
+      for (const b of B) {
+        const ls = alt.lastIndexOf("\n", b.von - 1) + 1;
+        let le = alt.indexOf("\n", b.bis);
+        if (le < 0) le = alt.length;
+        if (ls === b.von && le === b.bis) continue;
+        if (b.suchen && b.suchen.trim().length < TEILZEILE_MIN) continue;
+        for (const z of (alt.slice(ls, b.von) + b.neu + alt.slice(b.bis, le)).split("\n")) if (z.trim()) zusatz.add(z.trim());
       }
       let neu = "",
         p = 0;
@@ -576,7 +619,7 @@ export function aenderungenZuDiff(root, aenderungen, { erlaubteDateien = [], les
     rmSync(tmp, { recursive: true, force: true });
   }
   if (F.length) return { ok: false, klasse, fehler: F, toleranzen: [...T] };
-  return { ok: true, diff: teile.join("\n") + "\n", dateien: [...jeDatei.keys()], toleranzen: [...T] };
+  return { ok: true, diff: teile.join("\n") + "\n", dateien: [...jeDatei.keys()], toleranzen: [...T], herkunftTeilzeilen: [...zusatz] };
 }
 
 /* Titel neuer Tests aus dem Diff (für den Gegentest ohne Korrektur) */

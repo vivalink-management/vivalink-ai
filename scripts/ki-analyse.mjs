@@ -576,6 +576,8 @@ export function testMuster(root, tests, st) {
 /* ab 2.58: Testregeln aus dem tatsächlichen Repository (Ursache von fehler-7, 24.12.: der eigene Test importierte
    „../js/memory.mjs“ – eine Datei, die es nicht gibt; App-Dateien unter js/ sind keine Module). Allgemeine Strukturfakten,
    für jede Aufgabe gleich, nie ein Lösungshinweis: erlaubte Importe, vorhandene Hilfsfunktionen, Server-Module. */
+// ab 2.61: Budget der Testregeln in der Anfrage (2.58: 900; mit den Sichtbarkeitsregeln 1.600) – nie abgeschnitten
+export const REGELN_MAX = 1600;
 export function testRegeln(root) {
   const h = join(root, "tests/helpers.mjs");
   const namen = existsSync(h) ? [...readFileSync(h, "utf8").matchAll(/^export\s+(?:async\s+)?(?:function|const|let)\s+([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]).slice(0, 30) : [];
@@ -586,6 +588,10 @@ export function testRegeln(root) {
     "- Dateien unter js/ sind KEINE Module: nie importieren. App-Funktionen im Browser über page.evaluate aufrufen (Seite vorher laden).",
     server ? "- Dateien unter server/*.mjs sind ES-Module und dürfen mit relativem Pfad „../server/<datei>.mjs“ importiert werden – nur vorhandene Exporte." : "",
     "- Importiere nur Dateien und Namen, die in den Ausschnitten oder hier genannt sind.",
+    // ab 2.61 (Blindtest fehler-12): Hilfen anderer Testdateien sind nicht sichtbar; Node- und Browser-Teil getrennt
+    "- Jede Testdatei ist eigenständig: Hilfsfunktionen und Konstanten aus ANDEREN Testdateien (auch aus dem gezeigten Testaufbau) sind nicht verfügbar – alles, was der Test benutzt, in der eigenen Datei definieren.",
+    "- Im Node-Teil des Tests gibt es keine App-Funktionen. Werte aus dem Node-Teil sind in page.evaluate nicht sichtbar – als Argument übergeben: page.evaluate((x) => f(x), wert).",
+    "- Minimaler Regressionstest: ein test(…) mit genau dem Fall aus der Beschreibung; erwartetes Ergebnis mit expect(…).toBe/toEqual/toContain prüfen.",
   ].filter(Boolean).join("\n");
 }
 
@@ -756,7 +762,7 @@ export function ausschnitteMitNachforderung(aus, nach) {
 export const ANTWORT_FORMAT = FORMAT_TEXT;
 /* ab 2.51: verfahren = bloecke (Standard) | funktion | zeilen | zweistufig (Schritt 2 = funktion; Schritt 1 siehe
    kiAnalyseAnfrage). fokus: bei zweistufig der vollständige Text der von der Analyse benannten Funktion. */
-export function kiAnfrage(st, kand, aus, tests, vorher = null, muster = null, { verfahren = "bloecke", fokus = null, erfahrung = [], regeln = "", befunde = [] } = {}) {
+export function kiAnfrage(st, kand, aus, tests, vorher = null, muster = null, { verfahren = "bloecke", fokus = null, erfahrung = [], regeln = "", befunde = [], diagnosen = [], programmAenderung = null } = {}) {
   const fmt = formatFuer(verfahren);
   // ab 2.55: kleine funktionale Verbesserung statt Fehlerbehebung – gleiche Regeln und Prüfungen, anderer Auftrag
   const verb = st && st.art === "verbesserung";
@@ -787,7 +793,7 @@ export function kiAnfrage(st, kand, aus, tests, vorher = null, muster = null, { 
     "\n\nCodeausschnitte:\n<<<DATEN\n" +
     teile.join("\n\n") +
     "\nDATEN>>>";
-  if (regeln) u += "\n\n" + String(regeln).slice(0, 900);
+  if (regeln) u += "\n\n" + String(regeln).slice(0, REGELN_MAX);
   if (muster && muster.text) u += "\n\nAufbau eines vorhandenen Tests (" + muster.datei + ", Zeilen " + muster.von + "–" + muster.bis + "):\n<<<DATEN\n" + muster.text + "\nDATEN>>>";
   if (vorher) {
     const r = schwaerzen(String(vorher.ausgabe || "").slice(0, 3000));
@@ -799,6 +805,15 @@ export function kiAnfrage(st, kand, aus, tests, vorher = null, muster = null, { 
     // ab 2.54: gezielter, allgemeiner Hinweis zur erkannten Fehlerkategorie (aus scripts/ki-testpruefung.mjs, nie eine Lösung)
     if (vorher.hinweis) u += "\nDiagnose (" + String(vorher.kategorie || "").slice(0, 40) + "): " + String(vorher.hinweis).slice(0, 400);
   }
+  // ab 2.61: Diagnosebuch – frühere Hypothesen mit Ergebnis. Keine wird als richtig vorausgesetzt; eine nicht widerlegte
+  // darf nur mit Beleg verworfen werden (Angabe VERGLEICH). Nur Hypothesen der KI selbst, nie eine Lösung.
+  const DB = (Array.isArray(diagnosen) ? diagnosen : []).slice(-4);
+  if (DB.length) {
+    u += "\n\nDiagnosebuch (deine bisherigen Hypothesen, mit Ergebnis):\n<<<DATEN\n" + DB.map((d, i) => (i + 1) + ". [" + d.stufe + "] " + d.stelle + ": " + schwaerzen(String(d.ursache || "").slice(0, 240)).text + (d.bezuege && d.bezuege.length ? " (Codebezüge: " + d.bezuege.join(", ") + ")" : "") + " → " + d.ergebnis).join("\n") + "\nDATEN>>>";
+    u += "\nVergleiche die Hypothesen am Code, bevor du änderst: Welche erklärt das beschriebene Fehlverhalten vollständig? Weicht deine Änderung von der jüngsten nicht widerlegten Hypothese ab, füge nach BEGRUENDUNG eine Zeile „VERGLEICH: …“ mit einem Beleg aus dem Code hinzu (Zeile oder zitierter Code), warum sie falsch ist. Bist du unsicher, setze die Wahrscheinlichkeit niedrig. Ändere nichts, was das Fehlverhalten nicht betrifft.";
+  }
+  // ab 2.61: nach einem reinen Testfehler – die bisherige Programmänderung (nicht beurteilt) zum Beibehalten
+  if (programmAenderung) u += "\n\nDeine bisherige Programmänderung (von deinem fehlerhaften Test nicht beurteilt):\n<<<DATEN\n" + schwaerzen(String(programmAenderung).slice(0, 3000)).text + "\nDATEN>>>\nLiefere sie erneut als ERSETZEN-Block (Suchtext aus den Codeausschnitten) und repariere den Test.";
   // ab 2.60: Befunde der Repository-Suche (Fakten aus dem Code: was es gibt und wo – nie eine Lösung)
   const BF = (Array.isArray(befunde) ? befunde : []).filter((b) => typeof b === "string" && b).slice(0, 6);
   if (BF.length) u += "\n\nBefunde des Werkzeugs (Abgleich deiner bisherigen Angaben mit dem Programmcode):\n<<<DATEN\n" + BF.map((b) => "- " + schwaerzen(b.slice(0, 400)).text).join("\n") + "\nDATEN>>>\nVerwende nur Dateien, Funktionen und Suchtexte, die es im Programmcode gibt.";
@@ -850,7 +865,7 @@ export function kiAnalyseLesen(text, { erlaubteDateien = [], root }) {
    root fehlt nur in alten Aufrufen; dann wird kein Diff erzeugt (nur das alte JSON-Format mit eigenem Diff ist lesbar). */
 export function kiAntwortLesen(text, { erlaubteDateien = [], root = null, abbruch = null } = {}) {
   const z = antwortZerlegen(text, { abbruch });
-  const basis = { zerlegung: z, umwandlung: null, ursache: z.meta ? z.meta.ursache : "", wahrscheinlichkeit: z.meta && z.meta.wahrscheinlichkeit != null ? z.meta.wahrscheinlichkeit : 0, tests: (z.meta && z.meta.tests) || [], risiko: (z.meta && z.meta.risiko) || "", begruendung: (z.meta && z.meta.begruendung) || "" };
+  const basis = { zerlegung: z, umwandlung: null, ursache: z.meta ? z.meta.ursache : "", wahrscheinlichkeit: z.meta && z.meta.wahrscheinlichkeit != null ? z.meta.wahrscheinlichkeit : 0, tests: (z.meta && z.meta.tests) || [], risiko: (z.meta && z.meta.risiko) || "", begruendung: (z.meta && z.meta.begruendung) || "", vergleich: (z.meta && z.meta.vergleich) || "" };
   if (!z.ok) return { ok: false, klasse: z.klasse, fehler: z.fehler.length ? z.fehler : ["Antwort unbrauchbar"], ...basis, diff: "" };
   if (z.formatart === "json") {
     // altes Format (bis 2.48): gleiche Regeln wie damals – angegebene Dateien müssen unter den analysierten sein
@@ -864,7 +879,7 @@ export function kiAntwortLesen(text, { erlaubteDateien = [], root = null, abbruc
   basis.umwandlung = u;
   if (!u.ok) return { ok: false, klasse: u.klasse, fehler: u.fehler, ...basis, diff: "" };
   // ab 2.51: Herkunft – das Werkzeug darf die Form anpassen, aber keinen Inhalt hinzufügen
-  const h = herkunftPruefen(u.diff, text);
+  const h = herkunftPruefen(u.diff, text, u.herkunftTeilzeilen);
   if (!h.ok) return { ok: false, klasse: "sicherheit", fehler: ["Herkunftsprüfung: Zeile(n) nicht aus der Modellantwort: " + h.fremd.join(" | ")], ...basis, diff: "" };
   return { ok: true, klasse: null, fehler: [], ...basis, diff: u.diff, dateien: u.dateien };
 }

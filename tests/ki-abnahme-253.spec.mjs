@@ -93,6 +93,10 @@ test("2.53 Absichtlich falsche Lösung mit bestandenem eigenem Test wird abgeleh
   const a = schritt(mit, /^Fachliche Ergebnisprüfung/);
   expect(a[1]).toBe(false);
   expect(a[2]).toMatch(/Abnahmetest scheitert/);
+  // ab 2.61 (Befund fehler-7): die Ausgabe des verborgenen Abnahmetests erreicht die KI-Rückmeldung nicht
+  expect(mit.ausgabe).not.toContain("ki-probe-abnahme");
+  expect(mit.ausgabe).not.toContain("245.5");
+  expect(mit.abnahmeAusgabe || "").toContain("ki-probe-abnahme");
 });
 
 test("2.53 Abnahmetest kann nicht ausgehebelt werden: Änderung im Vorschlag abgelehnt; geänderte Arbeitskopie zählt nicht (HEAD-Fassung)", async () => {
