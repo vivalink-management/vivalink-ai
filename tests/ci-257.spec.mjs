@@ -7,6 +7,7 @@ import { readFileSync, mkdtempSync, writeFileSync, chmodSync, rmSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { schrittAusfuehren } from "./ci-attrappen.mjs";
 
 const wf = readFileSync(new URL("../.github/workflows/tests.yml", import.meta.url), "utf8");
 const schritte = wf.split(/\n      - /).slice(1);
@@ -21,41 +22,25 @@ const skript = (s) => {
     .join("\n");
 };
 
+// ab 2.61: der Paketteil liegt in scripts/ci-systempakete.sh; gemeinsame Attrappen in tests/ci-attrappen.mjs
 function ausfuehren(fehlDeps, fehlBrowser = 0) {
-  const d = mkdtempSync(join(tmpdir(), "ci257-"));
-  try {
-    const zaehler = join(d, "zaehler");
-    writeFileSync(zaehler, "0");
-    const stub = (n, inhalt) => {
-      writeFileSync(join(d, n), "#!/bin/bash\n" + inhalt + "\n");
-      chmodSync(join(d, n), 0o755);
-    };
-    stub("sudo", 'cat >/dev/null 2>&1 <&0 & exit 0'); // nichts am System ändern
-    stub("timeout", 'shift; exec "$@"');
-    stub(
-      "npx",
-      'echo "npx $*" >> "' + join(d, "log") + '"\n' +
-        'if [ "$2" = "install-deps" ]; then n=$(cat "' + zaehler + '"); n=$((n+1)); echo $n > "' + zaehler + '"; [ $n -le ' + fehlDeps + ' ] && exit 124; exit 0; fi\n' +
-        'if [ "$2" = "install" ]; then [ ' + fehlBrowser + ' -gt 0 ] && exit 1; exit 0; fi\nexit 0',
-    );
-    stub("apt-get", "exit 0");
-    const r = spawnSync("bash", ["-e", "-o", "pipefail", "-c", skript(schritt("Browser installieren"))], { env: { PATH: d + ":/usr/bin:/bin" }, encoding: "utf8" });
-    const log = readFileSync(join(d, "log"), "utf8");
-    return { code: r.status, aus: r.stdout + r.stderr, log };
-  } finally {
-    rmSync(d, { recursive: true, force: true });
-  }
+  return schrittAusfuehren(skript(schritt("Browser installieren")), { fehlDeps, fehlBrowser });
 }
 
 test("2.57 Browser-Einrichtung: Systempakete und Browser getrennt, harte Zeitgrenze je Versuch, höchstens 2 Paketversuche, Schrittgrenze bleibt 20 Min.", () => {
   const s = schritt("Browser installieren");
   expect(s).toContain("timeout-minutes: 20");
   expect(s).toContain("id: browser");
-  expect(s).toMatch(/timeout 7m npx playwright install-deps chromium webkit/);
+  // ab 2.61: Paketversuche im Skript (je 6 Min. + höchstens 2 Min. Aufräumen zwischen den Versuchen)
+  expect(s).toContain("bash scripts/ci-systempakete.sh");
+  const sh = readFileSync(new URL("../scripts/ci-systempakete.sh", import.meta.url), "utf8");
+  expect(sh).toMatch(/GRENZE="\$\{VL_PAKET_GRENZE:-6m\}"/);
+  expect(sh).toMatch(/timeout -k 20s "\$GRENZE" npx playwright install-deps chromium webkit/);
+  expect(sh).toMatch(/for v in 1 2; do/);
   expect(s).toMatch(/timeout 5m npx playwright install chromium webkit/);
   expect(s).not.toMatch(/continue-on-error/);
-  // 2 × 7 + 5 Minuten passen in die Schrittgrenze von 20 Minuten
-  expect(2 * 7 + 5).toBeLessThanOrEqual(20);
+  // 2 × 6 + 2 (Aufräumen: 60 s Prozesse + 60 s Sperre) + 5 Minuten passen in die Schrittgrenze von 20 Minuten
+  expect(2 * 6 + 2 + 5).toBeLessThanOrEqual(20);
 });
 
 test("2.57 Browser-Einrichtung wirklich ausgeführt (Attrappen): Erfolg, Erfolg im 2. Versuch, Infrastrukturfehler eindeutig gemeldet", () => {
