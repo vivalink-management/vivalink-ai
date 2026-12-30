@@ -36,6 +36,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { befundeZuAblehnung, testBezeichnerPruefen } from "./ki-verankerung.mjs";
 import { testUmfangPruefen, testFehlerDeuten } from "./ki-testumfang.mjs";
+import { createHash } from "node:crypto";
 import { diagnoseBuch, diagnoseEintragen, diagnoseErgebnis, abweichungPruefen } from "./ki-diagnosebuch.mjs";
 import { folgeaenderungen } from "./ki-folgen.mjs";
 import { komponentenKarte, eindeutigeAnalyse, analysieren, kiAnfrage, kiAnalyseAnfrage, kiAnalyseLesen, kiAntwortLesen, kiGezieltAnfrage, kiGezieltLesen, nachfordern, ausschnitteMitNachforderung, dateiUebersicht, risikoBewerten, schwaerzen } from "./ki-analyse.mjs";
@@ -189,7 +190,7 @@ export function testAuswerten(Z, test) {
   // ab 2.54: mit Einzelheiten des Schritts (Zahlen, Titel fehlgeschlagener Tests) – vorher nur der Schrittname
   const rotS = t.ok ? null : t.schritte.find((x) => !x[1]) || ["unbekannt", false, ""];
   const grund = t.fehlt ? "Testauftrag ohne Ergebnis" : t.ok ? null : rotS[0] + (rotS[2] ? ": " + String(rotS[2]).slice(0, 300) : "");
-  Z.versuche.push({ nr: o.nr, ok: t.ok, klasse: t.ok ? null : t.fehlt || t.tests.some((x) => x.portBelegt) ? "modell" : "fachlich", ursache: o.ursache, wahrscheinlichkeit: o.wahrscheinlichkeit, schritte: t.schritte, tests: t.tests, risiko: o.risiko, grund });
+  Z.versuche.push({ nr: o.nr, ok: t.ok, klasse: t.ok ? null : t.fehlt || t.tests.some((x) => x.portBelegt) ? "modell" : "fachlich", ursache: o.ursache, wahrscheinlichkeit: o.wahrscheinlichkeit, schritte: t.schritte, tests: t.tests, risiko: o.risiko, grund, fp: vorschlagFingerabdruck(o.diff) });
   Z.offen = null;
   if (t.ok) diagnoseErgebnis(Z, "alle Prüfungen bestanden");
   if (t.ok) {
@@ -225,6 +226,16 @@ export function testAuswerten(Z, test) {
 }
 
 /* Programmteil eines Vorschlags (ohne Testdateien) – wird nach einem reinen Testfehler unverändert wieder mitgegeben */
+/* ab 2.65: Fingerabdruck eines Vorschlags – nur geänderte Zeilen aller Dateien, Leerraum vereinheitlicht (Einrückung und
+   Kopfzeilen ändern nichts am Ansatz); null ohne Änderungszeilen */
+export function vorschlagFingerabdruck(diff) {
+  const Z = String(diff || "")
+    .split("\n")
+    .filter((z) => /^[+-](?![+-]{2} )/.test(z))
+    .map((z) => z[0] + z.slice(1).replace(/\s+/g, " ").trim())
+    .filter((z) => z.length > 1);
+  return Z.length ? createHash("sha256").update(Z.join("\n")).digest("hex").slice(0, 16) : null;
+}
 export function programmTeil(diff) {
   const out = [];
   let an = false;
@@ -271,7 +282,9 @@ export async function vorschlagen({ root, stoerung = null, zustand = null, test,
     }
     if (Z.kiAufrufe >= grenzen.kiAufrufe) break;
     // eine Formatwiederholung nur, wenn noch kein fachlicher Versuch die Überarbeitung verbraucht hat
-    if (nr === grenzen.kiAufrufe && !Z.versuche.some((v) => ["format", "abgeschnitten", "kontext", "testdatei", "abweichung"].includes(v.klasse))) break;
+    // ab 2.65: auch nach Zurückweisungen ohne Testlauf („folgen“ seit 2.64, „wiederholung“) – sonst bekäme die KI nach
+    // einer mechanischen Zurückweisung keine Überarbeitung mit Testergebnis (Fehler in 2.64, beim Ausbau gefunden)
+    if (nr === grenzen.kiAufrufe && !Z.versuche.some((v) => ["format", "abgeschnitten", "kontext", "testdatei", "abweichung", "folgen", "wiederholung"].includes(v.klasse))) break;
     const verfRoh = VERFAHREN.includes(Z.verfahren) ? Z.verfahren : "bloecke";
     // ab 2.63: „sparsam“ = „gezielt“; bei eindeutiger fester Analyse entfällt der KI-Analyseschritt (kein KI-Aufruf)
     const verf = verfRoh === "sparsam" ? "gezielt" : verfRoh;
@@ -386,6 +399,15 @@ export async function vorschlagen({ root, stoerung = null, zustand = null, test,
       Z.versuche.push({ nr, ok: false, klasse: "fachlich", grund: "KI selbst unsicher (Wahrscheinlichkeit " + ant.wahrscheinlichkeit + ")", ursache: ant.ursache });
       Z.unsicher = { ursache: ant.ursache, begruendung: ant.begruendung };
       break;
+    }
+    // ab 2.65: keine Wiederholung eines erfolglosen Ansatzes – derselbe vollständige Vorschlag (Programm UND Tests), der
+    // schon fachlich gescheitert ist, kostet keinen weiteren Testlauf; die KI erfährt, woran er scheiterte
+    const fp = vorschlagFingerabdruck(ant.diff);
+    const frueher = fp && Z.versuche.find((v) => v.fp === fp && !v.ok && v.klasse === "fachlich");
+    if (frueher) {
+      Z.versuche.push({ nr, ok: false, klasse: "wiederholung", kategorie: "wiederholung", fp, ursache: ant.ursache, wahrscheinlichkeit: ant.wahrscheinlichkeit, grund: "identisch mit Versuch " + frueher.nr + " (gescheitert: " + String(frueher.grund || "").slice(0, 160) + ")" });
+      Z.vorher = { ...(Z.vorher || {}), klasse: "wiederholung", kategorie: "wiederholung", hinweis: "Dein Vorschlag ist Zeichen für Zeichen derselbe wie Versuch " + frueher.nr + ", der im Test gescheitert ist. Prüfe die Testausgabe unten erneut und wähle einen anderen Ansatz (andere Stelle, andere Ursache oder ergänzende Änderung).", grund: "Wiederholung von Versuch " + frueher.nr };
+      continue;
     }
     // Prüfung ohne Ausführung (Umfang, gesperrte Bereiche, verbotene Inhalte, git apply --check, Gegenprüfung durch git)
     const e = vorschlagEinspielen(root, ant.diff, { nurPruefen: true });

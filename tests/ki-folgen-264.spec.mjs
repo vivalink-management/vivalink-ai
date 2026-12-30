@@ -113,4 +113,13 @@ test("Kreislauf (KI-Attrappe, echte App): Umbenennung ohne Aufrufer → kein Tes
   expect(zweite).toContain("js/studio-view.js");
   expect(zweite).toContain(R[zr - 1].trim().slice(0, 30));
   expect(Z.offen && Z.offen.nr).toBe(2);
+  // ab 2.65: scheitert der zweite Vorschlag im Test, bleibt der dritte KI-Aufruf für eine Überarbeitung MIT Testergebnis
+  // erlaubt (der erste wurde ohne Testlauf zurückgewiesen; bis 2.64 endete der Lauf hier fälschlich)
+  A.push(ant(mitAufruf.replace(/instaWochenHtml/g, "instaWochenAnsichtHtml") + neuTest.replace(/instaWochenHtml/g, "instaWochenAnsichtHtml")));
+  const ki3 = async (m) => (gesendet.push(m), A[Math.min(gesendet.length - 1, 2)]);
+  const fehl = { ok: false, schritte: [["Tests", false, "1 failed"]], tests: [{ tests: ["tests/ki-regression-folgen264.spec.mjs"], ok: false, zahlen: "1 failed" }], ausgabe: "Expected function" };
+  const Z3 = await vorschlagen({ root, zustand: Z, test: fehl, ki: ki3 });
+  expect(gesendet.length).toBe(3);
+  expect(Z3.versuche.map((v) => v.klasse)).toEqual(["folgen", "fachlich"]);
+  expect(Z3.offen && Z3.offen.nr).toBe(3);
 });
