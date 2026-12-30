@@ -1,7 +1,15 @@
 # Zentrale Entwicklungsübersicht: Vivalink Management AI
 
 **Fortsetzungsdokument für alle weiteren Entwicklungsaufträge.** Bei jedem Auftrag zuerst lesen und am Ende aktualisieren. Arbeitsweise (Tests, Gerätetests, Grenzen): **`CLAUDE.md`**.
-Stand: 30.12.2026 · **App 2.61.0 veröffentlicht** (`07c27bd`, Freigabe 30.12.); **2.62.0 entwickelt und getestet auf dem Entwicklungszweig, nicht zusammengeführt** (wartet auf Freigabe, frühestens nach den Blindtests am 04.01.); **2.63.0 auf eigenem Zweig vorbereitet** (wartet auf ausdrückliche Freigabe). Agent 1.21.0 und KI-Worker 1.6.0 unverändert. Bericht und Plan bis 14.01.2027: `docs/AUFTRAG-262.md`; Blindtests: `docs/BLINDTESTS-261.md`; Zielbewertung unverändert 71 / 77 / 34 % (`docs/ZIELBEWERTUNG.md`).
+Stand: 30.12.2026 · **App 2.61.0 veröffentlicht** (`07c27bd`, Freigabe 30.12.); **2.62.0 entwickelt und getestet auf dem Entwicklungszweig, nicht zusammengeführt** (wartet auf Freigabe, frühestens nach den Blindtests am 04.01.); **2.63.0 auf eigenem Zweig vorbereitet** (wartet auf ausdrückliche Freigabe); **2.64.0 auf eigenem Zweig vorbereitet** (`claude/vivalink-ai-2-64`, wartet auf Freigabe nach 2.62/2.63). Agent 1.21.0 und KI-Worker 1.6.0 unverändert. Bericht und Plan bis 14.01.2027: `docs/AUFTRAG-262.md`; Blindtests: `docs/BLINDTESTS-261.md`; Zielbewertung unverändert 71 / 77 / 34 % (`docs/ZIELBEWERTUNG.md`).
+- 🛠️ **2.64.0 vorbereitet (30.12.2026, Zweig `claude/vivalink-ai-2-64`, Entwurfs-PR, nicht zusammengeführt; baut auf 2.63/2.62 auf; `npm run test:local` 2507 bestanden, 0 fehlgeschlagen) – Einzelheiten `docs/AUFTRAG-264.md`**
+  - **Blindtests entkoppelt:** Festschreibung eines geprüften Stands per Pull Request; Prüfung mit dem Code von `main`, Abbruch bei jeder Abweichung, keine neuen Rechte. Runde 2.61 unverändert.
+  - **Programmierung:** Folgeänderungen über Dateigrenzen vor dem Testlauf erkannt, Aufrufstellen im nächsten KI-Kontext; Übungen messen das nicht (ehrlich vermerkt).
+  - **Recherche im Einsatz:** Wirtschaftslage in Finanzen, Entscheidungen, Arbeitspaketen; Funktionsprüfung nach der Bereitstellung von 1.22.0.
+  - **Ressourcen:** gezielte Testauswahl (Zwischenprüfung, Pflichtprüfung unverändert).
+  - **Claude-Ablösung:** vier einzeln prüfbare Vorschläge V1–V4 (nichts abgeschaltet).
+  - **Zielbewertung unverändert 71 / 77 / 34 %** (nur entwickelt, nicht aktiviert).
+  - **Offen (Gründer):** Freigabe 2.64.0 (nach 2.62 und 2.63); Entscheidung zu V1–V4.
 - 🛠️ **2.63.0 / Agent 1.22.0 vorbereitet (30.12.2026, Zweig `claude/vivalink-ai-2-63`, Entwurfs-PR, nicht zusammengeführt; `npm run test:local` 2476 bestanden + 1 Versionsangabe nachgezogen) – Einzelheiten `docs/AUFTRAG-263.md`**
   - **Ablösung risikobasiert:** Kriterien je Pflicht statt pauschal 4 Wochen; echte Läufe 02.–30.12.: Tests, Selbstdiagnose (Grenze 10 %), Wächter erfüllt; KI-Korrektur, Instagram, Recherche unbelegt. Nichts abgeschaltet.
   - **Recherche:** Bedarf selbst erkannt, nur geprüfte öffentliche Ortsnamen an Wikidata/Eurostat/EZB/OSM, Kennzeichnung; aus, bis Gründer den Schalter setzt und Agent 1.22.0 bereitgestellt ist.

@@ -1,5 +1,13 @@
 # Änderungsprotokoll
 
+## App 2.64.0 (Entwicklungszweig, nicht veröffentlicht) – entkoppelte Blindtests, Folgeänderungen, Recherche im Einsatz, gezielte Testauswahl
+
+- Neu `scripts/ki-festschreibung.mjs` + Schritt `stand` im Korrekturablauf: Blindrunden laufen auf einem per Pull Request festgeschriebenen, auf `main` geprüften Stand (Übungen, Modell, Verfahren, Prüfsumme des Ablaufs, KI-Worker-Version, Ablauf). Prüfung mit dem Code von `main`; jede Abweichung beendet die Runde, nie Rückfall auf `main`. Keine neuen Rechte. Runde 2.61 unverändert, keine Festschreibung angelegt. Tests `ki-festschreibung-264`.
+- Neu `scripts/ki-folgen.mjs`: Folgeänderungen über Dateigrenzen – entfernte/umbenannte Funktion mit verbliebenen Aufrufern blockiert, neue Pflichtparameter als Hinweis. Läuft vor dem Testlauf im Vorschlagsauftrag (Aufrufstellen geschwärzt in den nächsten KI-Kontext) und in der Selbstprüfung. 0 Fehlblockaden über 17 Übungen und 63 echte Commits. Tests `ki-folgen-264`.
+- Recherche: Wirtschaftslage (eigene Datenrecherche, Eurostat/EZB) als gekennzeichneter Rahmen in Finanzen, Preis-/Kostenentscheidungen und Finanz-Arbeitspaketen; ohne Ergebnis kein Kopierauftrag an Claude. Herkunft „Eigene Datenrecherche“ statt „Recherche von Claude“; Ortshinweis nur bei Orten. Neue Funktionsprüfung Internetrecherche unter Mehr › Autonomie. Tests `recherche-nutzung-264`, Layoutprüfung.
+- Neu `scripts/tests-fuer-aenderung.mjs`: gezielte Testauswahl als Zwischenprüfung (Kerndateien → vollständige Prüfung; `npm run test:local` bleibt Pflicht). Tests `tests-auswahl-264`.
+- Bericht: `docs/AUFTRAG-264.md`.
+
 ## App 2.63.0 / Agent 1.22.0 (Entwicklungszweig, nicht veröffentlicht) – risikobasierte Ablösung, Recherchebedarf, sparsames Korrekturverfahren, gebündelter Instagram-Vergleich
 
 - `js/abloesung.js` (v2): statt pauschal 4 Wochen Kriterien je Pflicht nach Risiko (Läufe, Fälle, Fehlerquote ohne Infrastruktur, Beobachtungstage, Nacharbeit, Verhalten bei fehlenden Daten, Sicherheit, Störungen). Fehlschläge der Überwachung zählen als Befund, wenn kurz davor ein echter Testfehler belegt ist. „Zur Freigabe“-Karte; nie automatisches Abschalten. `ciLage().erfolg[].laeufe` je Lauf. Tests `abloesung-263`, Layout.
