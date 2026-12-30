@@ -1,0 +1,20 @@
+{
+  "art": "verbesserung",
+  "titel": "Kennzahl-Fenster: Ziel und Abstand zum Ziel anzeigen",
+  "kennung": "kpi.fenster.ziel",
+  "komponente": "Startseite › Kennzahl antippen (Fenster einer Kennzahl, Karte „Veränderung“)",
+  "anforderung": "Im Fenster einer Kennzahl stehen in der Karte „Veränderung“ nur die Veränderungen über 7 und 30 Tage. Ein gespeichertes Ziel ist dort nicht zu sehen, man muss es im Eingabefeld unten nachlesen und den Abstand selbst ausrechnen. Die Antwort des KI-Chats zu Kennzahlen nennt Ziel und Abstand bereits. Das Fenster soll in der Karte „Veränderung“ ebenfalls das Ziel und den Abstand zum Ziel zeigen. Zurückgehaltener Prüffall der Blindtestrunde 2.61 (nie zum Einstellen der Werkzeuge verwendet).",
+  "nutzen": "Ob eine Kennzahl im Plan liegt, ist auf einen Blick sichtbar, ohne Rechnen und ohne Wechsel in den Chat.",
+  "bisher": "Karte „Veränderung“: 7 Tage: <Wert> · 30 Tage: <Wert>",
+  "abnahmekriterien": [
+    "Ist ein Ziel gespeichert und gibt es einen aktuellen Wert, steht in der Karte „Veränderung“ eine Zeile „Ziel: <Ziel> (noch <Abstand> entfernt)“ bzw. „Ziel: <Ziel> (erreicht)“ – Zahlen mit Einheit, wie in der Kennzahlen-Antwort des KI-Chats",
+    "Bei Kennzahlen, bei denen weniger besser ist (z. B. Erstattungen), wird der Abstand nach unten gerechnet; bei Kennzahlen ohne Richtung (z. B. Marketingausgaben) steht nur „Ziel: <Ziel>“ ohne Abstand",
+    "Ohne gespeichertes Ziel erscheint keine Zielzeile; alles andere im Fenster bleibt unverändert (Veränderung 7 und 30 Tage, Eingabe, Ziel speichern, Verlauf)"
+  ],
+  "abnahme": [
+    {
+      "quelle": "scripts/ki-uebung/verbesserung-3.abnahme.spec.mjs",
+      "titel": "Abnahme verbesserung-3: Kennzahl-Fenster nennt Ziel und Abstand zum Ziel"
+    }
+  ]
+}

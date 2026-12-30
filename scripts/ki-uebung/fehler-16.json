@@ -1,0 +1,14 @@
+{
+  "titel": "Hintergrund-Agent, Wochen-Vorbericht: Tempo „im Plan“ trotz überfälliger Aufgabe",
+  "fehlerkennung": "agent.vorbericht.tempo",
+  "komponente": "Hintergrund-Agent, Wochen-Vorbericht (Einschätzung des Tempos)",
+  "beschreibung": "Der Wochen-Vorbericht des Hintergrund-Agenten schätzt das Arbeitstempo ein und nennt dabei seine Regel: „angespannt ab 1 überfälligen oder 5 Fristen in 7 Tagen“. Ist genau eine Aufgabe überfällig (und gibt es weniger als 5 Fristen in den nächsten 7 Tagen), meldet der Vorbericht trotzdem „Tempo: im Plan“. Ab zwei überfälligen Aufgaben stimmt die Einschätzung. Dadurch erkennt der Vorbericht auch keine wesentliche Änderung, wenn die erste Aufgabe überfällig wird. Zurückgehaltener Prüffall der Blindtestrunde 2.61 (nie zum Einstellen der Werkzeuge verwendet).",
+  "erwartet": "Bei genau einer überfälligen Aufgabe lautet die Einschätzung „angespannt“, wie es die genannte Regel beschreibt.",
+  "tatsaechlich": "Bei genau einer überfälligen Aufgabe lautet die Einschätzung „im Plan“.",
+  "abnahme": [
+    {
+      "datei": "tests/agent-252.spec.mjs",
+      "titel": "1.16.0/1.20.0 Vorbericht je Kalenderwoche, innerhalb der Woche nur bei wesentlicher Änderung und höchstens einmal je Tag neu"
+    }
+  ]
+}

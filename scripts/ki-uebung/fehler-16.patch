@@ -1,0 +1,13 @@
+diff --git a/server/agent-vorbericht.mjs b/server/agent-vorbericht.mjs
+index 50d92de..c79d65f 100644
+--- a/server/agent-vorbericht.mjs
++++ b/server/agent-vorbericht.mjs
+@@ -76,7 +76,7 @@ export function wochenVorbericht(z, heute, now = Date.now()) {
+   const faellig7 = fr.filter((f) => f.tage >= 0 && f.tage <= 7).length;
+   const offen = zl.aufgabenOffen || 0,
+     ueberfaellig = zl.aufgabenUeberfaellig || 0;
+-  const einschaetzung = ueberfaellig >= 3 || (ueberfaellig >= 1 && faellig7 >= 3) ? "kritisch" : ueberfaellig >= 1 || faellig7 >= 5 ? "angespannt" : "im_plan";
++  const einschaetzung = ueberfaellig >= 3 || (ueberfaellig >= 1 && faellig7 >= 3) ? "kritisch" : ueberfaellig > 1 || faellig7 >= 5 ? "angespannt" : "im_plan";
+   const tempo = { faellig7, offen, ueberfaellig, einschaetzung };
+   sag("fakt", "tempo", faellig7 + " Frist(en) in den nächsten 7 Tagen, " + offen + " offene und " + ueberfaellig + " überfällige Aufgabe(n).");
+   sag("schluss", "tempo", "Tempo: " + { kritisch: "kritisch", angespannt: "angespannt", im_plan: "im Plan" }[einschaetzung] + " (Regel: kritisch ab 3 überfälligen oder überfällige Aufgaben bei mindestens 3 Fristen in 7 Tagen; angespannt ab 1 überfälligen oder 5 Fristen in 7 Tagen).");

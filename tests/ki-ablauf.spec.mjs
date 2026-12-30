@@ -426,7 +426,7 @@ test("Übung: Störung nur aus der festen Beschreibung (quelle=eingabe); Abgabe 
 });
 
 test("Übung im Ablauf: Eingabe nur aus fester Liste, wird in jedem Auftrag vor Analyse bzw. Testumgebung eingespielt, nie im Sicherheits- oder Probeauftrag", () => {
-  expect(wf).toMatch(/uebung:\n(?:.*\n){3}\s+type: choice\n\s+options: \[keine, fehler-1, fehler-2, fehler-3, fehler-4, fehler-5, fehler-6, fehler-7, fehler-8, fehler-9, fehler-10, fehler-11, fehler-12, verbesserung-1, verbesserung-2\]/);
+  expect(wf).toMatch(/uebung:\n(?:.*\n){3}\s+type: choice\n\s+options: \[keine, fehler-1, fehler-2, fehler-3, fehler-4, fehler-5, fehler-6, fehler-7, fehler-8, fehler-9, fehler-10, fehler-11, fehler-12, fehler-13, fehler-14, fehler-15, fehler-16, fehler-17, verbesserung-1, verbesserung-2, verbesserung-3\]/);
   const J = auftraege();
   const schritt = "node scripts/ki-korrektur-ablauf.mjs uebung";
   for (const n of ["vorschlag1", "vorschlag2", "test1", "test2"]) expect(J[n]).toContain(schritt);
@@ -436,7 +436,7 @@ test("Übung im Ablauf: Eingabe nur aus fester Liste, wird in jedem Auftrag vor 
   for (const n of ["test1", "test2"]) expect(J[n].indexOf(schritt)).toBeLessThan(J[n].indexOf("bash scripts/ki-testumgebung.sh"));
   expect(J.abgeben).toMatch(/KK_UEBUNG: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.uebung \|\| 'keine' \}\}/);
   // Übungsdaten liegen außerhalb des KI-Kontexts und sind für KI-Vorschläge gesperrt
-  expect(readdirSync(new URL("../scripts/ki-uebung/", import.meta.url)).sort()).toEqual([...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].flatMap((n) => ["fehler-" + n + ".json", "fehler-" + n + ".patch"]), "verbesserung-1.abnahme.spec.mjs", "verbesserung-1.json", "verbesserung-2.abnahme.spec.mjs", "verbesserung-2.json", "zweitvergleich.json"].sort());
+  expect(readdirSync(new URL("../scripts/ki-uebung/", import.meta.url)).sort()).toEqual([...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17].flatMap((n) => ["fehler-" + n + ".json", "fehler-" + n + ".patch"]), "verbesserung-1.abnahme.spec.mjs", "verbesserung-1.json", "verbesserung-2.abnahme.spec.mjs", "verbesserung-2.json", "verbesserung-3.abnahme.spec.mjs", "verbesserung-3.json", "zweitvergleich.json"].sort());
 });
 
 // ab 2.55: Verbesserungsübung – kein künstlicher Fehler, nur EIN Commit (die KI-Änderung) am unveränderten Stand von main

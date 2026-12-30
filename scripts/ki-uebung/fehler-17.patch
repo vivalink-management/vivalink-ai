@@ -1,0 +1,13 @@
+diff --git a/js/advice.js b/js/advice.js
+index fa8af3b..3c301ed 100644
+--- a/js/advice.js
++++ b/js/advice.js
+@@ -205,7 +205,7 @@ function startMeasure(fid, idx, T = S) {
+ function measureState(x, T = S) {
+   const m = x.measure,
+     now = metricNow(m.metric, T);
+-  const delta = m.baseline && now && now.date !== m.baseline.date ? now.value - m.baseline.value : null;
++  const delta = m.baseline && now && now.date !== m.baseline.date ? m.baseline.value - now.value : null;
+   return { now, delta };
+ }
+ function measureLine(x, T = S) {
