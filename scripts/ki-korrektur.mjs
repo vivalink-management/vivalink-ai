@@ -20,6 +20,7 @@ import { readFileSync, writeFileSync, mkdtempSync, existsSync, rmSync } from "no
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fehlschlagGrund, testDateienPruefen, fehlgeschlageneTests } from "./ki-testpruefung.mjs";
+import { selbstpruefung, betroffeneTests } from "./ki-selbstpruefung.mjs";
 
 export const KORREKTUR = Object.freeze({
   maxDateien: 6,
@@ -309,8 +310,19 @@ export function gegentest(cwd, diffText, regression, { testZeitMs = 6 * 60e3, pw
   }
 }
 
-export function anwendenIn(cwd, diffText, tests = [], { testZeitMs = 12 * 60e3, diffDatei, pwConfig, regression = [], abnahme = [], abnahmeVorher = false } = {}) {
+export function anwendenIn(cwd, diffText, tests = [], { testZeitMs = 12 * 60e3, diffDatei, pwConfig, regression = [], abnahme = [], abnahmeVorher = false, betroffene = false, diagnose = [] } = {}) {
   let gt = null;
+  // ab 2.62: Selbstprüfung des Vorschlags vor jedem Testlauf (feste Regeln, scripts/ki-selbstpruefung.mjs) – eindeutige
+  // Mängel (Debug-Ausgaben, entfernte Prüfungen, übersprungene Tests, Auslassungen) brechen sofort ab, ohne Testlauf
+  const sp = selbstpruefung(diffText, { diagnose });
+  if (!sp.ok) {
+    const e0 = vorschlagEinspielen(cwd, diffText, { diffDatei, nurPruefen: true });
+    const S0 = e0.schritte;
+    if (e0.ok) S0.push(["Selbstprüfung des Vorschlags", false, sp.block.join("; ").slice(0, 400)]);
+    return { ok: false, schritte: S0, pruefung: e0.pruefung, tests: [], ausgabe: e0.ok ? "Selbstprüfung: " + sp.block.join("\n") : e0.ausgabe, selbstpruefung: sp };
+  }
+  // betroffene Tests aus dem Ausgangsstand bestimmen (vor dem Einspielen); Abnahmetests der Übung nie
+  const bt = betroffene ? betroffeneTests(cwd, diffText, { ausschliessen: abnahme.map((a) => a.datei), vorhanden: [...tests, ...regression.map((r) => r.datei)] }) : { namen: [], tests: [] };
   // ab 2.55 (Verbesserungsübung): Die Abnahmekriterien stehen VOR der Entwicklung fest. Bevor der Vorschlag angewendet wird,
   // muss der unveränderte Ausgangsstand den Abnahmetest aus fachlichem Grund verfehlen – sonst wäre die Anforderung schon
   // erfüllt (Übung ungültig) oder der Test kaputt (technischer Fehlschlag zählt nie als Nachweis).
@@ -343,6 +355,7 @@ export function anwendenIn(cwd, diffText, tests = [], { testZeitMs = 12 * 60e3, 
   const p = e.pruefung;
   const schritt = (n, ok, d = "") => (S.push([n, ok, d]), ok);
   if (vorab) schritt("Abnahmekriterien vorab: Abnahmetest scheitert ohne Änderung fachlich", true, vorab.d);
+  schritt("Selbstprüfung des Vorschlags", true, sp.hinweise.length ? "Hinweise: " + sp.hinweise.join("; ").slice(0, 300) : "keine Auffälligkeiten (" + sp.umfang + " geänderte Zeilen)");
   const env = umgebungOhneZugang();
   if (vorschlagLesen(diffText).some((d) => /^tests\//.test(d.datei))) schritt("Neue Tests geprüft (Dateiname, Importe, Erwartungen, Aktionen)", true, tp.tests.map((x) => x.titel.length + " Test(s) in " + x.datei).join(", "));
   if (gt) {
@@ -379,6 +392,17 @@ export function anwendenIn(cwd, diffText, tests = [], { testZeitMs = 12 * 60e3, 
     const rot = t.ok ? [] : fehlgeschlageneTests(t.out);
     schritt("Tests " + tests.join(", "), t.ok, (zahlen || (portBelegt ? "nicht ausgeführt: Testserver-Port belegt (anderer Testlauf aktiv) – kein Urteil über den Vorschlag" : t.ok ? "bestanden" : "fehlgeschlagen oder Zeitgrenze")) + (rot.length ? " – fehlgeschlagen: " + rot.join("; ") : ""));
     ergebnisse.push({ tests, ok: t.ok, zahlen, ...(portBelegt ? { portBelegt: true } : {}) });
+    if (!t.ok) ausgabe += testAusgabeKern(t.out);
+  }
+  // ab 2.62: Tests, die eine geänderte Funktion aufrufen (über die gewählten hinaus, höchstens 4 Dateien) – deckt
+  // Nebenwirkungen bei Aufrufern ab; ohne Abnahmetests der Übung
+  if (bt.tests.length && syn.ok && sen.ok) {
+    const t = sh("npx", ["playwright", "test", ...bt.tests, ...(pwConfig ? ["--config", pwConfig] : []), "--project=node", "--project=chromium-iphone", "--reporter=line"], { cwd, env: { ...env, PW_EIGENER_SERVER: "1" }, timeout: testZeitMs });
+    const zahlen = (ohneSteuer(t.out).match(/\d+ (passed|failed|flaky|skipped)[^\n]*/g) || []).join(", ");
+    const portBelegt = !t.ok && /is already used/.test(t.out);
+    const rot = t.ok ? [] : fehlgeschlageneTests(t.out);
+    schritt("Betroffene Tests (rufen " + bt.namen.slice(0, 4).join(", ") + " auf): " + bt.tests.join(", "), t.ok, (zahlen || (portBelegt ? "nicht ausgeführt: Testserver-Port belegt" : t.ok ? "bestanden" : "fehlgeschlagen oder Zeitgrenze")) + (rot.length ? " – fehlgeschlagen: " + rot.join("; ") : ""));
+    ergebnisse.push({ tests: bt.tests, ok: t.ok, zahlen, betroffen: true, ...(portBelegt ? { portBelegt: true } : {}) });
     if (!t.ok) ausgabe += testAusgabeKern(t.out);
   }
   // ab 2.53: fachliche Ergebnisprüfung – feste Abnahmetests der Übung (für die KI unsichtbar, von ihr nicht wählbar).
