@@ -37,7 +37,8 @@ import { tmpdir } from "node:os";
 import { befundeZuAblehnung, testBezeichnerPruefen } from "./ki-verankerung.mjs";
 import { testUmfangPruefen, testFehlerDeuten } from "./ki-testumfang.mjs";
 import { diagnoseBuch, diagnoseEintragen, diagnoseErgebnis, abweichungPruefen } from "./ki-diagnosebuch.mjs";
-import { eindeutigeAnalyse, analysieren, kiAnfrage, kiAnalyseAnfrage, kiAnalyseLesen, kiAntwortLesen, kiGezieltAnfrage, kiGezieltLesen, nachfordern, ausschnitteMitNachforderung, dateiUebersicht, risikoBewerten, schwaerzen } from "./ki-analyse.mjs";
+import { folgeaenderungen } from "./ki-folgen.mjs";
+import { komponentenKarte, eindeutigeAnalyse, analysieren, kiAnfrage, kiAnalyseAnfrage, kiAnalyseLesen, kiAntwortLesen, kiGezieltAnfrage, kiGezieltLesen, nachfordern, ausschnitteMitNachforderung, dateiUebersicht, risikoBewerten, schwaerzen } from "./ki-analyse.mjs";
 import { diagnose, diagnoseText, neueTestTitel, protokollSicher, VERFAHREN } from "./ki-antwort.mjs";
 import { anwendenIn, vorschlagEinspielen, sh, abnahmeGueltig, vorschlagLesen } from "./ki-korrektur.mjs";
 import { testDateienPruefen, diagnoseFuer, bezugPruefen, geaenderteFunktionen } from "./ki-testpruefung.mjs";
@@ -328,6 +329,14 @@ export async function vorschlagen({ root, stoerung = null, zustand = null, test,
       ausK = ausschnitteMitNachforderung(a.ausschnitte, nf);
       erlaubt = [...new Set([...erlaubt, ...nf.dateien])];
     }
+    // ab 2.64: Aufrufstellen aus der Folgeänderungsprüfung des vorigen Versuchs (je ±6 Zeilen) in den Kontext
+    if (Z.folgeStellen && Z.folgeStellen.length) {
+      const fs = folgeAusschnitte(root, Z.folgeStellen, a._karte);
+      if (fs.teile.length) {
+        ausK = ausschnitteMitNachforderung(ausK, fs);
+        erlaubt = [...new Set([...erlaubt, ...fs.dateien])];
+      }
+    }
     const fokus = verf === "zweistufig" && Z.analyseKi && Z.analyseKi.ok ? Z.analyseKi.fokus : null;
     // ab 2.54: allgemeines Erfahrungswissen aus früheren Läufen (nie Lösungen einzelner Übungen; scripts/ki-erfahrung.mjs)
     // ab 2.61: Diagnosebuch (frühere Diagnosen mit Ergebnis) und – nach einem Testfehler – die beibehaltene Programmänderung
@@ -414,6 +423,18 @@ export async function vorschlagen({ root, stoerung = null, zustand = null, test,
       Z.vorher = { klasse: "testdatei", kategorie: dg.kategorie, hinweis: dg.hinweis, grund: tp.fehler.map((f) => f.text).join("; ").slice(0, 400), ausgabe: "" };
       continue;
     }
+    // ab 2.64: Folgeänderungen über Dateigrenzen schon hier (vertrauenswürdig, ohne Testlauf): entfernte/umbenannte
+    // Funktion mit verbliebenen Aufrufern → sofort überarbeiten; die Aufrufstellen kommen in den Kontext des nächsten Versuchs
+    const fa = folgeaenderungen(root, ant.diff);
+    if (fa.stellen.length) Z.folgeStellen = fa.stellen.slice(0, 8).map((x) => ({ datei: x.datei, zeile: x.zeile, name: x.name }));
+    if (!fa.ok) {
+      Z.programmAenderung = programmTeil(ant.diff);
+      const t = fa.block.join("; ").slice(0, 400);
+      Z.versuche.push({ nr, ok: false, klasse: "folgen", kategorie: "folgeaenderung_fehlt", ursache: ant.ursache, wahrscheinlichkeit: ant.wahrscheinlichkeit, schritte: [...e.schritte, ["Folgeänderungen in anderen Dateien", false, t]], tests: [], risiko: null, grund: "Folgeänderungen: " + t });
+      Z.vorher = { klasse: "folgen", kategorie: "folgeaenderung_fehlt", hinweis: "Deine Änderung bricht Aufrufe in anderen Dateien. Ändere diese Aufrufe im selben Vorschlag mit (die Stellen stehen unten im Kontext) oder behalte Namen und Parameter bei.", grund: t, ausgabe: "" };
+      continue;
+    }
+    if (fa.hinweise.length) Z.befunde = [...(Z.befunde || []), ...fa.hinweise].slice(-6);
     const bz = bezugPruefen(root, ant.diff);
     const tests = [...new Set([...ant.tests, ...a.tests])].filter((t) => /^tests\/[\w.-]+\.spec\.mjs$/.test(t)).slice(0, 5);
     Z.bezug = bz;
@@ -422,6 +443,22 @@ export async function vorschlagen({ root, stoerung = null, zustand = null, test,
   }
   Z.ende = Z.unsicher ? "unsicher" : "fehlgeschlagen";
   return Z;
+}
+
+/* ab 2.64: Ausschnitte um Aufrufstellen (nur Programmdateien der Karte, geschwärzt, begrenzt) */
+export function folgeAusschnitte(root, stellen, karte = null) {
+  const K = karte || komponentenKarte(root);
+  const teile = [];
+  for (const st of stellen) {
+    if (!/^(js|server)\/[\w.-]+\.m?js$/.test(st.datei) || !K.inhalt[st.datei] || !Number.isInteger(st.zeile)) continue;
+    const z = K.inhalt[st.datei].split("\n");
+    const von = Math.max(1, st.zeile - 6),
+      bis = Math.min(z.length, st.zeile + 6);
+    if (teile.some((t) => t.datei === st.datei && von <= t.bis && bis >= t.von)) continue;
+    const r = schwaerzen(z.slice(von - 1, bis).join("\n"));
+    teile.push({ datei: st.datei, von, bis, text: r.text, nachgefordert: "Aufruf von " + st.name });
+  }
+  return { teile, dateien: [...new Set(teile.map((t) => t.datei))], geschwaerzt: 0 };
 }
 
 /* Testschritt: läuft im isolierten Auftrag (bzw. lokal im git worktree). Hier läuft vorgeschlagener Code. */

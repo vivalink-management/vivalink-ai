@@ -21,6 +21,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fehlschlagGrund, testDateienPruefen, fehlgeschlageneTests } from "./ki-testpruefung.mjs";
 import { selbstpruefung, betroffeneTests } from "./ki-selbstpruefung.mjs";
+import { folgeaenderungen } from "./ki-folgen.mjs";
 
 export const KORREKTUR = Object.freeze({
   maxDateien: 6,
@@ -315,6 +316,15 @@ export function anwendenIn(cwd, diffText, tests = [], { testZeitMs = 12 * 60e3, 
   // ab 2.62: Selbstprüfung des Vorschlags vor jedem Testlauf (feste Regeln, scripts/ki-selbstpruefung.mjs) – eindeutige
   // Mängel (Debug-Ausgaben, entfernte Prüfungen, übersprungene Tests, Auslassungen) brechen sofort ab, ohne Testlauf
   const sp = selbstpruefung(diffText, { diagnose });
+  // ab 2.64: Folgeänderungen über Dateigrenzen (scripts/ki-folgen.mjs) – entfernte/umbenannte Funktion mit verbliebenen
+  // Aufrufern blockiert; mehr Pflichtparameter als Aufrufer übergeben → Hinweis mit Fundstellen
+  const fa = folgeaenderungen(cwd, diffText);
+  if (!fa.ok) {
+    sp.ok = false;
+    sp.block.push(...fa.block);
+  }
+  sp.hinweise.push(...fa.hinweise);
+  sp.folgen = fa;
   if (!sp.ok) {
     const e0 = vorschlagEinspielen(cwd, diffText, { diffDatei, nurPruefen: true });
     const S0 = e0.schritte;
