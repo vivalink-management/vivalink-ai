@@ -144,7 +144,9 @@ async function cycleOnce(reason, T) {
         return { ok: true, made, detail: pl(made.length, "Entwurf", "Entwürfe") };
       })
     : { made: [] };
-  step("entwuerfe", (d.made || []).length, (d.made || []).map((p) => p.title).join(", ") || "keine neuen Anlässe");
+  // ab 2.62: freie Veröffentlichungstage der nächsten 10 Tage – die eigene KI schreibt dafür nach dem Start im Hintergrund
+  const ikB = typeof instaKiBedarf === "function" ? instaKiBedarf(T).length : 0;
+  step("entwuerfe", (d.made || []).length, [(d.made || []).map((p) => p.title).join(", ") || "keine neuen Anlässe", ikB ? pl(ikB, "freier Termin", "freie Termine") + " in 10 Tagen – eigene KI schreibt höchstens einmal täglich Entwürfe (falls eingeschaltet)" : null].filter(Boolean).join(" · "));
   // 6. Freigaben: ausschließlich durch dich (keine automatische Freigabe, auch nicht mit älterer Berechtigung)
   const waiting = livePosts(T).filter((p) => p.status === "entwurf" && p.date && p.date >= t).length;
   step("freigaben", 0, waiting + " warten auf deine Freigabe");
@@ -324,6 +326,7 @@ async function taskFetch(api = null) {
       if (e.posts) {
         const r = importPlan(typeof e.posts === "string" ? e.posts : JSON.stringify(e.posts), S, "ki-aufgabe");
         if (r.ok) (r1.added = r.added.length), (r1.warned = r.warned);
+        if (r.ok && typeof instaOriginalMerken === "function") await instaOriginalMerken(r.added).catch(() => {}); // ab 2.62: Nachbearbeitung messen
       }
       const an = e.analysis && typeof e.analysis === "object" ? e.analysis : null;
       if (an && typeof an.text === "string" && an.text.trim()) {
