@@ -353,7 +353,7 @@ function monthCloseText(r) {
     "Einnahmen: " + z(r.cur.ein) + " (Vormonat " + z(r.prev.ein) + ", Ø 3 Monate " + z(r.avg.ein) + ")",
     "Ausgaben: " + z(r.cur.aus) + " (Vormonat " + z(r.prev.aus) + ", Ø 3 Monate " + z(r.avg.aus) + ")",
     "  davon laufend " + z(r.cur.fix) + ", einmalig " + z(r.cur.var),
-    "Ergebnis: " + z(r.cur.erg),
+    "Ergebnis: " + z(r.cur.erg) + " (Vormonat " + z(r.prev.erg) + ", Ø 3 Monate " + z(r.avg.erg) + ")",
     "Kontostand Monatsende (berechnet): " + z(r.standEnde),
     "",
     "NACH KATEGORIEN",
