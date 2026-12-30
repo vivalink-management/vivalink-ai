@@ -128,9 +128,10 @@ Alle Prüfungen sind auch mit absichtlich fehlerhaften und manipulierten Eingabe
   - Tests: `tests/ci-261.spec.mjs`.
 - **Keine Budgets erhöht:** KI 7.200 Neurons pro Tag, Code-Aufrufe 6 pro Tag, Korrekturläufe 3 pro Tag.
 - **Neuer Verbrauch nur auf Knopfdruck:** „Mit eigener KI schreiben“ nutzt das bestehende KI-Tagesbudget.
-- **Hinweis:** Das Bereitstellungstoken des KI-Workers läuft laut Konfiguration am **10.01.2027** ab (`KI_TOKEN_ABLAUF`).
-  - Der laufende Worker arbeitet weiter. Nur neue Worker-Versionen wären dann nicht bereitstellbar.
-  - Der Agent erinnert daran automatisch. Erneuern kann nur der Gründer; das ist keine Aufgabe für Claude.
+- **Widerspruch gefunden, nicht geändert:** `server/agent-wrangler.toml` enthält `KI_TOKEN_ABLAUF = "2027-01-10"`. Laut Eintrag vom 22.12.2026 in `docs/ENTWICKLUNGSSTAND.md` ist das neue KI-Token aber bis **22.03.2027** gültig.
+  - Vermutlich ist das Datum in der Konfiguration veraltet. Dann erinnert der Agent zu früh an eine Erneuerung.
+  - Das ist ohne Wirkung auf den Betrieb. Ein abgelaufenes Token verhindert nur neue Worker-Versionen.
+  - Korrigieren lässt es sich nur über eine Agent-Bereitstellung, also mit deiner Freigabe. Das gültige Ablaufdatum kannst nur du in Cloudflare ablesen.
 
 ## 11. Sicherheit
 - Keine Abschwächung von Prüfungen. Die neuen Toleranzen haben jeweils Ablehnungstests für Mehrdeutigkeit, Widerspruch und Manipulation.

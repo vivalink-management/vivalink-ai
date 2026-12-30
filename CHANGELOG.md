@@ -1,5 +1,16 @@
 # Änderungsprotokoll
 
+## App 2.61.0 (Entwicklungszweig, nicht veröffentlicht) – Korrekturwerkzeuge, Diagnosebuch, Blindtestrunde, eigene KI im Studio
+
+- KI-Korrektur (`scripts/ki-antwort.mjs`): Einrückung tolerant nur bei eindeutiger, gleichmäßig verschobener Fundstelle; wortgleiche Doppelblöcke zusammengefasst, widersprüchliche abgelehnt; Herkunftsprüfung auf Teilzeilen. Ausgabe des verborgenen Abnahmetests nur noch im Protokoll (nicht an die KI). Tests `ki-werkzeug-261` (auch manipulierte Eingaben).
+- Neu `scripts/ki-testumfang.mjs`: Sichtbarkeitsprüfung neuer Tests vor dem Lauf (fehlende Namen/Helfer, App-Funktionen im Node-Teil) mit konkreter Rückmeldung; fehlerhafter eigener Test widerlegt die Diagnose nicht. 0 Fehlmeldungen über alle bestehenden Tests.
+- Neu `scripts/ki-diagnosebuch.mjs`: Diagnosebuch je Lauf; Abweichung von nicht widerlegter Diagnose nur mit Beleg (`VERGLEICH:`), sonst abgelehnt („Diagnose ohne Beleg“).
+- CI: `scripts/ci-systempakete.sh` – gescheiterter Paketversuch wird vollständig beendet (Prozessgruppe, apt/dpkg, Sperren, `dpkg --configure -a`), sonst kein zweiter Versuch. Tests `ci-261`.
+- Blindtestrunde 2.61: fehler-13 bis fehler-17 und verbesserung-3 (zurückgehalten), Wiederholungsplan fehler-7/10/12 (`docs/BLINDTESTS-261.md`).
+- Neu `js/insta-ki.js`: Instagram-Beiträge mit der eigenen KI schreiben (höchstens 2 Termine je Durchgang, nur Entwürfe, gleiche Faktenprüfung). Tests `insta-ki-261`.
+- Fehlerkette: kein doppelter Auftrag, kein Auftrag ohne Kontingent; automatischer Start wartet bei unbekanntem Kontingent (`KI_KORREKTUR_AUTO` bleibt aus). Tests `ci-kette-261`.
+- Bericht: `docs/AUFTRAG-261.md`.
+
 ## App 2.60.0 (Entwicklungszweig, nicht veröffentlicht) – Programmierfähigkeit, Fehlerkette, Instagram-Wochenarbeit, Messbericht
 
 - KI-Korrektur: neue Verankerung (`scripts/ki-verankerung.mjs`) – Funktionsverzeichnis, ähnliche Funktionen/Dateien statt erfundener Namen, Ortung des Suchtexts, Prüfung der Testaufrufe; Befunde an den nächsten Versuch. Kontextauswahl: zitierte Texte im ganzen Code, passende Funktionsnamen (Abdeckung 7/12 → 11/12 Fehlerübungen).
