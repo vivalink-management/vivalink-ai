@@ -79,7 +79,7 @@ export const FORMAT_TEXT = [
               und NEU (Ersatz). Das Werkzeug prüft ALT gegen die Datei. Für kleine, genau lokalisierte Fehler.
    In allen Verfahren gilt die Herkunftsprüfung (herkunftPruefen): Jede hinzugefügte Zeile muss wörtlich (bis auf
    Leerzeichen am Rand) in der Modellantwort stehen. Das Werkzeug kann so Form anpassen, aber nie eigenen Inhalt ergänzen. */
-export const VERFAHREN = Object.freeze(["bloecke", "funktion", "zeilen", "zweistufig", "gezielt"]);
+export const VERFAHREN = Object.freeze(["bloecke", "funktion", "zeilen", "zweistufig", "gezielt", "sparsam"]); // sparsam (ab 2.63): wie gezielt, ohne KI-Analyse bei eindeutiger fester Analyse
 /* ab 2.57: gezielt = mehrstufige, begrenzte Informationsbeschaffung. Schritt 1: Analyse mit Dateiübersicht; das Modell nennt
    Suchbegriffe (Bezeichner oder sichtbare Texte), das Werkzeug liefert begrenzte Fundstellen NUR aus freigegebenem
    Programmcode. Schritt 2: Korrektur im Blockformat mit diesen Fundstellen. Keine zusätzlichen KI-Aufrufe (Grenze 3). */
