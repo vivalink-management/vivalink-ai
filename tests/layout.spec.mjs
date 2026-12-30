@@ -592,6 +592,10 @@ for (const small of [false, 375, 320]) {
       await expect(page.locator("#claudeRoutineStand")).toBeVisible();
       await page.locator("#selbstSchalter").scrollIntoViewIfNeeded();
       await check("Autonomie/Eigene Weiterentwicklung", "#sheet");
+      // ab 2.64: Funktionsprüfung der Internetrecherche (aufgeklappt, lange Schritttexte)
+      await page.evaluate(() => (document.querySelector("#rechercheCheck").open = true));
+      await expect(page.locator('#rechercheCheck [data-rf="ergebnis"]')).toBeVisible();
+      await check("Autonomie/Funktionsprüfung Internetrecherche", "#sheet");
       // ab 2.63: Ablösung der Claude-Aufgaben mit Kriterien je Pflicht (offene Kriterien als lange Texte)
       await page.locator('#sheet [data-abl="wartung"]').scrollIntoViewIfNeeded();
       await check("Autonomie/Ablösung der Claude-Aufgaben", "#sheet");
@@ -931,7 +935,7 @@ for (const small of [false, 375, 320]) {
       expect(g.external).toEqual([]);
     });
 
-    test("Finanzen (ab 2.21): Übersicht, Prognose, lange Texte, Formular, CSV-Vorschau", async ({ page }) => {
+    test("Finanzen (ab 2.21): Übersicht, Prognose, lange Texte, Formular, CSV-Vorschau", async ({ page }, info) => {
       const g = await guard(page);
       const s = rich();
       const r = (o) => ({ plan: false, rhythmus: "", bis: "", text: "", quelle: "manuell", deleted: false, updatedAt: 1, ...o });
@@ -952,6 +956,15 @@ for (const small of [false, 375, 320]) {
       await page.click('button[data-a="fin"]');
       await expect(page.locator("#finOver")).toBeVisible();
       await check("Finanzen");
+      // ab 2.64: Rahmen aus eigener Datenrecherche (Wirtschaftslage), aufgeklappt
+      await page.evaluate(() => {
+        wissenAktualisieren({ wissen: [{ art: "wirtschaftslage", at: Date.now() - 864e5, quelle: "recherche", zusammenfassung: "Wirtschaftslage für die Finanzplanung (künstliche Testwerte): Inflation 9,9 % [Eurostat · belegt · Stand 2099-01 · abgerufen 2099-02-01]; Einlagezins 9,9 % [EZB · belegt].", befunde: ["[fakt] Inflation (Testwert) 9,9 % {Eurostat · belegt · Stand 2099-01}"], vorschlaege: [], quellen: ["https://example.invalid/eurostat/sehr/langer/pfad/zur/reihe", "https://example.invalid/ezb"] }], offen: [] });
+        finSheet();
+        document.querySelector("#finRahmen").open = true;
+      });
+      await check("Finanzen/Rahmen Wirtschaftslage");
+      await page.locator("#finRahmen").scrollIntoViewIfNeeded();
+      await page.screenshot({ path: info.outputPath("finanzen-rahmen-264.png"), fullPage: false });
       await page.click('button[data-a="finNew"][data-v="ausgabe"]');
       await expect(page.locator("#finBetrag")).toBeVisible();
       await check("Finanzen/Formular");

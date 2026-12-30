@@ -35,6 +35,8 @@ function apRechercheArt(f) {
   if (f.g === "meetup" && /\bort\b|location|raum/.test(t)) return "ort";
   // Anmeldezahlen, fehlende Angaben usw. kennt nur der Gründer – dafür keine externe Recherche
   if (f.metric === "reg_total" || f.metric === "reg_week" || /nutzergewinn|neue nutzer|markteinf|startregion/.test(t)) return "nutzer";
+  // ab 2.64: Finanzpakete → Wirtschaftslage (nur öffentlicher Rahmen: Inflation, Leitzins; keine Unternehmenszahlen)
+  if (f.g === "fin" || /liquidit|reichweite|kostendeckung|preis/.test(t)) return "finanz";
   return null;
 }
 function apRecherche(f) {
@@ -44,6 +46,8 @@ function apRecherche(f) {
   const frisch = W.ergebnisse.find((e) => e.frisch);
   if (frisch) return { noetig: false, art, vorhanden: frisch, text: (typeof wissenHerkunft === "function" ? wissenHerkunft(frisch) : "Recherche") + " vom " + new Date(frisch.at).toLocaleDateString("de-DE") + " liegt vor (extern, ungeprüft)" + (typeof wissenLueckeText === "function" && wissenLueckeText(frisch) ? " – " + wissenLueckeText(frisch) : "") + "." };
   if (W.laufend.length) return { noetig: false, art, laufend: W.laufend[0], text: "Recherche läuft bereits (Auftrag " + W.laufend[0].id + ") – kein neuer Auftrag nötig." };
+  // Wirtschaftslage kommt nur aus der eigenen Datenrecherche des Agenten – nie ein Kopierauftrag an Claude
+  if (art === "finanz") return { noetig: false, art, text: "Wirtschaftslage (Inflation, Leitzins) liegt nicht vor – die eigene Datenrecherche des Agenten liefert sie bei Finanzplanung automatisch, sobald die Internetrecherche eingeschaltet ist (nur Eurostat und EZB, keine Unternehmenszahlen)." };
   return { noetig: true, art, text: "Recherche nötig: " + (art === "ort" ? "geeignete Meetup-Orte" : "Nutzergewinnung in der Startregion") + ". Vorhandene Recherche fehlt oder ist älter als 30 Tage.", auftrag: typeof spRecherche === "function" ? spRecherche(art) : "" };
 }
 /* P5: Entscheidungsaufgaben mit Frist in 7 Tagen, für die keine Vorlage existiert */
