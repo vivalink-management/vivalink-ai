@@ -1,5 +1,13 @@
 # Änderungsprotokoll
 
+## App 2.63.0 / Agent 1.22.0 (Entwicklungszweig, nicht veröffentlicht) – risikobasierte Ablösung, Recherchebedarf, sparsames Korrekturverfahren, gebündelter Instagram-Vergleich
+
+- `js/abloesung.js` (v2): statt pauschal 4 Wochen Kriterien je Pflicht nach Risiko (Läufe, Fälle, Fehlerquote ohne Infrastruktur, Beobachtungstage, Nacharbeit, Verhalten bei fehlenden Daten, Sicherheit, Störungen). Fehlschläge der Überwachung zählen als Befund, wenn kurz davor ein echter Testfehler belegt ist. „Zur Freigabe“-Karte; nie automatisches Abschalten. `ciLage().erfolg[].laeufe` je Lauf. Tests `abloesung-263`, Layout.
+- Agent 1.22.0 (`server/recherche-bedarf.mjs`): Recherchebedarf selbst erkennen (Meetup ohne Ort, Startregion, Wirtschaftslage für Finanzen); Suchbegriffe streng geprüft (nur öffentliche Orts-/Regionsnamen, keine Ziffern, Namen, Adressen oder internen Begriffe); Kennzeichnung Quelle · Sicherheit · Stand · Abruf. Nur Wikidata, Eurostat, EZB, OpenStreetMap; nur mit Schalter „Internetrecherche“. Tests `agent-recherche-263`. Wirksam erst nach freigegebener Bereitstellung.
+- KI-Korrektur: Verfahren „sparsam“ (`eindeutigeAnalyse`) spart den Analyseaufruf nur bei eindeutiger Fundstelle; Messung über fehler-1..12: 1 von 12 Aufträgen – Standard bleibt „bloecke“. Tests `ki-sparsam-263`.
+- Instagram: Blindvergleich gebündelt – alle offenen Proben auf einmal, neue Probe sobald alle bewertet sind (höchstens täglich), Abschluss nach 6 Urteilen.
+- Bericht: `docs/AUFTRAG-263.md`.
+
 ## App 2.62.0 (Entwicklungszweig, nicht veröffentlicht) – Instagram-Selbstständigkeit, Ablösungsnachweis, Selbstprüfung der KI-Vorschläge
 
 - `js/insta-ki.js`: Bedarf selbst erkennen (freie Planplätze der nächsten 10 Tage), eigene KI schreibt Entwürfe im Hintergrund (höchstens 1 Lauf je Tag, nur mit Markenprofil, abschaltbar, nie Veröffentlichung); feste Qualitätsbewertung (Fakten, Platzhalter, Stil, Wiederholung, Format, Nachbearbeitung); Vergleich je Herkunft (eigene KI/Regeln/Claude); Blindvergleich A/B mit Claude-Beiträgen (höchstens 1 Aufruf je 7 Tage, Urteil durch den Gründer). Tests `insta-ki-262`.

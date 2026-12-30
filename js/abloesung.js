@@ -30,20 +30,28 @@ const ABL_RISIKO = { niedrig: "geringes Risiko", mittel: "mittleres Risiko", hoc
 const ablTage = (a, b) => Math.round((new Date(b + "T00:00") - new Date(a + "T00:00")) / 864e5);
 
 /* Prüfläufe eines Ablaufs im Fenster: unabhängige Läufe (eindeutige Kennung), Fehlerquote ohne Infrastruktur, Tage */
-function ablLaeufe(B, name) {
-  const L = Object.values((B.laeufe && B.laeufe[name]) || {}).filter((l) => l.at && l.at.slice(0, 10) >= addDays(B.heute, -ABL_FENSTER));
+/* befundAus: Überwachungsabläufe (Selbstdiagnose, Wächter) schlagen absichtlich fehl, wenn sie einen echten Fehler melden
+   (Befund 30.12.2026: die roten Läufe der Selbstdiagnose meldeten rote Tests auf main). Ein Fehlschlag zählt daher als
+   Befund (erkannt, kein Fehler des Ablaufs), wenn in den 36 Stunden davor einer der genannten Abläufe belegt fehlschlug. */
+const ABL_BEFUND_MS = 36 * 3600e3;
+function ablLaeufe(B, name, befundAus = []) {
+  const fenster = (l) => l.at && l.at.slice(0, 10) >= addDays(B.heute, -ABL_FENSTER);
+  const L = Object.values((B.laeufe && B.laeufe[name]) || {}).filter(fenster);
+  const rot = befundAus.flatMap((n) => Object.values((B.laeufe && B.laeufe[n]) || {}).filter((l) => !l.ok && !l.infra && l.at).map((l) => Date.parse(l.at)));
+  const istBefund = (l) => rot.some((t) => t <= Date.parse(l.at) && Date.parse(l.at) - t <= ABL_BEFUND_MS);
   const ok = L.filter((l) => l.ok).length;
-  const fehl = L.filter((l) => !l.ok && !l.infra).length;
+  const befund = L.filter((l) => !l.ok && !l.infra && istBefund(l)).length;
+  const fehl = L.filter((l) => !l.ok && !l.infra && !istBefund(l)).length;
   const erster = L.map((l) => l.at.slice(0, 10)).sort()[0] || null;
-  return { n: L.length, ok, fehl, infra: L.filter((l) => l.infra).length, quote: ok + fehl ? fehl / (ok + fehl) : null, tage: erster ? ablTage(erster, B.heute) + 1 : 0, tageMit: new Set(L.map((l) => l.at.slice(0, 10))).size };
+  return { n: L.length, ok, befund, fehl, infra: L.filter((l) => l.infra).length, quote: ok + befund + fehl ? fehl / (ok + befund + fehl) : null, tage: erster ? ablTage(erster, B.heute) + 1 : 0, tageMit: new Set(L.map((l) => l.at.slice(0, 10))).size };
 }
 /* Ein Kriterium: [Name, erfüllt (true/false/null = keine Daten), Ist-Wert als Text, Soll als Text] */
 const K = (name, ist, soll, erfuellt) => ({ name, ist, soll, ok: erfuellt });
-function ablCiKriterien(B, name, { laeufe, tage, quote }) {
-  const x = ablLaeufe(B, name);
+function ablCiKriterien(B, name, { laeufe, tage, quote, befundAus = [] }) {
+  const x = ablLaeufe(B, name, befundAus);
   if (!B.ciDa) return [K("Prüfläufe „" + name + "“", "keine Daten (nur in der veröffentlichten App)", laeufe + " erfolgreiche", null)];
   return [
-    K("Erfolgreiche unabhängige Läufe", String(x.ok), "mindestens " + laeufe, x.ok >= laeufe),
+    K("Erfolgreiche unabhängige Läufe" + (befundAus.length ? " (inkl. gemeldeter echter Fehler)" : ""), String(x.ok + x.befund) + (x.befund ? " (davon " + x.befund + " mit echtem Befund)" : ""), "mindestens " + laeufe, x.ok + x.befund >= laeufe),
     K("Fehlerquote (ohne Infrastruktur)", x.quote == null ? "–" : Math.round(x.quote * 100) + " %", "höchstens " + Math.round(quote * 100) + " %", x.quote != null && x.quote <= quote),
     K("Beobachtungszeit", x.tage + " Tage", "mindestens " + tage + " Tage", x.tage >= tage),
   ];
@@ -73,7 +81,7 @@ const ABL_AUFGABEN = [
         ersatz: "Selbstdiagnose (zweimal täglich)",
         risiko: "niedrig",
         warum: "Feste Prüfungen ohne KI, zweimal täglich – 5 Tage ergeben 10 unabhängige Läufe.",
-        kriterien: (B) => ablCiKriterien(B, "Selbstdiagnose", { laeufe: 10, tage: 5, quote: 0.1 }),
+        kriterien: (B) => ablCiKriterien(B, "Selbstdiagnose", { laeufe: 10, tage: 5, quote: 0.1, befundAus: ["Tests"] }),
       },
       {
         id: "beheben",
@@ -144,7 +152,7 @@ const ABL_AUFGABEN = [
         ersatz: "Agent-Wächter (alle 3 Stunden), Selbstdiagnose, Fehlerkreislauf der App",
         risiko: "mittel",
         warum: "Erkennung ohne KI; 7 Tage, damit auch seltene Störungen (Wochenende, Bereitstellung) in den Zeitraum fallen.",
-        kriterien: (B) => [...ablCiKriterien(B, "Wächter Hintergrund-Agent", { laeufe: 20, tage: 7, quote: 0.1 }), ...ablCiKriterien(B, "Selbstdiagnose", { laeufe: 10, tage: 5, quote: 0.1 }).slice(0, 1), ablStoerKriterium(B)],
+        kriterien: (B) => [...ablCiKriterien(B, "Wächter Hintergrund-Agent", { laeufe: 20, tage: 7, quote: 0.1 }), ...ablCiKriterien(B, "Selbstdiagnose", { laeufe: 10, tage: 5, quote: 0.1, befundAus: ["Tests"] }).slice(0, 1), ablStoerKriterium(B)],
       },
       {
         id: "korrektur",

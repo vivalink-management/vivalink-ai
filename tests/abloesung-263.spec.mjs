@@ -95,3 +95,21 @@ test("2.63 Ablösung in der App: Belege aus Prüfläufen (gesammelt), Entwürfen
   if (info.project.name === "chromium-iphone") await page.locator('#sheet [data-abl="wartung"]').screenshot({ path: info.outputPath("abloesung-iphone.png") });
   expect(g.errors).toEqual([]);
 });
+
+test("2.63 Überwachung: Fehlschlag der Selbstdiagnose nach rotem Testlauf zählt als echter Befund, ohne vorherigen Fehler als Fehler des Ablaufs", async ({ page }) => {
+  await seed(page, { state: v2State() });
+  const r = await page.evaluate(() => {
+    const t = (h) => new Date(Date.now() - h * 3600e3).toISOString();
+    const sd = Object.fromEntries(Array.from({ length: 12 }, (_, i) => ["s" + i, { ok: i >= 4, at: t(10 + i * 12) }])); // 4 rote von 12 über 6 Tage
+    const testsRot = { a: { ok: false, at: t(11) }, b: { ok: false, at: t(23) }, c: { ok: false, at: t(35) }, d: { ok: false, at: t(47) }, e: { ok: true, at: t(5) } };
+    const B = (L) => ({ heute: today(), ciDa: true, ci: { fehler: [] }, laeufe: L, insta: {}, recherche: { aktiv: null }, korrektur: {} });
+    const mit = ablBewerten(B({ Selbstdiagnose: sd, Tests: testsRot })).wartung.pflichten.version;
+    const ohne = ablBewerten(B({ Selbstdiagnose: sd, Tests: { e: { ok: true, at: t(5) } } })).wartung.pflichten.version;
+    const x = ablLaeufe(B({ Selbstdiagnose: sd, Tests: testsRot }), "Selbstdiagnose", ["Tests"]);
+    return { mit: mit.stand, ohne: ohne.stand, x, text: mit.krit[0].ist };
+  });
+  expect(r.x).toMatchObject({ ok: 8, befund: 4, fehl: 0 });
+  expect(r.mit).toBe("ok");
+  expect(r.ohne).toBe("nein"); // 4 von 12 ohne belegten Anlass → Fehlerquote 33 %
+  expect(r.text).toBe("12 (davon 4 mit echtem Befund)");
+});
