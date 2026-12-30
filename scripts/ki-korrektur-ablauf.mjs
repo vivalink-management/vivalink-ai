@@ -318,7 +318,7 @@ export function zusammenfassung(bericht, A) {
    mit dem Programm des aktuellen main. Ergebnis { ok, stand, fest, grund }; stand ist die Commit-Kennung, auf der dieser
    Auftrag arbeiten muss (ohne Festschreibung: head). erwartet = Stand aus dem ersten Vorschlagsauftrag (muss gleich sein). */
 export async function standBestimmen({ env = process.env, fetchFn = fetch, root = process.cwd(), heute = new Date().toISOString().slice(0, 10), testsPruefen = true } = {}) {
-  const { festLaden, festPruefen, standPruefen, kiVersionPruefen, ABLAUF_DATEI } = await import("./ki-festschreibung.mjs");
+  const { festLaden, festPruefen, standPruefen, kiVersionPruefen, festNachweis, ABLAUF_DATEI } = await import("./ki-festschreibung.mjs");
   const head = env.GITHUB_SHA || "";
   const uebung = env.KK_UEBUNG || "keine";
   const L = festPruefen({ fest: festLaden(root), uebung, heute, ablaufText: existsSync(join(root, ABLAUF_DATEI)) ? readFileSync(join(root, ABLAUF_DATEI), "utf8") : "", modell: env.KI_MODELL || "", verfahren: env.KK_VERFAHREN || "bloecke" });
@@ -327,9 +327,9 @@ export async function standBestimmen({ env = process.env, fetchFn = fetch, root 
   else if (!L.ok) r = { ok: false, fest: true, grund: L.grund };
   else {
     const fest = festLaden(root);
-    const S = await standPruefen({ fest, head, api: gh(env, fetchFn), testsPruefen });
+    const S = await standPruefen({ fest, head, api: gh(env, fetchFn), testsPruefen, heute });
     const V = S.ok && env.KI_STATUS_URL ? await kiVersionPruefen({ fest, url: env.KI_STATUS_URL, fetchFn }) : { ok: S.ok };
-    r = !S.ok ? { ok: false, fest: true, grund: S.grund } : !V.ok ? { ok: false, fest: true, grund: V.grund } : { ok: true, fest: true, stand: fest.stand, runde: fest.runde };
+    r = !S.ok ? { ok: false, fest: true, grund: S.grund } : !V.ok ? { ok: false, fest: true, grund: V.grund } : { ok: true, fest: true, stand: fest.stand, runde: fest.runde, nachweis: festNachweis(fest, { uebung, head }) };
   }
   if (r.ok && env.KK_STAND_ERWARTET && env.KK_STAND_ERWARTET !== r.stand) r = { ok: false, fest: r.fest, grund: "Stand weicht vom ersten Auftrag ab" };
   return r;
@@ -378,6 +378,11 @@ if (istCli) {
       sh("git", ["checkout", "-q", "FETCH_HEAD"]);
       console.log("Blindtestrunde " + r.runde + ": Arbeitskopie auf festgeschriebenen Stand " + r.stand.slice(0, 7) + " umgestellt (geprüft: Vorgänger von main, Tests erfolgreich, Ablauf unverändert).");
     } else console.log(r.fest ? "Blindtestrunde " + r.runde + ": festgeschriebener Stand = main." : "Keine Festschreibung für diese Übung – Stand von main.");
+    // ab 2.65: Nachweis (Runde, Übung, Stand, Modell, Verfahren, KI-Worker) im Protokoll und in der Zusammenfassung jedes Auftrags
+    if (r.nachweis) {
+      console.log("Nachweis Festschreibung: " + JSON.stringify(r.nachweis));
+      if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, "\n### Blindtestrunde " + r.nachweis.runde + "\n" + Object.entries(r.nachweis).map(([k, v]) => "- " + k + ": `" + v + "`").join("\n") + "\n");
+    }
     out("stand", r.stand);
   } else if (schritt === "uebung") {
     // Übungsfehler in die Arbeitskopie dieses Auftrags einspielen (ohne Übung: nichts tun)

@@ -28,6 +28,9 @@ const UEBUNG_RE = /^(fehler|verbesserung)-[0-9]{1,2}$/;
 const SHA_RE = /^[0-9a-f]{40}$/;
 const VERFAHREN_FEST = ["bloecke", "funktion", "zeilen", "zweistufig", "gezielt", "sparsam"];
 
+// ab 2.65: Grenzen einer Runde – Stand höchstens 60 Tage alt, Runde höchstens 45 Tage ab Festschreibung
+export const MAX_ALTER_TAGE = 60;
+export const MAX_RUNDE_TAGE = 45;
 export const ablaufHash = (text) => createHash("sha256").update(String(text)).digest("hex");
 
 /* Formale Prüfung der Datei (alles Pflicht; unbekannte Felder werden abgelehnt, damit nichts unbemerkt mitwirkt) */
@@ -75,10 +78,16 @@ export function festPruefen({ fest, uebung, heute, ablaufText, modell, verfahren
 }
 
 /* Netzprüfungen mit den vorhandenen Rechten des Auftrags (contents: read; Testläufe nur mit actions: read). */
-export async function standPruefen({ fest, head, api, testsPruefen = true }) {
+export async function standPruefen({ fest, head, api, testsPruefen = true, heute = new Date().toISOString().slice(0, 10) }) {
   const c = await api("GET", "/compare/" + fest.stand + "..." + head);
   if (!c || c.status !== 200) return { ok: false, grund: "Vergleich mit main nicht möglich" };
   if (!["ahead", "identical"].includes(c.j.status)) return { ok: false, grund: "Stand ist kein Vorgänger von main (" + c.j.status + ")" };
+  // ab 2.65: der festgeschriebene Code läuft mit den Rechten des heutigen Ablaufs – ein sehr alter Stand (vor späteren
+  // Sicherheitskorrekturen) ist deshalb ausgeschlossen; ohne lesbares Datum gilt der Stand als ungeprüft
+  const datum = c.j.merge_base_commit && c.j.merge_base_commit.sha === fest.stand ? c.j.merge_base_commit.commit && c.j.merge_base_commit.commit.committer && c.j.merge_base_commit.commit.committer.date : null;
+  const alter = datum ? (Date.parse(heute + "T00:00:00Z") - Date.parse(datum)) / 864e5 : NaN;
+  if (!(alter >= -1)) return { ok: false, grund: "Datum des festgeschriebenen Standes nicht prüfbar" };
+  if (alter > MAX_ALTER_TAGE) return { ok: false, grund: "Stand ist " + Math.floor(alter) + " Tage alt (höchstens " + MAX_ALTER_TAGE + ")" };
   if (testsPruefen) {
     const r = await api("GET", "/actions/runs?head_sha=" + fest.stand + "&event=push&per_page=50");
     if (!r || r.status !== 200) return { ok: false, grund: "Testläufe nicht abrufbar" };
@@ -99,6 +108,64 @@ export async function kiVersionPruefen({ fest, url, fetchFn = fetch }) {
   }
 }
 
+/* ab 2.65: Vorabprüfung, BEVOR eine Festschreibung wirksam wird – läuft in der normalen Testsuite (Pull Request, volle
+   Historie) gegen die echte Datei. git(args) liefert die Ausgabe oder wirft. Prüft lokal und ohne Rechte:
+   Form; Stand vorhanden und Vorgänger von HEAD; Ablaufdatei am Stand UND an HEAD = festgeschriebene Prüfsumme (sonst wäre
+   die Runde nach dem Zusammenführen sofort ungültig); jede Übung am Stand vorhanden (Beschreibung + Patch); Modell in der
+   festen Modellliste des KI-Workers am Stand; KI-Worker-Version am Stand = festgeschrieben; Altersgrenzen. */
+export function festVorabPruefen({ fest, git, heute = new Date().toISOString().slice(0, 10) }) {
+  const fehler = [];
+  const F = festFormPruefen(fest);
+  if (!F.ok) return { ok: false, fehler: [F.grund] };
+  const zeige = (pfad) => {
+    try {
+      return git(["show", fest.stand + ":" + pfad]);
+    } catch {
+      return null;
+    }
+  };
+  let vorgaenger = false;
+  try {
+    git(["cat-file", "-e", fest.stand + "^{commit}"]);
+    git(["merge-base", "--is-ancestor", fest.stand, "HEAD"]);
+    vorgaenger = true;
+  } catch {
+    fehler.push("Stand " + fest.stand.slice(0, 7) + " ist nicht vorhanden oder kein Vorgänger von HEAD");
+  }
+  if (vorgaenger) {
+    const amStand = zeige(ABLAUF_DATEI);
+    let amKopf = null;
+    try {
+      amKopf = git(["show", "HEAD:" + ABLAUF_DATEI]);
+    } catch {}
+    if (amStand === null || ablaufHash(amStand) !== fest.ablaufHash) fehler.push("Prüfsumme passt nicht zur Ablaufdatei am Stand");
+    if (amKopf === null || ablaufHash(amKopf) !== fest.ablaufHash) fehler.push("Ablaufdatei an HEAD weicht vom Stand ab – Runde wäre sofort ungültig");
+    for (const u of fest.uebungen) if (zeige("scripts/ki-uebung/" + u + ".json") === null || zeige("scripts/ki-uebung/" + u + ".patch") === null) fehler.push("Übung " + u + " fehlt am Stand");
+    const core = zeige("server/ki-core.mjs") || "";
+    const liste = (core.match(/CODE_MODELLE\s*=\s*Object\.freeze\(\{([\s\S]*?)\}\)/) || [, ""])[1];
+    if (!liste.includes('"' + fest.modell + '"')) fehler.push("Modell " + fest.modell + " steht am Stand nicht in der Modellliste des KI-Workers");
+    const kv = (core.match(/KI_VERSION\s*=\s*"([\d.]+)"/) || [])[1];
+    if (kv !== fest.kiVersion) fehler.push("KI-Worker-Version am Stand " + (kv || "unbekannt") + " ≠ festgeschrieben " + fest.kiVersion);
+    let datum = null;
+    try {
+      datum = git(["show", "-s", "--format=%cI", fest.stand]).trim();
+    } catch {}
+    const alter = datum ? (Date.parse(heute + "T00:00:00Z") - Date.parse(datum)) / 864e5 : NaN;
+    if (!(alter >= -1)) fehler.push("Datum des Standes nicht lesbar");
+    else if (alter > MAX_ALTER_TAGE) fehler.push("Stand ist " + Math.floor(alter) + " Tage alt (höchstens " + MAX_ALTER_TAGE + ")");
+  }
+  const dauer = (Date.parse(fest.bis + "T00:00:00Z") - Date.parse(heute + "T00:00:00Z")) / 864e5;
+  if (!(dauer >= 0)) fehler.push("Runde ist bereits abgelaufen (bis " + fest.bis + ")");
+  else if (dauer > MAX_RUNDE_TAGE) fehler.push("Runde zu lang (bis " + fest.bis + ", höchstens " + MAX_RUNDE_TAGE + " Tage)");
+  return { ok: !fehler.length, fehler };
+}
+
+/* ab 2.65: Nachweis je Auftrag – welche Runde auf welchem Stand mit welchem Modell, Verfahren und KI-Worker lief.
+   Nur technische Angaben; damit lassen sich Ergebnisse eindeutig der Runde zuordnen (keine Vermischung). */
+export function festNachweis(fest, { uebung, head }) {
+  return { runde: fest.runde, uebung, stand: fest.stand, main: head, modell: fest.modell, verfahren: fest.verfahren, kiVersion: fest.kiVersion, ablaufHash: fest.ablaufHash.slice(0, 12) };
+}
+
 /* Entwurf einer Festschreibung für einen Stand (vom Entwickler erzeugt, wirksam erst nach geprüftem Pull Request). */
 export function festEntwurf({ runde, stand, uebungen, modell, verfahren, kiVersion, bis, ablaufText }) {
   const f = { runde, stand, uebungen, modell, verfahren, ablaufHash: ablaufHash(ablaufText), kiVersion, bis };
@@ -110,6 +177,17 @@ export function festEntwurf({ runde, stand, uebungen, modell, verfahren, kiVersi
    Liest die Ablaufdatei GENAU dieses Standes (git show) und gibt die Festschreibung aus. Wirksam erst nach geprüftem
    Pull Request auf main. Der Ablauf darf zwischen Stand und Runde nicht geändert werden (sonst ist die Runde ungültig). */
 const istCli = process.argv[1] && import.meta.url === new URL("file://" + process.argv[1]).href;
+if (istCli && process.argv[2] === "pruefen") {
+  const { execFileSync } = await import("node:child_process");
+  const fest = festLaden();
+  if (!fest) {
+    console.log("Keine Festschreibung vorhanden.");
+    process.exit(0);
+  }
+  const r = festVorabPruefen({ fest, git: (a) => execFileSync("git", a, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }) });
+  console.log(r.ok ? "Festschreibung geprüft: in Ordnung." : "Festschreibung ungültig:\n- " + r.fehler.join("\n- "));
+  process.exit(r.ok ? 0 : 1);
+}
 if (istCli && process.argv[2] === "entwurf") {
   const { execFileSync } = await import("node:child_process");
   const [runde, stand, ue, modell, verfahren, kiVersion, bis] = process.argv.slice(3);
