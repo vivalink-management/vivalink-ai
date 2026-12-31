@@ -147,3 +147,30 @@ test("KI-Worker 1.7.0 (Schnittstelle): Denkaufwand nur auf Anfrage und nur für 
   expect(fe.status).toBe(503);
   expect(calls.length).toBe(1);
 });
+
+/* ---------- Formatprobe „umfang-1“ (Kontextprobe, ab 2.66) ---------- */
+import { AUFGABEN, probeAnfrage, probeBewerten, probePlan, probeAusfuehren, probeText } from "../scripts/ki-formatprobe.mjs";
+import { ENDE_ZEILE } from "../scripts/ki-antwort.mjs";
+
+test("Formatprobe umfang-1: große erfundene Datei, gleicher Fehler wie logik-1, Bewertung und Denkaufwand je Planeintrag", async () => {
+  const A = AUFGABEN["umfang-1"];
+  const anfrage = probeAnfrage("umfang-1", "bloecke");
+  const zeichen = anfrage.reduce((n, m) => n + m.content.length, 0);
+  expect(zeichen).toBeGreaterThan(18000); // Größenordnung fehler-15 (≈ 22.000 Zeichen)
+  expect(anfrage[1].content).not.toMatch(/i = 0|for \(const|reduce/); // keine Lösung in der Anfrage
+  const blk = (neu) => ["URSACHE: Schleife beginnt bei 1", "WAHRSCHEINLICHKEIT: 0.9", "<<<<<<< ERSETZEN " + A.datei, "  for (let i = 1; i < liste.length; i++) s += liste[i];", "=======", neu, ">>>>>>> ENDE", ENDE_ZEILE].join("\n");
+  expect(probeBewerten("umfang-1", blk("  for (let i = 0; i < liste.length; i++) s += liste[i];")).inhalt).toBe("richtig");
+  expect(probeBewerten("umfang-1", blk("  for (let i = 1; i <= liste.length; i++) s += liste[i];")).inhalt).toBe("falsch");
+  // die Zeile „let s = 0;“ ist eindeutig, Hilfsfunktionen enthalten sie nicht
+  expect(A.inhalt.split("let s = 0;").length).toBe(2);
+  // Plan: „:niedrig“ nur bei bekanntem Modell; höchstens 3 Einträge
+  const P = probePlan("@cf/openai/gpt-oss-120b,@cf/openai/gpt-oss-120b:niedrig,@cf/fremd/x:niedrig,@cf/google/gemma-4-26b-a4b-it", "bloecke");
+  expect(P).toEqual([{ modell: "@cf/openai/gpt-oss-120b", verfahren: "bloecke" }, { modell: "@cf/openai/gpt-oss-120b", verfahren: "bloecke", aufwand: "niedrig" }, { modell: "@cf/google/gemma-4-26b-a4b-it", verfahren: "bloecke" }]);
+  const opts = [];
+  const R = await probeAusfuehren({ aufgabe: "umfang-1", plan: P, ki: async (m, mod, opt) => (opts.push(opt), opt.aufwand ? { ok: true, text: blk("  for (const x of liste) s += x;"), abbruch: "stop", tokenAus: 900, maxToken: 5000, denken: 400, aufwand: "niedrig" } : { ok: true, text: "", abbruch: "laenge", tokenAus: 5000, maxToken: 5000, denken: 5000 }) });
+  expect(opts).toEqual([{}, { aufwand: "niedrig" }, {}]);
+  expect(R.ergebnisse.map((r) => [r.leer, r.inhalt])).toEqual([[true, "keine"], [false, "richtig"], [true, "keine"]]);
+  const t = probeText(R);
+  expect(t).toContain("5000/5000 (5000) · leer");
+  expect(t).toContain("Denkaufwand niedrig");
+});

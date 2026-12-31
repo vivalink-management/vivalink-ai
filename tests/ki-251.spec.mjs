@@ -123,7 +123,7 @@ test("2.51 zweistufig: Analyse (ohne Code) → Fokus auf die genannte Funktion a
 });
 
 test("2.51 Formatprobe: neutrale erfundene Aufgaben, Bewertung ohne Ausführung, höchstens 3 Aufrufe, nur Modelle der festen Liste", async () => {
-  expect(Object.keys(AUFGABEN)).toEqual(["form-1", "logik-1", "logik-2"]);
+  expect(Object.keys(AUFGABEN)).toEqual(["form-1", "logik-1", "logik-2", "umfang-1"]); // umfang-1 ab 2.66 (Kontextprobe)
   for (const [k, A] of Object.entries(AUFGABEN)) {
     expect(A.datei, k).toMatch(/^js\/probe\//);
     expect(A.inhalt, k).toMatch(/erfundene Datei ohne Bezug/);
