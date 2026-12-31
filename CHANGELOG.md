@@ -1,5 +1,15 @@
 # Änderungsprotokoll
 
+## App 2.66.0 / KI-Worker 1.7.0 (Entwicklungszweig, nicht veröffentlicht) – Antwortformate normalisiert, leere Antworten ohne identische Wiederholung, Ursachen je Fehlversuch, eigene Ortsrecherche im Arbeitspaket
+
+- `scripts/ki-antwort.mjs`: eindeutige Änderungsformate werden deterministisch gelesen – Unified Diff (auch im ```diff-Zaun), −/+-Zeilen ohne Trennzeile, −/+-Präfixe mit Trennzeile, einzelner Codezaun im Block, Markdown-Zierrat und Doppelpunkt an Markierungen, verschobene Einrückung. Danach laufen dieselben Herkunfts-, Eindeutigkeits-, Sperr- und Testprüfungen. Abgelehnt bleiben unter anderem: unmarkierte Zeilen zwischen Änderungen, nur ergänzte Zeilen, Umbenennen, Löschen, gesperrte Pfade und abgeschnittene Blöcke. Tests `ki-format-266` (26, inkl. Manipulationen).
+- `scripts/ki-reparatur.mjs`: Eine leere Antwort bei ausgeschöpfter Ausgabegrenze (Denkphase, Blindtest fehler-15) wird nie unter gleichen Bedingungen wiederholt. Der nächste Versuch hat kürzeren Kontext, kein Muster, keine Erfahrung, kein Diagnosebuch, direkte Antwort und Denkaufwand „niedrig“. Nach zweimal leer wird abgebrochen (optionales Ersatzmodell, standardmäßig aus). Ein Fingerabdruck verhindert das erneute Senden einer identischen Anfrage. Tests `ki-leer-266`.
+- KI-Worker 1.7.0 (`server/ki-core.mjs`, **nicht bereitgestellt**): `aufwand: "niedrig"` nur für gpt-oss-120b und nur auf Anfrage (`reasoning.effort: low`). Bei Eingabefehler wird ohne den Parameter wiederholt. Denk-Token stehen in `usage.denken`.
+- Formatprobe: neue Aufgabe `umfang-1` (Kontextprobe, ca. 20.000 Zeichen erfundener Code) und Planeintrag `<modell>:niedrig`; Ausgabe- und Denk-Token, „leer“ in der Tabelle.
+- `scripts/ki-erfahrung.mjs`: Ursache je Fehlversuch (Modell / Werkzeug / fachlich). Damals abgelehnte Antworten prüft das heutige Werkzeug nach. Verbesserungsaufträge entstehen nur bei Häufung, dedupliziert und ohne Wiederholungsschleife: Eine erledigte Maßnahme mit erneutem Auftreten wird als „ohne Wirkung“ gemeldet. Tests `ki-ursache-266`.
+- Arbeitspaket und Chat „Meetup-Ort“: Bei eingeschalteter Internetrecherche, freigegebener Zusammenfassung und bestätigter Startregion übernimmt der Agent die Recherche selbst; der Kopierauftrag an Claude entfällt. Keine neue Berechtigung. Tests `paket-recherche-266`.
+- `docs/KI-MODELLWAHL.md` §6 (Eignung je Aufgabenart, Vergleichsplan nach der Blindrunde). Bericht: `docs/AUFTRAG-266.md`.
+
 ## App 2.65.0 (Entwicklungszweig, nicht veröffentlicht) – Folgeänderungen ganzheitlich, keine Wiederholung erfolgloser Vorschläge, Festschreibung vorab geprüft, V1/V2, Vorbewertung der Erfolgskontrolle
 
 - V1/V2 umgesetzt (Freigabe 30.12.): Die wöchentliche Wartung liest die Actions-Läufe statt alles selbst zu testen und springt bei Auffälligkeiten ein. `scripts/selbstdiagnose.mjs` erkennt fehlende, veraltete (30/54 h) und widersprüchliche Ergebnisse (Agent „ok“ ohne frischen Lauf, ohne Version) und den Wächter. Der Wächter prüft umgekehrt die Selbstdiagnose. Keine neuen Rechte. Dokumentiert mit Rückweg in `docs/CLAUDE-AUFGABEN-AENDERUNGEN.md`. Tests `selbstdiagnose-265`.
