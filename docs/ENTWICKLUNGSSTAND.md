@@ -7,6 +7,7 @@ Stand: 30.12.2026 · **App 2.61.0 veröffentlicht** (`07c27bd`, Freigabe 30.12.)
   - Festschreibung vor der Nutzung geprüft (Pull Request, Angriffsfälle), Nachweis je Auftrag.
   - V1/V2: Selbstdiagnose erkennt fehlende, veraltete und widersprüchliche Ergebnisse; gegenseitige Überwachung mit dem Wächter; Wartungsaufgabe umgestellt (Rückweg dokumentiert).
   - Vorbewertung der Erfolgskontrolle aus echten Messwerten.
+  - Datumsfehler zum Monatsende in der Studio-Demo der Testversion behoben (betrifft auch `main`: nächtlicher Testlauf am 31.12. voraussichtlich rot in `testversion`; Korrektur kommt mit 2.65).
   - **Offen (Gründer):** Freigabe 2.65.0 nach 2.62–2.64. **Offen (Claude):** Wirkungsnachweis V1/V2 ab 04.01. (zwei Wochen), V4 nach Bereitstellung 1.22.0.
 - 🛠️ **2.64.0 vorbereitet (30.12.2026, Zweig `claude/vivalink-ai-2-64`, Entwurfs-PR, nicht zusammengeführt; baut auf 2.63/2.62 auf; `npm run test:local` 2507 bestanden, 0 fehlgeschlagen) – Einzelheiten `docs/AUFTRAG-264.md`**
   - **Blindtests entkoppelt:** Festschreibung eines geprüften Stands per Pull Request; Prüfung mit dem Code von `main`, Abbruch bei jeder Abweichung, keine neuen Rechte. Runde 2.61 unverändert.
