@@ -20,7 +20,7 @@ export const STUFENWERT = Object.freeze([0, 0.2, 0.4, 0.6, 0.8, 1]);
 export const ZIELE = Object.freeze({ 1: "Nützlicher Management-Assistent", 2: "Weitgehend autonome Management-KI", 3: "Nahezu vollständig autonomes KI-Management" });
 
 /* [id, ziel, Fähigkeit, Nutzen, Stufe vorher, Stufe jetzt, Begründung der Stufe jetzt]
-   Fortschreibung je Entwicklungsabschluss: „vorher“ = Stufe des letzten Abschlusses. 2.68: vorher = 2.67. Ab 2.69: vorher = 2.68. */
+   Fortschreibung je Entwicklungsabschluss: „vorher“ = Stufe des letzten Abschlusses. 2.68: vorher = 2.67. Ab 2.69: vorher = 2.68. 2.70: vorher = 2.69 (unverändert übernommen). */
 const F = (id, ziel, name, nutzen, vorher, nachher, grund) => Object.freeze({ id, ziel, name, nutzen, vorher, nachher, grund });
 export const FAEHIGKEITEN = Object.freeze([
   // Ziel 1
@@ -61,7 +61,7 @@ export const FAEHIGKEITEN = Object.freeze([
   F("z3-06", 3, "Fehler einordnen", 2, 4, 4, "veröffentlicht mit 2.61"),
   F("z3-07", 3, "Codefehler beheben (klein, eine Datei)", 3, 4, 4, "Korrekturablauf veröffentlicht; kein echter Fehler behoben"),
   F("z3-08", 3, "Codefehler über mehrere Dateien", 3, 3, 3, "Folgeänderungen 2.64/2.65 und fehlende Einträge in Geschwisterlisten (2.69) getestet, nicht veröffentlicht"),
-  F("z3-09", 3, "Neue Funktionen entwickeln", 3, 1, 1, "nur kleine Verbesserungen; Zerlegung und Prüfung fehlender Einträge (2.69) vorhanden, größere Funktion nie gelungen – Kern weiter teilweise"),
+  F("z3-09", 3, "Neue Funktionen entwickeln", 3, 1, 1, "nur kleine Verbesserungen; Zerlegung und Prüfung fehlender Einträge (2.69) vorhanden, größere Funktion nie gelungen – Kern weiter teilweise; 2.70: Versuch verbesserung-4 mit verborgener Abnahme vorbereitet (kein Nachweis)"),
   F("z3-10", 3, "Tests schreiben", 3, 4, 4, "Gegentest erzwungen, veröffentlicht; nur in Übungen"),
   F("z3-11", 3, "Instagram-Entwürfe", 2, 3, 3, "2.62 getestet"),
   F("z3-12", 3, "Instagram-Wochenanalyse", 2, 3, 3, "Agent 1.22.0 getestet"),

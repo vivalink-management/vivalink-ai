@@ -157,6 +157,18 @@ Rechnung: (3·1 + 7·0,4 + 8·0,2 + 4·0) / 22 = 7,4 / 22.
 
 Summe: A 3 · B 7 · C 8 · D 4.
 
+## Bewertung 31.12.2026 (2.70.0 vorbereitet, nichts veröffentlicht)
+
+Methode A unverändert, vorher = 2.69. Keine Fähigkeit hat ihre Stufe gewechselt: Der Versuch „neue Funktion“ (verbesserung-4) ist nur vorbereitet und zählt nicht als Nachweis.
+
+| Ziel | vorher | jetzt | Veränderung | Echtbetrieb |
+|---|---|---|---|---|
+| 1 | 83,1 % | 83,1 % | +0 | 71 % (unverändert) |
+| 2 | 79,4 % | 79,4 % | +0 | 77 % (unverändert) |
+| 3 | 67,6 % | 67,6 % | +0 | 34 % (unverändert) |
+
+Fehlende Nachweise je nächster Stufe: `docs/AUFTRAG-270.md` Abschnitt 9.
+
 ## Änderungen der Grundlage
 - 31.12.2026 (2.68.0): zusätzlich Methode A (technischer Entwicklungsstand) mit fester Fähigkeitsliste, sechs Stufen und Nutzengewichten. Methode B (Echtbetrieb) unverändert.
 - 30.12.2026 (2.62.0): keine Änderung der Kriterien oder Gewichte; nur Kennzeichnung objektiv/subjektiv ergänzt.

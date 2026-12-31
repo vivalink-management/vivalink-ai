@@ -75,7 +75,7 @@ on:
         required: false
         default: "keine"
         type: choice
-        options: [keine, fehler-1, fehler-2, fehler-3, fehler-4, fehler-5, fehler-6, fehler-7, fehler-8, fehler-9, fehler-10, fehler-11, fehler-12, fehler-13, fehler-14, fehler-15, fehler-16, fehler-17, verbesserung-1, verbesserung-2, verbesserung-3]
+        options: [keine, fehler-1, fehler-2, fehler-3, fehler-4, fehler-5, fehler-6, fehler-7, fehler-8, fehler-9, fehler-10, fehler-11, fehler-12, fehler-13, fehler-14, fehler-15, fehler-16, fehler-17, verbesserung-1, verbesserung-2, verbesserung-3, verbesserung-4]
       modell:
         description: "Codemodell des KI-Workers (nur Modelle aus seiner festen Liste). Ab 2.53 bevorzugt gpt-oss-120b (auch für geplante Läufe, docs/KI-MODELLWAHL.md); standard = Voreinstellung des KI-Workers"
         required: false

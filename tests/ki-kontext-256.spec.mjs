@@ -63,8 +63,10 @@ const ALLE = readdirSync(UEB)
 // ausgewertet; die Grundauswahl wurde daran NICHT eingestellt → bleibt zurückgehalten. fehler-7/-10/-12 gelten in der
 // Blindtestrunde 2.61 als Wiederholungen (getrennt bewertet). Neue zurückgehaltene Prüffälle: fehler-13 bis fehler-17 und
 // verbesserung-3 (docs/BLINDTESTS-261.md).
+// ab 2.70: verbesserung-4 (erste Übung „neue Funktion über mehrere Stellen“) – zurückgehalten für die Zeit nach der
+// Blindtestrunde 2.61 (docs/VERSUCH-NEUE-FUNKTION.md); nie zum Einstellen der Werkzeuge verwendet.
 const EINGESTELLT = ["fehler-1", "fehler-2", "fehler-3", "fehler-4", "fehler-5", "fehler-6", "fehler-7", "fehler-9", "fehler-10", "verbesserung-1"];
-const ZURUECKGEHALTEN = ["fehler-8", "fehler-11", "fehler-12", "verbesserung-2", "fehler-13", "fehler-14", "fehler-15", "fehler-16", "fehler-17", "verbesserung-3"];
+const ZURUECKGEHALTEN = ["fehler-8", "fehler-11", "fehler-12", "verbesserung-2", "fehler-13", "fehler-14", "fehler-15", "fehler-16", "fehler-17", "verbesserung-3", "verbesserung-4"];
 const UEBUNGEN = EINGESTELLT;
 test("2.57 Übungen: jede Übung ist entweder eingestellt oder zurückgehalten (keine ungeprüfte Übung)", () => {
   expect(ALLE).toEqual([...EINGESTELLT, ...ZURUECKGEHALTEN].sort());

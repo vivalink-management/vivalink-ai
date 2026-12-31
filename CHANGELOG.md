@@ -1,5 +1,12 @@
 # Änderungsprotokoll
 
+## App 2.70.0 (Entwicklungszweig, nicht veröffentlicht) – Versuch „neue Funktion“ vorbereitet, Effizienz- und Freigabeanalyse
+
+- Neue zurückgehaltene Übung `verbesserung-4` (Entscheidungsvorlage als Text zum Weitergeben; neue Funktion über mehrere Stellen) mit verborgenem Abnahmetest. Auswahlprüfung: scheitert am heutigen Stand aus dem fachlichen Grund, besteht mit einer nur außerhalb des Repositorys geprüften Referenzlösung, zwei falsche Lösungen scheitern. Durchführung erst nach der Blindrunde 2.61 (`docs/VERSUCH-NEUE-FUNKTION.md`).
+- `tests/ki-versuch-270.spec.mjs`: Rahmen des Versuchs (Aufgabe vollständig bei der KI, Abnahme unsichtbar und gesperrt, Zielbereiche erlaubt).
+- Keine App-Funktion geändert. Bewertung Methode A fortgeschrieben (vorher = 2.69): 83,1 / 79,4 / 67,6 %, +0 / +0 / +0 Prozentpunkte.
+- Bericht: `docs/AUFTRAG-270.md` (Hindernisse bei neuen Funktionen, Effizienz aus Messdaten, Modellvergleich-Zeitplan, Ergebnisse der Management-KI, Freigabeablauf und gebündelte Schritte).
+
 ## App 2.69.0 (Entwicklungszweig, nicht veröffentlicht) – fehlende Einträge bei neuen Funktionen, fachliche Prüfung der Arbeitsergebnisse
 
 - `scripts/ki-vorlage.mjs`: Prüfung fehlender Einträge. Fügt ein KI-Vorschlag einer vorhandenen Tabelle (Befundart, Kategorie, Ergebnisart …) einen neuen Schlüssel hinzu, werden alle vollständigen Geschwisterlisten in App, Agent und Tests ermittelt, denen er fehlt (≥ 80 % der Familie). Programmstellen → Vorschlag ohne Testlauf zurück an die KI (Kategorie `eintrag_fehlt`, eingehängt in `ki-reparatur.mjs` nach den Folgeänderungen); Testlisten → Hinweis. Kein Modellaufruf. Auslassprobe am eigenen Code: Genauigkeit 93,6 %.
