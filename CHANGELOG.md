@@ -1,5 +1,14 @@
 # Änderungsprotokoll
 
+## App 2.68.0 / Agent 1.23.0 (Entwicklungszweig, nicht veröffentlicht) – messbarer Fortschritt, Pakete nur mit echtem Arbeitsergebnis, Planungslücke bei geschlossener App
+
+- Technischer Entwicklungsstand (Methode A): `scripts/zielbewertung-technik.mjs` mit fester Fähigkeitsliste je Ziel, sechs Stufen und festen Nutzengewichten. Nur Stufenwechsel zählen; Methode B (Echtbetrieb) bleibt unverändert. Doku: `docs/ZIELBEWERTUNG.md`.
+- Arbeitspakete: Qualitätsprüfung des Ergebnisses (`apQualitaet`: neue, konkrete Angaben gegenüber Empfehlung und Platzhaltern) und Nutzung vorhandener fertiger Ergebnisse (`apErgebnisVoll`). Automatische Bearbeitung nur bei echtem Arbeitsergebnis; sonst eine vorbereitete Entscheidung mit fehlenden Angaben und Optionen. Entscheidungen ohne Optionen warten.
+- Stufen je Paket: erkannt, übernommen, vorbereitet, Arbeitsergebnis, überprüft, vollständig abgeschlossen, Wirkung nachgewiesen (`paketStufe`, `paketStufen`). Eine gespeicherte Maßnahme allein bleibt „vorbereitet“.
+- Agent 1.23.0 (**nicht bereitgestellt**): Befund „Planungslücke“ aus den bereits genehmigten Feldern der Zusammenfassung (Handlungsschwerpunkt Rang 1–2 ohne offene Aufgabe der passenden Kategorie). Lösungsweg nach Regeln, drei kostenlose Optionen, Übergabe an die App beim nächsten Öffnen; keine neuen Felder oder Berechtigungen.
+- Korrektur: „Teilnahmebeitrag“ galt fälschlich als Marketingthema.
+- Tests: `tests/pakete-qualitaet-268.spec.mjs` (Desktop, iPhone, iPad), `tests/agent-1230.spec.mjs`, `tests/zielbewertung-268.spec.mjs`; `tests/pakete-auto-267.spec.mjs` an die neue Regel angepasst, Wochengrenze mit eigenem Test. Bericht: `docs/AUFTRAG-268.md`.
+
 ## App 2.67.0 (Entwicklungszweig, nicht veröffentlicht) – Arbeitspakete ohne Außenwirkung selbst bearbeiten, Modellvergleich in Stufen
 
 - Kategorie-Freigabe „Arbeitspakete ohne Außenwirkung übernehmen“ (`kat.pakete`, Freigabe des Gründers 31.12.2026): standardmäßig aus, nur durch den Gründer einschaltbar, höchstens 2 Pakete je Woche, höchstens 30 Tage, jederzeit widerrufbar. Die festen Grenzen gelten auch für eine per Synchronisierung veränderte Berechtigung.

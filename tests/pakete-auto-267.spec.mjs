@@ -81,7 +81,10 @@ test("Feste Grenzen: höchstens 30 Tage und 2 je Woche – auch eine veränderte
   expect(r.voll).toMatchObject({ ok: false, why: expect.stringContaining("2 pro Woche") });
 });
 
-test("Mit Freigabe: genau 2 Pakete vollständig bearbeitet, Ergebnis gespeichert und geprüft, Rest wartet mit vorbereiteter Entscheidung", async ({ page }) => {
+// ab 2.68 (Auftrag 2.68 §5): selbst bearbeitet wird nur, woraus ein eigenständiges Arbeitsergebnis entsteht. Im Szenario ist
+// das genau ein Paket (Meetup-Anmeldungen: Meetup-Vorbereitung aus vorhandenen Daten). Entscheidung ohne Optionen und
+// „Gedächtnis fehlt“ (nur die bekannte Empfehlung) warten mit den fehlenden Angaben – ohne die Wochengrenze zu verbrauchen.
+test("Mit Freigabe: nur Pakete mit eigenständigem Ergebnis bearbeitet, Ergebnis gespeichert und geprüft, Rest wartet mit vorbereiteter Entscheidung", async ({ page }) => {
   const g = await guard(page);
   await open(page);
   await szenario(page);
@@ -89,35 +92,57 @@ test("Mit Freigabe: genau 2 Pakete vollständig bearbeitet, Ergebnis gespeichert
   const fin0 = await page.evaluate(() => JSON.stringify(S.fin || null));
   const L = await lauf(page);
   expect(L.fehler).toEqual([]);
-  expect(L.erledigt).toHaveLength(2);
-  for (const e of L.erledigt) expect(e.ergebnis).toMatch(/^geprüft: alles gespeichert/);
+  expect(L.erledigt).toHaveLength(1);
+  for (const e of L.erledigt) expect(e.ergebnis).toMatch(/^geprüft: alles gespeichert, Stufe „(Ergebnis überprüft|vollständig abgeschlossen)“/);
   const s = await stand(page);
-  // Maßnahme mit Erfolgskontrolle und gespeichertem Arbeitsergebnis bzw. Entscheidungsvorlage
-  const mitErgebnis = s.massnahmen.filter((x) => x.paket && x.paket.durch === "auto" && x.paket.text.length > 20);
-  expect(mitErgebnis.length + s.dec.filter((d) => /Format für das Testmeetup/.test(d)).length).toBe(2);
-  for (const x of s.massnahmen) expect(x.checkAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-  // Protokoll: zwei Übernahmen mit Berechtigung, je Paket übernommen → bearbeitet → fertig; wartende Pakete begründet
-  expect(s.kat).toEqual(["auto:true:true", "auto:true:true"]);
-  for (const w of ["übernommen: ", "bearbeitet: ", "fertig: "]) expect(s.schritte.filter((d) => d.startsWith(w))).toHaveLength(2);
+  // Maßnahme mit Erfolgskontrolle und gespeichertem, eigenständigem Arbeitsergebnis (nicht nur die Empfehlung)
+  expect(s.massnahmen).toHaveLength(1);
+  const x = s.massnahmen[0];
+  expect(x.fid).toBe("mt-nd");
+  expect(x.checkAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  expect(x.paket).toMatchObject({ durch: "auto", q: "ergebnis", stufe: "vorbereitet" });
+  expect(x.paket.text).toMatch(/MEETUP-VORBEREITUNG/);
+  expect(x.paket.konkret).toBeGreaterThanOrEqual(4);
+  expect(x.paket.fehlt).toEqual(expect.arrayContaining(["Ort"]));
+  // Protokoll: eine Übernahme mit Berechtigung, übernommen → bearbeitet → fertig; wartende Pakete begründet
+  expect(s.kat).toEqual(["auto:true:true"]);
+  for (const w of ["übernommen: ", "bearbeitet: ", "fertig: "]) expect(s.schritte.filter((d) => d.startsWith(w))).toHaveLength(1);
   expect(s.schritte.some((d) => /^wartet: Teilnahmebeitrag.*Finanzbezug/.test(d))).toBe(true);
   expect(s.schritte.some((d) => /^wartet: Meetup: Angaben fehlen.*Recherche/.test(d))).toBe(true);
-  // Entscheidungen gebündelt im Lauf: Finanzen, offene Recherche, Wochengrenze – je mit Optionen
+  expect(s.schritte.some((d) => /^wartet: Format für das Testmeetup.*ohne Optionen/.test(d))).toBe(true);
+  expect(s.schritte.some((d) => /^wartet: Im Gedächtnis fehlt Wissen.*nur die vorhandene Empfehlung/.test(d))).toBe(true);
+  // Entscheidungen gebündelt im Lauf, je mit Optionen
   const W = L.wartet.join("\n");
   expect(W).toMatch(/Teilnahmebeitrag.*Finanzbezug.*Optionen: A\)/);
   expect(W).toMatch(/Angaben fehlen \(Ort\).*Recherche.*Optionen: A\)/);
-  expect(W).toMatch(/Wochengrenze der Kategorie-Freigabe erreicht/);
+  expect(W).toMatch(/Format für das Testmeetup.*keine Optionen.*Optionen: A\)/);
+  expect(W).toMatch(/Im Gedächtnis fehlt Wissen.*kein eigenständiges Arbeitsergebnis.*Optionen: A\)/);
   // nichts mit Außenwirkung, keine Finanzänderung, Rückgängig-Punkt vorhanden
   expect(s.posts).toBe(0);
   expect(await page.evaluate(() => JSON.stringify(S.fin || null))).toBe(fin0);
   expect(await page.evaluate(async () => !!(await kvGet("pre-import")))).toBe(true);
-  // zweiter Lauf: Grenze erreicht – keine dritte Übernahme, keine Dublette
+  // zweiter Lauf: keine zweite Übernahme, keine Dublette
   const L2 = await lauf(page);
   expect(L2.erledigt).toEqual([]);
   const s2 = await stand(page);
-  expect(s2.massnahmen.length).toBe(s.massnahmen.length);
+  expect(s2.massnahmen.length).toBe(1);
   expect(s2.dec.length).toBe(s.dec.length);
-  expect(s2.kat.filter((x) => x === "auto:true:true")).toHaveLength(2);
+  expect(s2.kat.filter((x) => x === "auto:true:true")).toHaveLength(1);
   expect(g.errors).toEqual([]);
+});
+
+test("Wochengrenze im Lauf: bei verbrauchter Grenze wartet auch ein geeignetes Paket, kein Versuch im Protokoll", async ({ page }) => {
+  await open(page);
+  await szenario(page);
+  await erteilen(page);
+  const r = await page.evaluate(async () => {
+    const g = activeGrant("kat.pakete");
+    ACTIONS.push({ at: Date.now(), name: "kat.pakete", lvl: 2, by: "auto", ok: true, detail: "", grant: g.id }, { at: Date.now(), name: "kat.pakete", lvl: 2, by: "auto", ok: true, detail: "", grant: g.id });
+    const R = await paketeAuto(S);
+    return { fertig: R.fertig.length, wartet: R.wartet.map((x) => x.d).join("\n"), m: S.tasks.filter((x) => x.src === "massnahme").length, versuche: ACTIONS.filter((a) => a.name === "kat.pakete").length };
+  });
+  expect(r).toMatchObject({ fertig: 0, m: 0, versuche: 2 });
+  expect(r.wartet).toMatch(/Wochengrenze der Kategorie-Freigabe erreicht/);
 });
 
 test("Widerruf und Not-Aus stoppen die Bearbeitung sofort", async ({ page }) => {

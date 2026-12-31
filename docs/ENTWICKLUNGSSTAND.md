@@ -1,7 +1,19 @@
 # Zentrale Entwicklungsübersicht: Vivalink Management AI
 
 **Fortsetzungsdokument für alle weiteren Entwicklungsaufträge.** Bei jedem Auftrag zuerst lesen und am Ende aktualisieren. Arbeitsweise (Tests, Gerätetests, Grenzen): **`CLAUDE.md`**.
-Stand: 31.12.2026 · **App 2.61.0 veröffentlicht** (`07c27bd`); **2.62.0–2.66.0 freigegeben unter Bedingungen**. Zusammenführung nacheinander nach dem Ende der Blindrunde am 04.01.; Ablauf ohne erneute 60-Minuten-Prüfungen: `docs/AUFTRAG-267.md` Abschnitt 2. **KI-Worker 1.7.0 freigegeben** nach der Blindrunde. **2.67.0 auf eigenem Zweig vorbereitet** (`claude/vivalink-ai-2-67`, wartet auf ausdrückliche Freigabe). Blindrunde 2.61: Tag 1 ausgewertet, Tag 2–5 am 01.–04.01. Die Auswertung kommt auf den 2.67-Zweig, nicht auf #98. V1/V2 umgesetzt, Nachweis ab 04.01.; V3 unverändert; V4 nach Agent 1.22.0 und Recherche-Probe. Zielbewertung unverändert 71 / 77 / 34 % (`docs/ZIELBEWERTUNG.md`).
+Stand: 31.12.2026 · **App 2.61.0 veröffentlicht** (`07c27bd`); **2.62.0–2.67.0 freigegeben unter Bedingungen** (2.67 am 31.12.: nach Blindrunde und Veröffentlichung von 2.62–2.66; `kat.pakete` bleibt aus); **2.68.0 vorbereitet**. Zusammenführung nacheinander nach dem Ende der Blindrunde am 04.01.; Ablauf ohne erneute 60-Minuten-Prüfungen: `docs/AUFTRAG-267.md` Abschnitt 2. **KI-Worker 1.7.0 freigegeben** nach der Blindrunde. **2.67.0 auf eigenem Zweig vorbereitet** (`claude/vivalink-ai-2-67`, wartet auf ausdrückliche Freigabe). Blindrunde 2.61: Tag 1 ausgewertet, Tag 2–5 am 01.–04.01. Die Auswertung kommt auf den 2.67-Zweig, nicht auf #98. V1/V2 umgesetzt, Nachweis ab 04.01.; V3 unverändert; V4 nach Agent 1.22.0 und Recherche-Probe. Zielbewertung unverändert 71 / 77 / 34 % (`docs/ZIELBEWERTUNG.md`).
+- 🛠️ **2.68.0 vorbereitet (31.12.2026, Zweig `claude/vivalink-ai-2-68`, Entwurfs-PR, nicht zusammengeführt; Agent 1.23.0 nicht bereitgestellt) – Einzelheiten `docs/AUFTRAG-268.md`**
+  - **Zwei getrennte Bewertungen je Ziel:**
+    - technisch (neue Methode A, `scripts/zielbewertung-technik.mjs`): 83,1 / 79,4 / 67,6 % (vorher 83,1 / 75,9 / 67,6, also +0 / +3,5 / +0 Prozentpunkte);
+    - Echtbetrieb (Methode B, unverändert): 71 / 77 / 34 %.
+  - **Arbeitspakete:**
+    - werden automatisch nur noch bearbeitet, wenn ein echtes Arbeitsergebnis entsteht (Qualitätsprüfung);
+    - sieben Stufen von „erkannt“ bis „Wirkung nachgewiesen“.
+  - **Agent 1.23.0:** Planungslücke bei geschlossener App, nur aus genehmigten Feldern der Zusammenfassung.
+  - **Gemeinsame Funktionsprüfung 2.62–2.68 und Kurzanleitung (4 Schritte):** `docs/AUFTRAG-268.md` Abschnitt 7.
+  - **Offen (Gründer):**
+    - Freigabe 2.68.0 und Agent 1.23.0;
+    - nach der Veröffentlichung die Schritte 2–4 der Kurzanleitung.
 - 🛠️ **2.67.0 vorbereitet (31.12.2026, Zweig `claude/vivalink-ai-2-67`, Entwurfs-PR, nicht zusammengeführt; `npm run test:local` 2599 bestanden + 3 Listen-Erwartungen ergänzt, danach grün) – Einzelheiten `docs/AUFTRAG-267.md`**
   - **Arbeitspakete ohne Außenwirkung** (Freigabe 31.12.) als Kategorie-Freigabe:
     - aus, bis der Gründer sie einschaltet; höchstens 2 je Woche, 30 Tage;

@@ -199,7 +199,7 @@ async function auftraegeAppAusfuehren(T = S, now = Date.now()) {
 }
 /* ab 2.46 (§23): Sicherheitsprüfung vor jedem geräteabhängigen Auftrag – veraltet (älter als 7 Tage: Lage hat sich
    vermutlich geändert, nie blind ausführen), unbekannte Art, Doppelung im selben Abruf. Liefert den Grund oder "". */
-const AUF_APP_ARTEN = ["appstore_live", "ueberfaellige_aufgaben", "claude_ergebnis", "integrationstest"];
+const AUF_APP_ARTEN = ["appstore_live", "ueberfaellige_aufgaben", "claude_ergebnis", "integrationstest", "planungsluecke"];
 const AUF_APP_MAX_ALTER = 7 * 864e5;
 function auftragAppPruefen(a, gesehen = new Set(), now = Date.now()) {
   if (!a || !AUF_APP_ARTEN.includes(a.art)) return "unbekannte Auftragsart";
@@ -227,6 +227,22 @@ function auftragAppSchritt(a, T = S) {
   if (art === "ueberfaellige_aufgaben") {
     const t = today();
     const n = (T.tasks || []).filter((x) => !x.deleted && !x.done && x.due && x.due < t).length;
+    return { ok: true, art, anzahl: n };
+  }
+  // ab 2.68 / Agent 1.23.0: Planungslücke, bei geschlossener App erkannt. Die App prüft beim Öffnen, wie viele offene
+  // Arbeitspakete ein eigenständiges Ergebnis liefern (bearbeitet werden sie im Management-Lauf bzw. per Tipp) – keine
+  // Datenänderung, Titel verlassen das Gerät nicht.
+  if (art === "planungsluecke") {
+    let n = 0;
+    try {
+      for (const p of typeof arbeitspakete === "function" ? arbeitspakete(T) : []) {
+        if (p.status !== "offen") continue;
+        const E = typeof apErgebnisVoll === "function" ? apErgebnisVoll(p, T) : null;
+        if (E && apQualitaet(p, E).stufe === "ergebnis") n++;
+      }
+    } catch (e) {
+      return { ok: false, art };
+    }
     return { ok: true, art, anzahl: n };
   }
   if (art === "claude_ergebnis") return { ok: true, art, anzahl: 0 }; // Ergebnisse kommen über das Postfach (taskFetch)

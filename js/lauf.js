@@ -291,7 +291,7 @@ async function laufOnce(opt, T) {
   if (tun && typeof paketeAuto === "function" && activeGrant("kat.pakete", T)) {
     await schritt("Arbeitspakete selbst bearbeiten", async () => {
       const A = await paketeAuto(T, { abbruch: laufNotaus });
-      for (const x of A.fertig) R.erledigt.push({ t: x.t + " – Arbeitspaket selbst bearbeitet", d: x.d, kat: "kat.pakete", pruef: () => (x.gut ? "geprüft: alles gespeichert" + (x.pruefAm ? ", Wirkung wird am " + fmt(x.pruefAm) + " geprüft" : "") : "teilweise: nicht alles gespeichert") });
+      for (const x of A.fertig) R.erledigt.push({ t: x.t + " – Arbeitspaket selbst bearbeitet", d: x.d, kat: "kat.pakete", pruef: () => (x.gut ? "geprüft: alles gespeichert" + (x.stufe && typeof AP_STUFE_NAME !== "undefined" ? ", Stufe „" + AP_STUFE_NAME[x.stufe] + "“" : "") + (x.pruefAm ? ", Wirkung wird am " + fmt(x.pruefAm) + " geprüft" : "") : "teilweise: nicht alles gespeichert") });
       for (const x of A.wartet) R.wartet.push({ t: x.t, d: x.d });
       for (const x of A.blockiert) R.blockiert.push({ t: x.t, d: x.d, kat: "kat.pakete" });
     });

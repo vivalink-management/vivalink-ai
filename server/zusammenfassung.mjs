@@ -202,5 +202,17 @@ export function zfBefunde(z, heute) {
   if ((m.unwirksam || 0) >= 2 && (m.unwirksam || 0) > (m.wirksam || 0)) B.push({ art: "massnahmen_unwirksam", ebene: "strategisch", n: m.unwirksam, t: m.unwirksam + " Maßnahmen ohne Wirkung (" + (m.wirksam || 0) + " wirksam) – Vorgehen überprüfen." });
   const bald = (z.fristen || []).filter((f) => f.prioritaet === "hoch" && tage(f.datum) >= 0 && tage(f.datum) <= 7);
   if (bald.length >= 3) B.push({ art: "fristen_ballung", ebene: "operativ", n: bald.length, kategorie: [...new Set(bald.map((f) => f.kategorie))].sort().join("_").slice(0, 60), t: bald.length + " wichtige Fristen in den nächsten 7 Tagen (" + [...new Set(bald.map((f) => f.kategorie))].join(", ") + ")." });
+  // ab Agent 1.23.0 (Auftrag 2.68 §4): strategische Planung aus Handlungsschwerpunkten und Aufgaben je Kategorie.
+  // Planungslücke: Für einen der beiden wichtigsten Schwerpunkte ist in der passenden Kategorie keine offene Aufgabe.
+  const auf = Object.fromEntries((z.aufgaben || []).map((a) => [a.kategorie, a]));
+  if ((z.aufgaben || []).length)
+    for (const s of (z.schwerpunkte || []).filter((x) => x.rang <= 2).sort((a, b) => a.rang - b.rang)) {
+      const K = ZF_THEMA_AUFGABE[s.thema] || [];
+      if (!K.length || K.some((k) => auf[k] && auf[k].offen > 0)) continue;
+      B.push({ art: "planungsluecke", ebene: "strategisch", kategorie: s.thema, rang: s.rang, selbst: !!s.selbst, t: "Handlungsschwerpunkt „" + s.thema + "“ (Rang " + s.rang + ") hat keine offene Aufgabe in der passenden Kategorie (" + K.join(", ") + ") – Planung fehlt." });
+      break; // höchstens eine Planungslücke je Lauf: die wichtigste
+    }
   return B;
 }
+/* Handlungsschwerpunkt (js/strategie.js) → passende Aufgabenkategorien (ZF_KAT.aufgabe) */
+export const ZF_THEMA_AUFGABE = Object.freeze({ start: ["app", "marketing"], meetup: ["meetup"], nutzer: ["nutzer", "marketing"], grundlagen: ["organisation", "recht"], technik: ["technik", "app"], finanzen: ["finanzen"], aufgaben: [] });

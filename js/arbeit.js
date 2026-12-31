@@ -378,6 +378,63 @@ function apErgebnis(p, T = S, t = today()) {
   return { art: "plan", titel: "Umsetzungsplan", text: Z.join("\n") };
 }
 
+/* ab 2.68 (Auftrag 2.68 §5): Arbeitsergebnis eines Pakets = eigenes Ergebnis (apErgebnis) + die fachlich passenden fertigen
+   Arbeitsergebnisse aus js/ergebnisse.js (Meetup-Vorbereitung, Marketingplan, Zielgruppe, Datenqualität), auch wenn die
+   Ansicht sie einem anderen Paket zeigt. Nur vorhandene Funktionen, nichts erfunden. */
+function apErgebnisVoll(p, T = S, t = today()) {
+  const E = [];
+  if (p.ergebnis && p.ergebnis.text) E.push(p.ergebnis);
+  if (typeof fertigeErgebnisse === "function" && typeof erPasst !== "undefined")
+    for (const r of fertigeErgebnisse(T, t)) if (erPasst[r.art] && erPasst[r.art](p) && !E.some((e) => e.titel === r.titel)) E.push(r);
+  if (!E.length) return null;
+  const fehlt = [];
+  for (const e of E) for (const f of e.fehlt || []) if (!fehlt.includes(f)) fehlt.push(f);
+  return { art: E[0].art, titel: E.map((e) => e.titel).join(" + ").slice(0, 120), text: str(E.map((e) => e.text).join("\n\n"), 4000), fehlt };
+}
+/* Qualität: Was ist NEU gegenüber Titel, Empfehlung, Optionen und Prüfkriterium, was ist KONKRET (Datum oder Zahl, kein
+   Platzhalter), was FEHLT. Stufen: „ergebnis“ (eigenständig nutzbar), „geruest“ (Aufbau steht, Wesentliches fehlt),
+   „wiederholung“ (nur die vorhandene Empfehlung). Feste Regel, kein KI-Aufruf. Die Anzahl der Zeilen allein reicht nie:
+   Platzhalter zählen gegen das Ergebnis. */
+const AP_PLATZ = /…|\[[^\]]*fehlt\]|\bfehl(t|en)\b|trägst du ein|unbekannt|noch offen/i;
+const apNorm = (x) => String(x || "").toLowerCase().replace(/^[\s\d.)\-–•[\]x]+/, "").replace(/\s+/g, " ").trim();
+function apQualitaet(p, E) {
+  const alt = [p.titel, p.empfehlung && p.empfehlung.t, ...(p.optionen || []).map((o) => o.t), p.pruef && p.pruef.text, p.pruef && p.pruef.vorab && p.pruef.vorab.text].filter(Boolean).map(apNorm).filter((a) => a.length > 5);
+  const Z = String((E && E.text) || "").split("\n").map(apNorm).filter((l) => l.length > 8);
+  const neu = Z.filter((l) => !alt.some((a) => l.includes(a) || a.includes(l)));
+  const platz = neu.filter((l) => AP_PLATZ.test(l));
+  const konkret = neu.filter((l) => /\d/.test(l) && !AP_PLATZ.test(l));
+  const fehlt = ((E && E.fehlt) || []).slice(0, 5).map((f) => str(f, 60));
+  const stufe = konkret.length >= 4 && neu.length >= 6 && platz.length < konkret.length ? "ergebnis" : neu.length - platz.length >= 2 ? "geruest" : "wiederholung";
+  return { stufe, neu: neu.length, konkret: konkret.length, platz: platz.length, fehlt };
+}
+const AP_Q_NAME = { ergebnis: "eigenständiges Arbeitsergebnis", geruest: "nur Gerüst – Wesentliches fehlt", wiederholung: "nur die vorhandene Empfehlung" };
+/* Stufen eines Pakets (Auftrag 2.68 §5): erkannt → übernommen → vorbereitet → Ergebnis erstellt → überprüft → abgeschlossen →
+   Wirkung nachgewiesen. Gespeicherte Maßnahme allein = „vorbereitet“, nie „abgeschlossen“. */
+const AP_STUFE = ["erkannt", "uebernommen", "vorbereitet", "ergebnis", "geprueft", "abgeschlossen", "wirkung"];
+const AP_STUFE_NAME = { erkannt: "Aufgabe erkannt", uebernommen: "übernommen", vorbereitet: "vorbereitet", ergebnis: "Arbeitsergebnis erstellt", geprueft: "Ergebnis überprüft", abgeschlossen: "vollständig abgeschlossen", wirkung: "Wirkung nachgewiesen" };
+function paketStufe(x) {
+  if (!x || !x.paket) return x && x.measure ? "vorbereitet" : "erkannt";
+  if (x.measure && x.measure.outcome === "wirksam" && x.paket.q === "ergebnis") return "wirkung";
+  if (x.paket.stufe === "abgeschlossen") return "abgeschlossen";
+  return x.paket.q === "ergebnis" ? "geprueft" : "vorbereitet";
+}
+function paketStufen(T = S) {
+  const Z = Object.fromEntries(AP_STUFE.map((k) => [k, 0]));
+  let offen = 0;
+  try {
+    offen = arbeitspakete(T).filter((p) => p.status === "offen").length;
+  } catch (e) {
+    /* Zählung bleibt möglich */
+  }
+  const M = liveTasks(T).filter((y) => y.src === "massnahme" && y.paket);
+  Z.erkannt = offen + M.length;
+  for (const x of M) {
+    const i = AP_STUFE.indexOf(paketStufe(x));
+    for (let j = 1; j <= i; j++) Z[AP_STUFE[j]]++;
+  }
+  return Z;
+}
+
 /* Übernahme eines Pakets: Maßnahme mit Erfolgskontrolle (Arbeitsergebnis daran gespeichert), Entscheidungsvorlage.
    Gemeinsam für den Tipp des Gründers und die Kategorie-Freigabe „kat.pakete“ (ab 2.67). Ohne Rückgängig-Punkt: nichts. */
 async function apUebernehmenKern(p, durch, T = S) {
@@ -389,11 +446,17 @@ async function apUebernehmenKern(p, durch, T = S) {
     x = startMeasure(p.fid, p.mIdx || 0, T);
     if (x) {
       x.measure.checkAt = x.measure.checkAt > p.pruef.bis ? p.pruef.bis : x.measure.checkAt;
-      // ab 2.67: das fertige Arbeitsergebnis bleibt an der Maßnahme (nicht nur in der Ansicht)
-      if (p.ergebnis && p.ergebnis.text) (x.paket = { id: p.id, art: p.ergebnis.art, titel: p.ergebnis.titel, text: str(p.ergebnis.text, 4000), am: today(), durch }), touch(x);
+      // ab 2.67: das fertige Arbeitsergebnis bleibt an der Maßnahme (nicht nur in der Ansicht).
+      // ab 2.68: zusammen mit den passenden fertigen Arbeitsergebnissen (js/ergebnisse.js) und der Qualitätsprüfung
+      const E = apErgebnisVoll(p, T);
+      if (E) {
+        const q = apQualitaet(p, E);
+        x.paket = { id: p.id, art: E.art, titel: E.titel, text: E.text, am: today(), durch, q: q.stufe, neu: q.neu, konkret: q.konkret, fehlt: q.fehlt, stufe: q.stufe === "ergebnis" && !q.fehlt.length ? "abgeschlossen" : "vorbereitet" };
+        touch(x);
+      }
       teile.push("Maßnahme");
       if (x.measure.postId) teile.push("Instagram-Entwurf");
-      if (x.paket) teile.push(p.ergebnis.titel);
+      if (x.paket) teile.push(x.paket.titel);
     }
   }
   if (p.vorlage && typeof spDecAusVorlage === "function" && !(typeof spDecOffen === "function" && spDecOffen(p.vorlage.titel, T))) {
@@ -445,6 +508,21 @@ async function paketeAuto(T = S, opt = {}) {
       R.blockiert.push({ t: p.titel, d: "Kategorie-Freigabe während des Laufs widerrufen – nicht bearbeitet" });
       break;
     }
+    // ab 2.68: nur Pakete, aus denen ein eigenständiges Arbeitsergebnis entsteht. Gerüst oder bloße Wiederholung der
+    // Empfehlung: kein Verbrauch der Wochengrenze, sondern Warten mit den konkret fehlenden Angaben.
+    const E = apErgebnisVoll(p, T);
+    const q = E ? apQualitaet(p, E) : { stufe: p.fid ? "wiederholung" : "geruest", fehlt: [] };
+    if (q.stufe !== "ergebnis" && p.fid) {
+      const was = q.fehlt.length ? "es fehlen: " + q.fehlt.join(", ") : q.stufe === "wiederholung" ? "aus den vorhandenen Daten entstünde nur die bekannte Empfehlung" : "die entscheidenden Angaben fehlen";
+      R.wartet.push({ t: p.titel, d: "Paket „" + str(p.titel, 70) + "“: kein eigenständiges Arbeitsergebnis möglich (" + was + "). Optionen: A) Angaben ergänzen – danach bearbeitet die AI das Paket vollständig, B) selbst übernehmen unter „Arbeit“, C) zurückstellen. Empfehlung der AI: A." });
+      apSchritt("wartet: " + str(p.titel, 60) + " – " + AP_Q_NAME[q.stufe] + (q.fehlt.length ? " (fehlt: " + q.fehlt.join(", ") + ")" : ""));
+      continue;
+    }
+    if (!p.fid && p.vorlage && !(p.vorlage.optionen || []).length) {
+      R.wartet.push({ t: p.titel, d: "Entscheidung „" + str(p.titel, 70) + "“: Es gibt noch keine Optionen – die AI erfindet keine. Optionen: A) zwei bis drei Möglichkeiten nennen, dann bereitet die AI den Vergleich vor, B) selbst übernehmen, C) zurückstellen. Empfehlung der AI: A." });
+      apSchritt("wartet: " + str(p.titel, 60) + " – Entscheidung ohne Optionen (nur Gerüst)");
+      continue;
+    }
     // Grenze vorab prüfen: kein abgelehnter Versuch je Lauf im Protokoll, nichts wird überschritten
     const frei = grantAllows("kat.pakete");
     if (!frei.ok) {
@@ -469,11 +547,12 @@ async function paketeAuto(T = S, opt = {}) {
     // Ergebnis am Datenstand prüfen, nicht an der Behauptung
     const ok = [];
     if (r.x) ok.push(T.tasks.some((y) => y.id === r.x.id && !y.deleted && y.measure && y.measure.checkAt) ? "Maßnahme mit Erfolgskontrolle am " + fmt(r.x.measure.checkAt) : "Maßnahme fehlt");
-    if (r.x && r.x.paket) ok.push("Arbeitsergebnis „" + r.x.paket.titel + "“ gespeichert");
+    if (r.x && r.x.paket) ok.push("Arbeitsergebnis „" + r.x.paket.titel + "“ gespeichert (" + AP_Q_NAME[r.x.paket.q] + ", " + r.x.paket.konkret + " konkrete Angaben" + (r.x.paket.fehlt.length ? "; offen: " + r.x.paket.fehlt.join(", ") : "") + ")");
+    if (r.x && r.x.paket && r.x.paket.q !== "ergebnis") ok.push("Ergebnisqualität fehlt");
     if (r.d) ok.push((T.dec || []).some((y) => y.id === r.d.id) ? "Entscheidungsvorlage angelegt" : "Vorlage fehlt");
     const gut = !ok.some((z) => /fehlt$/.test(z));
     apSchritt((gut ? "fertig: " : "unvollständig: ") + str(p.titel, 50) + " – " + ok.join("; "));
-    R.fertig.push({ t: p.titel, d: ok.join("; ") + (r.d ? " – die Entscheidung triffst du." : "") + " Rückgängig über „Mehr › Daten › Rückgängig“.", gut, pruefAm: r.x ? r.x.measure.checkAt : null });
+    R.fertig.push({ t: p.titel, d: ok.join("; ") + (r.d ? " – die Entscheidung triffst du." : "") + " Rückgängig über „Mehr › Daten › Rückgängig“.", gut, pruefAm: r.x ? r.x.measure.checkAt : null, stufe: r.x ? paketStufe(r.x) : "vorbereitet" });
   }
   return R;
 }
