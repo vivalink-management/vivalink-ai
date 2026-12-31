@@ -1,7 +1,17 @@
 # Zentrale Entwicklungsübersicht: Vivalink Management AI
 
 **Fortsetzungsdokument für alle weiteren Entwicklungsaufträge.** Bei jedem Auftrag zuerst lesen und am Ende aktualisieren. Arbeitsweise (Tests, Gerätetests, Grenzen): **`CLAUDE.md`**.
-Stand: 31.12.2026 · **App 2.61.0 veröffentlicht** (`07c27bd`); **2.62.0–2.65.0 freigegeben unter Bedingungen** (Zusammenführung nacheinander nach dem Ende der Blindrunde am 04.01., Plan `docs/AUFTRAG-266.md` Abschnitt 1); **2.66.0 auf eigenem Zweig vorbereitet** (`claude/vivalink-ai-2-66`, wartet auf ausdrückliche Freigabe; KI-Worker 1.7.0 nicht bereitgestellt). Blindrunde 2.61: Tag 1 ausgewertet (`docs/BLINDTESTS-261.md`), Tag 2–5 am 01.–04.01. V1/V2 umgesetzt, Nachweis ab 04.01.; V3 unverändert; V4 nach Agent 1.22.0. Zielbewertung unverändert 71 / 77 / 34 % (`docs/ZIELBEWERTUNG.md`).
+Stand: 31.12.2026 · **App 2.61.0 veröffentlicht** (`07c27bd`); **2.62.0–2.66.0 freigegeben unter Bedingungen**. Zusammenführung nacheinander nach dem Ende der Blindrunde am 04.01.; Ablauf ohne erneute 60-Minuten-Prüfungen: `docs/AUFTRAG-267.md` Abschnitt 2. **KI-Worker 1.7.0 freigegeben** nach der Blindrunde. **2.67.0 auf eigenem Zweig vorbereitet** (`claude/vivalink-ai-2-67`, wartet auf ausdrückliche Freigabe). Blindrunde 2.61: Tag 1 ausgewertet, Tag 2–5 am 01.–04.01. Die Auswertung kommt auf den 2.67-Zweig, nicht auf #98. V1/V2 umgesetzt, Nachweis ab 04.01.; V3 unverändert; V4 nach Agent 1.22.0 und Recherche-Probe. Zielbewertung unverändert 71 / 77 / 34 % (`docs/ZIELBEWERTUNG.md`).
+- 🛠️ **2.67.0 vorbereitet (31.12.2026, Zweig `claude/vivalink-ai-2-67`, Entwurfs-PR, nicht zusammengeführt; `npm run test:local` 2599 bestanden + 3 Listen-Erwartungen ergänzt, danach grün) – Einzelheiten `docs/AUFTRAG-267.md`**
+  - **Arbeitspakete ohne Außenwirkung** (Freigabe 31.12.) als Kategorie-Freigabe:
+    - aus, bis der Gründer sie einschaltet; höchstens 2 je Woche, 30 Tage;
+    - vollständige Bearbeitung mit gespeichertem Ergebnis, Prüfung und Protokoll je Schritt;
+    - Außenwirkung, Finanzen, offene Recherche und unwirksame Maßnahmen warten mit vorbereiteter Entscheidung.
+  - **Modellvergleich in Stufen** (3–8 statt 9 Aufrufe), zugleich Funktionsprüfung des KI-Workers 1.7.0 (`scripts/ki-vergleich.mjs`).
+  - **Veröffentlichung:** `main-schutz` verlangt kein Nachziehen. Die PR-Köpfe #98–#101 sind grün und bleiben bis zum 04.01. unverändert.
+  - **Offen (Gründer):**
+    - Freigabe 2.67.0;
+    - nach der Veröffentlichung: Internetrecherche und „Arbeitspakete ohne Außenwirkung“ einschalten.
 - 🛠️ **2.66.0 vorbereitet (31.12.2026, Zweig `claude/vivalink-ai-2-66`, Entwurfs-PR, nicht zusammengeführt; `npm run test:local` 2579 bestanden, 0 fehlgeschlagen) – Einzelheiten `docs/AUFTRAG-266.md`**
   - **Antwortformate:** Eindeutige Diffs, −/+-Zeilen, Codezäune, Zierrat und Einrückung werden deterministisch gelesen; danach laufen dieselben Prüfungen. Behebt die Ablehnung von fehler-13 (offline belegt).
   - **Leere Antworten:** keine identische Wiederholung; Bedingungswechsel mit kürzerem Kontext und geringem Denkaufwand; Abbruch nach zweimal leer. KI-Worker 1.7.0 ist vorbereitet; die Wirkung zeigt erst die Probe `umfang-1` nach der Blindrunde.

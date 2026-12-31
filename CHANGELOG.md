@@ -1,5 +1,13 @@
 # Änderungsprotokoll
 
+## App 2.67.0 (Entwicklungszweig, nicht veröffentlicht) – Arbeitspakete ohne Außenwirkung selbst bearbeiten, Modellvergleich in Stufen
+
+- Kategorie-Freigabe „Arbeitspakete ohne Außenwirkung übernehmen“ (`kat.pakete`, Freigabe des Gründers 31.12.2026): standardmäßig aus, nur durch den Gründer einschaltbar, höchstens 2 Pakete je Woche, höchstens 30 Tage, jederzeit widerrufbar. Die festen Grenzen gelten auch für eine per Synchronisierung veränderte Berechtigung.
+- Bearbeitung vollständig (`paketeAuto`, `js/arbeit.js`): Rückgängig-Punkt, Maßnahme mit Frist und Erfolgskontrolle, Arbeitsergebnis (Analyse, Plan oder Briefing) dauerhaft an der Maßnahme (`task.paket`), Entscheidungsvorlage. Danach Prüfung am Datenstand. Protokoll je Schritt: übernommen, bearbeitet, fertig, wartet.
+- Nie selbst: Außenwirkung, Finanzbezug (Ausgaben, Beiträge, Preise, Buchungen), offene Recherche, bereits unwirksame Maßnahme. Diese Pakete warten im Management-Lauf mit vorbereiteter Entscheidung (Grund, Optionen, Empfehlung). Not-Aus und Widerruf stoppen sofort. Die Wochengrenze wird vorab geprüft, ohne abgelehnten Versuch im Protokoll.
+- `scripts/ki-vergleich.mjs`: Modellvergleich in Stufen mit Abbruchregeln (3–8 statt fest 9 Aufrufe), zugleich Funktionsprüfung des KI-Workers 1.7.0 (Denkaufwand angenommen, nicht unterstützt oder Fehler) – `docs/KI-MODELLWAHL.md` §7.
+- Tests: `tests/pakete-auto-267.spec.mjs` (Desktop, iPhone, iPad), `tests/ki-vergleich-267.spec.mjs`; Liste der Kategorien in zwei bestehenden Tests um die neue Kategorie ergänzt. Bericht: `docs/AUFTRAG-267.md`.
+
 ## App 2.66.0 / KI-Worker 1.7.0 (Entwicklungszweig, nicht veröffentlicht) – Antwortformate normalisiert, leere Antworten ohne identische Wiederholung, Ursachen je Fehlversuch, eigene Ortsrecherche im Arbeitspaket
 
 - `scripts/ki-antwort.mjs`: eindeutige Änderungsformate werden deterministisch gelesen – Unified Diff (auch im ```diff-Zaun), −/+-Zeilen ohne Trennzeile, −/+-Präfixe mit Trennzeile, einzelner Codezaun im Block, Markdown-Zierrat und Doppelpunkt an Markierungen, verschobene Einrückung. Danach laufen dieselben Herkunfts-, Eindeutigkeits-, Sperr- und Testprüfungen. Abgelehnt bleiben unter anderem: unmarkierte Zeilen zwischen Änderungen, nur ergänzte Zeilen, Umbenennen, Löschen, gesperrte Pfade und abgeschnittene Blöcke. Tests `ki-format-266` (26, inkl. Manipulationen).
