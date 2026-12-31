@@ -9,7 +9,8 @@ const p0 = { titel: "Meetup in 10 Tagen: Anmeldezahl unbekannt", empfehlung: { t
 test("Qualitätsregel: Wiederholung der Empfehlung, Gerüst mit Platzhaltern und eigenständiges Ergebnis werden unterschieden", async ({ page }) => {
   await open(page);
   const r = await page.evaluate((p) => {
-    const q = (text, fehlt = []) => apQualitaet(p, { text, fehlt });
+    // fester Prüftag (ab 2.69): die Fachprüfung bewertet Termine gegen den Tag – die Daten unten liegen im Januar 2027
+    const q = (text, fehlt = []) => apQualitaet(p, { text, fehlt }, S, "2026-12-31");
     return {
       wiederholung: q("Plan: " + p.titel + "\n1. Anmeldestand eintragen – bis 7.1.2027\nPrüfung: Wirkungsprüfung am 11.1.2027"),
       // viele Zeilen, aber nur Platzhalter: die Zeilenzahl allein darf nie zu „ergebnis“ führen

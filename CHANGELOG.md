@@ -1,5 +1,12 @@
 # Änderungsprotokoll
 
+## App 2.69.0 (Entwicklungszweig, nicht veröffentlicht) – fehlende Einträge bei neuen Funktionen, fachliche Prüfung der Arbeitsergebnisse
+
+- `scripts/ki-vorlage.mjs`: Prüfung fehlender Einträge. Fügt ein KI-Vorschlag einer vorhandenen Tabelle (Befundart, Kategorie, Ergebnisart …) einen neuen Schlüssel hinzu, werden alle vollständigen Geschwisterlisten in App, Agent und Tests ermittelt, denen er fehlt (≥ 80 % der Familie). Programmstellen → Vorschlag ohne Testlauf zurück an die KI (Kategorie `eintrag_fehlt`, eingehängt in `ki-reparatur.mjs` nach den Folgeänderungen); Testlisten → Hinweis. Kein Modellaufruf. Auslassprobe am eigenen Code: Genauigkeit 93,6 %.
+- Arbeitspakete: fachliche Prüfung `apFachpruefung` (Meetup-Karte, Widerspruchsfreiheit, Aktualität, bestätigte Ziele, Belege, gekennzeichnete Annahmen, Umsetzbarkeit, Erfolgskennzahl). Widerspruch oder veralteter Schritt → kein eigenständiges Ergebnis; Befunde am gespeicherten Paket (`task.paket.fach`).
+- Bewertung Methode A fortgeschrieben (vorher = 2.68): 83,1 / 79,4 / 67,6 %, +0 / +0 / +0 Prozentpunkte (keine Stufenänderung).
+- Tests: `tests/ki-vorlage-269.spec.mjs`, `tests/fachpruefung-269.spec.mjs` (Desktop, iPhone, iPad); `tests/pakete-qualitaet-268.spec.mjs` prüft an festem Tag. Bericht: `docs/AUFTRAG-269.md`.
+
 ## App 2.68.0 / Agent 1.23.0 (Entwicklungszweig, nicht veröffentlicht) – messbarer Fortschritt, Pakete nur mit echtem Arbeitsergebnis, Planungslücke bei geschlossener App
 
 - Technischer Entwicklungsstand (Methode A): `scripts/zielbewertung-technik.mjs` mit fester Fähigkeitsliste je Ziel, sechs Stufen und festen Nutzengewichten. Nur Stufenwechsel zählen; Methode B (Echtbetrieb) bleibt unverändert. Doku: `docs/ZIELBEWERTUNG.md`.

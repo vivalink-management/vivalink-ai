@@ -98,7 +98,7 @@ export function laeufeAuswerten(berichte, E = { regeln: [], modellVerfahren: [] 
    steuerung  = vom Werkzeug bewusst nicht gesendet (Schutz vor identischer Wiederholung) – kein Fehler, nicht gezählt
    nachpruefen(text) → true, wenn das heutige Werkzeug die Antwort liest (optional; nur mit gespeichertem Auszug). */
 const MODELL_KAT = new Set(["denkbudget", "antwortformat", "sicherheit", "kontext"]);
-const FACH_KAT = new Set(["fachlich", "test_falscher_grund", "test_erkennt_fehler_nicht", "test_mit_korrektur", "test_fehlerhaft", "bestehende_funktion", "folgeaenderung_fehlt", "diagnose_ohne_beleg", "wiederholung", "syntax", "import", "pfad", "dateiname", "testdatei"]);
+const FACH_KAT = new Set(["fachlich", "test_falscher_grund", "test_erkennt_fehler_nicht", "test_mit_korrektur", "test_fehlerhaft", "bestehende_funktion", "eintrag_fehlt", "folgeaenderung_fehlt", "diagnose_ohne_beleg", "wiederholung", "syntax", "import", "pfad", "dateiname", "testdatei"]);
 export function ursacheArt(v, { nachpruefen = null, auszug = null } = {}) {
   if (!v || v.ok) return null;
   if (v.kategorie === "wiederholung_anfrage") return "steuerung";

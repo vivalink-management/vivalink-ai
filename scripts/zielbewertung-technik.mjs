@@ -19,7 +19,8 @@ export const STUFEN = Object.freeze(["noch nicht entwickelt", "teilweise entwick
 export const STUFENWERT = Object.freeze([0, 0.2, 0.4, 0.6, 0.8, 1]);
 export const ZIELE = Object.freeze({ 1: "Nützlicher Management-Assistent", 2: "Weitgehend autonome Management-KI", 3: "Nahezu vollständig autonomes KI-Management" });
 
-/* [id, ziel, Fähigkeit, Nutzen, Stufe vor 2.68 (Stand 2.67 entwickelt), Stufe mit 2.68, Begründung der Stufe mit 2.68] */
+/* [id, ziel, Fähigkeit, Nutzen, Stufe vorher, Stufe jetzt, Begründung der Stufe jetzt]
+   Fortschreibung je Entwicklungsabschluss: „vorher“ = Stufe des letzten Abschlusses. 2.68: vorher = 2.67. Ab 2.69: vorher = 2.68. */
 const F = (id, ziel, name, nutzen, vorher, nachher, grund) => Object.freeze({ id, ziel, name, nutzen, vorher, nachher, grund });
 export const FAEHIGKEITEN = Object.freeze([
   // Ziel 1
@@ -45,7 +46,7 @@ export const FAEHIGKEITEN = Object.freeze([
   F("z2-loesung", 2, "Lösungen und Entscheidungen vorbereiten", 3, 4, 4, "veröffentlicht"),
   F("z2-code", 2, "Codekorrekturen als Entwurf vorbereiten", 2, 4, 4, "veröffentlicht; Erfolg in Übungen wechselhaft"),
   F("z2-ausfuehren", 2, "Erlaubte interne Maßnahmen selbst ausführen (Fristen, Wissen, Widersprüche, Entwürfe)", 3, 4, 4, "veröffentlicht"),
-  F("z2-pakete", 2, "Arbeitspakete mit eigenständigem, geprüftem Ergebnis selbst bearbeiten", 3, 1, 3, "2.67: Bearbeitung ohne Qualitätsprüfung des Ergebnisses (teilweise); 2.68: Qualitätsprüfung, vorhandene Ergebnisse, Stufen – getestet, nicht veröffentlicht"),
+  F("z2-pakete", 2, "Arbeitspakete mit eigenständigem, geprüftem Ergebnis selbst bearbeiten", 3, 3, 3, "2.68: Qualitätsprüfung, vorhandene Ergebnisse, Stufen – getestet, nicht veröffentlicht; 2.69: fachliche Prüfung als Erweiterung"),
   F("z2-lernen", 2, "Ergebnis prüfen und daraus lernen", 3, 4, 4, "veröffentlicht; Wirkung nicht belegt"),
   F("z2-offline-technik", 2, "Technische Arbeit bei ausgeschalteten Geräten", 3, 5, 5, "Agent live"),
   F("z2-offline-geschaeft", 2, "Geschäftsarbeit bei geschlossener App (Fristen, Risiken, Vorbericht, Planung)", 3, 4, 4, "Kern veröffentlicht; Planungslücke (Agent 1.23.0) ist Erweiterung"),
@@ -59,8 +60,8 @@ export const FAEHIGKEITEN = Object.freeze([
   F("z3-05", 3, "Fehlererkennung in Prüfläufen", 2, 4, 4, "veröffentlicht mit 2.61"),
   F("z3-06", 3, "Fehler einordnen", 2, 4, 4, "veröffentlicht mit 2.61"),
   F("z3-07", 3, "Codefehler beheben (klein, eine Datei)", 3, 4, 4, "Korrekturablauf veröffentlicht; kein echter Fehler behoben"),
-  F("z3-08", 3, "Codefehler über mehrere Dateien", 3, 3, 3, "Folgeänderungen 2.64/2.65 getestet, nicht veröffentlicht"),
-  F("z3-09", 3, "Neue Funktionen entwickeln", 3, 1, 1, "nur kleine Verbesserungen; Zerlegung vorhanden, größere Funktion nie gelungen"),
+  F("z3-08", 3, "Codefehler über mehrere Dateien", 3, 3, 3, "Folgeänderungen 2.64/2.65 und fehlende Einträge in Geschwisterlisten (2.69) getestet, nicht veröffentlicht"),
+  F("z3-09", 3, "Neue Funktionen entwickeln", 3, 1, 1, "nur kleine Verbesserungen; Zerlegung und Prüfung fehlender Einträge (2.69) vorhanden, größere Funktion nie gelungen – Kern weiter teilweise"),
   F("z3-10", 3, "Tests schreiben", 3, 4, 4, "Gegentest erzwungen, veröffentlicht; nur in Übungen"),
   F("z3-11", 3, "Instagram-Entwürfe", 2, 3, 3, "2.62 getestet"),
   F("z3-12", 3, "Instagram-Wochenanalyse", 2, 3, 3, "Agent 1.22.0 getestet"),

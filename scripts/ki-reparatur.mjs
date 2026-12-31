@@ -38,7 +38,8 @@ import { befundeZuAblehnung, testBezeichnerPruefen } from "./ki-verankerung.mjs"
 import { testUmfangPruefen, testFehlerDeuten } from "./ki-testumfang.mjs";
 import { createHash } from "node:crypto";
 import { diagnoseBuch, diagnoseEintragen, diagnoseErgebnis, abweichungPruefen } from "./ki-diagnosebuch.mjs";
-import { folgeaenderungen } from "./ki-folgen.mjs";
+import { folgeaenderungen, staende } from "./ki-folgen.mjs";
+import { eintraegeFehlen, dateienLesen } from "./ki-vorlage.mjs";
 import { komponentenKarte, eindeutigeAnalyse, analysieren, kiAnfrage, kiAnalyseAnfrage, kiAnalyseLesen, kiAntwortLesen, kiGezieltAnfrage, kiGezieltLesen, nachfordern, ausschnitteMitNachforderung, dateiUebersicht, risikoBewerten, schwaerzen } from "./ki-analyse.mjs";
 import { diagnose, diagnoseText, neueTestTitel, protokollSicher, VERFAHREN } from "./ki-antwort.mjs";
 import { anwendenIn, vorschlagEinspielen, sh, abnahmeGueltig, vorschlagLesen } from "./ki-korrektur.mjs";
@@ -512,6 +513,18 @@ export async function vorschlagen({ root, stoerung = null, zustand = null, test,
       continue;
     }
     if (fa.hinweise.length) Z.befunde = [...(Z.befunde || []), ...fa.hinweise].slice(-6);
+    // ab 2.69: neuer Eintrag einer vorhandenen Familie (Befundart, Kategorie, Ergebnisart …), der in vollständigen
+    // Geschwisterlisten fehlt – wie die Folgeänderungen ohne Testlauf zurück an die KI; Stellen kommen in den Kontext
+    const ef = eintragPruefung(root, ant.diff);
+    if (ef.stellen.length) Z.folgeStellen = [...(Z.folgeStellen || []), ...ef.stellen.map((x) => ({ datei: x.datei, zeile: x.zeile, name: x.name }))].slice(0, 10);
+    if (!ef.ok) {
+      Z.programmAenderung = programmTeil(ant.diff);
+      const t = ef.block.join("; ").slice(0, 400);
+      Z.versuche.push({ nr, ok: false, klasse: "folgen", kategorie: "eintrag_fehlt", ursache: ant.ursache, wahrscheinlichkeit: ant.wahrscheinlichkeit, schritte: [...e.schritte, ["Neue Einträge an allen vergleichbaren Stellen", false, t]], tests: [], risiko: null, grund: "Einträge: " + t });
+      Z.vorher = { klasse: "folgen", kategorie: "eintrag_fehlt", hinweis: "Dein neuer Eintrag fehlt an Stellen, an denen alle vergleichbaren Einträge geführt werden (die Stellen stehen unten im Kontext). Ergänze ihn dort im selben Vorschlag oder begründe, warum er dort nicht hingehört.", grund: t, ausgabe: "" };
+      continue;
+    }
+    if (ef.hinweise.length) Z.befunde = [...(Z.befunde || []), ...ef.hinweise].slice(-6);
     const bz = bezugPruefen(root, ant.diff);
     const tests = [...new Set([...ant.tests, ...a.tests])].filter((t) => /^tests\/[\w.-]+\.spec\.mjs$/.test(t)).slice(0, 5);
     Z.bezug = bz;
@@ -520,6 +533,19 @@ export async function vorschlagen({ root, stoerung = null, zustand = null, test,
   }
   Z.ende = Z.unsicher ? "unsicher" : "fehlgeschlagen";
   return Z;
+}
+
+/* ab 2.69: Einträge-Prüfung auf dem im Speicher angewandten Vorschlag (Programmdateien) gegen die Tests des Repositorys.
+   Lässt sich der Vorschlag nicht anwenden, entscheidet die bestehende Prüfung (keine Aussage). */
+export function eintragPruefung(root, diff) {
+  try {
+    const { vor, nach, unklar } = staende(root, diff);
+    if (unklar.length) return { ok: true, block: [], hinweise: [], stellen: [] };
+    const rest = Object.fromEntries(Object.entries(dateienLesen(root)).filter(([f]) => f.startsWith("tests/")));
+    return eintraegeFehlen(vor, nach, rest);
+  } catch {
+    return { ok: true, block: [], hinweise: [], stellen: [] };
+  }
 }
 
 /* ab 2.64: Ausschnitte um Aufrufstellen (nur Programmdateien der Karte, geschwärzt, begrenzt) */

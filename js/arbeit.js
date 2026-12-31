@@ -397,15 +397,70 @@ function apErgebnisVoll(p, T = S, t = today()) {
    Platzhalter zählen gegen das Ergebnis. */
 const AP_PLATZ = /…|\[[^\]]*fehlt\]|\bfehl(t|en)\b|trägst du ein|unbekannt|noch offen/i;
 const apNorm = (x) => String(x || "").toLowerCase().replace(/^[\s\d.)\-–•[\]x]+/, "").replace(/\s+/g, " ").trim();
-function apQualitaet(p, E) {
+/* Fachliche Prüfung (Auftrag 2.69 §6): nicht nur zählen, was neu ist, sondern prüfen gegen vorhandene Unternehmensangaben,
+   bestätigte Ziele, Belege, Aktualität, Umsetzbarkeit und Erfolgskennzahl. Feste Regeln, kein KI-Aufruf. „hart“ = Widerspruch
+   oder veralteter Schritt – dann ist das Ergebnis nicht eigenständig nutzbar. Nicht prüfbare Punkte heißen „unbekannt“,
+   nie „erfüllt“. */
+const AP_ANNAHME = /\b(voraussichtlich|geschätzt|vermutlich|wahrscheinlich|ungefähr|rund|ca\.|etwa|dürfte|sollte(n)? reichen)\b/i;
+const AP_ANNAHME_MARKE = /\b(annahme|nicht geprüft|ungeprüft|schätzung)\b/i;
+const AP_BELEG = /\b(quelle|laut|recherche|kennzahl|verwaltung|kunden-app|markenprofil|gedächtnis|eurostat|wikidata|ezb|openstreetmap|erfasst|stand)\b/i;
+const AP_MESSBAR = /\b(anmeldung(en)?|teilnehm\w*|follower|reichweite|umsatz|kosten|registrierung(en)?|aufrufe|quote|erfolgskontrolle|prüfkriterium|ziel:)\b|\d+\s*%/i;
+const AP_ERLEDIGT = /\b(überfällig|vorbei|nachholen|erledigt|war am|stattgefunden|rückblick|bisher|seit)\b/i;
+const AP_MEETUP_AM = /\b(?:meetup|meet-up|treffen|stammtisch)\b[^.\n\d]{0,18}?(\d{1,2}\.\d{1,2}\.(?:\d{2,4})?)/gi;
+function apFachpruefung(p, E, T = S, t = today()) {
+  const text = String((E && E.text) || "");
+  const Z = text.split("\n").filter((l) => l.trim().length > 8);
+  const P = [];
+  const punkt = (k, stand, d) => P.push({ k, stand, d });
+  // 1. vorhandene Unternehmensangaben: Meetup-Datum im Ergebnis gegen die Meetup-Karte; 2. Widerspruchsfreiheit im Text
+  const karte = T.meetup && T.meetup.date && T.meetup.date >= t ? T.meetup.date : null;
+  const genannt = [];
+  for (const m of text.matchAll(AP_MEETUP_AM)) for (const d of mtDaten(m[1], t)) if (d >= t && !genannt.includes(d)) genannt.push(d);
+  if (karte && genannt.some((d) => d !== karte)) punkt("unternehmen", "widerspruch", "Meetup " + genannt.filter((d) => d !== karte).map(fmt).join(", ") + " ≠ Meetup-Karte " + fmt(karte));
+  else if (!karte && genannt.length > 1) punkt("unternehmen", "widerspruch", "mehrere künftige Meetup-Daten im Ergebnis: " + genannt.map(fmt).join(", "));
+  else punkt("unternehmen", genannt.length || karte ? "ok" : "unbekannt", genannt.length ? "Meetup-Datum stimmt mit der Meetup-Karte überein" : "keine prüfbare Unternehmensangabe im Ergebnis");
+  // 3. Aktualität: Schritte mit Termin in der Vergangenheit, die nicht als überfällig/erledigt gekennzeichnet sind
+  // (Zeilen mit Platzhalter zählen schon als Lücke; ein Termin, der an anderer Stelle als überfällig benannt ist, ist gekennzeichnet)
+  const benannt = new Set(Z.filter((l) => AP_ERLEDIGT.test(l)).flatMap((l) => mtDaten(l, t)));
+  const alt = Z.filter((l) => /\b(bis|am|termin|frist|spätestens)\b/i.test(l) && !AP_ERLEDIGT.test(l) && !AP_PLATZ.test(l) && mtDaten(l, t).some((d) => d < t && !benannt.has(d)) && !mtDaten(l, t).some((d) => d >= t));
+  punkt("aktualitaet", alt.length ? "veraltet" : "ok", alt.length ? "vergangener Termin: „" + str(alt[0].trim(), 40) + "“" + (alt.length > 1 ? " (+" + (alt.length - 1) + ")" : "") : "keine veralteten Termine");
+  // 4. bestätigte Ziele (Markenprofil): Bezug über gemeinsame Wortstämme
+  const ziele = ((T.brand && T.brand.goals) || []).filter(Boolean);
+  const stamm = (w) => w.toLowerCase().slice(0, 6);
+  const W = new Set((text + " " + (p.titel || "")).split(/[^a-zäöüß]+/i).filter((w) => w.length >= 5).map(stamm));
+  const zielTreffer = ziele.filter((g) => String(g).split(/[^a-zäöüß]+/i).filter((w) => w.length >= 5).some((w) => W.has(stamm(w))));
+  punkt("ziel", !ziele.length ? "unbekannt" : zielTreffer.length ? "ok" : "fehlt", !ziele.length ? "keine bestätigten Ziele im Markenprofil" : zielTreffer.length ? "Bezug zu „" + str(zielTreffer[0], 50) + "“" : "kein erkennbarer Bezug zu einem bestätigten Ziel");
+  // 5. Belege
+  const belegt = Z.filter((l) => AP_BELEG.test(l)).length;
+  punkt("belege", belegt ? "ok" : "fehlt", belegt ? pl(belegt, "Angabe", "Angaben") + " mit Herkunft" : "keine Angabe mit Herkunft (Kennzahl, Verwaltung, Recherche, Gedächtnis)");
+  // 6. Annahmen ausdrücklich gekennzeichnet
+  const offen = Z.filter((l) => AP_ANNAHME.test(l) && !AP_ANNAHME_MARKE.test(l));
+  punkt("annahmen", offen.length ? "unmarkiert" : "ok", offen.length ? pl(offen.length, "Annahme", "Annahmen") + " ohne Kennzeichnung („" + str(offen[0].trim(), 60) + "“)" : "keine ungekennzeichneten Annahmen");
+  // 7. Umsetzbarkeit: mindestens ein künftiger Termin oder ein heutiger nächster Schritt
+  const umsetzbar = Z.some((l) => mtDaten(l, t).some((d) => d >= t) || /\b(heute|nächster schritt|als nächstes)\b/i.test(l));
+  punkt("umsetzbar", umsetzbar ? "ok" : "fehlt", umsetzbar ? "konkreter nächster Schritt mit Termin" : "kein künftiger Termin und kein nächster Schritt");
+  // 8. Erfolgskennzahl
+  const messbar = !!(p.pruef && p.pruef.text) || AP_MESSBAR.test(text);
+  punkt("kennzahl", messbar ? "ok" : "fehlt", messbar ? "Erfolg messbar" : "keine Erfolgskennzahl");
+  const hart = P.filter((x) => x.stand === "widerspruch" || x.stand === "veraltet");
+  const schwach = P.filter((x) => x.stand === "fehlt" || x.stand === "unmarkiert");
+  return { punkte: P, hart: hart.length, schwach: schwach.length, gruende: [...hart, ...schwach].map((x) => x.d) };
+}
+function apQualitaet(p, E, T = S, t = today()) {
   const alt = [p.titel, p.empfehlung && p.empfehlung.t, ...(p.optionen || []).map((o) => o.t), p.pruef && p.pruef.text, p.pruef && p.pruef.vorab && p.pruef.vorab.text].filter(Boolean).map(apNorm).filter((a) => a.length > 5);
   const Z = String((E && E.text) || "").split("\n").map(apNorm).filter((l) => l.length > 8);
   const neu = Z.filter((l) => !alt.some((a) => l.includes(a) || a.includes(l)));
   const platz = neu.filter((l) => AP_PLATZ.test(l));
   const konkret = neu.filter((l) => /\d/.test(l) && !AP_PLATZ.test(l));
   const fehlt = ((E && E.fehlt) || []).slice(0, 5).map((f) => str(f, 60));
-  const stufe = konkret.length >= 4 && neu.length >= 6 && platz.length < konkret.length ? "ergebnis" : neu.length - platz.length >= 2 ? "geruest" : "wiederholung";
-  return { stufe, neu: neu.length, konkret: konkret.length, platz: platz.length, fehlt };
+  let stufe = konkret.length >= 4 && neu.length >= 6 && platz.length < konkret.length ? "ergebnis" : neu.length - platz.length >= 2 ? "geruest" : "wiederholung";
+  // ab 2.69: Widerspruch zu Unternehmensangaben oder veraltete Schritte → kein eigenständig nutzbares Ergebnis
+  const fach = apFachpruefung(p, E, T, t);
+  if (stufe === "ergebnis" && fach.hart) {
+    stufe = "geruest";
+    for (const x of fach.punkte.filter((y) => y.stand === "widerspruch" || y.stand === "veraltet")) if (fehlt.length < 5) fehlt.push(str(x.d, 60));
+  }
+  return { stufe, neu: neu.length, konkret: konkret.length, platz: platz.length, fehlt, fach };
 }
 const AP_Q_NAME = { ergebnis: "eigenständiges Arbeitsergebnis", geruest: "nur Gerüst – Wesentliches fehlt", wiederholung: "nur die vorhandene Empfehlung" };
 /* Stufen eines Pakets (Auftrag 2.68 §5): erkannt → übernommen → vorbereitet → Ergebnis erstellt → überprüft → abgeschlossen →
@@ -450,8 +505,8 @@ async function apUebernehmenKern(p, durch, T = S) {
       // ab 2.68: zusammen mit den passenden fertigen Arbeitsergebnissen (js/ergebnisse.js) und der Qualitätsprüfung
       const E = apErgebnisVoll(p, T);
       if (E) {
-        const q = apQualitaet(p, E);
-        x.paket = { id: p.id, art: E.art, titel: E.titel, text: E.text, am: today(), durch, q: q.stufe, neu: q.neu, konkret: q.konkret, fehlt: q.fehlt, stufe: q.stufe === "ergebnis" && !q.fehlt.length ? "abgeschlossen" : "vorbereitet" };
+        const q = apQualitaet(p, E, T);
+        x.paket = { id: p.id, art: E.art, titel: E.titel, text: E.text, am: today(), durch, q: q.stufe, neu: q.neu, konkret: q.konkret, fehlt: q.fehlt, fach: q.fach.punkte.filter((y) => y.stand !== "ok").map((y) => y.k + ": " + y.d).slice(0, 6), stufe: q.stufe === "ergebnis" && !q.fehlt.length ? "abgeschlossen" : "vorbereitet" };
         touch(x);
       }
       teile.push("Maßnahme");
@@ -511,7 +566,7 @@ async function paketeAuto(T = S, opt = {}) {
     // ab 2.68: nur Pakete, aus denen ein eigenständiges Arbeitsergebnis entsteht. Gerüst oder bloße Wiederholung der
     // Empfehlung: kein Verbrauch der Wochengrenze, sondern Warten mit den konkret fehlenden Angaben.
     const E = apErgebnisVoll(p, T);
-    const q = E ? apQualitaet(p, E) : { stufe: p.fid ? "wiederholung" : "geruest", fehlt: [] };
+    const q = E ? apQualitaet(p, E, T) : { stufe: p.fid ? "wiederholung" : "geruest", fehlt: [] };
     if (q.stufe !== "ergebnis" && p.fid) {
       const was = q.fehlt.length ? "es fehlen: " + q.fehlt.join(", ") : q.stufe === "wiederholung" ? "aus den vorhandenen Daten entstünde nur die bekannte Empfehlung" : "die entscheidenden Angaben fehlen";
       R.wartet.push({ t: p.titel, d: "Paket „" + str(p.titel, 70) + "“: kein eigenständiges Arbeitsergebnis möglich (" + was + "). Optionen: A) Angaben ergänzen – danach bearbeitet die AI das Paket vollständig, B) selbst übernehmen unter „Arbeit“, C) zurückstellen. Empfehlung der AI: A." });
@@ -547,7 +602,7 @@ async function paketeAuto(T = S, opt = {}) {
     // Ergebnis am Datenstand prüfen, nicht an der Behauptung
     const ok = [];
     if (r.x) ok.push(T.tasks.some((y) => y.id === r.x.id && !y.deleted && y.measure && y.measure.checkAt) ? "Maßnahme mit Erfolgskontrolle am " + fmt(r.x.measure.checkAt) : "Maßnahme fehlt");
-    if (r.x && r.x.paket) ok.push("Arbeitsergebnis „" + r.x.paket.titel + "“ gespeichert (" + AP_Q_NAME[r.x.paket.q] + ", " + r.x.paket.konkret + " konkrete Angaben" + (r.x.paket.fehlt.length ? "; offen: " + r.x.paket.fehlt.join(", ") : "") + ")");
+    if (r.x && r.x.paket) ok.push("Arbeitsergebnis „" + r.x.paket.titel + "“ gespeichert (" + AP_Q_NAME[r.x.paket.q] + ", " + r.x.paket.konkret + " konkrete Angaben" + (r.x.paket.fehlt.length ? "; offen: " + r.x.paket.fehlt.join(", ") : "") + ")" + ((r.x.paket.fach || []).length ? " – Fachprüfung: " + r.x.paket.fach.slice(0, 3).join("; ") : ""));
     if (r.x && r.x.paket && r.x.paket.q !== "ergebnis") ok.push("Ergebnisqualität fehlt");
     if (r.d) ok.push((T.dec || []).some((y) => y.id === r.d.id) ? "Entscheidungsvorlage angelegt" : "Vorlage fehlt");
     const gut = !ok.some((z) => /fehlt$/.test(z));

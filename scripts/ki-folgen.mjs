@@ -340,7 +340,7 @@ export function aufrufeIn(text, name, { ns = null } = {}) {
 }
 
 /* Stand vor und nach dem Vorschlag für alle Programmdateien (nur js/ und server/) */
-function staende(cwd, diffText) {
+export function staende(cwd, diffText) {
   const vor = new Map(),
     nach = new Map(),
     unklar = [];

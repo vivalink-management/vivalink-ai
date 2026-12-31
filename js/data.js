@@ -131,6 +131,8 @@ function cleanTask(r) {
           konkret: Math.max(0, Math.min(999, Math.round(Number(r.paket.konkret) || 0))),
           fehlt: Array.isArray(r.paket.fehlt) ? r.paket.fehlt.slice(0, 5).map((f) => str(f, 60)) : [],
           stufe: r.paket.stufe === "abgeschlossen" ? "abgeschlossen" : "vorbereitet",
+          // ab 2.69: Befunde der fachlichen Prüfung (nur Text, gekürzt)
+          ...(Array.isArray(r.paket.fach) ? { fach: r.paket.fach.slice(0, 6).map((f) => str(f, 140)) } : {}),
         })
       : delete o.paket;
   o.deleted = !!r.deleted;

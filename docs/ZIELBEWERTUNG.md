@@ -109,6 +109,21 @@ Rechnung: (3·1 + 7·0,4 + 8·0,2 + 4·0) / 22 = 7,4 / 22.
 - **Warum A deutlich über B liegt:** Viel ist veröffentlicht und funktionsfähig (Stufe 4), aber im Betrieb nicht belegt. Die Lücke zwischen A und B ist die wichtigste Kennzahl für den nächsten Schritt: veröffentlichen, einschalten, belegen.
 - **Noch fehlend oder nur teilweise (Stufe ≤ 1):** neue Funktionen entwickeln, Entwicklungsplanung, Veröffentlichen/Bereitstellen (bewusst beim Gründer).
 
+### Bewertung 31.12.2026 (2.69.0 entwickelt; veröffentlicht ist 2.61.0)
+„Vorher“ = Stand mit 2.68 (entwickelt), dieselbe Methode, unveränderte Liste, Stufen und Gewichte.
+
+| Ziel | technisch vorher | technisch jetzt | Veränderung (Prozentpunkte) | Echtbetrieb (Methode B) |
+|---|---|---|---|---|
+| 1. Nützlicher Management-Assistent | 83,1 % | 83,1 % | +0 | 71 % |
+| 2. Weitgehend autonome Management-KI | 79,4 % | 79,4 % | +0 | 77 % |
+| 3. Nahezu vollständig autonomes KI-Management | 67,6 % | 67,6 % | +0 | 34 % |
+
+- **Keine Stufenänderung.** 2.69 erweitert drei Fähigkeiten, deren Kern schon höher steht oder noch nicht erfüllt ist (Regel 3):
+  - „Codefehler über mehrere Dateien“ (Stufe 3): Prüfung fehlender Einträge in Geschwisterlisten ist eine Erweiterung.
+  - „Neue Funktionen entwickeln“ (Stufe 1): Der Kern – eine größere Funktion entsteht durch die eigene KI – ist weiterhin nicht gelungen. Ein Werkzeug, das die KI dabei unterstützt, hebt die Stufe erst, wenn ein Versuch gelingt.
+  - „Arbeitspakete mit geprüftem Ergebnis“ (Stufe 3): fachliche Prüfung als Erweiterung; Stufe 4 erst mit Veröffentlichung.
+- **Echtbetrieb unverändert**, weil nichts veröffentlicht wurde.
+
 ## Abhängigkeitsliste A–D (Claude und Gründer, Stand 27.12.2026)
 - **A** vollständig ersetzbar und im Betrieb nachgewiesen.
 - **B** vorbereitet, aber nicht nachgewiesen.
@@ -146,3 +161,4 @@ Summe: A 3 · B 7 · C 8 · D 4.
 - 31.12.2026 (2.68.0): zusätzlich Methode A (technischer Entwicklungsstand) mit fester Fähigkeitsliste, sechs Stufen und Nutzengewichten. Methode B (Echtbetrieb) unverändert.
 - 30.12.2026 (2.62.0): keine Änderung der Kriterien oder Gewichte; nur Kennzeichnung objektiv/subjektiv ergänzt.
 - 27.12.2026 (2.60.0): Grundlage festgelegt. Die alte Reihe 93/74/32 hatte keine Rechenregel und wird nicht fortgeschrieben.
+- 31.12.2026 (2.69.0): keine Änderung der Grundlage. „Vorher“ wird je Entwicklungsabschluss fortgeschrieben (jetzt = Stand 2.68); Liste, Stufen und Gewichte unverändert.
