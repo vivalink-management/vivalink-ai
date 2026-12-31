@@ -333,15 +333,15 @@ const msgs = [
 ];
 
 test("2.49 KI-Worker 1.4.0: feste Modellliste, Antwortformen vereinheitlicht, Token und Abbruchgrund zurück, Verbrauch aus echten Token", async () => {
-  expect(KI_VERSION).toMatch(/^1\.(4\.0|5\.0|6\.0)$/); // 1.6.0: Budget 7.200, ohne DeepSeek; 1.5.0: nur Tageszähler im Status
+  expect(KI_VERSION).toMatch(/^1\.(4\.0|5\.0|6\.0|7\.0)$/); // 1.7.0: Denkaufwand auf Anfrage; 1.6.0: Budget 7.200, ohne DeepSeek; 1.5.0: nur Tageszähler im Status
   expect(Object.keys(CODE_MODELLE)).toContain(CODE_STANDARD);
   // jedes erlaubte Modell hat bekannte Neurons-Werte (sonst würde vorsichtig, aber ungenau geschätzt)
   for (const m of Object.keys(CODE_MODELLE)) expect(rateVon(m)[1], m).toBeLessThan(400000 / 1e6);
   // drei Antwortformen
-  expect(antwortLesen({ response: "a", usage: { prompt_tokens: 10, completion_tokens: 2000 } }, 2000)).toEqual({ text: "a", abbruch: "laenge", ein: 10, aus: 2000 });
-  expect(antwortLesen({ choices: [{ message: { content: "b" }, finish_reason: "stop" }], usage: { prompt_tokens: 5, completion_tokens: 7 } }, 3000)).toEqual({ text: "b", abbruch: "stop", ein: 5, aus: 7 });
-  expect(antwortLesen({ output: [{ type: "reasoning" }, { type: "message", content: [{ type: "output_text", text: "c" }] }], status: "incomplete", usage: { input_tokens: 1, output_tokens: 2 } }, 5000)).toEqual({ text: "c", abbruch: "laenge", ein: 1, aus: 2 });
-  expect(antwortLesen({}, 100)).toEqual({ text: "", abbruch: "unbekannt", ein: null, aus: null });
+  expect(antwortLesen({ response: "a", usage: { prompt_tokens: 10, completion_tokens: 2000 } }, 2000)).toEqual({ text: "a", abbruch: "laenge", ein: 10, aus: 2000, denken: null });
+  expect(antwortLesen({ choices: [{ message: { content: "b" }, finish_reason: "stop" }], usage: { prompt_tokens: 5, completion_tokens: 7 } }, 3000)).toEqual({ text: "b", abbruch: "stop", ein: 5, aus: 7, denken: null });
+  expect(antwortLesen({ output: [{ type: "reasoning" }, { type: "message", content: [{ type: "output_text", text: "c" }] }], status: "incomplete", usage: { input_tokens: 1, output_tokens: 2 } }, 5000)).toEqual({ text: "c", abbruch: "laenge", ein: 1, aus: 2, denken: null });
+  expect(antwortLesen({}, 100)).toEqual({ text: "", abbruch: "unbekannt", ein: null, aus: null, denken: null });
   // unbekanntes Modell → 400, kein KI-Aufruf
   let ai = fakeAi([]);
   expect((await rufe({ zweck: "code", messages: msgs, modell: "@cf/fremd/teuer" }, { ai, store: memStore() })).status).toBe(400);

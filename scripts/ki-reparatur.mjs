@@ -76,6 +76,7 @@ export const GRENZEN = Object.freeze({
   ablaufMs: 80 * 60e3, // schrittweise im Ablauf (inkl. Einrichtung der isolierten Testaufträge)
   testZeitMs: 10 * 60e3, // je Testlauf
   kiZeitMs: 120e3, // je KI-Anfrage
+  knappZeichen: 6000, // ab 2.66: Codeausschnitte im knappen Versuch nach einer leeren Antwort
   laeufeJeTag: 3, // geprüft im Ablauf (GitHub-API) und im KI-Worker (Tagesgrenze)
   mindestWahrscheinlichkeit: 0.3, // darunter wird kein Zweig angelegt – Ergebnis „unsicher“ an den Gründer
 });
@@ -95,10 +96,36 @@ export function githubOidc(aud, { env = process.env, fetchFn = fetch } = {}) {
   };
 }
 
+/* ab 2.66: leere Antwort mit (nahezu) ausgeschöpfter Ausgabegrenze – typisch für Modelle mit Denkphase (gpt-oss) */
+export function leerAntwort(k) {
+  if (!k || !k.ok || String(k.text || "").trim()) return false;
+  return k.abbruch === "laenge" || (Number.isFinite(k.tokenAus) && Number.isFinite(k.maxToken) && k.tokenAus >= k.maxToken - 2);
+}
+/* ab 2.66: Fingerabdruck einer Anfrage (Nachrichten + Bedingungen) – nur zum Vergleich, nichts wird gespeichert außer dem Hash */
+export function anfrageFingerabdruck(nachricht, opt = {}) {
+  return createHash("sha256").update(JSON.stringify([nachricht, opt && opt.aufwand ? opt.aufwand : null, opt && opt.modell ? opt.modell : null])).digest("hex").slice(0, 16);
+}
+/* ab 2.66: Ausschnitte für den knappen Versuch: zuerst die Datei der Analyse, dann der Rest, bis maxZeichen */
+export function ausschnitteKuerzen(aus, datei, maxZeichen) {
+  const T = ((aus && aus.teile) || []).filter((t) => t && t.text);
+  const sort = [...T.filter((t) => datei && t.datei === datei), ...T.filter((t) => !datei || t.datei !== datei)];
+  const teile = [];
+  let n = 0;
+  for (const t of sort) {
+    if (teile.length && n + t.text.length > maxZeichen) continue;
+    teile.push(t);
+    n += t.text.length;
+  }
+  return { ...aus, teile };
+}
+
 /* oidc: async () → frischer GitHub-OIDC-Nachweis. Jeder Nachweis gilt beim KI-Worker nur EINMAL – daher je Aufruf neu. */
 export function kiCodeClient({ url, oidc, fetchFn = fetch, zeitMs = GRENZEN.kiZeitMs, modell = null, uhr = () => Date.now() }) {
-  return async (messages) => {
+  // ab 2.66: je Aufruf optional { aufwand: "niedrig", modell } – ältere KI-Worker ignorieren „aufwand“ (unbekanntes Feld)
+  return async (messages, opt = {}) => {
     const t0 = uhr();
+    const mod = (opt && opt.modell) || modell;
+    const aufwand = opt && opt.aufwand === "niedrig" ? "niedrig" : null;
     let tok = null;
     try {
       tok = typeof oidc === "function" ? await oidc() : null;
@@ -109,7 +136,7 @@ export function kiCodeClient({ url, oidc, fetchFn = fetch, zeitMs = GRENZEN.kiZe
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), zeitMs);
     try {
-      const r = await fetchFn(url, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + tok }, body: JSON.stringify({ zweck: "code", messages, ...(modell ? { modell } : {}) }), signal: ctl.signal });
+      const r = await fetchFn(url, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + tok }, body: JSON.stringify({ zweck: "code", messages, ...(mod ? { modell: mod } : {}), ...(aufwand ? { aufwand } : {}) }), signal: ctl.signal });
       const tx = await r.text();
       let j = null;
       try {
@@ -118,11 +145,11 @@ export function kiCodeClient({ url, oidc, fetchFn = fetch, zeitMs = GRENZEN.kiZe
         j = null;
       }
       const dauerMs = uhr() - t0;
-      if (!r.ok) return { ok: false, status: r.status, fehler: "KI-Worker " + r.status + (j && j.error ? " (" + String(j.error).slice(0, 80) + ")" : ""), dauerMs, modell: (j && j.model) || modell || null };
+      if (!r.ok) return { ok: false, status: r.status, fehler: "KI-Worker " + r.status + (j && j.error ? " (" + String(j.error).slice(0, 80) + ")" : ""), dauerMs, modell: (j && j.model) || mod || null };
       const u = (j && j.usage) || {};
       const zahl = (v) => (Number.isFinite(v) ? v : null);
       // ab KI-Worker 1.4.0: Token, Abbruchgrund und Grenze; ältere Fassungen liefern nur Neurons (Rest bleibt „unbekannt“)
-      return { ok: true, text: String((j && j.text) || ""), neurons: zahl(u.neurons), modell: (j && j.model) || null, tokenEin: zahl(u.eingabe), tokenAus: zahl(u.ausgabe), maxToken: zahl(u.grenze), abbruch: (j && typeof j.abbruch === "string" && j.abbruch) || "unbekannt", dauerMs };
+      return { ok: true, text: String((j && j.text) || ""), neurons: zahl(u.neurons), modell: (j && j.model) || null, tokenEin: zahl(u.eingabe), tokenAus: zahl(u.ausgabe), maxToken: zahl(u.grenze), denken: zahl(u.denken), aufwand: (j && typeof j.aufwand === "string" && j.aufwand) || null, abbruch: (j && typeof j.abbruch === "string" && j.abbruch) || "unbekannt", dauerMs };
     } catch (e) {
       return { ok: false, fehler: "KI-Worker nicht erreichbar (" + String((e && e.name) || e).slice(0, 40) + ")" };
     } finally {
@@ -250,7 +277,7 @@ export function programmTeil(diff) {
 }
 
 /* Vorschlagsschritt: führt NIE vorgeschlagenen Code aus (nur KI-Aufruf, Textprüfung, git apply --check). */
-export async function vorschlagen({ root, stoerung = null, zustand = null, test, ki, uhr = () => Date.now(), grenzen = GRENZEN, zeitGrenze = grenzen.laufzeitMs, auszugErlaubt = false, verfahren = "bloecke", abnahme = [] }) {
+export async function vorschlagen({ root, stoerung = null, zustand = null, test, ki, uhr = () => Date.now(), grenzen = GRENZEN, zeitGrenze = grenzen.laufzeitMs, auszugErlaubt = false, verfahren = "bloecke", abnahme = [], ersatzModell = null }) {
   let Z = zustand ? JSON.parse(JSON.stringify(zustand)) : null;
   let a;
   if (!Z) {
@@ -284,7 +311,8 @@ export async function vorschlagen({ root, stoerung = null, zustand = null, test,
     // eine Formatwiederholung nur, wenn noch kein fachlicher Versuch die Überarbeitung verbraucht hat
     // ab 2.65: auch nach Zurückweisungen ohne Testlauf („folgen“ seit 2.64, „wiederholung“) – sonst bekäme die KI nach
     // einer mechanischen Zurückweisung keine Überarbeitung mit Testergebnis (Fehler in 2.64, beim Ausbau gefunden)
-    if (nr === grenzen.kiAufrufe && !Z.versuche.some((v) => ["format", "abgeschnitten", "kontext", "testdatei", "abweichung", "folgen", "wiederholung"].includes(v.klasse))) break;
+    // ab 2.66: auch nach einer leeren Antwort (Denkphase) – dann aber nur unter geänderten Bedingungen (siehe „knapp“)
+    if (nr === grenzen.kiAufrufe && !Z.versuche.some((v) => ["format", "abgeschnitten", "kontext", "testdatei", "abweichung", "folgen", "wiederholung"].includes(v.klasse) || v.kategorie === "denkbudget")) break;
     const verfRoh = VERFAHREN.includes(Z.verfahren) ? Z.verfahren : "bloecke";
     // ab 2.63: „sparsam“ = „gezielt“; bei eindeutiger fester Analyse entfällt der KI-Analyseschritt (kein KI-Aufruf)
     const verf = verfRoh === "sparsam" ? "gezielt" : verfRoh;
@@ -350,10 +378,22 @@ export async function vorschlagen({ root, stoerung = null, zustand = null, test,
         erlaubt = [...new Set([...erlaubt, ...fs.dateien])];
       }
     }
+    // ab 2.66 (Blindtest fehler-15): nach einer LEEREN Antwort, deren Ausgabegrenze vollständig verbraucht wurde (Denkphase),
+    // nie unter gleichen Bedingungen wiederholen: kürzerer Kontext (nur die Dateien der Analyse, begrenzte Zeichen), ohne
+    // Testmuster/Erfahrungsliste/Diagnosebuch, Bitte um direkte Antwort und – wo der KI-Worker es kann – geringer Denkaufwand.
+    const knapp = !!Z.knapp;
+    if (knapp) ausK = ausschnitteKuerzen(ausK, Z.analyseKi && Z.analyseKi.ok ? Z.analyseKi.datei : null, GRENZEN.knappZeichen);
     const fokus = verf === "zweistufig" && Z.analyseKi && Z.analyseKi.ok ? Z.analyseKi.fokus : null;
     // ab 2.54: allgemeines Erfahrungswissen aus früheren Läufen (nie Lösungen einzelner Übungen; scripts/ki-erfahrung.mjs)
     // ab 2.61: Diagnosebuch (frühere Diagnosen mit Ergebnis) und – nach einem Testfehler – die beibehaltene Programmänderung
-    const nachricht = kiAnfrage(a.stoerung, a.kandidaten, ausK, a.tests, Z.vorher, a.muster, { verfahren: verf === "gezielt" ? "bloecke" : verf, fokus, erfahrung: erfahrungLaden().regeln, regeln: a.testRegeln, befunde: Z.befunde || [], diagnosen: diagnoseBuch(Z), programmAenderung: Z.vorher && Z.vorher.testFehler ? Z.programmAenderung : null });
+    const nachricht = kiAnfrage(a.stoerung, a.kandidaten, ausK, a.tests, Z.vorher, knapp ? null : a.muster, { verfahren: verf === "gezielt" ? "bloecke" : verf, fokus, erfahrung: knapp ? [] : erfahrungLaden().regeln, regeln: knapp ? "" : a.testRegeln, befunde: knapp ? [] : Z.befunde || [], diagnosen: knapp ? [] : diagnoseBuch(Z), programmAenderung: Z.vorher && Z.vorher.testFehler ? Z.programmAenderung : null });
+    const kiOpt = knapp ? { aufwand: "niedrig", ...(ersatzModell && Z.knapp >= 2 ? { modell: ersatzModell } : {}) } : {};
+    // ab 2.66: dieselbe Anfrage (Inhalt + Bedingungen), die schon eine leere Antwort brachte, wird nicht erneut gesendet
+    const afp = anfrageFingerabdruck(nachricht, kiOpt);
+    if ((Z.leereAnfragen || []).includes(afp)) {
+      Z.versuche.push({ nr, ok: false, klasse: "modell", kategorie: "wiederholung_anfrage", grund: "identische Anfrage brachte schon eine leere Antwort – nicht erneut gesendet" });
+      break;
+    }
     // letzte Prüfung direkt vor dem Senden: darf nichts Vertrauliches mehr enthalten (alles ist bereits geschwärzt)
     const rest = nachricht.reduce((n, m) => n + schwaerzen(m.content).geschwaerzt, 0);
     if (rest) {
@@ -362,7 +402,7 @@ export async function vorschlagen({ root, stoerung = null, zustand = null, test,
     }
     const eingabeZeichen = nachricht.reduce((n, m) => n + m.content.length, 0);
     Z.kiAufrufe++;
-    const k = await ki(nachricht);
+    const k = await ki(nachricht, kiOpt);
     if (k && k.neurons) Z.neurons += k.neurons;
     if (!k || !k.ok) {
       Z.diagnose.push(diagnose({ text: "", ki: k || {}, eingabeZeichen, versuch: nr }));
@@ -377,6 +417,21 @@ export async function vorschlagen({ root, stoerung = null, zustand = null, test,
       const dgA = /Dateiname/.test(ant.fehler.join(" ")) ? diagnoseFuer(["Umfang und Inhalt geprüft", false, "Dateiname"]) : ant.klasse === "format" || ant.klasse === "abgeschnitten" ? { kategorie: "antwortformat", hinweis: null } : { kategorie: null, hinweis: null };
       Z.versuche[Z.versuche.length - 1].kategorie = dgA.kategorie || ant.klasse;
       Z.vorher = { klasse: ant.klasse, kategorie: dgA.kategorie, hinweis: dgA.hinweis, grund: ant.fehler.slice(0, 4).join("; "), ausgabe: "" };
+      // ab 2.66: leere Antwort bei vollständig verbrauchter Ausgabegrenze = Denkphase hat alles verbraucht (Modellgrenze,
+      // weder Werkzeug- noch Fachfehler). Nächster Versuch nur unter geänderten Bedingungen; zweimal leer → Abbruch,
+      // außer es ist ein (vom Ablauf freigegebenes) Ersatzmodell gesetzt.
+      if (leerAntwort(k)) {
+        Z.leereAnfragen = [...(Z.leereAnfragen || []), afp].slice(-6);
+        Z.versuche[Z.versuche.length - 1].kategorie = "denkbudget";
+        Z.versuche[Z.versuche.length - 1].ursacheArt = "modell";
+        Z.knapp = (Z.knapp || 0) + 1;
+        Z.vorher = { klasse: "modell", kategorie: "denkbudget", hinweis: "Deine letzte Antwort war leer: die Ausgabegrenze wurde vollständig vom Nachdenken verbraucht. Antworte diesmal sofort im verlangten Format – nur Kopfzeilen, der kleinste nötige Änderungsblock und ein kurzer Test, keine Erklärungen.", grund: "leere Antwort, Ausgabegrenze erreicht", ausgabe: "" };
+        if (Z.knapp >= 2 && !ersatzModell) {
+          Z.versuche[Z.versuche.length - 1].grund += " – auch mit kürzerem Kontext leer, Abbruch (kein Ersatzmodell freigegeben)";
+          break;
+        }
+        continue;
+      }
       // ab 2.60: Repository-Suche zu abgelehnten Angaben (wo steht der Suchtext wirklich, welche Datei gibt es)
       const bA = ant.klasse === "kontext" ? befundeZuAblehnung(a._karte, (ant.zerlegung && ant.zerlegung.aenderungen) || [], ant.fehler) : [];
       if (bA.length) {

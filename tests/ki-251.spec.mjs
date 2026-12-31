@@ -162,7 +162,7 @@ const n = (t) => String(t).replace(/\s+/g, " ").trim();
 
 test("2.51 KI-Worker 1.5.0: Status nennt echte Codeaufrufe und Neurons des Tages (nur Zähler), Grenzen unverändert", async () => {
   const { handleKi, CODE, KI_VERSION } = await import("../server/ki-core.mjs");
-  expect(KI_VERSION).toBe("1.6.0");
+  expect(KI_VERSION).toBe("1.7.0");
   expect(CODE).toMatchObject({ budget: 2400, aufrufeJeTag: 6 });
   const now = Date.parse("2026-12-18T10:00:00Z");
   const m = new Map([["ki:code:2026-12-18", { neurons: 812.4, aufrufe: 3 }]]);
