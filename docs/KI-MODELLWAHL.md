@@ -121,3 +121,39 @@ kostenlosen Tageskontingent, je Probe höchstens 3 Aufrufe, Formatproben eigene 
 Nur Proben mit erfundenen Aufgaben – keine bekannte Übungslösung, kein Bezug zu laufenden Blindübungen (keine
 Überanpassung). Eine Festlegung „Ersatzmodell“ im Korrekturablauf folgt erst aus diesen Messungen und wird dem Gründer
 vorgelegt; bis dahin ist `ersatzModell` im Werkzeug aus.
+
+## 7. Stand 2.67.0 (31.12.2026): Vergleich mit möglichst wenigen Aufrufen
+
+`scripts/ki-vergleich.mjs` legt aus den bisherigen Proben **deterministisch** fest, ob noch eine Probe nötig ist und welche
+(`node scripts/ki-vergleich.mjs ergebnisse.json` → Eintrag für `probe_modelle`). Es ruft selbst keine KI auf. Erst nach
+der Blindrunde 2.61 und nach der Bereitstellung des KI-Workers 1.7.0.
+
+| Stufe | Probe | Modelle | Wann | Aufrufe |
+|---|---|---|---|---|
+| 1 | `umfang-1` (großer Kontext) | gpt-oss, gpt-oss:niedrig, gemma | immer – zugleich **Funktionsprüfung KI-Worker 1.7.0** | 3 |
+| 2 | `umfang-1` | qwen, mistral, llama | **nur** wenn in Stufe 1 kein Modell Format und Inhalt richtig hat | 0 oder 3 |
+| 3 | `logik-2` (Sonderfall-Logik) | Sieger mit und ohne `:niedrig` | **nur** wenn der Sieger den niedrigen Denkaufwand braucht | 0 oder 2 |
+
+Damit 3 bis 8 Aufrufe statt fest 9. „Bestanden“ heißt: Format lesbar **und** Inhalt richtig, nie eine leere Antwort.
+Sieger: bestanden, dann weniger Ausgabe-Token, dann kürzere Dauer.
+
+**Zusätzlich beantwortet ohne eigenen Aufruf:** Wirkung der Kontextgröße. `umfang-1` enthält denselben Fehler wie `logik-1`
+(kleiner Kontext, am 18.12. gemessen). Löst gpt-oss `logik-1`, aber nicht `umfang-1`, ist die Kontextgröße der Engpass.
+Dann heißt die Maßnahme „Kontext verkleinern“ und nicht „Modell wechseln“.
+
+**Funktionsprüfung KI-Worker 1.7.0** (aus Stufe 1):
+
+| Ergebnis | Bedeutung |
+|---|---|
+| angenommen | Der Worker meldet „niedrig“. Die Denk-Token mit und ohne werden gegenübergestellt; das ist die tatsächliche Wirkung. |
+| nicht unterstützt | Cloudflare lehnt den Parameter ab, der Rückfall ohne Parameter funktioniert. Keine Wirkung, aber auch kein Schaden. |
+| Fehler | Der Aufruf mit „niedrig“ scheitert. Dann den Rückweg auf 1.6.0 prüfen. |
+
+Danach laufen die Live-Prüfungen „KI-Schutz“ und „Agent“: App-Chat und Agent-Modus müssen unverändert funktionieren.
+Neurons je Probe stehen in der Auswertung; das Tageskontingent bleibt bei 7.200, Proben höchstens 3 Aufrufe.
+
+**Verschiedene Modelle je Arbeitsschritt.** Geprüft, aber nicht eingeführt.
+- Die Diagnose war nicht der Engpass: In 2.60 war die Datei 6/6-mal richtig.
+- Die Korrektur scheiterte am Format (in 2.66 behoben) und am Denkbudget (1.7.0).
+- Ein zweites Modell für die Diagnose würde Aufrufe kosten, ohne einen belegten Fehler zu beheben.
+- Ändert sich das nach den Messungen, wird es mit Daten vorgeschlagen.
