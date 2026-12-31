@@ -132,6 +132,8 @@ function wissenBloecke(art, now = Date.now()) {
 function rechercheOderWissen(art, T = S, now = Date.now()) {
   const B = wissenBloecke(art, now);
   if (B) return B;
+  // ab 2.66: Ortsrecherche übernimmt der Agent selbst, wenn alle Voraussetzungen erfüllt sind (js/arbeit.js) – kein Kopierauftrag
+  if (art === "ort" && typeof apEigeneOrtsrecherche === "function" && apEigeneOrtsrecherche(T)) return [{ k: "hinweis", t: "Noch kein Ergebnis. Die Recherche geeigneter Meetup-Orte übernimmt der Hintergrund-Agent selbst (eigene Datenrecherche, nur öffentliche Quellen, Suchbegriff nur die Startregion) – du musst nichts tun." }];
   return [
     { k: "hinweis", t: "Noch keine Recherche von Claude vorhanden und keine beauftragt. Der Hintergrund-Agent vergibt solche Recherchen selbst an Claude (geplante Aufgabe), sobald er den Befund in der freigegebenen Zusammenfassung erkennt. Nur falls du nicht warten willst – zum Kopieren:" },
     { k: "vorlage", t: spRecherche(art, T) },

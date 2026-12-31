@@ -22,7 +22,8 @@ test("Paket Meetup-Ort: eigene Recherche statt Kopierauftrag nur bei allen Vorau
       const a = apRecherche(ort);
       const b = apRecherche(nutzer);
       const p = { recherche: a, status: "erledigt", pruef: { bis: today() } };
-      return { ort: { noetig: a.noetig, selbst: !!a.selbst, auftrag: !!a.auftrag, text: a.text }, nutzer: { noetig: b.noetig, auftrag: !!b.auftrag }, wer: apWer(p).map((w) => w.art + ":" + w.s) };
+      const chat = rechercheOderWissen("ort").map((x) => x.k).join(",");
+      return { chat, ort: { noetig: a.noetig, selbst: !!a.selbst, auftrag: !!a.auftrag, text: a.text }, nutzer: { noetig: b.noetig, auftrag: !!b.auftrag }, wer: apWer(p).map((w) => w.art + ":" + w.s) };
     };
     const an = { geladen: true, agent: true, rechercheAktiv: true };
     const zfAn = { aktiv: true, an: true };
@@ -40,6 +41,8 @@ test("Paket Meetup-Ort: eigene Recherche statt Kopierauftrag nur bei allen Vorau
   });
   expect(r.alle.ort).toMatchObject({ noetig: false, selbst: true, auftrag: false });
   expect(r.alle.ort.text).toMatch(/Hintergrund-Agent selbst.*kein Auftrag an Claude/);
+  expect(r.alle.chat).toBe("hinweis"); // Chat: kein Kopierauftrag (keine „vorlage“)
+  expect(r.ohneSchalter.chat).toContain("vorlage");
   expect(r.alle.wer).toContain("autonom:Recherche (eigene Datenrecherche des Agenten)");
   expect(r.alle.wer.some((w) => w.startsWith("vorbereitet:Recherche"))).toBe(false);
   // Nutzergewinnung bleibt unverändert (eigene Recherche deckt Gruppen/Vereine nicht ab)
