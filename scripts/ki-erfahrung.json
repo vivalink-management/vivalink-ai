@@ -143,5 +143,17 @@
       "aufrufe": 2,
       "neurons": 602
     }
+  ],
+  "verbesserungen": [
+    {
+      "schluessel": "werkzeug:format",
+      "erledigtAm": "2026-12-31",
+      "massnahme": "2.66: deterministische Normalisierung eindeutiger Änderungsformate (Diff, ±-Zeilen, Codezäune, Zierrat) mit unveränderten Prüfungen"
+    },
+    {
+      "schluessel": "modell:denkbudget",
+      "erledigtAm": "2026-12-31",
+      "massnahme": "2.66: keine identische Wiederholung nach leerer Antwort; kürzerer Kontext, geringer Denkaufwand, Abbruch nach zweimal leer"
+    }
   ]
 }
