@@ -1,7 +1,18 @@
 # Zentrale Entwicklungsübersicht: Vivalink Management AI
 
 **Fortsetzungsdokument für alle weiteren Entwicklungsaufträge.** Bei jedem Auftrag zuerst lesen und am Ende aktualisieren. Arbeitsweise (Tests, Gerätetests, Grenzen): **`CLAUDE.md`**.
-Stand: 30.12.2026 · **App 2.61.0 veröffentlicht** (`07c27bd`, Freigabe 30.12.); **2.62.0 entwickelt und getestet auf dem Entwicklungszweig, nicht zusammengeführt** (wartet auf Freigabe, frühestens nach den Blindtests am 04.01.); **2.63.0 auf eigenem Zweig vorbereitet** (wartet auf ausdrückliche Freigabe); **2.64.0 auf eigenem Zweig vorbereitet** (`claude/vivalink-ai-2-64`, wartet auf Freigabe nach 2.62/2.63); **2.65.0 auf eigenem Zweig vorbereitet** (`claude/vivalink-ai-2-65`, wartet auf Freigabe nach 2.64). V1/V2 an der Wartungsaufgabe umgesetzt (30.12.), V3 unverändert, V4 wartet auf Agent 1.22.0. Agent 1.21.0 und KI-Worker 1.6.0 unverändert. Bericht und Plan bis 14.01.2027: `docs/AUFTRAG-262.md`; Blindtests: `docs/BLINDTESTS-261.md`; Zielbewertung unverändert 71 / 77 / 34 % (`docs/ZIELBEWERTUNG.md`).
+Stand: 31.12.2026 · **App 2.61.0 veröffentlicht** (`07c27bd`); **2.62.0–2.65.0 freigegeben unter Bedingungen** (Zusammenführung nacheinander nach dem Ende der Blindrunde am 04.01., Plan `docs/AUFTRAG-266.md` Abschnitt 1); **2.66.0 auf eigenem Zweig vorbereitet** (`claude/vivalink-ai-2-66`, wartet auf ausdrückliche Freigabe; KI-Worker 1.7.0 nicht bereitgestellt). Blindrunde 2.61: Tag 1 ausgewertet (`docs/BLINDTESTS-261.md`), Tag 2–5 am 01.–04.01. V1/V2 umgesetzt, Nachweis ab 04.01.; V3 unverändert; V4 nach Agent 1.22.0. Zielbewertung unverändert 71 / 77 / 34 % (`docs/ZIELBEWERTUNG.md`).
+- 🛠️ **2.66.0 vorbereitet (31.12.2026, Zweig `claude/vivalink-ai-2-66`, Entwurfs-PR, nicht zusammengeführt; `npm run test:local` 2579 bestanden, 0 fehlgeschlagen) – Einzelheiten `docs/AUFTRAG-266.md`**
+  - **Antwortformate:** Eindeutige Diffs, −/+-Zeilen, Codezäune, Zierrat und Einrückung werden deterministisch gelesen; danach laufen dieselben Prüfungen. Behebt die Ablehnung von fehler-13 (offline belegt).
+  - **Leere Antworten:** keine identische Wiederholung; Bedingungswechsel mit kürzerem Kontext und geringem Denkaufwand; Abbruch nach zweimal leer. KI-Worker 1.7.0 ist vorbereitet; die Wirkung zeigt erst die Probe `umfang-1` nach der Blindrunde.
+  - **Ursachen je Fehlversuch** (Modell / Werkzeug / fachlich) und Verbesserungsaufträge ohne Leerlauf.
+  - **Geschäft:** Recherche „Meetup-Ort“ übernimmt der Agent selbst, ohne Kopierauftrag an Claude, wenn Schalter, Zusammenfassung und Region vorliegen. Vorschlag einer engen Kategorie-Freigabe für Arbeitspakete, nicht umgesetzt.
+  - **Beobachtung V1/V2:** Der nächtliche Testlauf startet bei GitHub 6–7 h verspätet; die Selbstdiagnose (30 h) fängt das ab.
+  - **Offen (Gründer):**
+    - Freigabe 2.66.0;
+    - Bereitstellung KI-Worker 1.7.0 nach der Blindrunde;
+    - Entscheidung über die Kategorie-Freigabe für Arbeitspakete;
+    - Internetrecherche einschalten, nach Agent 1.22.0.
 - 🛠️ **2.65.0 vorbereitet (30.12.2026, Zweig `claude/vivalink-ai-2-65`, Entwurfs-PR, nicht zusammengeführt; baut auf 2.64 auf) – Einzelheiten `docs/AUFTRAG-265.md`**
   - Ganzheitliche Folgeänderungsprüfung (entfernte Exporte 25/25 statt 0/25), keine Wiederholung erfolgloser Vorschläge, Fehler aus 2.64 (dritter Aufruf) behoben.
   - Festschreibung vor der Nutzung geprüft (Pull Request, Angriffsfälle), Nachweis je Auftrag.
