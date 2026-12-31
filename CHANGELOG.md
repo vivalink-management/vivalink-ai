@@ -7,6 +7,7 @@
 - `scripts/ki-reparatur.mjs`: identische Wiederholung eines fachlich gescheiterten Vorschlags ohne Testlauf zurückgewiesen, Grund an die KI. Fehler aus 2.64 behoben: Nach einer Zurückweisung wegen Folgeänderungen bleibt der dritte Aufruf erlaubt. Tests `ki-wiederholung-265`.
 - `scripts/ki-festschreibung.mjs`: Vorabprüfung im Pull Request (Vorgänger, Prüfsumme an Stand und HEAD, Übungen, Modellliste, KI-Worker-Version, Zeitgrenzen), Altersgrenze zur Laufzeit, Nachweis je Auftrag. Angriffsfälle in echtem git-Repository. Tests `ki-festschreibung-265`.
 - Vorbewertung der Erfolgskontrolle (`measureVorbewertung`): wirksam, nicht wirksam oder unklar aus echten Messwerten mit Trendvergleich und Datenlage; festgehalten wird erst nach Bestätigung. Tests `vorbewertung-265`.
+- Testversion: Studio-Demo zeigt am Monatsende den Monat der neuen Beiträge (vorher leerer Monat, Test `testversion` scheiterte am 31.12.). Regressionstest mit festem Datum.
 - Bericht: `docs/AUFTRAG-265.md`.
 
 ## App 2.64.0 (Entwicklungszweig, nicht veröffentlicht) – entkoppelte Blindtests, Folgeänderungen, Recherche im Einsatz, gezielte Testauswahl

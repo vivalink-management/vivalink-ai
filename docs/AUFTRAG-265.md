@@ -191,9 +191,26 @@ Bis dahin bleibt die Aufgabe unverändert. Der Rückweg ist trivial (Takt zurüc
 - **Ziel 2 – weitgehend autonom:** 77 %. Folgeänderungen, Wiederholungssperre und Fehlerbehebung verbessern die Programmierung; bestätigt erst durch echte Läufe.
 - **Ziel 3 – nahezu vollständig autonom:** 34 %. V1 und V2 sind umgesetzt, aber erst nach dem Nachweiszeitraum A-fähig. Danach steigen zwei Pflichten von B auf A.
 
-## 10. Prüfungen
+## 10. Datumsfehler zum Monatsende (gefunden am 31.12. durch den vollständigen Testlauf)
 
-Siehe Abschluss des Auftrags (vollständiger lokaler Lauf, `check:sensitive`, `check-syntax`); WebKit läuft nur in GitHub Actions.
+**Befund**
+- Am letzten Tag eines Monats hat der laufende Monat keinen freien Planungstermin mehr.
+- Die Studio-Demo der Testversion plante dann alle Beiträge in den Folgemonat. Die Ansicht zeigte aber den leeren laufenden Monat, und der Test `testversion` scheiterte.
+- Betroffen ist auch `main` (2.61) und 2.62–2.64. Gegenprobe: Der Zweig 2.64 scheitert am 31.12. ebenso.
+
+**Korrektur**
+- Die Demo springt zum Monat des ersten neuen Beitrags. Das betrifft nur `test-build/demo.js`, die produktive App bleibt unverändert.
+- Neuer Regressionstest mit festem Datum 31.12.2026. Gegenprobe: ohne Korrektur rot.
+
+**Folge:** Der nächtliche Testlauf auf `main` am 31.12. scheitert voraussichtlich in diesem Test. Die Selbstdiagnose meldet das, und das ist ein echter Befund. Die Korrektur kommt mit 2.65 auf `main`. Bis dahin tritt der Fehler nur an Monatsenden auf.
+
+## 11. Prüfungen
+
+- Vollständiger lokaler Lauf `npm run test:local` am 31.12.: 2533 bestanden, 2 fehlgeschlagen, 236 übersprungen (Tests gegen den echten Worker laufen in GitHub Actions). Die beiden Fehlschläge im Einzelnen:
+  - `ki-reparatur` (Kreislauf): Ich hatte während des Laufs committet, dadurch änderte sich HEAD. Einzeln wiederholt: bestanden.
+  - `testversion`: echter Datumsfehler, siehe Abschnitt 10; behoben und einzeln wiederholt bestanden (15/15).
+- `check:sensitive` sauber; `check-syntax`: Version 2.65.0 einheitlich.
+- WebKit läuft nur in GitHub Actions.
 
 **Verbleibende Risiken**
 - Bestandene automatische Tests sind keine Garantie für echte Geräte.
