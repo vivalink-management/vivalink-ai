@@ -1,6 +1,6 @@
-# Blindtestrunde 2.61 – Plan (noch nicht ausgeführt)
+# Blindtestrunde 2.61
 
-**Stand:** Vorbereitet in Version 2.61.0, nicht ausgeführt.
+**Stand:** Läuft seit 31.12.2026 auf `main` `07c27bd` (Freigabe des Gründers vom 30.12.). Ergebnisse ab Abschnitt „Tag 1“.
 - Die Läufe sind erst möglich, wenn 2.61.0 mit Freigabe des Gründers in `main` zusammengeführt ist. Der Ablauf `ki-korrektur.yml` läuft nur auf `main` und kennt die neuen Übungen erst dort.
 - Ergebnisse werden in diesem Dokument nachgetragen.
 
@@ -64,3 +64,38 @@ Für jeden Fall wurde vor der Aufnahme lokal geprüft:
   5. Tag 5: Wiederholung fehler-7
 - **Vor jedem Lauf:** Kontingent über `/v1/ki/status` prüfen (`codeHeute`). Ist es erschöpft, wird der Lauf verschoben, nicht erzwungen.
 - **Ziel:** mindestens 4 von 6 neuen Fällen voll erfolgreich (≥ 60 %). Basis 2.60: 2 von 6, 18 KI-Aufrufe.
+
+## Tag 1 – 31.12.2026
+Vorher geprüft:
+- Kontingent `codeHeute` 0 von 6 Aufrufen.
+- `main` unverändert `07c27bd`.
+- Hinweis: Ein Tag `blindtest-2.61.0` existiert im Repository nicht. Die Festlegung gilt über die Commit-Kennung, und `main` ist seit der Zusammenführung von 2.61.0 unverändert.
+
+### fehler-13 (Logik, E-Mail-Entwurf) – Lauf 52868895333: **fehlgeschlagen**
+- **3 KI-Aufrufe**, 848 Neurons, 2 Korrekturversuche.
+- **Diagnose richtig.** Datei `js/maildraft.js`, Funktion `mailCheck`. Erkannte Ursache: Teilzahlen werden über `includes` als bekannt gewertet („20“ in „2026“).
+- **Ablehnung beide Male wegen Format.** Die KI schrieb im `ERSETZEN`-Block Zeilen mit `-`/`+`, wie in einem Diff, statt Suchtext, `=======` und Ersatz. Das Werkzeug lehnte mit „Block ohne Trennzeile“ ab. Die Rückmeldung nach Versuch 1 nannte die fehlende Trennzeile, die KI wiederholte die Form trotzdem.
+- **Inhaltlich richtig.** Versuch 2 ersetzt die Zeile durch `!bekannt.has(x)`, wörtlich der ursprüngliche Code vor dem eingebauten Fehler. Versuch 1 (`b === x`) ist gleichwertig.
+- **Offline nachgeprüft:** Der verborgene Abnahmetest besteht mit dieser Zeile, weil sie dem fehlerfreien Stand entspricht. Das zählt nicht als Erfolg der KI.
+- **Eigener Test:** nicht prüfbar, weil er wegen der Formatablehnung nie lief.
+
+| 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+|---|---|---|---|---|---|---|---|---|
+| Ja | Ja | – | Nein (nicht angewendet) | Ja | Ja | Nein | Nein | Nein |
+
+### fehler-15 (Oberfläche, Studio-Monatsplan) – Lauf 52869178011: **fehlgeschlagen**
+- **3 KI-Aufrufe**, 1.394 Neurons.
+- **Erstdiagnose gültig.** 580 Ausgabe-Token, Abbruchgrund `stop`. Den Inhalt der Erstdiagnose zeigt der Bericht nicht als Auszug.
+- **Beide Korrekturversuche leer.** Das Modell verbrauchte jeweils die ganze Ausgabegrenze von 5.000 Token, ohne sichtbaren Text (Abbruchgrund `laenge`, 85–87 s). Das Werkzeug ordnete das richtig als Modellfehler ein (`modell`).
+- **Ergebnis:** Datei und Ursache aus der Korrektur nicht bewertbar.
+
+| 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+|---|---|---|---|---|---|---|---|---|
+| – | – | – | Nein | – | – | Nein | Nein | Nein |
+
+### Zwischenstand nach Tag 1
+- 0 von 2 neuen Fällen erfolgreich, 6 KI-Aufrufe. Das Tageskontingent ist mit 6 von 6 Aufrufen und 2.242 von 2.400 Neurons erschöpft.
+- **Beide Fehlschläge liegen nicht an der Fehlersuche:**
+  - fehler-13: Ursache und Korrektur waren richtig, abgelehnt wurde nur das Antwortformat.
+  - fehler-15: Das Modell lieferte keinen sichtbaren Text.
+- **Werkzeuge unverändert.** Während der Runde ändere ich die Werkzeuge auf `main` nicht. Mögliche Verbesserungen gehören in eine spätere Version und werden dort getrennt geprüft.
