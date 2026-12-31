@@ -49,6 +49,22 @@ const GRANTABLE = Object.freeze({
     rueck: "Rückgängig-Punkt vor jeder Übernahme; archivierte Entwürfe bleiben gespeichert.",
     nie: "Kein Freigeben, kein Veröffentlichen, kein Senden – Freigaben bleiben ausschließlich bei dir.",
   }),
+  /* ab 2.67 (Freigabe des Gründers 31.12.2026): Arbeitspakete ohne Außenwirkung vollständig selbst bearbeiten. Feste Grenzen
+     (nur mit seiner Zustimmung erweiterbar): höchstens 2 je Woche, höchstens 30 Tage gültig, standardmäßig aus. Übernimmt nur
+     Pakete ohne Außenwirkung, ohne Finanzbezug, ohne offene Recherche und ohne bereits unwirksame Maßnahme (js/arbeit.js
+     apAutoPruefung); sonst wartet sie und bereitet die Entscheidung vor. Keine Hinweis-Kennungen (fids): der Lauf ruft
+     paketeAuto direkt auf. */
+  "kat.pakete": Object.freeze({
+    n: "Arbeitspakete ohne Außenwirkung übernehmen",
+    fids: Object.freeze([]),
+    maxAnzahl: 2,
+    maxTage: 30,
+    tut: "Bearbeitet ein fertig vorbereitetes Arbeitspaket vollständig: legt die empfohlene Maßnahme mit Frist und Erfolgskontrolle an, speichert das Arbeitsergebnis (Analyse, Plan oder Briefing) an der Maßnahme, legt die Entscheidungsvorlage an und prüft danach, ob alles gespeichert ist. Jeder Schritt steht im Aktionsprotokoll.",
+    spart: "Das Anstoßen jedes einzelnen Arbeitspakets – du prüfst nur noch das Ergebnis und entscheidest.",
+    risiko: "Eine Maßnahme ist falsch priorisiert und füllt deine Aufgabenliste. Sie bleibt eine interne Aufgabe und lässt sich rückgängig machen.",
+    rueck: "Rückgängig-Punkt vor jedem Paket; angelegte Maßnahmen und Vorlagen sind jederzeit änderbar oder löschbar.",
+    nie: "Keine Außenwirkung (Beiträge, E-Mails, Veröffentlichung), keine Ausgaben, Finanzbuchungen oder Verträge, keine Pakete mit offener Recherche oder bereits unwirksamer Maßnahme, keine neuen Berechtigungen. Höchstens 2 je Woche, höchstens 30 Tage.",
+  }),
 });
 /* Was ohne Freigabe schon automatisch läuft (nur zur Anzeige – keine Berechtigung) und was nie freigebbar ist */
 const KAT_SCHON_AUTO = ["Eindeutige Datenfehler beheben (mit Rückgängig-Punkt)", "Interne Analysen, Lagebild und Lösungsvorbereitung", "Rechercheaufträge an Claude über das Aufgaben-Postfach (ohne Doppelaufträge)", "Hinweise mit vorhandenen Aufgaben verknüpfen"];
@@ -68,13 +84,21 @@ function grantAllows(name) {
   if (!GRANTABLE[name]) return { ok: false, why: "Stufe 2: nur durch dich – automatische Berechtigungen sind abgeschaltet" };
   const g = activeGrant(name);
   if (!g) return { ok: false, why: "Stufe 2: braucht deine Freigabe (keine aktive Berechtigung)" };
-  if (grantUsed(g) >= g.max) return { ok: false, why: `Berechtigung ausgeschöpft (${g.max} pro ${g.per === "tag" ? "Tag" : "Woche"})` };
+  // ab 2.67: feste Grenzen je Kategorie gelten auch für eine (z. B. per Synchronisierung) veränderte Berechtigung
+  const K = GRANTABLE[name];
+  const max = K.maxAnzahl ? Math.min(g.max, K.maxAnzahl) : g.max;
+  if (K.maxTage && g.until > addDays(new Date(g.createdAt || Date.now()).toISOString().slice(0, 10), K.maxTage)) return { ok: false, why: "Berechtigung länger als " + K.maxTage + " Tage gültig – bitte neu erteilen" };
+  if (K.maxAnzahl && g.per !== "woche") return { ok: false, why: "Diese Kategorie gilt nur pro Woche – bitte neu erteilen" };
+  if (grantUsed(g) >= max) return { ok: false, why: `Berechtigung ausgeschöpft (${max} pro ${g.per === "tag" ? "Tag" : "Woche"})` };
   return { ok: true, g };
 }
 function addGrant(action, until, max, per = "woche", T = S) {
   if (!GRANTABLE[action]) return { ok: false, error: "Diese Handlung kann nicht automatisch erlaubt werden" };
   if (!DATE_RE.test(until || "") || until < today()) return { ok: false, error: "Bitte ein Ablaufdatum in der Zukunft wählen" };
   if (until > addDays(today(), 92)) return { ok: false, error: "Höchstens 3 Monate – danach bewusst verlängern" };
+  const K = GRANTABLE[action];
+  if (K.maxTage && until > addDays(today(), K.maxTage)) return { ok: false, error: "Höchstens " + K.maxTage + " Tage – danach bewusst verlängern" };
+  if (K.maxAnzahl) (max = Math.min(Number(max) || 1, K.maxAnzahl)), (per = "woche");
   for (const g of liveGrants(T).filter((x) => x.action === action)) (g.revokedAt = Date.now()), touch(g); // ersetzt eine bestehende
   const g = { id: uid(), action, until, max: Math.max(1, Math.min(50, Math.round(Number(max) || 1))), per: per === "tag" ? "tag" : "woche", note: "", createdAt: Date.now(), revokedAt: null };
   touch(g);
@@ -454,8 +478,8 @@ function katHtml(T = S) {
       const kopf = g ? `<span class="chip ok">aktiv bis ${fmt(g.until)}</span>` : '<span class="chip">aus</span>';
       const knopf = g
         ? `<button class="s" data-a="auRevoke" data-id="${esc(g.id)}">Widerrufen</button>`
-        : `<div class="row" style="margin-top:6px"><select id="kat-d-${esc(k.replace(".", "-"))}" aria-label="Dauer"><option value="7">7 Tage</option><option value="30" selected>30 Tage</option><option value="92">3 Monate</option></select><button class="s" data-a="auKat" data-id="${esc(k)}">Einschalten</button></div>`;
-      return `<details class="kat" data-kat="${esc(k)}"><summary><b>${esc(K.n)}</b> ${kopf}</summary>${z("Darf", K.tut)}${z("Nimmt dir ab", K.spart)}${z("Risiko", K.risiko)}${z("Rückgängig", K.rueck)}${z("Ausgeschlossen", K.nie)}${g ? `<div class="mut">höchstens ${g.max} pro ${g.per === "tag" ? "Tag" : "Woche"} · bisher ${genutzt}× selbst übernommen</div>` : ""}${knopf}</details>`;
+        : `<div class="row" style="margin-top:6px"><select id="kat-d-${esc(k.replace(".", "-"))}" aria-label="Dauer"><option value="7">7 Tage</option><option value="30" selected>30 Tage</option>${K.maxTage && K.maxTage < 92 ? "" : '<option value="92">3 Monate</option>'}</select><button class="s" data-a="auKat" data-id="${esc(k)}">Einschalten</button></div>`;
+      return `<details class="kat" data-kat="${esc(k)}"><summary><b>${esc(K.n)}</b> ${kopf}</summary>${z("Darf", K.tut)}${z("Nimmt dir ab", K.spart)}${z("Risiko", K.risiko)}${z("Rückgängig", K.rueck)}${z("Ausgeschlossen", K.nie)}${g ? `<div class="mut">höchstens ${K.maxAnzahl ? Math.min(g.max, K.maxAnzahl) : g.max} pro ${g.per === "tag" ? "Tag" : "Woche"} · bisher ${genutzt}× selbst übernommen</div>` : K.maxAnzahl ? `<div class="mut">Feste Grenze: höchstens ${K.maxAnzahl} pro Woche, höchstens ${K.maxTage} Tage.</div>` : ""}${knopf}</details>`;
     })
     .join("");
   return `<div class="card" id="auKat"><p class="mut">Jede Kategorie ist einzeln ein- und ausschaltbar, befristet und schließt keine andere ein. Neue Kategorien sind immer aus, bis du sie einschaltest. Vor jeder Übernahme legt die App einen Rückgängig-Punkt an und prüft danach das Ergebnis.</p>${karten}<details class="kat"><summary><b>Läuft schon ohne Freigabe</b></summary><ul class="austl">${KAT_SCHON_AUTO.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></details><div class="mut" style="margin-top:6px"><b>Nie freigebbar:</b> ${esc(KAT_NIE)}</div></div>`;
@@ -515,7 +539,7 @@ async function autonomyAction(a, id) {
   if (a === "auKat") {
     if (!GRANTABLE[id]) return toast("Unbekannte Kategorie");
     const sel = document.getElementById("kat-d-" + id.replace(".", "-"));
-    const tage = Math.min(92, Math.max(1, Number(sel && sel.value) || 30));
+    const tage = Math.min(GRANTABLE[id].maxTage || 92, Math.max(1, Number(sel && sel.value) || 30));
     const r = await act("grant.manage", "gruender", () => addGrant(id, addDays(today(), tage), 20, "woche"));
     if (!r.ok) return toast(r.error);
     await save();

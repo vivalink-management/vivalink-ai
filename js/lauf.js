@@ -287,6 +287,15 @@ async function laufOnce(opt, T) {
       }
     }
   }
+  // ab 2.67: Arbeitspakete ohne Außenwirkung vollständig selbst bearbeiten (nur mit aktiver Kategorie-Freigabe „kat.pakete“)
+  if (tun && typeof paketeAuto === "function" && activeGrant("kat.pakete", T)) {
+    await schritt("Arbeitspakete selbst bearbeiten", async () => {
+      const A = await paketeAuto(T, { abbruch: laufNotaus });
+      for (const x of A.fertig) R.erledigt.push({ t: x.t + " – Arbeitspaket selbst bearbeitet", d: x.d, kat: "kat.pakete", pruef: () => (x.gut ? "geprüft: alles gespeichert" + (x.pruefAm ? ", Wirkung wird am " + fmt(x.pruefAm) + " geprüft" : "") : "teilweise: nicht alles gespeichert") });
+      for (const x of A.wartet) R.wartet.push({ t: x.t, d: x.d });
+      for (const x of A.blockiert) R.blockiert.push({ t: x.t, d: x.d, kat: "kat.pakete" });
+    });
+  }
   // Agent-Eingang: Belege und Webseite (nur Anzahl – Inhalte bleiben im Eingang)
   if (typeof belegOffen === "function" && belegOffen(T).length) {
     const O = belegOffen(T),

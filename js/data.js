@@ -115,6 +115,8 @@ function cleanTask(r) {
   if (r.wdhNext != null) isId(r.wdhNext) ? (o.wdhNext = r.wdhNext) : delete o.wdhNext;
   // ab 2.33: geschätzter Zeitbedarf in Minuten (optional, 5–2400)
   if (r.min != null) Number.isFinite(Number(r.min)) && Number(r.min) >= 5 && Number(r.min) <= 2400 ? (o.min = Math.round(Number(r.min))) : delete o.min;
+  // ab 2.67: Arbeitsergebnis eines übernommenen Arbeitspakets (Text, Art, wer, wann)
+  if (r.paket != null) r.paket && typeof r.paket === "object" ? (o.paket = { id: str(r.paket.id, 80), art: str(r.paket.art, 20), titel: str(r.paket.titel, 120), text: str(r.paket.text, 4000), am: optDate(r.paket.am), durch: r.paket.durch === "auto" ? "auto" : "gruender" }) : delete o.paket;
   o.deleted = !!r.deleted;
   return o;
 }

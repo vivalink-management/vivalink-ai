@@ -5,8 +5,9 @@
       Empfehlung, Entwürfe, Umsetzungsschritte, Prüfkriterium). Übernommen wird es mit EINER Bestätigung des Gründers
       (Handlung „paket.uebernehmen“, Stufe 2, Rückgängig-Punkt). Das Paket bündelt nur Schritte, die der Gründer auch
       einzeln selbst auslösen dürfte (Maßnahme starten, Entscheidungsvorlage anlegen) – keine neue Berechtigung, nichts
-      mit Außenwirkung (Veröffentlichen, Senden, Zahlen bleiben Stufe 3 bzw. beim Gründer). Nie automatisch: Für
-      „paket.uebernehmen“ gibt es keine Kategorie-Freigabe.
+      mit Außenwirkung (Veröffentlichen, Senden, Zahlen bleiben Stufe 3 bzw. beim Gründer). Für „paket.uebernehmen“
+      gibt es keine Kategorie-Freigabe; ab 2.67 bearbeitet die eigene Kategorie „kat.pakete“ (Freigabe des Gründers
+      31.12.2026, standardmäßig aus, höchstens 2/Woche, 30 Tage) Pakete ohne Außenwirkung selbst – siehe paketeAuto.
    P3 Recherchebedarf je Paket (vorhandenes gemeinsames Wissen zuerst, ehrlich „fehlt“ statt erfundener Fakten).
    P4 Marketing-Woche: Stand der nächsten 7 Tage im Studio und die konkreten Schritte dafür.
    P5 Entscheidungen mit Frist in 7 Tagen ohne Vorlage → Vorlage wird im Paket vorbereitet.
@@ -92,7 +93,9 @@ function apWer(p, T = S) {
   if (p.recherche.noetig) W.push({ s: "Recherche", art: p.recherche.auftrag ? "vorbereitet" : "blockiert", warum: p.recherche.auftrag ? "Auftragstext liegt bereit" : "kein Rechercheweg für diese Art" });
   if (p.recherche.laufend) W.push({ s: "Recherche läuft", art: "autonom" });
   if (p.recherche.selbst) W.push({ s: "Recherche (eigene Datenrecherche des Agenten)", art: "autonom", warum: "Internetrecherche eingeschaltet, Zusammenfassung freigegeben" });
-  if (p.status === "offen") W.push({ s: "Paket übernehmen (eine Bestätigung)", art: "gruender" });
+  const selbst = p.status === "offen" && typeof activeGrant === "function" && activeGrant("kat.pakete", T) && apAutoPruefung(p).ok;
+  if (selbst) W.push({ s: "Paket vollständig bearbeiten (Kategorie-Freigabe „Arbeitspakete ohne Außenwirkung“)", art: "freigabe" });
+  else if (p.status === "offen") W.push({ s: "Paket übernehmen (eine Bestätigung)", art: "gruender" });
   if (p.task) W.push({ s: "Optionen eintragen und entscheiden", art: "gruender" });
   else if (p.empfehlung) W.push({ s: p.empfehlung.t, art: "gruender" });
   if (p.aussen) W.push({ s: "Außenwirkung freigeben", art: "gruender" });
@@ -375,32 +378,104 @@ function apErgebnis(p, T = S, t = today()) {
   return { art: "plan", titel: "Umsetzungsplan", text: Z.join("\n") };
 }
 
+/* Übernahme eines Pakets: Maßnahme mit Erfolgskontrolle (Arbeitsergebnis daran gespeichert), Entscheidungsvorlage.
+   Gemeinsam für den Tipp des Gründers und die Kategorie-Freigabe „kat.pakete“ (ab 2.67). Ohne Rückgängig-Punkt: nichts. */
+async function apUebernehmenKern(p, durch, T = S) {
+  if (!(await makeUndoPoint("Vor Arbeitspaket"))) return { ok: false, error: "Rückgängig-Punkt nicht möglich – nichts verändert" };
+  const teile = [];
+  let x = null,
+    d = null;
+  if (p.fid) {
+    x = startMeasure(p.fid, p.mIdx || 0, T);
+    if (x) {
+      x.measure.checkAt = x.measure.checkAt > p.pruef.bis ? p.pruef.bis : x.measure.checkAt;
+      // ab 2.67: das fertige Arbeitsergebnis bleibt an der Maßnahme (nicht nur in der Ansicht)
+      if (p.ergebnis && p.ergebnis.text) (x.paket = { id: p.id, art: p.ergebnis.art, titel: p.ergebnis.titel, text: str(p.ergebnis.text, 4000), am: today(), durch }), touch(x);
+      teile.push("Maßnahme");
+      if (x.measure.postId) teile.push("Instagram-Entwurf");
+      if (x.paket) teile.push(p.ergebnis.titel);
+    }
+  }
+  if (p.vorlage && typeof spDecAusVorlage === "function" && !(typeof spDecOffen === "function" && spDecOffen(p.vorlage.titel, T))) {
+    d = spDecAusVorlage(p.vorlage);
+    (T.dec = Array.isArray(T.dec) ? T.dec : []).push(d);
+    teile.push("Entscheidungsvorlage");
+  }
+  if (!teile.length) return { ok: false, error: "Nichts zu übernehmen." };
+  if (typeof FIND_MEMO !== "undefined") FIND_MEMO = null;
+  await save();
+  return { ok: true, teile, x, d, detail: p.titel.slice(0, 60) + ": " + teile.join(", ") };
+}
 /* Bündelfreigabe: EIN Tipp des Gründers übernimmt das ganze Paket (Rückgängig-Punkt; Ergebnis im Aktionsprotokoll) */
 async function paketUebernehmen(id) {
   const p = arbeitspakete().find((x) => x.id === id);
   if (!p) return { ok: false, error: "Paket nicht mehr aktuell – der Befund hat sich erledigt." };
   if (p.status !== "offen") return { ok: false, error: p.status === "uebernommen" ? "Bereits übernommen." : "Dafür gibt es schon eine Aufgabe: „" + p.vorhanden.title + "“." };
-  return act("paket.uebernehmen", "gruender", async () => {
-    if (!(await makeUndoPoint("Vor Arbeitspaket"))) return { ok: false, error: "Rückgängig-Punkt nicht möglich – nichts verändert" };
-    const teile = [];
-    if (p.fid) {
-      const x = startMeasure(p.fid, p.mIdx || 0, S);
-      if (x) {
-        x.measure.checkAt = x.measure.checkAt > p.pruef.bis ? p.pruef.bis : x.measure.checkAt;
-        teile.push("Maßnahme");
-        if (x.measure.postId) teile.push("Instagram-Entwurf");
-      }
+  return act("paket.uebernehmen", "gruender", () => apUebernehmenKern(p, "gruender", S));
+}
+
+/* ab 2.67: Kategorie „Arbeitspakete ohne Außenwirkung übernehmen“ (kat.pakete).
+   Erlaubt nur, was sicher, intern und umkehrbar ist. Alles andere wartet – mit einer konkret vorbereiteten Entscheidung. */
+const AP_AUTO_FIN = /finanz|zahlung|bezahl|rechnung|ausgabe|kosten|preis|beitrag|gebühr|honorar|budget|liquidit|umsatz|einnahme|erstatt|vertrag|buchung|geld|€/i;
+function apAutoPruefung(p) {
+  const warte = (grund) => ({ ok: false, grund, entscheidung: "Paket „" + str(p.titel, 70) + "“: " + grund + " Optionen: A) selbst übernehmen unter „Arbeit“ (ein Tipp), B) zurückstellen. Empfehlung der AI: " + str(p.empfehlung ? p.empfehlung.t : "offen", 80) + "." });
+  if (p.status !== "offen") return { ok: false, still: true, grund: "bereits übernommen oder Aufgabe vorhanden" };
+  if (p.aussen) return warte("Außenwirkung (Beitrag, E-Mail oder Veröffentlichung) – das gibst nur du frei.");
+  if (AP_AUTO_FIN.test([p.titel, p.empfehlung && p.empfehlung.t, p.metric, ...(p.optionen || []).map((o) => o.t)].filter(Boolean).join(" "))) return warte("Finanzbezug – Ausgaben und Buchungen sind von der Freigabe ausgeschlossen.");
+  if (p.recherche && p.recherche.noetig) return warte("Es fehlt noch eine Recherche – ohne sie wäre das Ergebnis unsicher.");
+  if (p.empfehlung && /auch diese Maßnahme war schon einmal nicht wirksam/.test(p.empfehlung.warum || "")) return warte("Die empfohlene Maßnahme war schon einmal nicht wirksam – was diesmal anders sein soll, entscheidest du.");
+  if (!p.fid && !p.vorlage) return { ok: false, still: true, grund: "nichts Übernehmbares" };
+  return { ok: true };
+}
+const apSchritt = (detail) => typeof logAction === "function" && logAction("paket.schritt", "auto", true, detail);
+async function paketeAuto(T = S, opt = {}) {
+  const R = { fertig: [], wartet: [], blockiert: [] };
+  if (typeof activeGrant !== "function" || !activeGrant("kat.pakete", T)) return R;
+  for (const p of arbeitspakete(T)) {
+    if (opt.abbruch && opt.abbruch()) {
+      R.blockiert.push({ t: p.titel, d: "Not-Aus während des Laufs – nicht bearbeitet" });
+      break;
     }
-    if (p.vorlage && typeof spDecAusVorlage === "function" && !(typeof spDecOffen === "function" && spDecOffen(p.vorlage.titel, S))) {
-      const d = spDecAusVorlage(p.vorlage);
-      (S.dec = Array.isArray(S.dec) ? S.dec : []).push(d);
-      teile.push("Entscheidungsvorlage");
+    const c = apAutoPruefung(p);
+    if (!c.ok) {
+      if (!c.still) R.wartet.push({ t: p.titel, d: c.entscheidung }), apSchritt("wartet: " + str(p.titel, 60) + " – " + c.grund);
+      continue;
     }
-    if (!teile.length) return { ok: false, error: "Nichts zu übernehmen." };
-    if (typeof FIND_MEMO !== "undefined") FIND_MEMO = null;
-    await save();
-    return { ok: true, teile, detail: p.titel.slice(0, 60) + ": " + teile.join(", ") };
-  });
+    if (!activeGrant("kat.pakete", T)) {
+      R.blockiert.push({ t: p.titel, d: "Kategorie-Freigabe während des Laufs widerrufen – nicht bearbeitet" });
+      break;
+    }
+    // Grenze vorab prüfen: kein abgelehnter Versuch je Lauf im Protokoll, nichts wird überschritten
+    const frei = grantAllows("kat.pakete");
+    if (!frei.ok) {
+      R.wartet.push({ t: p.titel, d: "Wochengrenze der Kategorie-Freigabe erreicht (" + frei.why + ") – Paket wartet auf die nächste Woche oder deinen Tipp unter „Arbeit“." });
+      continue;
+    }
+    const r = await act("kat.pakete", "auto", async () => {
+      apSchritt("übernommen: " + str(p.titel, 80));
+      const k = await apUebernehmenKern(p, "auto", T);
+      if (k.ok) apSchritt("bearbeitet: " + str(p.titel, 50) + " – " + k.teile.join(", "));
+      return k;
+    });
+    if (r && r.refused) {
+      // Grenze erreicht (höchstens 2 je Woche) oder abgelaufen: der Rest wartet, nichts wird überschritten
+      R.wartet.push({ t: p.titel, d: "Wochengrenze der Kategorie-Freigabe erreicht (" + r.error + ") – Paket wartet auf die nächste Woche oder deinen Tipp." });
+      continue;
+    }
+    if (!r || !r.ok) {
+      R.blockiert.push({ t: p.titel, d: (r && r.error) || "nicht übernommen" });
+      continue;
+    }
+    // Ergebnis am Datenstand prüfen, nicht an der Behauptung
+    const ok = [];
+    if (r.x) ok.push(T.tasks.some((y) => y.id === r.x.id && !y.deleted && y.measure && y.measure.checkAt) ? "Maßnahme mit Erfolgskontrolle am " + fmt(r.x.measure.checkAt) : "Maßnahme fehlt");
+    if (r.x && r.x.paket) ok.push("Arbeitsergebnis „" + r.x.paket.titel + "“ gespeichert");
+    if (r.d) ok.push((T.dec || []).some((y) => y.id === r.d.id) ? "Entscheidungsvorlage angelegt" : "Vorlage fehlt");
+    const gut = !ok.some((z) => /fehlt$/.test(z));
+    apSchritt((gut ? "fertig: " : "unvollständig: ") + str(p.titel, 50) + " – " + ok.join("; "));
+    R.fertig.push({ t: p.titel, d: ok.join("; ") + (r.d ? " – die Entscheidung triffst du." : "") + " Rückgängig über „Mehr › Daten › Rückgängig“.", gut, pruefAm: r.x ? r.x.measure.checkAt : null });
+  }
+  return R;
 }
 
 /* P4: Marketing-Woche (nur Studio-Daten; Veröffentlichen bleibt beim Gründer) */

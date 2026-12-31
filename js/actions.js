@@ -87,6 +87,9 @@ const POLICY = {
   "kat.wissen": { lvl: 2, n: "Kategorie „Gedächtnis und Markenprofil aus bestätigten Einträgen ergänzen“ selbst übernehmen" },
   "kat.widerspruch": { lvl: 2, n: "Kategorie „Veraltete Gedächtnis-Dubletten ersetzen“ selbst übernehmen" },
   "kat.entwuerfe": { lvl: 2, n: "Kategorie „Unveröffentlichte Instagram-Entwürfe aufräumen“ selbst übernehmen" },
+  // ab 2.67: Arbeitspakete ohne Außenwirkung (höchstens 2/Woche, 30 Tage) – Bearbeitungsschritte einzeln protokolliert
+  "kat.pakete": { lvl: 2, n: "Kategorie „Arbeitspakete ohne Außenwirkung übernehmen“ selbst übernehmen" },
+  "paket.schritt": { lvl: 0, n: "Arbeitspaket: Bearbeitungsschritt protokollieren (übernommen, bearbeitet, fertig, wartet)" },
 };
 const LVL = ["automatisch", "automatisch mit Rückgängig-Punkt", "nur nach deiner Freigabe", "nie automatisch"];
 let ACTIONS = [];
