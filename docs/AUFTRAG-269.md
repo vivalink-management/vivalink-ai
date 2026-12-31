@@ -225,10 +225,10 @@ Umgesetzt wird nichts davon ohne deine ausdrückliche Zustimmung.
 
 ## 9. Prüfungen dieses Standes
 
-- `npm run check:syntax`, `npm run check:sensitive`: siehe Pull Request.
+- `npm run check:syntax` und `npm run check:sensitive` (862 Dateien): sauber.
 - Neue Tests:
   - `tests/ki-vorlage-269.spec.mjs` (Node);
   - `tests/fachpruefung-269.spec.mjs` (Desktop, iPhone, iPad; WebKit in GitHub Actions).
-- Vollständiger Lauf `npm run test:local`: Ergebnis im Pull Request.
+- Vollständiger Lauf `npm run test:local`: 2645 bestanden, 0 fehlgeschlagen, 236 übersprungen.
 
 Bestandene automatische Tests sind keine Garantie für echte Geräte. Die Fachprüfung arbeitet mit Wortregeln. Ungewöhnliche Formulierungen können durchrutschen oder fälschlich angemerkt werden; „unbekannt“ wird nie als erfüllt gezählt.
