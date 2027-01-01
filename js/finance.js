@@ -346,6 +346,9 @@ ${c.stand == null ? '<p class="mut">Trage einen Kontostand ein – dann berechne
       ? '<p class="mut">Noch kein abgeschlossener Monat mit Buchungen.</p>'
       : `<p>Ø je Monat: Einnahmen <b>${eur(c.ein3)}</b>, Ausgaben <b>${eur(c.aus3)}</b>, Ergebnis <b class="${c.ergebnis3 < 0 ? "neg" : ""}">${eur(c.ergebnis3)}</b>${c.kostendeckung != null ? ` · Kostendeckung <b>${c.kostendeckung} %</b>` : ""}</p><p class="mut">Kostendeckend ab etwa ${eur(c.breakEven)} Einnahmen je Monat.</p>`
   }${c.proTeiln ? `<p>Je Meetup-Teilnehmer (90 Tage, ${c.teiln} Teilnahmen): Kosten <b>${eur(c.proTeiln.kosten)}</b>, Einnahmen <b>${eur(c.proTeiln.einnahmen)}</b></p>` : ""}${c.kat90.length ? `<p class="mut">Größte Ausgaben (90 Tage): ${c.kat90.slice(0, 4).map(([k, v]) => esc(k) + " " + eur(v)).join(" · ")}</p>` : ""}${c.vw ? `<p class="mut" id="finVw">Abgleich: Zahlungseingang laut Verwaltung (30 Tage, geprüft) ${eur(c.vw.verwaltung)} · eingetragene Ticket-Einnahmen ${eur(c.vw.eingetragen)}. Nur Vergleich – wird nicht addiert.</p>` : ""}</div>`;
+  // ab 2.64: öffentlicher Rahmen aus der eigenen Datenrecherche (nur Anzeige, keine Prognose deiner Zahlen)
+  const wl = typeof wissenFuer === "function" && typeof wissenInhalt === "function" ? wissenFuer("finanz").ergebnisse[0] : null;
+  const rahmen = wl ? `<details class="card" id="finRahmen"><summary><b>Rahmen: ${esc(WISSEN_NAME[wl.art] || wl.art)}</b><span class="mut"> · ${new Date(wl.at).toLocaleDateString("de-DE")}${wl.frisch ? "" : " · älter als 30 Tage"}</span></summary><p class="mut">Öffentliche Werte als Rahmen für Preis- und Kostenplanung – sie verändern deine Zahlen und die Prognose nicht.</p>${wissenInhalt(wl)}</details>` : "";
   const chart = `<h2>Letzte 12 Monate</h2><div class="card" id="finMonths">${c.months
     .map((m) => `<div class="finrow"><span>${ymName(m)}</span><span class="finbars">${finBar(c.per[m].ein, max)}${finBar(-c.per[m].aus, max)}</span><span class="mut">${eur(c.per[m].ein - c.per[m].aus)}</span></div>`)
     .join("")}<p class="mut">Grün Einnahmen, rot Ausgaben (gebuchte Posten einschließlich laufender Kosten).${c.fixN ? "" : " Laufende Kosten sind noch nicht erfasst – Monate ohne Einträge bedeuten nicht, dass keine Kosten angefallen sind."}</p></div>`;
@@ -361,7 +364,7 @@ ${c.stand == null ? '<p class="mut">Trage einen Kontostand ein – dann berechne
   }${L.length > 15 ? `<button data-a="finAll">${FIN_UI.all ? "Weniger anzeigen" : "Alle " + L.length + " anzeigen"}</button>` : ""}`;
   sheet(`<h1>Finanzen</h1><p class="mut">Nur auf deinen Geräten (Synchronisierung Ende-zu-Ende verschlüsselt). Keine Bankverbindung, keine Zahlungen – die App rechnet nur mit deinen Einträgen.</p>
 <div class="row"><button class="p" data-a="finNew" data-v="ausgabe">+ Ausgabe</button><button class="p" data-a="finNew" data-v="einnahme">+ Einnahme</button><button data-a="finNew" data-v="stand">Kontostand</button><button data-a="finCsv">CSV einlesen</button><button data-a="mab">Monatsabschluss</button><button data-a="belege">Belege${typeof belegOffen === "function" && belegOffen().length ? " (" + belegOffen().length + ")" : ""}</button></div>
-${over}${prog}${wirt}${chart}${list}<div class="row"><button data-a="close">Schließen</button></div>`);
+${over}${prog}${wirt}${rahmen}${chart}${list}<div class="row"><button data-a="close">Schließen</button></div>`);
 }
 function finForm(r) {
   FIN_UI.edit = r.id || null;

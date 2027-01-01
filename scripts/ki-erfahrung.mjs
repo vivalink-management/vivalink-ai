@@ -89,6 +89,76 @@ export function laeufeAuswerten(berichte, E = { regeln: [], modellVerfahren: [] 
   return { kategorien: K, modellVerfahren: MV, vorschlaege };
 }
 
+/* ab 2.66 (Auftrag §6/§7): Ursache eines gescheiterten Versuchs einordnen –
+   modell     = Modellgrenze (leer, abgeschnitten, Format nicht eingehalten, verbotener Pfad, erfundener Suchtext)
+   werkzeug   = Werkzeug/Umgebung (Tests nicht ausführbar, oder eine damals abgelehnte Antwort wird vom HEUTIGEN Werkzeug
+                gelesen – dann war die Ablehnung ein Werkzeugfehler, der inzwischen behoben ist)
+   fachlich   = Lösung inhaltlich falsch (Tests rot, eigener Test fehlerhaft, Folgeänderung fehlt, Diagnose ohne Beleg
+                gewechselt, gleicher gescheiterter Ansatz)
+   steuerung  = vom Werkzeug bewusst nicht gesendet (Schutz vor identischer Wiederholung) – kein Fehler, nicht gezählt
+   nachpruefen(text) → true, wenn das heutige Werkzeug die Antwort liest (optional; nur mit gespeichertem Auszug). */
+const MODELL_KAT = new Set(["denkbudget", "antwortformat", "sicherheit", "kontext"]);
+const FACH_KAT = new Set(["fachlich", "test_falscher_grund", "test_erkennt_fehler_nicht", "test_mit_korrektur", "test_fehlerhaft", "bestehende_funktion", "folgeaenderung_fehlt", "diagnose_ohne_beleg", "wiederholung", "syntax", "import", "pfad", "dateiname", "testdatei"]);
+export function ursacheArt(v, { nachpruefen = null, auszug = null } = {}) {
+  if (!v || v.ok) return null;
+  if (v.kategorie === "wiederholung_anfrage") return "steuerung";
+  if (v.kategorie === "nicht_ausfuehrbar" || v.klasse === "infrastruktur" || v.klasse === "werkzeug") return "werkzeug";
+  const formfehler = v.klasse === "format" || v.klasse === "abgeschnitten" || v.kategorie === "antwortformat";
+  if (formfehler && auszug && typeof nachpruefen === "function" && nachpruefen(auszug)) return "werkzeug";
+  if (v.ursacheArt) return v.ursacheArt;
+  if (formfehler || v.klasse === "modell" || v.klasse === "sicherheit" || v.klasse === "kontext" || MODELL_KAT.has(v.kategorie)) return "modell";
+  if (FACH_KAT.has(v.kategorie) || ["fachlich", "testdatei", "folgen", "abweichung", "wiederholung"].includes(v.klasse)) return "fachlich";
+  return "fachlich";
+}
+
+/* ab 2.66: Verbesserungsaufträge aus echten Fehlversuchen – dedupliziert, nur bei Häufung (≥ 2), ohne Endlosschleife:
+   Ein Auftrag mit gleichem Schlüssel, der schon als erledigt gilt („bekannt“ mit erledigtAm), wird NICHT neu erzeugt.
+   Tritt die Ursache danach erneut ≥ 2× auf, lautet das Ergebnis „ohne_wirkung“ (an den Gründer, keine neue Schleife). */
+const MASSNAHME = {
+  modell: "Bedingungen ändern oder anderes freigegebenes Modell messen (Formatprobe) – nicht dieselbe Anfrage wiederholen",
+  werkzeug: "Werkzeug deterministisch korrigieren und mit der gespeicherten Antwort als Testfall absichern",
+  fachlich: "Kontext/Hinweise für die KI verbessern (Dateiauswahl, Folgen, Diagnose) – keine Lösung vorgeben",
+};
+export function verbesserungsAuftraege(berichte, { bekannte = [], nachpruefen = null } = {}) {
+  const G = {};
+  for (const b of berichte || []) {
+    const datum = String((b && (b.datum || b.zeit)) || "").slice(0, 10) || null;
+    const diag = (b && b.diagnose) || [];
+    for (const v of (b && b.versuche) || []) {
+      const auszug = (diag.find((d) => d && d.versuch === v.nr) || {}).auszug || null;
+      const art = ursacheArt(v, { nachpruefen, auszug });
+      if (!art || art === "steuerung") continue;
+      const kat = v.kategorie || v.klasse || "unbekannt";
+      const key = art + ":" + kat;
+      G[key] ??= { schluessel: key, art, kategorie: kat, anzahl: 0, daten: [], beispiele: [] };
+      G[key].anzahl++;
+      if (datum) G[key].daten.push(datum);
+      if (v.grund && G[key].beispiele.length < 2) G[key].beispiele.push(String(v.grund).slice(0, 140));
+    }
+  }
+  const B = new Map((bekannte || []).map((k) => [k.schluessel, k]));
+  const auftraege = [],
+    ohneWirkung = [],
+    zuSelten = [];
+  for (const g of Object.values(G)) {
+    const k = B.get(g.schluessel);
+    if (k && k.erledigtAm) {
+      const danach = g.daten.filter((d) => d > k.erledigtAm).length;
+      if (danach >= 2) ohneWirkung.push({ ...g, erledigtAm: k.erledigtAm, danach, massnahme: "Ursache trotz Maßnahme erneut – dem Gründer melden, keine neue Wiederholungsaufgabe" });
+      continue;
+    }
+    if (k) continue; // schon offen – nicht doppelt
+    if (g.anzahl < 2) {
+      zuSelten.push(g);
+      continue;
+    }
+    auftraege.push({ ...g, massnahme: MASSNAHME[g.art] });
+  }
+  const anteil = {};
+  for (const g of Object.values(G)) anteil[g.art] = (anteil[g.art] || 0) + g.anzahl;
+  return { auftraege, ohneWirkung, zuSelten, anteil };
+}
+
 /* Modell-Verfahren-Wahl aus gemessenen Läufen: bevorzugt Erfolge/Teilerfolge, dann wenige Aufrufe; ohne Daten „offen“ */
 export function modellEmpfehlung(liste, { art = null } = {}) {
   const S = {};
@@ -114,7 +184,11 @@ if (istCli) {
     process.exit(r.ok ? 0 : 1);
   } else if (cmd === "auswerten" && dateien.length) {
     const E = JSON.parse(readFileSync(join(HIER, "ki-erfahrung.json"), "utf8"));
-    console.log(JSON.stringify({ ...laeufeAuswerten(dateien.map((f) => JSON.parse(readFileSync(f, "utf8"))), E), modell: modellEmpfehlung(E.modellVerfahren) }, null, 2));
+    const berichte = dateien.map((f) => JSON.parse(readFileSync(f, "utf8")));
+    // ab 2.66: Ursachenart je Fehlversuch (mit Nachprüfung durch das heutige Werkzeug) und abgeleitete Verbesserungsaufträge
+    const { antwortZerlegen } = await import("./ki-antwort.mjs");
+    const nachpruefen = (t) => antwortZerlegen(t, { testPflicht: false }).ok;
+    console.log(JSON.stringify({ ...laeufeAuswerten(berichte, E), modell: modellEmpfehlung(E.modellVerfahren), verbesserung: verbesserungsAuftraege(berichte, { bekannte: E.verbesserungen || [], nachpruefen }) }, null, 2));
   } else {
     console.log("Aufruf: node scripts/ki-erfahrung.mjs pruefen | auswerten <bericht.json> …");
     process.exit(2);

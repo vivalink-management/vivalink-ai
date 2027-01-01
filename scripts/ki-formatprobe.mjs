@@ -39,6 +39,24 @@ export const PROBE_MODELLE = Object.freeze([
 ]);
 export const PROBE_GRENZE = Object.freeze({ aufrufe: 3 });
 
+/* ab 2.66: umfang-1 – derselbe kleine Logikfehler wie logik-1, aber in einer großen, erfundenen Datei (~20.000 Zeichen,
+   ~6.000 Token Eingabe – Größenordnung der Blindübung fehler-15, deren Antworten leer blieben, weil die Denkphase die
+   Ausgabegrenze verbrauchte). Misst: leer/abgeschnitten je Modell und Denkaufwand bei großem Kontext. Inhalt erfunden,
+   ohne Bezug zum Programm, keine Lösung im Text. */
+const UMFANG_KOPF = ["// Probe: erfundene Datei ohne Bezug zum Programm (umfangreich, nur für die Kontextprobe)"];
+const umfangHilfen = (von, bis) => {
+  const z = [];
+  for (let i = von; i < bis; i++) {
+    const k = (i * 7) % 11;
+    z.push("function wert" + i + "(a, b) {", "  // Hilfsfunktion " + i + ": verknüpft zwei Zahlen nach fester Regel", "  const c = a * " + (k + 1) + " + b;", "  if (c > " + (100 + i) + ") return c - " + k + ";", "  return c + " + (i % 5) + ";", "}", "");
+  }
+  return z;
+};
+const UMFANG_VOR = [...UMFANG_KOPF, ...umfangHilfen(1, 61)];
+const UMFANG_NACH = umfangHilfen(61, 121);
+const umfangDatei = (mitte) => [...UMFANG_VOR, ...mitte, "", ...UMFANG_NACH].join("\n");
+const SUMME_FEHLER = ["function summe(liste) {", "  let s = 0;", "  for (let i = 1; i < liste.length; i++) s += liste[i];", "  return s;", "}"];
+
 const n = (t) => String(t).replace(/\s+/g, " ").replace(/\s*([(){};,=<>+*/%!&|?:[\]])\s*/g, "$1").trim();
 export const AUFGABEN = Object.freeze({
   "form-1": {
@@ -77,6 +95,19 @@ export const AUFGABEN = Object.freeze({
       "return (j % 4 === 0 && j % 100 !== 0) || j % 400 == 0;",
     ].map((r) => ["// Probe: erfundene Datei ohne Bezug zum Programm", "function istSchaltjahr(j) {", "  " + r, "}", ""].join("\n")),
     falsch: [],
+  },
+  "umfang-1": {
+    titel: "Kleiner Logikfehler in großer Datei (Kontextprobe)",
+    datei: "js/probe/umfang.js",
+    funktion: "summe",
+    inhalt: umfangDatei(SUMME_FEHLER),
+    stoerung: "Störung: summe([1, 2, 3]) liefert 5, erwartet wird 6. summe([]) liefert korrekt 0. Alle Funktionen wertN sind korrekt.",
+    loesungen: [
+      ["function summe(liste) {", "  let s = 0;", "  for (let i = 0; i < liste.length; i++) s += liste[i];", "  return s;", "}"],
+      ["function summe(liste) {", "  let s = 0;", "  for (const x of liste) s += x;", "  return s;", "}"],
+      ["function summe(liste) {", "  return liste.reduce((s, x) => s + x, 0);", "}"],
+    ].map(umfangDatei),
+    falsch: [umfangDatei(["function summe(liste) {", "  let s = 0;", "  for (let i = 1; i <= liste.length; i++) s += liste[i];", "  return s;", "}"])],
   },
 });
 
@@ -156,18 +187,24 @@ function anwenden(alt, aenderungen) {
 }
 
 /* Probe ausführen: Liste aus (Modell, Verfahren)-Paaren, höchstens PROBE_GRENZE.aufrufe. ki: (messages, modell) → Antwort */
+// ab 2.66: Eintrag „<modell>:niedrig“ = dasselbe Modell mit geringem Denkaufwand (KI-Worker ab 1.7.0; ältere ignorieren es –
+// die Antwort meldet dann kein „aufwand“). Der Workflow hat schon die von GitHub erlaubten 10 Eingaben, daher in der Liste.
 export function probePlan(modelle, verfahren) {
-  const M = String(modelle || "").split(",").map((x) => x.trim()).filter((x) => PROBE_MODELLE.includes(x));
+  const M = String(modelle || "")
+    .split(",")
+    .map((x) => x.trim())
+    .map((x) => (/:niedrig$/.test(x) ? { modell: x.replace(/:niedrig$/, ""), aufwand: "niedrig" } : { modell: x, aufwand: null }))
+    .filter((x) => PROBE_MODELLE.includes(x.modell));
   const V = String(verfahren || "bloecke").split(",").map((x) => x.trim()).filter((x) => VERFAHREN.includes(x) && x !== "zweistufig" && x !== "gezielt");
   const P = [];
-  for (const m of M.length ? M : [PROBE_MODELLE[0]]) for (const v of V.length ? V : ["bloecke"]) P.push({ modell: m, verfahren: v });
+  for (const m of M.length ? M : [{ modell: PROBE_MODELLE[0], aufwand: null }]) for (const v of V.length ? V : ["bloecke"]) P.push({ modell: m.modell, verfahren: v, ...(m.aufwand ? { aufwand: m.aufwand } : {}) });
   return P.slice(0, PROBE_GRENZE.aufrufe);
 }
 export async function probeAusfuehren({ aufgabe, plan, ki }) {
   if (!AUFGABEN[aufgabe]) return { ok: false, grund: "unbekannte Aufgabe" };
   const R = [];
   for (const p of plan) {
-    const k = await ki(probeAnfrage(aufgabe, p.verfahren), p.modell);
+    const k = await ki(probeAnfrage(aufgabe, p.verfahren), p.modell, p.aufwand ? { aufwand: p.aufwand } : {});
     if (!k || !k.ok) {
       R.push({ ...p, ok: false, fehler: kurz((k && k.fehler) || "keine Antwort"), dauerMs: (k && k.dauerMs) || null });
       if (k && k.status === 429) break; // Kontingent erschöpft: nicht weiter versuchen
@@ -175,15 +212,16 @@ export async function probeAusfuehren({ aufgabe, plan, ki }) {
     }
     const E = probeBewerten(aufgabe, k.text, { abbruch: k.abbruch });
     const D = diagnose({ text: k.text, zerlegung: E.zerlegung, umwandlung: E.umwandlung, ki: k, versuch: R.length + 1, auszugErlaubt: true, schwaerzen });
-    R.push({ ...p, ok: true, format: E.format, klasse: E.klasse, fehler: E.fehler, toleranzen: E.toleranzen, syntax: E.syntax, inhalt: E.inhalt, herkunft: E.herkunft, dauerMs: k.dauerMs ?? null, neurons: k.neurons ?? null, tokenAus: k.tokenAus ?? null, abbruch: k.abbruch, diagnose: D });
+    R.push({ ...p, ok: true, format: E.format, klasse: E.klasse, fehler: E.fehler, toleranzen: E.toleranzen, syntax: E.syntax, inhalt: E.inhalt, herkunft: E.herkunft, dauerMs: k.dauerMs ?? null, neurons: k.neurons ?? null, tokenAus: k.tokenAus ?? null, maxToken: k.maxToken ?? null, denken: k.denken ?? null, aufwandGemeldet: k.aufwand ?? null, leer: !String(k.text || "").trim(), abbruch: k.abbruch, diagnose: D });
   }
   return { ok: true, aufgabe, ergebnisse: R };
 }
 const kurz = (v, m) => String(v == null ? "" : v).slice(0, m || 160);
 
 export function probeText(P) {
-  const z = ["## Formatprobe „" + P.aufgabe + "“ (" + AUFGABEN[P.aufgabe].titel + ")", "", "| Modell | Verfahren | Format | Syntax | Inhalt | Dauer | Neurons | Abbruch |", "|---|---|---|---|---|---|---|---|"];
-  for (const r of P.ergebnisse) z.push("| `" + r.modell.split("/").pop() + "` | " + r.verfahren + " | " + (r.ok ? (r.format ? "ok" : "✗ " + (r.klasse || "")) : "✗ " + r.fehler) + " | " + (r.syntax == null ? "–" : r.syntax ? "ok" : "✗") + " | " + (r.inhalt || "–") + " | " + (r.dauerMs != null ? Math.round(r.dauerMs / 100) / 10 + " s" : "–") + " | " + (r.neurons ?? "–") + " | " + (r.abbruch || "–") + " |");
+  const z = ["## Formatprobe „" + P.aufgabe + "“ (" + AUFGABEN[P.aufgabe].titel + ")", "", "| Modell | Verfahren | Format | Syntax | Inhalt | Dauer | Neurons | Abbruch | Ausgabe-Token (davon Denken) |", "|---|---|---|---|---|---|---|---|---|"];
+  const tok = (r) => (r.tokenAus != null ? r.tokenAus + (r.maxToken ? "/" + r.maxToken : "") + (r.denken != null ? " (" + r.denken + ")" : "") : "–") + (r.leer ? " · leer" : "");
+  for (const r of P.ergebnisse) z.push("| `" + r.modell.split("/").pop() + "`" + (r.aufwand ? " · Denkaufwand " + r.aufwand + (r.ok && r.aufwandGemeldet !== r.aufwand ? " (" + (r.aufwandGemeldet || "vom KI-Worker nicht unterstützt") + ")" : "") : "") + " | " + r.verfahren + " | " + (r.ok ? (r.format ? "ok" : "✗ " + (r.klasse || "")) : "✗ " + r.fehler) + " | " + (r.syntax == null ? "–" : r.syntax ? "ok" : "✗") + " | " + (r.inhalt || "–") + " | " + (r.dauerMs != null ? Math.round(r.dauerMs / 100) / 10 + " s" : "–") + " | " + (r.neurons ?? "–") + " | " + (r.abbruch || "–") + " | " + tok(r) + " |");
   z.push("", "Bewertung ohne Ausführung des erzeugten Codes. „unklar“ = nicht unter den hinterlegten Lösungen – Sichtprüfung nötig, kein Urteil.");
   for (const r of P.ergebnisse) if (r.diagnose) z.push("", diagnoseText(r.diagnose) + (r.diagnose.auszug ? "\n<details><summary>Antwort (Probe, keine vertraulichen Daten)</summary>\n\n<pre>" + r.diagnose.auszug.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</pre>\n</details>" : ""));
   return z.join("\n");
@@ -203,7 +241,7 @@ if (istCli) {
   }
   const aufgabe = AUFGABEN[arg("--aufgabe")] ? arg("--aufgabe") : "form-1";
   const plan = probePlan(arg("--modelle"), arg("--verfahren"));
-  const ki = (messages, modell) => kiCodeClient({ url, oidc: githubOidc("vivalink-ki"), modell })(messages);
+  const ki = (messages, modell, opt) => kiCodeClient({ url, oidc: githubOidc("vivalink-ki"), modell })(messages, opt);
   const P = await probeAusfuehren({ aufgabe, plan, ki });
   const aus = arg("--aus");
   if (aus) writeFileSync(aus, JSON.stringify(P, null, 2));

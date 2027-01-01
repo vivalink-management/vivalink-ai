@@ -29,3 +29,14 @@ jobs:
           echo "$J" | grep -q '"ok":true' || { echo "::error::Agent arbeitet nicht (kein Lauf seit über 2 Stunden)"; exit 1; }
           echo "$J" | grep -q '"notaus":true' && echo "::warning::Not-Aus ist aktiv"
           echo "$J" | grep -q '"stoerungen":\[\]' || echo "::warning::Offene technische Störungen: $J"
+      # ab 2.65 (V2): gegenseitige Überwachung – läuft die Selbstdiagnose (zweimal täglich) noch? Nur lesend über die
+      # öffentliche Schnittstelle, ohne zusätzliche Berechtigung. Ist die Schnittstelle nicht erreichbar, nur eine Warnung
+      # (kein Fehlalarm); ein belegt veralteter Lauf (über 30 Stunden) ist eine Störung.
+      - name: Selbstdiagnose noch aktiv?
+        run: |
+          R=$(curl -fsS --max-time 20 -H "accept: application/vnd.github+json" "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/selbstdiagnose.yml/runs?branch=main&status=completed&per_page=1") || { echo "::warning::GitHub-Schnittstelle nicht erreichbar – Selbstdiagnose nicht geprüft"; exit 0; }
+          AT=$(echo "$R" | jq -r '.workflow_runs[0].run_started_at // .workflow_runs[0].created_at // empty')
+          if [ -z "$AT" ]; then echo "::error::Kein abgeschlossener Lauf der Selbstdiagnose gefunden"; exit 1; fi
+          ALTER=$(( ( $(date -u +%s) - $(date -u -d "$AT" +%s) ) / 3600 ))
+          echo "Letzte Selbstdiagnose: $AT (vor $ALTER Stunden)"
+          [ "$ALTER" -le 30 ] || { echo "::error::Selbstdiagnose läuft nicht mehr (letzter Lauf vor $ALTER Stunden)"; exit 1; }

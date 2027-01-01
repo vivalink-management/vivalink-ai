@@ -88,7 +88,7 @@ function vTasks() {
           x.measure.outcome
             ? `<div class="mut">Ergebnis: ${esc(x.measure.outcome)} (Einschätzung)</div>`
             : x.measure.checkAt <= today() || x.done
-              ? `<div class="row" style="margin-top:4px"><span class="mut">Hat es gewirkt?</span><button class="s" data-a="msrOut" data-id="${esc(x.id)}" data-v="wirksam">Ja</button><button class="s" data-a="msrOut" data-id="${esc(x.id)}" data-v="unklar">Unklar</button><button class="s" data-a="msrOut" data-id="${esc(x.id)}" data-v="nicht-wirksam">Nein</button></div><div class="mut" style="font-size:12px">Zeitlicher Zusammenhang – keine bewiesene Ursache.</div>`
+              ? `<div class="row" style="margin-top:4px"><span class="mut">Hat es gewirkt?</span><button class="s" data-a="msrOut" data-id="${esc(x.id)}" data-v="wirksam">Ja</button><button class="s" data-a="msrOut" data-id="${esc(x.id)}" data-v="unklar">Unklar</button><button class="s" data-a="msrOut" data-id="${esc(x.id)}" data-v="nicht-wirksam">Nein</button></div>${((v) => (v ? `<div class="mut mv" style="font-size:13px">Vorbewertung der App: <b>${MV_NAME[v.v]}</b> – ${esc(v.grund)}${v.sicher ? "" : " (wenige Daten)"} Du entscheidest.</div>` : ""))(measureVorbewertung(x))}<div class="mut" style="font-size:12px">Zeitlicher Zusammenhang – keine bewiesene Ursache.</div>`
               : ""
         }`
       : "";

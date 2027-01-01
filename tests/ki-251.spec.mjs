@@ -71,7 +71,8 @@ test("2.51 Herkunftsprüfung: jede hinzugefügte Zeile stammt aus der Modellantw
 });
 
 test("2.51 Anfrage je Verfahren: eigenes Format, nummerierte Ausschnitte nur bei zeilen, Fokus ersetzt die Ausschnitte; keine Lösungshinweise", () => {
-  expect(VERFAHREN).toEqual(["bloecke", "funktion", "zeilen", "zweistufig", "gezielt"]);
+  expect(VERFAHREN).toEqual(["bloecke", "funktion", "zeilen", "zweistufig", "gezielt", "sparsam"]); // ab 2.63 „sparsam“
+  expect(formatFuer("sparsam")).toBe(FORMAT_TEXT); // Korrektur in Blöcken wie „gezielt“
   expect(formatFuer("bloecke")).toBe(FORMAT_TEXT);
   expect(formatFuer("funktion")).toBe(FORMAT_FUNKTION);
   expect(formatFuer("zweistufig")).toBe(FORMAT_FUNKTION);
@@ -122,7 +123,7 @@ test("2.51 zweistufig: Analyse (ohne Code) → Fokus auf die genannte Funktion a
 });
 
 test("2.51 Formatprobe: neutrale erfundene Aufgaben, Bewertung ohne Ausführung, höchstens 3 Aufrufe, nur Modelle der festen Liste", async () => {
-  expect(Object.keys(AUFGABEN)).toEqual(["form-1", "logik-1", "logik-2"]);
+  expect(Object.keys(AUFGABEN)).toEqual(["form-1", "logik-1", "logik-2", "umfang-1"]); // umfang-1 ab 2.66 (Kontextprobe)
   for (const [k, A] of Object.entries(AUFGABEN)) {
     expect(A.datei, k).toMatch(/^js\/probe\//);
     expect(A.inhalt, k).toMatch(/erfundene Datei ohne Bezug/);
@@ -161,7 +162,7 @@ const n = (t) => String(t).replace(/\s+/g, " ").trim();
 
 test("2.51 KI-Worker 1.5.0: Status nennt echte Codeaufrufe und Neurons des Tages (nur Zähler), Grenzen unverändert", async () => {
   const { handleKi, CODE, KI_VERSION } = await import("../server/ki-core.mjs");
-  expect(KI_VERSION).toBe("1.6.0");
+  expect(KI_VERSION).toBe("1.7.0");
   expect(CODE).toMatchObject({ budget: 2400, aufrufeJeTag: 6 });
   const now = Date.parse("2026-12-18T10:00:00Z");
   const m = new Map([["ki:code:2026-12-18", { neurons: 812.4, aufrufe: 3 }]]);
