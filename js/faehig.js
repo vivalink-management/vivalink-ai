@@ -54,6 +54,7 @@ const FAEHIG = [
   { id: "kat-fristen", policy: "kat.fristen", wo: "app", aus: false, netz: false, lokal: true, n: "Kategorie-Freigabe: Fristen und Prioritäten selbst ordnen" },
   { id: "kat-wissen", policy: "kat.wissen", wo: "app", aus: false, netz: false, lokal: true, n: "Kategorie-Freigabe: Gedächtnis und Markenprofil aus bestätigten Einträgen ergänzen" },
   { id: "kat-widerspruch", policy: "kat.widerspruch", wo: "app", aus: false, netz: false, lokal: true, n: "Kategorie-Freigabe: veraltete Gedächtnis-Dubletten ersetzen" },
+  { id: "kat-pakete", policy: "kat.pakete", wo: "app", aus: false, netz: false, lokal: true, n: "Kategorie-Freigabe: Arbeitspakete ohne Außenwirkung vollständig selbst bearbeiten (höchstens 2/Woche, 30 Tage)" },
   { id: "kat-entwuerfe", policy: "kat.entwuerfe", wo: "app", aus: false, netz: false, lokal: true, n: "Kategorie-Freigabe: unveröffentlichte Instagram-Entwürfe aufräumen" },
   { id: "gedaechtnis", policy: "chat.memory", wo: "app", aus: false, netz: false, lokal: true, chat: true, n: "Information ins Gedächtnis übernehmen" },
   { id: "massnahme-start", policy: "measure.start", wo: "app", aus: false, netz: false, lokal: true, n: "Maßnahme starten" },

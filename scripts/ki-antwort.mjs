@@ -79,7 +79,7 @@ export const FORMAT_TEXT = [
               und NEU (Ersatz). Das Werkzeug prüft ALT gegen die Datei. Für kleine, genau lokalisierte Fehler.
    In allen Verfahren gilt die Herkunftsprüfung (herkunftPruefen): Jede hinzugefügte Zeile muss wörtlich (bis auf
    Leerzeichen am Rand) in der Modellantwort stehen. Das Werkzeug kann so Form anpassen, aber nie eigenen Inhalt ergänzen. */
-export const VERFAHREN = Object.freeze(["bloecke", "funktion", "zeilen", "zweistufig", "gezielt"]);
+export const VERFAHREN = Object.freeze(["bloecke", "funktion", "zeilen", "zweistufig", "gezielt", "sparsam"]); // sparsam (ab 2.63): wie gezielt, ohne KI-Analyse bei eindeutiger fester Analyse
 /* ab 2.57: gezielt = mehrstufige, begrenzte Informationsbeschaffung. Schritt 1: Analyse mit Dateiübersicht; das Modell nennt
    Suchbegriffe (Bezeichner oder sichtbare Texte), das Werkzeug liefert begrenzte Fundstellen NUR aus freigegebenem
    Programmcode. Schritt 2: Korrektur im Blockformat mit diesen Fundstellen. Keine zusätzlichen KI-Aufrufe (Grenze 3). */
@@ -152,7 +152,150 @@ function zaunEntfernen(zeilen, T) {
     T.add("Codezaun im Block entfernt");
     return zeilen.slice(1, -1);
   }
+  // ab 2.66: einzelner Zaun nur am Anfang oder nur am Ende des Blocks (eine Zeile „```“ ist nie gültiger Code)
+  if (zeilen.length && /^\s*```[\w-]*\s*$/.test(zeilen[0])) return T.add("einzelner Codezaun im Block entfernt"), zeilen.slice(1);
+  if (zeilen.length && /^\s*```\s*$/.test(zeilen[zeilen.length - 1])) return T.add("einzelner Codezaun im Block entfernt"), zeilen.slice(0, -1);
   return zeilen;
+}
+
+/* ab 2.66: −/+-Zeilen eines Blocks ohne Trennzeile. Eindeutig nur, wenn JEDE nicht leere Zeile mit „-“, „+“ oder (als
+   unveränderter Kontext) genau einem Leerzeichen beginnt, mindestens eine Zeile entfernt oder ergänzt wird und der
+   Suchtext (Kontext + entfernte Zeilen) nicht leer ist. Abschnittsköpfe „@@ … @@“ werden übergangen. */
+export function plusMinusLesen(zeilen) {
+  const suchen = [],
+    ersetzen = [];
+  let pm = 0;
+  for (const z of zeilen) {
+    if (/^@@.*@@\s*.*$/.test(z) && /^@@/.test(z)) continue;
+    if (/^-{3}\s|^\+{3}\s/.test(z)) return { ok: false, grund: "Dateikopf im Block" };
+    if (z === "" || /^\s*$/.test(z)) {
+      suchen.push("");
+      ersetzen.push("");
+      continue;
+    }
+    // eine Zeile nur aus Strichen/Gleichheitszeichen ist eine missratene Trennzeile, keine Codezeile → nicht eindeutig
+    if (/^[-+=]{3,}\s*$/.test(z)) return { ok: false, grund: "Zeile „" + z.trim().slice(0, 12) + "“ wie eine Trennzeile: nicht eindeutig" };
+    if (z[0] === "-") suchen.push(z.slice(1)), pm++;
+    else if (z[0] === "+") ersetzen.push(z.slice(1)), pm++;
+    else if (z[0] === " ") suchen.push(z.slice(1)), ersetzen.push(z.slice(1));
+    else return { ok: false, grund: "Zeile ohne −/+-Markierung: nicht eindeutig" };
+  }
+  while (suchen.length && suchen[0] === "" && ersetzen[0] === "") suchen.shift(), ersetzen.shift();
+  while (suchen.length && suchen[suchen.length - 1] === "" && ersetzen[ersetzen.length - 1] === "") suchen.pop(), ersetzen.pop();
+  if (!pm) return { ok: false, grund: "" };
+  if (!suchen.join("").trim()) return { ok: false, grund: "nur ergänzte Zeilen ohne Bezugszeile: Stelle nicht eindeutig" };
+  return { ok: true, suchen, ersetzen };
+}
+/* ab 2.66: Teil, dessen nicht leere Zeilen ALLE mit dem Zeichen beginnen → ohne dieses Zeichen; sonst null */
+function markierungOhne(zeilen, zeichen) {
+  const voll = zeilen.filter((z) => z.trim());
+  if (!voll.length || !voll.every((z) => z[0] === zeichen && z[1] !== zeichen)) return null;
+  return zeilen.map((z) => (z.trim() ? z.slice(1) : z));
+}
+/* ab 2.66: einheitliches Diff außerhalb der Blöcke. Strenge Regeln:
+   - Kopf „--- a/<pfad>“ direkt gefolgt von „+++ b/<pfad>“; beide Pfade gleich (keine Umbenennung), „/dev/null“ nur links
+     (neue Datei); Löschen einer Datei (rechts /dev/null) wird abgelehnt.
+   - Abschnitte beginnen mit „@@ … @@“. Zeilen: „ “ Kontext, „-“ entfernt, „+“ ergänzt, leer = leere Kontextzeile.
+   - Ein Abschnitt endet nur an einer klaren Grenze (nächster Abschnitt/Kopf, Block, Ende-Zeile, Codezaun, Textende, Leerzeile
+     vor Nicht-Diff-Text). Eine unmarkierte Zeile mitten in Diff-Zeilen macht den Abschnitt unbrauchbar (Ablehnung) – sonst
+     könnte eine nur teilweise gelesene Änderung angewendet werden.
+   - Zeilenzahlen im Abschnittskopf sind nicht maßgeblich (gesucht wird nach Inhalt); Abweichungen werden vermerkt. */
+export function diffLesen(Z, START) {
+  const aenderungen = [],
+    fehler = [],
+    toleranzen = new Set();
+  let imBlock = false;
+  const istDiffZeile = (z) => z === "" || z[0] === " " || z[0] === "-" || z[0] === "+" || z[0] === "\\";
+  for (let k = 0; k < Z.length; k++) {
+    const z = Z[k];
+    if (START && START.test(z)) imBlock = true;
+    else if (imBlock && /^\s*[*`_]*\s*>{7}/.test(z)) imBlock = false;
+    if (imBlock) continue;
+    const m1 = /^---\s+(\S+)\s*$/.exec(z);
+    const m2 = m1 && k + 1 < Z.length ? /^\+\+\+\s+(\S+)\s*$/.exec(Z[k + 1]) : null;
+    if (!m1 || !m2) continue;
+    const p = (x) => x.replace(/^[`"']+|[`"']+$/g, "").replace(/^[ab]\//, "");
+    const links = p(m1[1]),
+      rechts = p(m2[1]);
+    k += 2;
+    const abschnitte = [];
+    let gestoert = false;
+    while (k < Z.length && /^@@/.test(Z[k])) {
+      const kopf = /^@@\s*-(\d+)(?:,(\d+))?\s+\+(\d+)(?:,(\d+))?\s*@@/.exec(Z[k]);
+      k++;
+      const zeilen = [];
+      for (; k < Z.length; k++) {
+        const y = Z[k];
+        if (/^@@/.test(y) || (/^---\s/.test(y) && /^\+\+\+\s/.test(Z[k + 1] || "")) || (START && START.test(y)) || y.trim() === ENDE_ZEILE || /^\s*```/.test(y)) break;
+        if (y === "") {
+          // Leerzeile: Kontext nur, wenn danach noch Diff-Zeilen dieses Abschnitts folgen
+          let n = k + 1;
+          while (n < Z.length && Z[n] === "") n++;
+          if (n < Z.length && /^[ +-]/.test(Z[n]) && !/^---\s|^\+\+\+\s/.test(Z[n])) {
+            zeilen.push(" ");
+            continue;
+          }
+          break;
+        }
+        if (!istDiffZeile(y)) {
+          // unmarkierte Zeile: wenn danach noch Diff-Zeilen kommen, ist der Abschnitt nicht eindeutig
+          let n = k + 1;
+          while (n < Z.length && Z[n].trim() && !/^@@/.test(Z[n]) && Z[n].trim() !== ENDE_ZEILE) {
+            if (/^[+-]/.test(Z[n]) && !/^---\s|^\+\+\+\s/.test(Z[n])) gestoert = true;
+            n++;
+          }
+          break;
+        }
+        if (y[0] === "\\") continue; // „\ No newline at end of file“
+        zeilen.push(y);
+      }
+      abschnitte.push({ kopf, zeilen });
+      if (gestoert) break;
+    }
+    k--;
+    const name = rechts === "/dev/null" ? links : rechts;
+    if (gestoert) {
+      fehler.push(name + ": Diff-Abschnitt enthält unmarkierte Zeilen zwischen Änderungszeilen (nicht eindeutig)");
+      continue;
+    }
+    if (!abschnitte.length) {
+      fehler.push(name + ": Diff ohne Abschnitt „@@ … @@“");
+      continue;
+    }
+    if (rechts === "/dev/null") {
+      fehler.push(links + ": Löschen einer Datei ist nicht erlaubt");
+      continue;
+    }
+    if (links !== "/dev/null" && links !== rechts) {
+      fehler.push(links + " → " + rechts + ": abweichende Pfade im Diff-Kopf (Umbenennen nicht erlaubt)");
+      continue;
+    }
+    if (links === "/dev/null") {
+      const inhalt = [];
+      let sauber = abschnitte.length === 1;
+      for (const y of abschnitte[0].zeilen) {
+        if (y[0] === "+") inhalt.push(y.slice(1));
+        else if (y.trim()) sauber = false;
+      }
+      if (!sauber) fehler.push(rechts + ": neue Datei im Diff enthält nicht nur ergänzte Zeilen");
+      else aenderungen.push({ art: "neu", datei: rechts, suchen: [], ersetzen: inhalt });
+      continue;
+    }
+    for (const a of abschnitte) {
+      const pm = plusMinusLesen(a.zeilen);
+      if (!pm.ok) {
+        fehler.push(rechts + ": Diff-Abschnitt nicht verwendbar" + (pm.grund ? " (" + pm.grund + ")" : " (keine Änderung)"));
+        continue;
+      }
+      if (a.kopf) {
+        const b = a.kopf[2] == null ? 1 : Number(a.kopf[2]),
+          d = a.kopf[4] == null ? 1 : Number(a.kopf[4]);
+        if (b !== pm.suchen.length || d !== pm.ersetzen.length) toleranzen.add("Zeilenzahlen im Diff-Abschnittskopf ungenau (Inhalt maßgeblich)");
+      }
+      aenderungen.push({ art: "ersetzen", datei: rechts, suchen: pm.suchen, ersetzen: pm.ersetzen });
+    }
+  }
+  return { aenderungen, fehler, toleranzen: [...toleranzen] };
 }
 
 /* Rohtext → Struktur. Liest nur; prüft noch nicht gegen Dateien (das macht aenderungenZuDiff). */
@@ -173,11 +316,14 @@ export function antwortZerlegen(text, { abbruch = null, testPflicht = true } = {
     offen = null,
     teil = null,
     i = 0;
-  const START = /^\s*<{7}\s+(ERSETZEN|NEUE_DATEI|NEU|FUNKTION|ZEILE)\s+(\S+)(?:\s+(\S+))?\s*$/i;
+  // ab 2.66: Markierungszeilen dürfen Markdown-Zierrat (**, `) und einen Doppelpunkt nach dem Schlüsselwort tragen (reine Form)
+  const START = /^\s*[*`_]*\s*<{7}\s+(ERSETZEN|NEUE_DATEI|NEU|FUNKTION|ZEILE):?\s+(\S+?)(?:\s+(\S+?))?\s*[*`_]*\s*$/i;
+  const ENDE_RE = /^\s*[*`_]*\s*>{7}\s*(ENDE)?\s*[*`_]*\s*$/i;
   for (; i < Z.length; i++) {
     const z = Z[i];
     if (offen) {
-      if (/^\s*>{7}\s*(ENDE)?\s*$/i.test(z)) {
+      if (ENDE_RE.test(z)) {
+        if (!/^\s*>{7}\s*(ENDE)?\s*$/i.test(z)) T.add("Markdown-Zierrat um Markierungszeile");
         if (offen.art === "funktion" || offen.art === "zeile") {
           const b = offen;
           offen = null;
@@ -197,12 +343,29 @@ export function antwortZerlegen(text, { abbruch = null, testPflicht = true } = {
           continue;
         }
         if (offen.art === "ersetzen" && teil !== "ersetzen") {
-          F.push(offen.datei + ": Block ohne Trennzeile „=======“");
+          // ab 2.66 (Blindtest fehler-13): Block ohne Trennzeile, aber vollständig als −/+-Zeilen geschrieben → eindeutig
+          // rekonstruierbar. Alles andere (gemischte, unmarkierte oder nur hinzugefügte Zeilen) bleibt abgelehnt.
+          const pm = plusMinusLesen(zaunEntfernen(offen._s, T));
+          if (!pm.ok) {
+            F.push(offen.datei + ": Block ohne Trennzeile „=======“" + (pm.grund ? " (" + pm.grund + ")" : ""));
+            offen = null;
+            continue;
+          }
+          T.add("Änderung als −/+-Zeilen ohne Trennzeile gelesen");
+          offen.suchen = pm.suchen;
+          offen.ersetzen = pm.ersetzen;
+          delete offen._s;
+          delete offen._e;
+          aenderungen.push(offen);
           offen = null;
           continue;
         }
         offen.suchen = zaunEntfernen(offen._s, T);
         offen.ersetzen = zaunEntfernen(offen._e, T);
+        // ab 2.66: beide Teile vollständig mit „-“ bzw. „+“ markiert → Alternative ohne Markierung. Verwendet wird sie nur,
+        // wenn der Suchtext wörtlich NICHT gefunden wird (aenderungenZuDiff), damit gültiger Code nie umgedeutet wird.
+        const alt = markierungOhne(offen.suchen, "-"), neuA = markierungOhne(offen.ersetzen, "+");
+        if (alt && neuA) offen.alternativ = { suchen: alt, ersetzen: neuA };
         delete offen._s;
         delete offen._e;
         aenderungen.push(offen);
@@ -249,7 +412,8 @@ export function antwortZerlegen(text, { abbruch = null, testPflicht = true } = {
       ende = true;
       break;
     }
-    if ((m = /^\s*[-*#>\s]*\**\s*([A-Za-zÄÖÜäöü]{4,20})\s*\**\s*:\s*\**\s*(.*)$/.exec(z)) && META[m[1].toUpperCase()]) {
+    // ab 2.66: Diff-Zeilen („+…“, „-  name: …“ mit kleingeschriebenem Schlüssel) sind keine Metadaten
+    if ((m = /^\s*[-*#>\s]*\**\s*([A-Za-zÄÖÜäöü]{4,20})\s*\**\s*:\s*\**\s*(.*)$/.exec(z)) && META[m[1].toUpperCase()] && z[0] !== "+" && !(z[0] === "-" && m[1] !== m[1].toUpperCase())) {
       if (/^\s*[-*#>]|\*\*/.test(z)) T.add("Markdown-Zierrat um Schlüssel");
       meta[META[m[1].toUpperCase()]] = m[2].replace(/\*+\s*$/, "").trim();
       continue;
@@ -258,6 +422,15 @@ export function antwortZerlegen(text, { abbruch = null, testPflicht = true } = {
       T.add("Codezaun außerhalb der Blöcke ignoriert");
       continue;
     }
+  }
+  // ab 2.66: Einheitliches Diff-Format („--- a/…“, „+++ b/…“, „@@ … @@“) außerhalb der Blöcke – jeder Abschnitt wird zu
+  // einem Suchen/Ersetzen-Block. Gelesen wird nur, was eindeutig ist; danach gelten dieselben Prüfungen wie für Blöcke.
+  const df = diffLesen(Z.slice(0, ende ? i : Z.length), START);
+  if (df.aenderungen.length || df.fehler.length) {
+    for (const f of df.fehler) F.push(f);
+    for (const a of df.aenderungen) aenderungen.push(a);
+    if (df.aenderungen.length) T.add("Einheitliches Diff-Format gelesen (" + df.aenderungen.length + " Abschnitt(e))");
+    for (const t of df.toleranzen) T.add(t);
   }
   const nachEnde = ende ? Z.slice(i + 1).join("\n").trim() : "";
   let abgeschnitten = false;
@@ -310,7 +483,7 @@ export function antwortZerlegen(text, { abbruch = null, testPflicht = true } = {
     if (alt) return { ...alt, toleranzen: [...T, "altes JSON-Format"], formatart: "json", abgeschnitten: false };
   }
   for (const f of fehlend) F.push(f + " fehlt");
-  return { ok: !klasse, klasse, fehler: F, fehlend, toleranzen: [...T], formatart: aenderungen.length || Object.keys(meta).length ? "bloecke" : "unbekannt", abgeschnitten, ende, meta: r, aenderungen };
+  return { ok: !klasse, klasse, fehler: F, fehlend, toleranzen: [...T], formatart: df.aenderungen.length && df.aenderungen.length === aenderungen.length ? "diff" : aenderungen.length || Object.keys(meta).length ? "bloecke" : "unbekannt", abgeschnitten, ende, meta: r, aenderungen };
 }
 
 /* ab 2.57: Suchbegriffe des Modells – nur wörtliche Suche (kein regulärer Ausdruck), kurze druckbare Begriffe, höchstens 4 */
@@ -491,6 +664,8 @@ export function herkunftPruefen(diff, text, teilzeilen = []) {
   for (const z of String(text || "").replace(/\r\n?/g, "\n").split("\n")) {
     Z.add(z.trim());
     Z.add(z.replace(/^\s*(NEU|ALT)\s*:\s?/i, "").trim());
+    // ab 2.66: ergänzte Zeile im −/+- oder Diff-Format („+code“): belegt ist der Text nach dem einen Pluszeichen
+    if (/^\+(?!\+\+)/.test(z)) Z.add(z.slice(1).trim());
   }
   const fremd = [];
   for (const z of String(diff || "").split("\n")) {
@@ -568,12 +743,19 @@ export function aenderungenZuDiff(root, aenderungen, { erlaubteDateien = [], les
           else B.push(f);
           continue;
         }
-        const f = finden(alt, a.suchen, T);
+        let f = finden(alt, a.suchen, T),
+          q = a;
+        if (!f.ok && a.alternativ) {
+          // ab 2.66: Suchtext wörtlich nicht gefunden, aber beide Teile vollständig −/+-markiert → ohne Markierung versuchen
+          const T2 = new Set();
+          const f2 = finden(alt, a.alternativ.suchen, T2);
+          if (f2.ok) (f = f2), (q = a.alternativ), T.add("−/+-Markierungen in einem Block mit Trennzeile entfernt"), T2.forEach((x) => T.add(x));
+        }
         if (!f.ok) {
           fehler("kontext", datei + ": " + f.grund);
           continue;
         }
-        B.push({ von: f.von, bis: f.bis, neu: verschieben(a.ersetzen, f.verschiebung).join("\n"), suchen: a.suchen.join("\n") });
+        B.push({ von: f.von, bis: f.bis, neu: verschieben(q.ersetzen, f.verschiebung).join("\n"), suchen: q.suchen.join("\n") });
       }
       if (B.length !== liste.length) continue;
       B.sort((x, y) => x.von - y.von);

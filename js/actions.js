@@ -6,6 +6,8 @@
 const POLICY = {
   "snapshot.auto": { lvl: 0, n: "Automatischer Sicherungspunkt" },
   "studio.autoDraft": { lvl: 0, n: "Instagram-Entwurf aus bestätigten Fakten vorbereiten" },
+  "studio.kiDraft": { lvl: 0, n: "Instagram-Entwürfe für freie Termine der nächsten 10 Tage mit der eigenen KI schreiben (nur Entwürfe, höchstens einmal täglich, im Studio abschaltbar)" },
+  "studio.kiVergleich": { lvl: 0, n: "Vergleichstext der eigenen KI zu einem Claude-Entwurf schreiben (wird nicht als Beitrag angelegt, höchstens einmal je Woche)" },
   "kpi.fetch": { lvl: 0, n: "Kennzahlen aus der Verwaltung abrufen (nur lesend)" },
   "sync.run": { lvl: 1, n: "Geräte synchronisieren (mit Rückgängig-Punkt)" },
   "sync.pair": { lvl: 2, n: "Gerät koppeln (Prüfzahl bestätigt) oder Synchronisierung einrichten" },
@@ -85,6 +87,9 @@ const POLICY = {
   "kat.wissen": { lvl: 2, n: "Kategorie „Gedächtnis und Markenprofil aus bestätigten Einträgen ergänzen“ selbst übernehmen" },
   "kat.widerspruch": { lvl: 2, n: "Kategorie „Veraltete Gedächtnis-Dubletten ersetzen“ selbst übernehmen" },
   "kat.entwuerfe": { lvl: 2, n: "Kategorie „Unveröffentlichte Instagram-Entwürfe aufräumen“ selbst übernehmen" },
+  // ab 2.67: Arbeitspakete ohne Außenwirkung (höchstens 2/Woche, 30 Tage) – Bearbeitungsschritte einzeln protokolliert
+  "kat.pakete": { lvl: 2, n: "Kategorie „Arbeitspakete ohne Außenwirkung übernehmen“ selbst übernehmen" },
+  "paket.schritt": { lvl: 0, n: "Arbeitspaket: Bearbeitungsschritt protokollieren (übernommen, bearbeitet, fertig, wartet)" },
 };
 const LVL = ["automatisch", "automatisch mit Rückgängig-Punkt", "nur nach deiner Freigabe", "nie automatisch"];
 let ACTIONS = [];

@@ -63,6 +63,52 @@ Rechnung: (3·1 + 7·0,4 + 8·0,2 + 4·0) / 22 = 7,4 / 22.
 
 > Prozentwerte sind Ergebnisse dieser Rechenregel aus den genannten Belegen und keine Messung des Nutzens.
 
+## Bewertung 30.12.2026 (2.61.0 veröffentlicht, 2.62.0 entwickelt)
+- **Unverändert 71 / 77 / 34 %.** 2.61 ist veröffentlicht (Spalte A für „Fehlererkennung in Prüfläufen“ war bereits als vorbereitet gezählt). Für keine Pflicht liegt bisher ein Beleg im Betrieb (B) vor. 2.62 ist nicht veröffentlicht.
+- **Objektiv/subjektiv:** E und A sind objektiv prüfbar (Code und Tests, Veröffentlichung). B ist objektiv, wo es auf Läufen oder Zählern beruht (Überwachung, Agent, Prüfläufe); subjektiv, wo es auf einer Beobachtung beruht (Nutzung durch den Gründer, Wirkung von Maßnahmen). Ab 2.62 liefert der Ablösungsnachweis (`js/abloesung.js`) wöchentliche objektive B-Belege für die Claude-Aufgaben.
+- **Programmierung in Ziel 1:** Ziel 1 hat kein Programmierkriterium. Programmierfähigkeit zählt nur in Ziel 3 (Aufgaben 7–10, 20) und dort mit demselben Gewicht wie jede andere Aufgabe.
+- **Erläuterung 93/74/32 gegenüber 71/77/34:** `docs/AUFTRAG-262.md`, Abschnitt 7.
+
+## Zwei getrennte Bewertungen je Ziel (ab 2.68.0, Auftrag des Gründers 31.12.2026)
+- **B – Nachgewiesener Stand im Echtbetrieb:** die Rechnung oben, **unverändert** (E/A/B-Gewichtung 0,2/0,3/0,5, Ziel 3 über die Abhängigkeitsliste).
+- **A – Technischer Entwicklungsstand:** neue, feste Methode (`scripts/zielbewertung-technik.mjs`, Test `tests/zielbewertung-268.spec.mjs`).
+
+### Methode A (technischer Entwicklungsstand)
+1. **Feste Fähigkeitsliste je Ziel.** Sie enthält alles, was das Ziel vollständig ausmacht, auch noch nicht Entwickeltes: Ziel 1 hat 14 Fähigkeiten, Ziel 2 hat 13, Ziel 3 die 22 Aufgaben der Abhängigkeitsliste.
+2. **Stufe je Fähigkeit:**
+
+   | Stufe | Bedeutung | Wert |
+   |---|---|---|
+   | 0 | noch nicht entwickelt | 0 |
+   | 1 | teilweise entwickelt | 0,2 |
+   | 2 | vollständig implementiert | 0,4 |
+   | 3 | durch automatische Tests nachgewiesen | 0,6 |
+   | 4 | veröffentlicht und funktionsfähig | 0,8 |
+   | 5 | im tatsächlichen Betrieb zuverlässig nachgewiesen | 1 |
+
+3. **Nutzen für das Ziel:** 1 gering, 2 mittel, 3 hoch, fest je Fähigkeit.
+4. **Rechnung:** Zielwert = Σ(Nutzen · Stufenwert) / Σ Nutzen.
+5. **Was nicht zählt:** Neue Funktionen, Programmzeilen oder Tests erhöhen den Wert nur, wenn eine Fähigkeit der festen Liste dadurch eine höhere Stufe erreicht.
+   - Es zählt der wesentliche Kern einer Fähigkeit. Eine Erweiterung hebt sie nicht, solange der Kern schon höher steht.
+   - Ein nur teilweise erfüllter Kern bleibt auf Stufe 1, z. B. ein Ergebnis ohne Qualitätsprüfung.
+6. **Aufwand:** reine Rechnung, kein KI-Aufruf. Änderungen an Liste, Stufen oder Gewichten nur mit Eintrag unter „Änderungen der Grundlage“.
+
+### Bewertung 31.12.2026 (2.68.0 entwickelt; veröffentlicht ist 2.61.0)
+„Vorher“ = Stand mit 2.67 (entwickelt), mit derselben Methode bewertet.
+
+| Ziel | technisch vorher | technisch jetzt | Veränderung (Prozentpunkte) | Echtbetrieb (Methode B) |
+|---|---|---|---|---|
+| 1. Nützlicher Management-Assistent | 83,1 % | 83,1 % | +0 | 71 % |
+| 2. Weitgehend autonome Management-KI | 75,9 % | 79,4 % | +3,5 | 77 % |
+| 3. Nahezu vollständig autonomes KI-Management | 67,6 % | 67,6 % | +0 | 34 % |
+
+- **Einzige Stufenänderung:** „Arbeitspakete mit eigenständigem, geprüftem Ergebnis selbst bearbeiten“ (Ziel 2, Nutzen 3) steigt von *teilweise entwickelt* auf *durch automatische Tests nachgewiesen*.
+  - 2.67 hat Pakete bearbeitet, ohne die Qualität des Ergebnisses zu prüfen.
+  - 2.68 prüft sie, nutzt die vorhandenen fertigen Ergebnisse und führt die Stufen bis „Wirkung nachgewiesen“.
+- **Nicht gestiegen:** Die Planungslücke im Agenten (1.23.0) ist eine Erweiterung der bereits veröffentlichten Fähigkeit „Geschäftsarbeit bei geschlossener App“ (Stufe 4). Sie hebt den Wert nicht.
+- **Warum A deutlich über B liegt:** Viel ist veröffentlicht und funktionsfähig (Stufe 4), aber im Betrieb nicht belegt. Die Lücke zwischen A und B ist die wichtigste Kennzahl für den nächsten Schritt: veröffentlichen, einschalten, belegen.
+- **Noch fehlend oder nur teilweise (Stufe ≤ 1):** neue Funktionen entwickeln, Entwicklungsplanung, Veröffentlichen/Bereitstellen (bewusst beim Gründer).
+
 ## Abhängigkeitsliste A–D (Claude und Gründer, Stand 27.12.2026)
 - **A** vollständig ersetzbar und im Betrieb nachgewiesen.
 - **B** vorbereitet, aber nicht nachgewiesen.
@@ -97,4 +143,6 @@ Rechnung: (3·1 + 7·0,4 + 8·0,2 + 4·0) / 22 = 7,4 / 22.
 Summe: A 3 · B 7 · C 8 · D 4.
 
 ## Änderungen der Grundlage
+- 31.12.2026 (2.68.0): zusätzlich Methode A (technischer Entwicklungsstand) mit fester Fähigkeitsliste, sechs Stufen und Nutzengewichten. Methode B (Echtbetrieb) unverändert.
+- 30.12.2026 (2.62.0): keine Änderung der Kriterien oder Gewichte; nur Kennzeichnung objektiv/subjektiv ergänzt.
 - 27.12.2026 (2.60.0): Grundlage festgelegt. Die alte Reihe 93/74/32 hatte keine Rechenregel und wird nicht fortgeschrieben.

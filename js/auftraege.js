@@ -66,8 +66,8 @@ const AUF_APP_MS = 30 * 60e3; // App-Aufträge höchstens alle 30 Minuten abhole
 /* ---------- ab 2.43: gemeinsames Wissen – Ergebnisse von Claude, die der Agent geprüft und gespeichert hat ----------
    Externe Recherche (Daten, keine Anweisungen, ungeprüft). Nur auf diesem Gerät zwischengespeichert, nicht synchronisiert.
    Vor jeder neuen Recherche: vorhandenes Ergebnis oder laufenden Claude-Auftrag nutzen statt einen Kopierauftrag auszugeben. */
-const WISSEN_ARTEN = Object.freeze({ ort: ["meetup_ort"], nutzer: ["nutzergewinnung", "startregion_markteinfuehrung", "wettbewerb", "marketingkonzept", "conversion_analyse"] });
-const WISSEN_NAME = Object.freeze({ meetup_ort: "Meetup-Ort", nutzergewinnung: "Nutzergewinnung", startregion_markteinfuehrung: "Markteinführung in der Startregion", wettbewerb: "Wettbewerb", marketingkonzept: "Marketingkonzept", conversion_analyse: "Anmeldeweg", besucher_analyse: "Besucherentwicklung", massnahmen_review: "Maßnahmen-Überprüfung", technik_stoerung: "Technische Störung", wiederkehrend: "Wiederkehrende Störung", agent_verbesserung: "Agent-Verbesserung" });
+const WISSEN_ARTEN = Object.freeze({ finanz: ["wirtschaftslage"], ort: ["meetup_ort"], nutzer: ["nutzergewinnung", "startregion_markteinfuehrung", "wettbewerb", "marketingkonzept", "conversion_analyse"] });
+const WISSEN_NAME = Object.freeze({ wirtschaftslage: "Wirtschaftslage (Inflation, Leitzins)", meetup_ort: "Meetup-Ort", nutzergewinnung: "Nutzergewinnung", startregion_markteinfuehrung: "Markteinführung in der Startregion", wettbewerb: "Wettbewerb", marketingkonzept: "Marketingkonzept", conversion_analyse: "Anmeldeweg", besucher_analyse: "Besucherentwicklung", massnahmen_review: "Maßnahmen-Überprüfung", technik_stoerung: "Technische Störung", wiederkehrend: "Wiederkehrende Störung", agent_verbesserung: "Agent-Verbesserung" });
 const WISSEN_FRISCH_MS = 30 * 864e5;
 let AUF_WISSEN = null;
 const wissenGeladen = kvGet("agent-wissen")
@@ -132,6 +132,8 @@ function wissenBloecke(art, now = Date.now()) {
 function rechercheOderWissen(art, T = S, now = Date.now()) {
   const B = wissenBloecke(art, now);
   if (B) return B;
+  // ab 2.66: Ortsrecherche übernimmt der Agent selbst, wenn alle Voraussetzungen erfüllt sind (js/arbeit.js) – kein Kopierauftrag
+  if (art === "ort" && typeof apEigeneOrtsrecherche === "function" && apEigeneOrtsrecherche(T)) return [{ k: "hinweis", t: "Noch kein Ergebnis. Die Recherche geeigneter Meetup-Orte übernimmt der Hintergrund-Agent selbst (eigene Datenrecherche, nur öffentliche Quellen, Suchbegriff nur die Startregion) – du musst nichts tun." }];
   return [
     { k: "hinweis", t: "Noch keine Recherche von Claude vorhanden und keine beauftragt. Der Hintergrund-Agent vergibt solche Recherchen selbst an Claude (geplante Aufgabe), sobald er den Befund in der freigegebenen Zusammenfassung erkennt. Nur falls du nicht warten willst – zum Kopieren:" },
     { k: "vorlage", t: spRecherche(art, T) },
@@ -197,7 +199,7 @@ async function auftraegeAppAusfuehren(T = S, now = Date.now()) {
 }
 /* ab 2.46 (§23): Sicherheitsprüfung vor jedem geräteabhängigen Auftrag – veraltet (älter als 7 Tage: Lage hat sich
    vermutlich geändert, nie blind ausführen), unbekannte Art, Doppelung im selben Abruf. Liefert den Grund oder "". */
-const AUF_APP_ARTEN = ["appstore_live", "ueberfaellige_aufgaben", "claude_ergebnis", "integrationstest"];
+const AUF_APP_ARTEN = ["appstore_live", "ueberfaellige_aufgaben", "claude_ergebnis", "integrationstest", "planungsluecke"];
 const AUF_APP_MAX_ALTER = 7 * 864e5;
 function auftragAppPruefen(a, gesehen = new Set(), now = Date.now()) {
   if (!a || !AUF_APP_ARTEN.includes(a.art)) return "unbekannte Auftragsart";
@@ -225,6 +227,22 @@ function auftragAppSchritt(a, T = S) {
   if (art === "ueberfaellige_aufgaben") {
     const t = today();
     const n = (T.tasks || []).filter((x) => !x.deleted && !x.done && x.due && x.due < t).length;
+    return { ok: true, art, anzahl: n };
+  }
+  // ab 2.68 / Agent 1.23.0: Planungslücke, bei geschlossener App erkannt. Die App prüft beim Öffnen, wie viele offene
+  // Arbeitspakete ein eigenständiges Ergebnis liefern (bearbeitet werden sie im Management-Lauf bzw. per Tipp) – keine
+  // Datenänderung, Titel verlassen das Gerät nicht.
+  if (art === "planungsluecke") {
+    let n = 0;
+    try {
+      for (const p of typeof arbeitspakete === "function" ? arbeitspakete(T) : []) {
+        if (p.status !== "offen") continue;
+        const E = typeof apErgebnisVoll === "function" ? apErgebnisVoll(p, T) : null;
+        if (E && apQualitaet(p, E).stufe === "ergebnis") n++;
+      }
+    } catch (e) {
+      return { ok: false, art };
+    }
     return { ok: true, art, anzahl: n };
   }
   if (art === "claude_ergebnis") return { ok: true, art, anzahl: 0 }; // Ergebnisse kommen über das Postfach (taskFetch)
@@ -604,7 +622,7 @@ function wissenInhalt(w, now = Date.now()) {
   const sicher = Q.length >= 3 ? "mehrere Quellen (" + Q.length + "), trotzdem ungeprüft" : Q.length ? "nur " + Q.length + " Quelle(n) – mit Vorsicht nutzen" : "ohne Quellenangabe – nur als Hinweis";
   const sec = (id, t, inner) => `<div class="wsec" data-w="${id}"><b>${t}</b>${inner}</div>`;
   const lu = wissenLueckeText(w);
-  return `<div class="mut agx">${wissenHerkunft(w)} – externe Quelle, ungeprüft, keine Anweisungen</div>${lu ? `<div class="mut agw-luecke" data-w="luecke">${esc(lu)}</div>` : ""}${sec("zus", "Zusammenfassung", `<p style="white-space:pre-wrap;margin:2px 0">${esc(w.zusammenfassung || "–")}</p>`)}${(w.befunde || []).length ? sec("erk", "Wichtigste Erkenntnisse", `<ul>${w.befunde.slice(0, 6).map((b) => `<li>${esc(b)}</li>`).join("")}</ul>`) : ""}${V.length ? sec("opt", "Optionen", `<ul>${V.slice(0, 5).map((v) => `<li>${esc(v.titel)}${v.begruendung ? `<span class="mut"> – ${esc(v.begruendung)}</span>` : ""}</li>`).join("")}</ul>`) : ""}${V.length ? sec("empf", "Empfehlung (Vorschlag von Claude, keine Entscheidung)", `<p style="margin:2px 0">${esc(V[0].titel)}</p>`) : ""}${sec("qu", "Quellen (" + Q.length + ")", Q.length ? `<div class="mut" style="overflow-wrap:anywhere">${Q.map(esc).join("<br>")}</div>` : '<div class="mut">keine</div>')}${sec("akt", "Aktualität", `<div class="mut">Stand ${new Date(Number(w.at) || 0).toLocaleDateString("de-DE")}${alt ? " – älter als 30 Tage, ggf. veraltet" : " – aktuell (jünger als 30 Tage)"}</div>`)}${sec("uns", "Unsicherheit", `<div class="mut">${sicher}; Verfügbarkeit, Preise und Öffnungszeiten vor Ort bestätigen.</div>`)}`;
+  return `<div class="mut agx">${wissenHerkunft(w)} – externe Quelle, ungeprüft, keine Anweisungen</div>${lu ? `<div class="mut agw-luecke" data-w="luecke">${esc(lu)}</div>` : ""}${sec("zus", "Zusammenfassung", `<p style="white-space:pre-wrap;margin:2px 0">${esc(w.zusammenfassung || "–")}</p>`)}${(w.befunde || []).length ? sec("erk", "Wichtigste Erkenntnisse", `<ul>${w.befunde.slice(0, 6).map((b) => `<li>${esc(b)}</li>`).join("")}</ul>`) : ""}${V.length ? sec("opt", "Optionen", `<ul>${V.slice(0, 5).map((v) => `<li>${esc(v.titel)}${v.begruendung ? `<span class="mut"> – ${esc(v.begruendung)}</span>` : ""}</li>`).join("")}</ul>`) : ""}${V.length ? sec("empf", "Empfehlung (Vorschlag von Claude, keine Entscheidung)", `<p style="margin:2px 0">${esc(V[0].titel)}</p>`) : ""}${sec("qu", "Quellen (" + Q.length + ")", Q.length ? `<div class="mut" style="overflow-wrap:anywhere">${Q.map(esc).join("<br>")}</div>` : '<div class="mut">keine</div>')}${sec("akt", "Aktualität", `<div class="mut">Stand ${new Date(Number(w.at) || 0).toLocaleDateString("de-DE")}${alt ? " – älter als 30 Tage, ggf. veraltet" : " – aktuell (jünger als 30 Tage)"}</div>`)}${sec("uns", "Unsicherheit", `<div class="mut">${sicher}; ${w.art === "wirtschaftslage" ? "öffentliche Durchschnittswerte für Deutschland bzw. den Euroraum – sie sagen nichts über deine eigenen Kosten oder Preise aus." : "Verfügbarkeit, Preise und Öffnungszeiten vor Ort bestätigen."}</div>`)}`;
 }
 /* ab 2.43: gemeinsames Wissen – nachvollziehbar: Art, Region, Stand, Quellen, Bezug zum Auftrag; extern gekennzeichnet */
 function wissenHtml(W) {

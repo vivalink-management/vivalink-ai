@@ -503,7 +503,7 @@ function erErfahrungFuer(thema, T = S) {
 
 /* ---------- Zuordnung zu Paketen, Paketaufbau, Rückfragen, verbleibende Schritte ---------- */
 const erPasst = {
-  marketingplan: (p) => /^(ig-|st-|mk-)/.test(p.fid || "") || /^ig_/.test(p.metric || "") || /marketing|instagram|beitr/i.test(p.titel || ""),
+  marketingplan: (p) => /^(ig-|st-|mk-)/.test(p.fid || "") || /^ig_/.test(p.metric || "") || /marketing|instagram|\bbeitr/i.test(p.titel || ""),
   meetup: (p) => /^mt-/.test(p.fid || "") || p.metric === "signups" || p.metric === "attend",
   zielgruppe: (p) => p.metric === "reg_week" || p.metric === "reg_total" || p.metric === "active_users" || (p.recherche && p.recherche.art === "nutzer"),
   datenqualitaet: (p) => /^m-st-/.test(p.fid || "") || p.fid === "m-nv" || p.fid === "m-old" || /^g-(eo|un)/.test(p.fid || ""),

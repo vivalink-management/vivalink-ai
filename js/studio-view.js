@@ -71,6 +71,7 @@ ${Object.keys(weeks)
 ${!P.length ? `<p class="mut">${stFilter === "alle" ? "Für diesen Monat gibt es noch keine Beiträge. Tippe auf „Monatsplan erstellen“." : "Keine Beiträge in dieser Auswahl."}</p>` : ""}
 ${undated.length ? `<h2>Ohne Termin</h2>${undated.map(postCard).join("")}` : ""}
 ${typeof instaWocheHtml === "function" ? instaWocheHtml() : ""}
+${typeof instaKiKarte === "function" ? instaKiKarte() : ""}
 <h2>Auswertung</h2><div class="card">${L.n ? `<div>${esc(L.summary)}</div><div class="mut">Annahme auf Basis von ${L.n} ausgewerteten Beiträgen. Der Monatsplan berücksichtigt die Reihenfolge automatisch.</div>` : '<div class="mut">Noch keine Ergebnisse. Trage nach der Veröffentlichung Reichweite und Interaktionen ein (Beitrag öffnen → Ergebnisse).</div>'}${unrated.length ? `<div class="mut" style="margin-top:6px">${unrated.length} veröffentlichte Beiträge ohne Ergebnisse.</div>` : ""}</div>`;
 }
 function postCard(p) {
@@ -413,6 +414,15 @@ async function studioAction(a, id, b) {
     if (r.added[0] && r.added[0].date) studioMonth = r.added[0].date.slice(0, 7);
     render();
     toast(instaKiMeldung(r));
+  } else if (a === "stIkAuto") {
+    const aus = await instaKiSchalten();
+    render();
+    toast(aus ? "Selbstständiges Schreiben ausgeschaltet" : "Selbstständiges Schreiben eingeschaltet");
+  } else if (a === "stIkUrteil") {
+    const r = await instaVergleichUrteil(id, b && b.dataset.w);
+    await instaKiLaden();
+    render();
+    toast(r.ok ? (r.urteil === "gleich" ? "Gleich gut – vermerkt" : r.urteil === "eigen" ? "Der bessere Text war von der eigenen KI" : "Der bessere Text war von Claude") : r.error);
   } else if (a === "stPrompt") promptSheet();
   else if (a === "stRedo" && p) promptSheet([{ date: p.date || today(), time: p.time, pillar: p.pillar, type: p.type }]);
   else if (a === "stCpPrompt") {
@@ -427,6 +437,7 @@ async function studioAction(a, id, b) {
   } else if (a === "stImport") {
     const r = importPlan(val("stAns"));
     if (!r.ok) return toast(r.error);
+    if (typeof instaOriginalMerken === "function") await instaOriginalMerken(r.added).catch(() => {});
     await save();
     logEvent("info", "studio.import", r.added.length + " Beiträge übernommen, " + r.warned + " mit Prüfhinweis");
     close();

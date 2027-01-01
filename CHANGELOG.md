@@ -1,6 +1,68 @@
 # Änderungsprotokoll
 
-## App 2.61.0 (Entwicklungszweig, nicht veröffentlicht) – Korrekturwerkzeuge, Diagnosebuch, Blindtestrunde, eigene KI im Studio
+## App 2.68.0 / Agent 1.23.0 (Entwicklungszweig, nicht veröffentlicht) – messbarer Fortschritt, Pakete nur mit echtem Arbeitsergebnis, Planungslücke bei geschlossener App
+
+- Technischer Entwicklungsstand (Methode A): `scripts/zielbewertung-technik.mjs` mit fester Fähigkeitsliste je Ziel, sechs Stufen und festen Nutzengewichten. Nur Stufenwechsel zählen; Methode B (Echtbetrieb) bleibt unverändert. Doku: `docs/ZIELBEWERTUNG.md`.
+- Arbeitspakete: Qualitätsprüfung des Ergebnisses (`apQualitaet`: neue, konkrete Angaben gegenüber Empfehlung und Platzhaltern) und Nutzung vorhandener fertiger Ergebnisse (`apErgebnisVoll`). Automatische Bearbeitung nur bei echtem Arbeitsergebnis; sonst eine vorbereitete Entscheidung mit fehlenden Angaben und Optionen. Entscheidungen ohne Optionen warten.
+- Stufen je Paket: erkannt, übernommen, vorbereitet, Arbeitsergebnis, überprüft, vollständig abgeschlossen, Wirkung nachgewiesen (`paketStufe`, `paketStufen`). Eine gespeicherte Maßnahme allein bleibt „vorbereitet“.
+- Agent 1.23.0 (**nicht bereitgestellt**): Befund „Planungslücke“ aus den bereits genehmigten Feldern der Zusammenfassung (Handlungsschwerpunkt Rang 1–2 ohne offene Aufgabe der passenden Kategorie). Lösungsweg nach Regeln, drei kostenlose Optionen, Übergabe an die App beim nächsten Öffnen; keine neuen Felder oder Berechtigungen.
+- Korrektur: „Teilnahmebeitrag“ galt fälschlich als Marketingthema.
+- Tests: `tests/pakete-qualitaet-268.spec.mjs` (Desktop, iPhone, iPad), `tests/agent-1230.spec.mjs`, `tests/zielbewertung-268.spec.mjs`; `tests/pakete-auto-267.spec.mjs` an die neue Regel angepasst, Wochengrenze mit eigenem Test. Bericht: `docs/AUFTRAG-268.md`.
+
+## App 2.67.0 (Entwicklungszweig, nicht veröffentlicht) – Arbeitspakete ohne Außenwirkung selbst bearbeiten, Modellvergleich in Stufen
+
+- Kategorie-Freigabe „Arbeitspakete ohne Außenwirkung übernehmen“ (`kat.pakete`, Freigabe des Gründers 31.12.2026): standardmäßig aus, nur durch den Gründer einschaltbar, höchstens 2 Pakete je Woche, höchstens 30 Tage, jederzeit widerrufbar. Die festen Grenzen gelten auch für eine per Synchronisierung veränderte Berechtigung.
+- Bearbeitung vollständig (`paketeAuto`, `js/arbeit.js`): Rückgängig-Punkt, Maßnahme mit Frist und Erfolgskontrolle, Arbeitsergebnis (Analyse, Plan oder Briefing) dauerhaft an der Maßnahme (`task.paket`), Entscheidungsvorlage. Danach Prüfung am Datenstand. Protokoll je Schritt: übernommen, bearbeitet, fertig, wartet.
+- Nie selbst: Außenwirkung, Finanzbezug (Ausgaben, Beiträge, Preise, Buchungen), offene Recherche, bereits unwirksame Maßnahme. Diese Pakete warten im Management-Lauf mit vorbereiteter Entscheidung (Grund, Optionen, Empfehlung). Not-Aus und Widerruf stoppen sofort. Die Wochengrenze wird vorab geprüft, ohne abgelehnten Versuch im Protokoll.
+- `scripts/ki-vergleich.mjs`: Modellvergleich in Stufen mit Abbruchregeln (3–8 statt fest 9 Aufrufe), zugleich Funktionsprüfung des KI-Workers 1.7.0 (Denkaufwand angenommen, nicht unterstützt oder Fehler) – `docs/KI-MODELLWAHL.md` §7.
+- Tests: `tests/pakete-auto-267.spec.mjs` (Desktop, iPhone, iPad), `tests/ki-vergleich-267.spec.mjs`; Liste der Kategorien in zwei bestehenden Tests um die neue Kategorie ergänzt. Bericht: `docs/AUFTRAG-267.md`.
+
+## App 2.66.0 / KI-Worker 1.7.0 (Entwicklungszweig, nicht veröffentlicht) – Antwortformate normalisiert, leere Antworten ohne identische Wiederholung, Ursachen je Fehlversuch, eigene Ortsrecherche im Arbeitspaket
+
+- `scripts/ki-antwort.mjs`: eindeutige Änderungsformate werden deterministisch gelesen – Unified Diff (auch im ```diff-Zaun), −/+-Zeilen ohne Trennzeile, −/+-Präfixe mit Trennzeile, einzelner Codezaun im Block, Markdown-Zierrat und Doppelpunkt an Markierungen, verschobene Einrückung. Danach laufen dieselben Herkunfts-, Eindeutigkeits-, Sperr- und Testprüfungen. Abgelehnt bleiben unter anderem: unmarkierte Zeilen zwischen Änderungen, nur ergänzte Zeilen, Umbenennen, Löschen, gesperrte Pfade und abgeschnittene Blöcke. Tests `ki-format-266` (26, inkl. Manipulationen).
+- `scripts/ki-reparatur.mjs`: Eine leere Antwort bei ausgeschöpfter Ausgabegrenze (Denkphase, Blindtest fehler-15) wird nie unter gleichen Bedingungen wiederholt. Der nächste Versuch hat kürzeren Kontext, kein Muster, keine Erfahrung, kein Diagnosebuch, direkte Antwort und Denkaufwand „niedrig“. Nach zweimal leer wird abgebrochen (optionales Ersatzmodell, standardmäßig aus). Ein Fingerabdruck verhindert das erneute Senden einer identischen Anfrage. Tests `ki-leer-266`.
+- KI-Worker 1.7.0 (`server/ki-core.mjs`, **nicht bereitgestellt**): `aufwand: "niedrig"` nur für gpt-oss-120b und nur auf Anfrage (`reasoning.effort: low`). Bei Eingabefehler wird ohne den Parameter wiederholt. Denk-Token stehen in `usage.denken`.
+- Formatprobe: neue Aufgabe `umfang-1` (Kontextprobe, ca. 20.000 Zeichen erfundener Code) und Planeintrag `<modell>:niedrig`; Ausgabe- und Denk-Token, „leer“ in der Tabelle.
+- `scripts/ki-erfahrung.mjs`: Ursache je Fehlversuch (Modell / Werkzeug / fachlich). Damals abgelehnte Antworten prüft das heutige Werkzeug nach. Verbesserungsaufträge entstehen nur bei Häufung, dedupliziert und ohne Wiederholungsschleife: Eine erledigte Maßnahme mit erneutem Auftreten wird als „ohne Wirkung“ gemeldet. Tests `ki-ursache-266`.
+- Arbeitspaket und Chat „Meetup-Ort“: Bei eingeschalteter Internetrecherche, freigegebener Zusammenfassung und bestätigter Startregion übernimmt der Agent die Recherche selbst; der Kopierauftrag an Claude entfällt. Keine neue Berechtigung. Tests `paket-recherche-266`.
+- `docs/KI-MODELLWAHL.md` §6 (Eignung je Aufgabenart, Vergleichsplan nach der Blindrunde). Bericht: `docs/AUFTRAG-266.md`.
+
+## App 2.65.0 (Entwicklungszweig, nicht veröffentlicht) – Folgeänderungen ganzheitlich, keine Wiederholung erfolgloser Vorschläge, Festschreibung vorab geprüft, V1/V2, Vorbewertung der Erfolgskontrolle
+
+- V1/V2 umgesetzt (Freigabe 30.12.): Die wöchentliche Wartung liest die Actions-Läufe statt alles selbst zu testen und springt bei Auffälligkeiten ein. `scripts/selbstdiagnose.mjs` erkennt fehlende, veraltete (30/54 h) und widersprüchliche Ergebnisse (Agent „ok“ ohne frischen Lauf, ohne Version) und den Wächter. Der Wächter prüft umgekehrt die Selbstdiagnose. Keine neuen Rechte. Dokumentiert mit Rückweg in `docs/CLAUDE-AUFGABEN-AENDERUNGEN.md`. Tests `selbstdiagnose-265`.
+- `scripts/ki-folgen.mjs` ganzheitlich: Anwendung im Speicher, mehrzeilige Parameter und Aufrufe, Import/Export mit Alias und Namensraum, entfernte Exporte, globale Werte, Gültigkeitsbereiche. Messung (`scripts/ki-folgen-messung.mjs`): entfernte Exporte 25/25 statt 0/25, Parameter 23/23, 0 Fehlblockaden in 150 Commits. Tests `ki-folgen-265`.
+- `scripts/ki-reparatur.mjs`: identische Wiederholung eines fachlich gescheiterten Vorschlags ohne Testlauf zurückgewiesen, Grund an die KI. Fehler aus 2.64 behoben: Nach einer Zurückweisung wegen Folgeänderungen bleibt der dritte Aufruf erlaubt. Tests `ki-wiederholung-265`.
+- `scripts/ki-festschreibung.mjs`: Vorabprüfung im Pull Request (Vorgänger, Prüfsumme an Stand und HEAD, Übungen, Modellliste, KI-Worker-Version, Zeitgrenzen), Altersgrenze zur Laufzeit, Nachweis je Auftrag. Angriffsfälle in echtem git-Repository. Tests `ki-festschreibung-265`.
+- Vorbewertung der Erfolgskontrolle (`measureVorbewertung`): wirksam, nicht wirksam oder unklar aus echten Messwerten mit Trendvergleich und Datenlage; festgehalten wird erst nach Bestätigung. Tests `vorbewertung-265`.
+- Testversion: Studio-Demo zeigt am Monatsende den Monat der neuen Beiträge (vorher leerer Monat, Test `testversion` scheiterte am 31.12.). Regressionstest mit festem Datum.
+- Bericht: `docs/AUFTRAG-265.md`.
+
+## App 2.64.0 (Entwicklungszweig, nicht veröffentlicht) – entkoppelte Blindtests, Folgeänderungen, Recherche im Einsatz, gezielte Testauswahl
+
+- Neu `scripts/ki-festschreibung.mjs` + Schritt `stand` im Korrekturablauf: Blindrunden laufen auf einem per Pull Request festgeschriebenen, auf `main` geprüften Stand (Übungen, Modell, Verfahren, Prüfsumme des Ablaufs, KI-Worker-Version, Ablauf). Prüfung mit dem Code von `main`; jede Abweichung beendet die Runde, nie Rückfall auf `main`. Keine neuen Rechte. Runde 2.61 unverändert, keine Festschreibung angelegt. Tests `ki-festschreibung-264`.
+- Neu `scripts/ki-folgen.mjs`: Folgeänderungen über Dateigrenzen – entfernte/umbenannte Funktion mit verbliebenen Aufrufern blockiert, neue Pflichtparameter als Hinweis. Läuft vor dem Testlauf im Vorschlagsauftrag (Aufrufstellen geschwärzt in den nächsten KI-Kontext) und in der Selbstprüfung. 0 Fehlblockaden über 17 Übungen und 63 echte Commits. Tests `ki-folgen-264`.
+- Recherche: Wirtschaftslage (eigene Datenrecherche, Eurostat/EZB) als gekennzeichneter Rahmen in Finanzen, Preis-/Kostenentscheidungen und Finanz-Arbeitspaketen; ohne Ergebnis kein Kopierauftrag an Claude. Herkunft „Eigene Datenrecherche“ statt „Recherche von Claude“; Ortshinweis nur bei Orten. Neue Funktionsprüfung Internetrecherche unter Mehr › Autonomie. Tests `recherche-nutzung-264`, Layoutprüfung.
+- Neu `scripts/tests-fuer-aenderung.mjs`: gezielte Testauswahl als Zwischenprüfung (Kerndateien → vollständige Prüfung; `npm run test:local` bleibt Pflicht). Tests `tests-auswahl-264`.
+- Bericht: `docs/AUFTRAG-264.md`.
+
+## App 2.63.0 / Agent 1.22.0 (Entwicklungszweig, nicht veröffentlicht) – risikobasierte Ablösung, Recherchebedarf, sparsames Korrekturverfahren, gebündelter Instagram-Vergleich
+
+- `js/abloesung.js` (v2): statt pauschal 4 Wochen Kriterien je Pflicht nach Risiko (Läufe, Fälle, Fehlerquote ohne Infrastruktur, Beobachtungstage, Nacharbeit, Verhalten bei fehlenden Daten, Sicherheit, Störungen). Fehlschläge der Überwachung zählen als Befund, wenn kurz davor ein echter Testfehler belegt ist. „Zur Freigabe“-Karte; nie automatisches Abschalten. `ciLage().erfolg[].laeufe` je Lauf. Tests `abloesung-263`, Layout.
+- Agent 1.22.0 (`server/recherche-bedarf.mjs`): Recherchebedarf selbst erkennen (Meetup ohne Ort, Startregion, Wirtschaftslage für Finanzen); Suchbegriffe streng geprüft (nur öffentliche Orts-/Regionsnamen, keine Ziffern, Namen, Adressen oder internen Begriffe); Kennzeichnung Quelle · Sicherheit · Stand · Abruf. Nur Wikidata, Eurostat, EZB, OpenStreetMap; nur mit Schalter „Internetrecherche“. Tests `agent-recherche-263`. Wirksam erst nach freigegebener Bereitstellung.
+- KI-Korrektur: Verfahren „sparsam“ (`eindeutigeAnalyse`) spart den Analyseaufruf nur bei eindeutiger Fundstelle; Messung über fehler-1..12: 1 von 12 Aufträgen – Standard bleibt „bloecke“. Tests `ki-sparsam-263`.
+- Instagram: Blindvergleich gebündelt – alle offenen Proben auf einmal, neue Probe sobald alle bewertet sind (höchstens täglich), Abschluss nach 6 Urteilen.
+- Bericht: `docs/AUFTRAG-263.md`.
+
+## App 2.62.0 (Entwicklungszweig, nicht veröffentlicht) – Instagram-Selbstständigkeit, Ablösungsnachweis, Selbstprüfung der KI-Vorschläge
+
+- `js/insta-ki.js`: Bedarf selbst erkennen (freie Planplätze der nächsten 10 Tage), eigene KI schreibt Entwürfe im Hintergrund (höchstens 1 Lauf je Tag, nur mit Markenprofil, abschaltbar, nie Veröffentlichung); feste Qualitätsbewertung (Fakten, Platzhalter, Stil, Wiederholung, Format, Nachbearbeitung); Vergleich je Herkunft (eigene KI/Regeln/Claude); Blindvergleich A/B mit Claude-Beiträgen (höchstens 1 Aufruf je 7 Tage, Urteil durch den Gründer). Tests `insta-ki-262`.
+- Neu `js/abloesung.js`: Ablösungsnachweis der drei Claude-Aufgaben je Pflicht aus echten Belegen; „nachgewiesen“ erst nach 4 Wochen in Folge; nie automatisches Abschalten. Anzeige in „Mehr › Autonomie“. `ciLage().erfolg` je Workflow. Tests `abloesung-262`.
+- Neu `scripts/ki-selbstpruefung.mjs`: Selbstprüfung jedes KI-Vorschlags vor dem Testlauf (Debug-Ausgaben, `.only`/`skip`, entfernte Prüfungen oder Tests, Auslassungen blockieren; TODO, Umfang, Dateien außerhalb der Diagnose als Hinweis) und Auswahl der betroffenen Tests (Aufrufer geänderter Funktionen, nie Abnahmetests). In `anwendenIn` eingebunden. Tests `ki-selbstpruefung-262`.
+- `tests/live-release.spec.mjs`: der seit 2.61 beabsichtigte, nur lesende Abruf der Prüfläufe über `api.github.com` ist genau erlaubt (GET, drei Pfadmuster, Obergrenze); jede andere fremde Adresse bleibt ein Fehler.
+- `server/agent-wrangler.toml`: `KI_TOKEN_ABLAUF` auf das neue Token (22.03.2027) berichtigt – wirksam erst mit einer freigegebenen Agent-Bereitstellung.
+- Bericht und Plan bis 14.01.2027: `docs/AUFTRAG-262.md`.
+
+## App 2.61.0 (veröffentlicht 30.12.2026, `07c27bd`) – Korrekturwerkzeuge, Diagnosebuch, Blindtestrunde, eigene KI im Studio
 
 - KI-Korrektur (`scripts/ki-antwort.mjs`): Einrückung tolerant nur bei eindeutiger, gleichmäßig verschobener Fundstelle; wortgleiche Doppelblöcke zusammengefasst, widersprüchliche abgelehnt; Herkunftsprüfung auf Teilzeilen. Ausgabe des verborgenen Abnahmetests nur noch im Protokoll (nicht an die KI). Tests `ki-werkzeug-261` (auch manipulierte Eingaben).
 - Neu `scripts/ki-testumfang.mjs`: Sichtbarkeitsprüfung neuer Tests vor dem Lauf (fehlende Namen/Helfer, App-Funktionen im Node-Teil) mit konkreter Rückmeldung; fehlerhafter eigener Test widerlegt die Diagnose nicht. 0 Fehlmeldungen über alle bestehenden Tests.

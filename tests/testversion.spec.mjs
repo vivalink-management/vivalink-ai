@@ -115,3 +115,19 @@ test.describe("Offline-Speicher sind getrennt", () => {
       for (const f of foreign) expect(keys, f).toContain(f);
     });
 });
+
+// 2.65: Am Monatsende (kein freier Termin mehr im laufenden Monat) zeigte die Studio-Demo einen leeren Monat –
+// die Demo-Beiträge lagen alle im Folgemonat. Die Ansicht springt jetzt zum Monat des ersten neuen Beitrags.
+test("Testversion: Studio-Demo am Monatsende zeigt den Monat der neuen Beiträge", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.clock.setFixedTime(new Date("2026-12-31T10:00:00"));
+  await page.goto(T);
+  await ready(page);
+  await page.click('nav button[data-id="more"]');
+  await page.click('button[data-a="demoStudio"]');
+  await expect(page.locator("#toast")).toContainText("Demo-Beiträge mit Grafiken in Insta");
+  await expect(page.locator("#app")).toContainText("Januar 2027");
+  await expect(page.locator("[data-thumb] canvas").first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
