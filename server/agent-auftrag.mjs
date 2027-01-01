@@ -18,7 +18,8 @@
 // - Kein Zugriff auf den verschlüsselten Tresor; an Claude gehen nur feste Vorlagen mit Kategorien und Zahlen.
 
 import { messen, claudeGrund, messungLesen } from "./agent-messung.mjs";
-import { ortsprofil, ortsName, speicherZaehler, speicherCache, alsDaten, QUELLEN } from "./recherche.mjs";
+import { ortsprofil, ortsName, speicherZaehler, speicherCache, alsDaten, QUELLEN, wirtschaftslage } from "./recherche.mjs";
+import { suchbegriffPruefen, bedarfErkennen, kennzeichnen, zusammenfassungOhneKi } from "./recherche-bedarf.mjs";
 import { zfLesen, zfBefunde } from "./zusammenfassung.mjs";
 import { vorberichtLauf, waechterLauf, VORBERICHT, arbeitsgerueste, POTENZIAL_SCHLUESSEL } from "./agent-vorbericht.mjs";
 
@@ -117,7 +118,7 @@ const ARG = {
   enum: (L) => (v) => L.includes(v),
 };
 const CLAUDE_ARTEN = ["technik_stoerung", "startregion_markteinfuehrung", "meetup_ort", "besucher_analyse", "nutzergewinnung", "wiederkehrend", "marketingkonzept", "wettbewerb", "conversion_analyse", "massnahmen_review", "agent_verbesserung", "integrationstest"];
-const APP_ARTEN = ["appstore_live", "claude_ergebnis", "ueberfaellige_aufgaben", "integrationstest"];
+const APP_ARTEN = ["appstore_live", "claude_ergebnis", "ueberfaellige_aufgaben", "integrationstest", "planungsluecke"];
 const W = (o) => Object.freeze({ ...o, args: Object.freeze(o.args || {}) });
 export const WERKZEUGE = Object.freeze({
   "zustand.lesen": W({ ausfuehrer: "agent", klasse: "lesen", bereich: "management", titel: "Lage aus vorhandenen Agent-Daten lesen" }),
@@ -289,8 +290,8 @@ export function besucherVergleich(webstat, heute) {
 /* ---------- Problemarten: erkennen → planen → Ergebnis prüfen ---------- */
 const offenItem = (st, idem) => st.items.find((i) => i.idem === idem) || null;
 /* ab 1.7.0: Einordnung der Befunde aus der Zusammenfassung (technisch / operativ / strategisch / fehlende Information) */
-const ZF_EBENE = Object.freeze({ meetup_ohne_ort: "operativ", ueberfaellig_kategorie: "operativ", keine_nutzer_nach_start: "strategisch", markteinfuehrung_planen: "strategisch", marketing_stillstand: "operativ", massnahmen_unwirksam: "strategisch", fristen_ballung: "operativ" });
-const ZF_ZIEL = Object.freeze({ meetup_ohne_ort: "meetup", keine_nutzer_nach_start: "nutzergewinnung", markteinfuehrung_planen: "app_start", marketing_stillstand: "marketing", massnahmen_unwirksam: "lernen", fristen_ballung: "organisation", ueberfaellig_kategorie: "organisation" });
+const ZF_EBENE = Object.freeze({ meetup_ohne_ort: "operativ", ueberfaellig_kategorie: "operativ", keine_nutzer_nach_start: "strategisch", markteinfuehrung_planen: "strategisch", marketing_stillstand: "operativ", massnahmen_unwirksam: "strategisch", fristen_ballung: "operativ", planungsluecke: "strategisch" });
+const ZF_ZIEL = Object.freeze({ meetup_ohne_ort: "meetup", keine_nutzer_nach_start: "nutzergewinnung", markteinfuehrung_planen: "app_start", marketing_stillstand: "marketing", massnahmen_unwirksam: "lernen", fristen_ballung: "organisation", ueberfaellig_kategorie: "organisation", planungsluecke: "organisation" });
 // Symptom → mögliche Ursachen: Ist die Ursache erkannt, wird das Symptom nicht als eigener Auftrag bearbeitet
 const ZF_SYMPTOM = Object.freeze({ marketing_stillstand: ["keine_nutzer_nach_start", "markteinfuehrung_planen", "wachstumshemmnis"], keine_nutzer_nach_start: ["wachstumshemmnis"] });
 const ZF_PLAN = Object.freeze({
@@ -301,6 +302,8 @@ const ZF_PLAN = Object.freeze({
   massnahmen_unwirksam: (a) => [{ werkzeug: "erfahrung.auswerten", args: {} }, { werkzeug: "claude.analyse", args: { art: "massnahmen_review" }, kontext: a.kontext }, { werkzeug: "entscheidung.vorbereiten", args: {}, nach: [1] }],
   fristen_ballung: (a) => [{ werkzeug: "loesung.entwickeln", args: {} }, { werkzeug: "hinweis.anlegen", args: { sev: 2 } }],
   ueberfaellig_kategorie: (a) => [{ werkzeug: "app.uebernehmen", args: { art: "ueberfaellige_aufgaben" }, kontext: a.kontext }],
+  // ab 1.23.0: Lösungsweg im Agenten (geschlossene App), Ausarbeitung mit Titeln und Inhalten beim nächsten Öffnen in der App
+  planungsluecke: (a) => [{ werkzeug: "loesung.entwickeln", args: {} }, { werkzeug: "app.uebernehmen", args: { art: "planungsluecke" }, kontext: a.kontext }],
 });
 /* ab 1.7.0: Lösungswege je Problem – mehrere Optionen mit Aufwand, Kosten, Risiko und erwarteter Wirkung (nur allgemeine,
    bewährte Vorgehensweisen; keine erfundenen Orte, Personen, Preise oder Ergebnisse). Die Empfehlung berücksichtigt Erfahrung. */
@@ -329,6 +332,12 @@ export const OPTIONEN = Object.freeze({
   massnahmen_unwirksam: [
     O("wenige_starke", "Weniger, dafür gezielte Maßnahmen", "Unwirksame Maßnahmen beenden, eine bis zwei mit messbarer Wirkung fortsetzen.", "gering", "gering", "weniger Aufwand, klarere Wirkung"),
     O("messung", "Messung verbessern", "Für jede Maßnahme vorab eine Messgröße festlegen (z. B. Registrierungen pro Woche).", "gering", "gering", "Entscheidungen auf Grundlage von Daten"),
+  ],
+  // ab 1.23.0: Planungslücke beim wichtigsten Handlungsschwerpunkt (nur Kategorie und Rang bekannt, keine Titel)
+  planungsluecke: [
+    O("paket_app", "Arbeitspaket in der App vorbereiten", "Beim nächsten Öffnen zeigt die App die passenden Arbeitspakete zum Schwerpunkt; mit der Kategorie-Freigabe bearbeitet sie geeignete Pakete selbst (höchstens 2 je Woche).", "gering", "gering", "der wichtigste Schwerpunkt hat wieder einen nächsten Schritt"),
+    O("neu_bewerten", "Schwerpunkt neu bewerten", "Prüfen, ob der Schwerpunkt noch der wichtigste ist; sonst die Rangfolge in der App anpassen.", "gering", "gering", "Planung und Rangfolge stimmen überein"),
+    O("bewusst_warten", "Bewusst zurückstellen", "Den Schwerpunkt bewusst für eine Woche ohne Aufgabe lassen, wenn ein anderer Vorrang hat.", "gering", "mittel (der Schwerpunkt verliert Zeit)", "Entlastung für andere Aufgaben"),
   ],
   // ab 1.16.0: Marketing-Lücke (Wächter aus der Zusammenfassung, server/agent-vorbericht.mjs) – Entwürfe entstehen in der App
   marketing_luecke: [
@@ -734,6 +743,7 @@ const ZF_LOESUNG = Object.freeze({
   markteinfuehrung_planen: "Ursache: Die App ist technisch veröffentlicht, eine Markteinführung in der Startregion ist noch nicht geplant (technische Veröffentlichung ≠ Markteinführung). ",
   marketing_stillstand: "Ursache: In den letzten 30 Tagen wurde nichts veröffentlicht und für die nächsten 14 Tage ist nichts geplant. ",
   massnahmen_unwirksam: "Ursache: Mehrere Maßnahmen wurden als unwirksam bewertet – Vorgehen überprüfen statt wiederholen. ",
+  planungsluecke: "Ursache: Für den wichtigsten Handlungsschwerpunkt ist keine offene Aufgabe geplant – Rangfolge und Planung passen nicht zusammen. Der nächste Schritt entsteht beim Öffnen der App aus den passenden Arbeitspaketen. ",
   fristen_ballung: "Mehrere wichtige Fristen fallen in die nächsten 7 Tage – Reihenfolge festlegen, Unwichtiges verschieben. ",
   keine_nutzer_nach_start: "Ursache offen: Die App ist gestartet, aber es gibt keine bestätigte echte Registrierung. ",
 });
@@ -1101,6 +1111,9 @@ export async function kreislauf(c, s, deps, kit) {
   await wissenNachtragen(c);
   // 1b') ab 1.15.0: unvollständige eigene Recherchen (vorübergehender Quellenausfall) nachholen – ohne KI-Aufruf
   out.nachgeholt = await wissenVervollstaendigen(c, s, kit).catch(() => null);
+  // 1b'') ab 1.22.0 (2.63): Recherchebedarf aus konkreten Aufgaben erkennen; Bedarf ohne Suchbegriff (Wirtschaftslage)
+  //       direkt und ohne KI-Aufruf decken – höchstens einmal am Tag
+  out.bedarf = await rechercheBedarfLauf(c, s, st, kit).catch(() => null);
   // 1c) ab 1.11.0: Lernstand nach geänderter Bewertungsregel sofort neu auswerten statt bis zur nächsten Wochenauswertung
   //     (Praxisbefund 15.12.: Agent zeigte nach dem Update auf 1.10.0 weiter „6 unwirksam“ aus der Auswertung vom 14.12.).
   //     Nur Neubewertung vorhandener Daten mit der aktuellen Regel – keine Ergebnisse werden erfunden oder verändert.
@@ -1445,7 +1458,9 @@ async function kiZuerstInnen(c, a, x, kit, s) {
 export const RECHERCHE_ARTEN = Object.freeze(["meetup_ort", "startregion_markteinfuehrung"]);
 async function kiMitRecherche(c, a, x, kit, art) {
   const region = (x.kontext || {}).region;
-  if (!ortsName(region)) return { ok: false, why: "Recherche mit belegten Quellen nötig – Region fehlt oder ist kein Ortsname" };
+  // ab 1.22.0 (2.63): Datensparsamkeit – nur ein schlichter, öffentlicher Ortsname verlässt den Agenten
+  const sb = suchbegriffPruefen(region);
+  if (!sb.ok) return { ok: false, why: "Recherche mit belegten Quellen nötig – Suchbegriff nicht zulässig (" + sb.grund + ")" };
   // ab 1.14.0: öffentliche Ergebnisse zwischengespeichert (keine doppelten Abfragen); vorübergehender Ausfall der Quellen
   // → später erneut (kein sofortiger Rückgriff auf Claude), dauerhaft fehlende Daten → wie bisher
   const p = await (kit.ortsprofil || ortsprofil)(region, { fetchFn: c.fetch, zaehler: speicherZaehler(c.store), now: c.now, cache: speicherCache(c.store), warte: c.warte });
@@ -1460,7 +1475,8 @@ async function kiMitRecherche(c, a, x, kit, art) {
   const j = kiJsonLesen(k.text);
   if (j) {
     // Datenbefunde (mit Kennzeichnung) vorn, dann die Auswertung; Quellen = tatsächlich abgerufene Adressen
-    j.befunde = [...p.befunde.slice(0, 6).map((b) => "[" + b.kategorie + "] " + str(b.text, 280)), ...j.befunde].slice(0, 10);
+    // ab 1.22.0: jede Datenangabe mit Quelle, Sicherheit, Stand und Abrufdatum
+    j.befunde = [...p.befunde.slice(0, 6).map((b) => "[" + b.kategorie + "] " + str(b.text, 200) + " {" + kennzeichnen(b, c.now).etikett + "}"), ...j.befunde].slice(0, 10);
     j.quellen = p.quellen.map((q) => q.url).filter((u) => /^https:\/\/[^\s]+$/.test(u)).slice(0, 10);
   }
   const pr = claudeErgebnisPruefen(j);
@@ -1573,6 +1589,31 @@ export async function wissenVervollstaendigen(c, s, kit = {}) {
     await c.store.putMeta(k, n, c.now + WISSEN.ttlMs);
     await messen(c, neu.length ? "rechercheNachgeholt" : "rechercheNachholVersuch", 1);
   }
+  return out;
+}
+/* ab 1.22.0 (2.63): Recherchebedarf erkennen und – soweit ohne Suchbegriff möglich – sofort decken. Ortsbezogener Bedarf
+   läuft weiter über die Pläne der Befunde (kiMitRecherche); hier wird er nur mit Begründung und Übermittlung vermerkt. */
+export const BEDARF = Object.freeze({ abstandMs: 864e5 });
+export async function rechercheBedarfLauf(c, s, st, kit = {}) {
+  if (!s || !s.rechercheAktiv || !st || !st.zf) return null;
+  const befunde = zfBefunde(st.zf, st.heute).filter((b) => b.art !== "zf_veraltet");
+  const liste = bedarfErkennen(st.zf, befunde, { wissen: await wissenListe(c), now: c.now });
+  const out = { at: c.now, liste: liste.map((b) => ({ art: b.art, grund: b.grund, ...(b.gesperrt ? { gesperrt: b.gesperrt } : { uebermittelt: b.uebermittelt }) })), gedeckt: [] };
+  const w = liste.find((b) => b.art === "wirtschaftslage");
+  const letzt = ((await c.store.getMeta("recherche:bedarf:wirtschaftslage", c.now)) || {}).v;
+  if (w && !(letzt && c.now - letzt.at < BEDARF.abstandMs)) {
+    await c.store.putMeta("recherche:bedarf:wirtschaftslage", { at: c.now }, c.now + 2 * BEDARF.abstandMs);
+    const p = await (kit.wirtschaftslage || wirtschaftslage)({ fetchFn: c.fetch, zaehler: speicherZaehler(c.store), now: c.now, cache: speicherCache(c.store), warte: c.warte });
+    if (p.ok) {
+      const K = p.befunde.map((b) => kennzeichnen(b, c.now));
+      const t = { zusammenfassung: zusammenfassungOhneKi("Wirtschaftslage für die Finanzplanung", K, p.stoerungen), befunde: K.map((b) => "[" + b.kategorie + "] " + str(b.text, 160) + " {" + b.etikett + "}"), vorschlaege: [], quellen: p.quellen.map((q) => q.url).filter((u) => /^https:\/\/[^\s]+$/.test(u)) };
+      const offen = [...new Set((p.stoerungen || []).filter((x) => x.art === "voruebergehend").map((x) => x.quelle))];
+      await wissenSpeichern(c, { id: null, titel: "Wirtschaftslage (Inflation, Leitzins)", kiArt: "wirtschaftslage", kontext: {} }, t, null, "recherche", offen.length ? { unvollstaendig: offen, nachholen: { ab: c.now + NACHHOLEN.abstandMs, versuche: 0 } } : null);
+      await messen(c, "rechercheOk", 1);
+      out.gedeckt.push("wirtschaftslage");
+    } else out.fehler = (p.fehler || []).slice(0, 3);
+  }
+  await c.store.putMeta("recherche:bedarf", out, c.now + 14 * 864e5);
   return out;
 }
 export async function wissenListe(c) {

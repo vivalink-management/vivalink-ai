@@ -38,8 +38,8 @@ async function setup() {
   return { store: agentStore(agentDb), vaultStore: readOnlyVault(syncDb), auftraege: auftragStore(agentDb), postfach: readOnlyPostfach(syncDb), env, fetch: net, connectors: {} };
 }
 
-test("Version 1.21.0", () => {
-  expect(AGENT_VERSION).toBe("1.21.0");
+test("Version 1.23.0 (Stand der Fassung 1.21.0 weiter gültig)", () => {
+  expect(AGENT_VERSION).toBe("1.23.0");
 });
 
 test("1.21.0 Familien: Schlüssel ohne wechselnden Teil; alles andere ohne Familie", () => {

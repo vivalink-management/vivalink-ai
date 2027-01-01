@@ -5,8 +5,9 @@
       Empfehlung, Entwürfe, Umsetzungsschritte, Prüfkriterium). Übernommen wird es mit EINER Bestätigung des Gründers
       (Handlung „paket.uebernehmen“, Stufe 2, Rückgängig-Punkt). Das Paket bündelt nur Schritte, die der Gründer auch
       einzeln selbst auslösen dürfte (Maßnahme starten, Entscheidungsvorlage anlegen) – keine neue Berechtigung, nichts
-      mit Außenwirkung (Veröffentlichen, Senden, Zahlen bleiben Stufe 3 bzw. beim Gründer). Nie automatisch: Für
-      „paket.uebernehmen“ gibt es keine Kategorie-Freigabe.
+      mit Außenwirkung (Veröffentlichen, Senden, Zahlen bleiben Stufe 3 bzw. beim Gründer). Für „paket.uebernehmen“
+      gibt es keine Kategorie-Freigabe; ab 2.67 bearbeitet die eigene Kategorie „kat.pakete“ (Freigabe des Gründers
+      31.12.2026, standardmäßig aus, höchstens 2/Woche, 30 Tage) Pakete ohne Außenwirkung selbst – siehe paketeAuto.
    P3 Recherchebedarf je Paket (vorhandenes gemeinsames Wissen zuerst, ehrlich „fehlt“ statt erfundener Fakten).
    P4 Marketing-Woche: Stand der nächsten 7 Tage im Studio und die konkreten Schritte dafür.
    P5 Entscheidungen mit Frist in 7 Tagen ohne Vorlage → Vorlage wird im Paket vorbereitet.
@@ -35,6 +36,8 @@ function apRechercheArt(f) {
   if (f.g === "meetup" && /\bort\b|location|raum/.test(t)) return "ort";
   // Anmeldezahlen, fehlende Angaben usw. kennt nur der Gründer – dafür keine externe Recherche
   if (f.metric === "reg_total" || f.metric === "reg_week" || /nutzergewinn|neue nutzer|markteinf|startregion/.test(t)) return "nutzer";
+  // ab 2.64: Finanzpakete → Wirtschaftslage (nur öffentlicher Rahmen: Inflation, Leitzins; keine Unternehmenszahlen)
+  if (f.g === "fin" || /liquidit|reichweite|kostendeckung|preis/.test(t)) return "finanz";
   return null;
 }
 function apRecherche(f) {
@@ -44,7 +47,22 @@ function apRecherche(f) {
   const frisch = W.ergebnisse.find((e) => e.frisch);
   if (frisch) return { noetig: false, art, vorhanden: frisch, text: (typeof wissenHerkunft === "function" ? wissenHerkunft(frisch) : "Recherche") + " vom " + new Date(frisch.at).toLocaleDateString("de-DE") + " liegt vor (extern, ungeprüft)" + (typeof wissenLueckeText === "function" && wissenLueckeText(frisch) ? " – " + wissenLueckeText(frisch) : "") + "." };
   if (W.laufend.length) return { noetig: false, art, laufend: W.laufend[0], text: "Recherche läuft bereits (Auftrag " + W.laufend[0].id + ") – kein neuer Auftrag nötig." };
+  // Wirtschaftslage kommt nur aus der eigenen Datenrecherche des Agenten – nie ein Kopierauftrag an Claude
+  // ab 2.66: Meetup-Ort recherchiert der Hintergrund-Agent selbst (Agent ab 1.22.0: erkennt den Bedarf in der freigegebenen
+  // Zusammenfassung, nur öffentliche Quellen Wikidata/OpenStreetMap, Suchbegriff nur die bestätigte Startregion). Wenn alle
+  // Voraussetzungen erfüllt sind, entfällt der Kopierauftrag an Claude – der Gründer muss nichts tun. Fehlt eine, bleibt
+  // es ehrlich beim bisherigen Weg. Nutzergewinnung (Gruppen, Vereine) deckt die eigene Recherche NICHT ab.
+  if (art === "ort" && apEigeneOrtsrecherche()) return { noetig: false, art, selbst: true, text: "Recherche geeigneter Meetup-Orte übernimmt der Hintergrund-Agent selbst (eigene Datenrecherche, nur öffentliche Quellen, Suchbegriff nur die Startregion) – kein Auftrag an Claude nötig. Das Ergebnis erscheint hier, sobald es vorliegt." };
+  if (art === "finanz") return { noetig: false, art, text: "Wirtschaftslage (Inflation, Leitzins) liegt nicht vor – die eigene Datenrecherche des Agenten liefert sie bei Finanzplanung automatisch, sobald die Internetrecherche eingeschaltet ist (nur Eurostat und EZB, keine Unternehmenszahlen)." };
   return { noetig: true, art, text: "Recherche nötig: " + (art === "ort" ? "geeignete Meetup-Orte" : "Nutzergewinnung in der Startregion") + ". Vorhandene Recherche fehlt oder ist älter als 30 Tage.", auftrag: typeof spRecherche === "function" ? spRecherche(art) : "" };
+}
+/* Voraussetzungen der eigenen Ortsrecherche: Agent erreichbar, Internetrecherche vom Gründer eingeschaltet, Zusammenfassung
+   freigegeben, Startregion bestätigt (ohne Region sendet der Agent keinen Suchbegriff und recherchiert nicht). */
+function apEigeneOrtsrecherche(T = S) {
+  const sel = typeof SELBST !== "undefined" ? SELBST : null;
+  const zf = typeof AUF !== "undefined" && AUF ? AUF.zf : null;
+  const region = typeof kxPhase === "function" ? kxPhase(T).region : null;
+  return !!(sel && sel.geladen && sel.agent && sel.rechercheAktiv && zf && zf.aktiv && zf.an && region && region.ort);
 }
 /* P5: Entscheidungsaufgaben mit Frist in 7 Tagen, für die keine Vorlage existiert */
 function apEntscheidungFristen(T = S, t = today()) {
@@ -74,7 +92,10 @@ function apWer(p, T = S) {
   if (katAn) W.push({ s: "Lösung über die Kategorie-Freigabe „" + (GRANTABLE[kat] ? GRANTABLE[kat].n : kat) + "“", art: "freigabe" });
   if (p.recherche.noetig) W.push({ s: "Recherche", art: p.recherche.auftrag ? "vorbereitet" : "blockiert", warum: p.recherche.auftrag ? "Auftragstext liegt bereit" : "kein Rechercheweg für diese Art" });
   if (p.recherche.laufend) W.push({ s: "Recherche läuft", art: "autonom" });
-  if (p.status === "offen") W.push({ s: "Paket übernehmen (eine Bestätigung)", art: "gruender" });
+  if (p.recherche.selbst) W.push({ s: "Recherche (eigene Datenrecherche des Agenten)", art: "autonom", warum: "Internetrecherche eingeschaltet, Zusammenfassung freigegeben" });
+  const selbst = p.status === "offen" && typeof activeGrant === "function" && activeGrant("kat.pakete", T) && apAutoPruefung(p).ok;
+  if (selbst) W.push({ s: "Paket vollständig bearbeiten (Kategorie-Freigabe „Arbeitspakete ohne Außenwirkung“)", art: "freigabe" });
+  else if (p.status === "offen") W.push({ s: "Paket übernehmen (eine Bestätigung)", art: "gruender" });
   if (p.task) W.push({ s: "Optionen eintragen und entscheiden", art: "gruender" });
   else if (p.empfehlung) W.push({ s: p.empfehlung.t, art: "gruender" });
   if (p.aussen) W.push({ s: "Außenwirkung freigeben", art: "gruender" });
@@ -357,32 +378,238 @@ function apErgebnis(p, T = S, t = today()) {
   return { art: "plan", titel: "Umsetzungsplan", text: Z.join("\n") };
 }
 
+/* ab 2.68 (Auftrag 2.68 §5): Arbeitsergebnis eines Pakets = eigenes Ergebnis (apErgebnis) + die fachlich passenden fertigen
+   Arbeitsergebnisse aus js/ergebnisse.js (Meetup-Vorbereitung, Marketingplan, Zielgruppe, Datenqualität), auch wenn die
+   Ansicht sie einem anderen Paket zeigt. Nur vorhandene Funktionen, nichts erfunden. */
+function apErgebnisVoll(p, T = S, t = today()) {
+  const E = [];
+  if (p.ergebnis && p.ergebnis.text) E.push(p.ergebnis);
+  if (typeof fertigeErgebnisse === "function" && typeof erPasst !== "undefined")
+    for (const r of fertigeErgebnisse(T, t)) if (erPasst[r.art] && erPasst[r.art](p) && !E.some((e) => e.titel === r.titel)) E.push(r);
+  if (!E.length) return null;
+  const fehlt = [];
+  for (const e of E) for (const f of e.fehlt || []) if (!fehlt.includes(f)) fehlt.push(f);
+  return { art: E[0].art, titel: E.map((e) => e.titel).join(" + ").slice(0, 120), text: str(E.map((e) => e.text).join("\n\n"), 4000), fehlt };
+}
+/* Qualität: Was ist NEU gegenüber Titel, Empfehlung, Optionen und Prüfkriterium, was ist KONKRET (Datum oder Zahl, kein
+   Platzhalter), was FEHLT. Stufen: „ergebnis“ (eigenständig nutzbar), „geruest“ (Aufbau steht, Wesentliches fehlt),
+   „wiederholung“ (nur die vorhandene Empfehlung). Feste Regel, kein KI-Aufruf. Die Anzahl der Zeilen allein reicht nie:
+   Platzhalter zählen gegen das Ergebnis. */
+const AP_PLATZ = /…|\[[^\]]*fehlt\]|\bfehl(t|en)\b|trägst du ein|unbekannt|noch offen/i;
+const apNorm = (x) => String(x || "").toLowerCase().replace(/^[\s\d.)\-–•[\]x]+/, "").replace(/\s+/g, " ").trim();
+/* Fachliche Prüfung (Auftrag 2.69 §6): nicht nur zählen, was neu ist, sondern prüfen gegen vorhandene Unternehmensangaben,
+   bestätigte Ziele, Belege, Aktualität, Umsetzbarkeit und Erfolgskennzahl. Feste Regeln, kein KI-Aufruf. „hart“ = Widerspruch
+   oder veralteter Schritt – dann ist das Ergebnis nicht eigenständig nutzbar. Nicht prüfbare Punkte heißen „unbekannt“,
+   nie „erfüllt“. */
+const AP_ANNAHME = /\b(voraussichtlich|geschätzt|vermutlich|wahrscheinlich|ungefähr|rund|ca\.|etwa|dürfte|sollte(n)? reichen)\b/i;
+const AP_ANNAHME_MARKE = /\b(annahme|nicht geprüft|ungeprüft|schätzung)\b/i;
+const AP_BELEG = /\b(quelle|laut|recherche|kennzahl|verwaltung|kunden-app|markenprofil|gedächtnis|eurostat|wikidata|ezb|openstreetmap|erfasst|stand)\b/i;
+const AP_MESSBAR = /\b(anmeldung(en)?|teilnehm\w*|follower|reichweite|umsatz|kosten|registrierung(en)?|aufrufe|quote|erfolgskontrolle|prüfkriterium|ziel:)\b|\d+\s*%/i;
+const AP_ERLEDIGT = /\b(überfällig|vorbei|nachholen|erledigt|war am|stattgefunden|rückblick|bisher|seit)\b/i;
+const AP_MEETUP_AM = /\b(?:meetup|meet-up|treffen|stammtisch)\b[^.\n\d]{0,18}?(\d{1,2}\.\d{1,2}\.(?:\d{2,4})?)/gi;
+function apFachpruefung(p, E, T = S, t = today()) {
+  const text = String((E && E.text) || "");
+  const Z = text.split("\n").filter((l) => l.trim().length > 8);
+  const P = [];
+  const punkt = (k, stand, d) => P.push({ k, stand, d });
+  // 1. vorhandene Unternehmensangaben: Meetup-Datum im Ergebnis gegen die Meetup-Karte; 2. Widerspruchsfreiheit im Text
+  const karte = T.meetup && T.meetup.date && T.meetup.date >= t ? T.meetup.date : null;
+  const genannt = [];
+  for (const m of text.matchAll(AP_MEETUP_AM)) for (const d of mtDaten(m[1], t)) if (d >= t && !genannt.includes(d)) genannt.push(d);
+  if (karte && genannt.some((d) => d !== karte)) punkt("unternehmen", "widerspruch", "Meetup " + genannt.filter((d) => d !== karte).map(fmt).join(", ") + " ≠ Meetup-Karte " + fmt(karte));
+  else if (!karte && genannt.length > 1) punkt("unternehmen", "widerspruch", "mehrere künftige Meetup-Daten im Ergebnis: " + genannt.map(fmt).join(", "));
+  else punkt("unternehmen", genannt.length || karte ? "ok" : "unbekannt", genannt.length ? "Meetup-Datum stimmt mit der Meetup-Karte überein" : "keine prüfbare Unternehmensangabe im Ergebnis");
+  // 3. Aktualität: Schritte mit Termin in der Vergangenheit, die nicht als überfällig/erledigt gekennzeichnet sind
+  // (Zeilen mit Platzhalter zählen schon als Lücke; ein Termin, der an anderer Stelle als überfällig benannt ist, ist gekennzeichnet)
+  const benannt = new Set(Z.filter((l) => AP_ERLEDIGT.test(l)).flatMap((l) => mtDaten(l, t)));
+  const alt = Z.filter((l) => /\b(bis|am|termin|frist|spätestens)\b/i.test(l) && !AP_ERLEDIGT.test(l) && !AP_PLATZ.test(l) && mtDaten(l, t).some((d) => d < t && !benannt.has(d)) && !mtDaten(l, t).some((d) => d >= t));
+  punkt("aktualitaet", alt.length ? "veraltet" : "ok", alt.length ? "vergangener Termin: „" + str(alt[0].trim(), 40) + "“" + (alt.length > 1 ? " (+" + (alt.length - 1) + ")" : "") : "keine veralteten Termine");
+  // 4. bestätigte Ziele (Markenprofil): Bezug über gemeinsame Wortstämme
+  const ziele = ((T.brand && T.brand.goals) || []).filter(Boolean);
+  const stamm = (w) => w.toLowerCase().slice(0, 6);
+  const W = new Set((text + " " + (p.titel || "")).split(/[^a-zäöüß]+/i).filter((w) => w.length >= 5).map(stamm));
+  const zielTreffer = ziele.filter((g) => String(g).split(/[^a-zäöüß]+/i).filter((w) => w.length >= 5).some((w) => W.has(stamm(w))));
+  punkt("ziel", !ziele.length ? "unbekannt" : zielTreffer.length ? "ok" : "fehlt", !ziele.length ? "keine bestätigten Ziele im Markenprofil" : zielTreffer.length ? "Bezug zu „" + str(zielTreffer[0], 50) + "“" : "kein erkennbarer Bezug zu einem bestätigten Ziel");
+  // 5. Belege
+  const belegt = Z.filter((l) => AP_BELEG.test(l)).length;
+  punkt("belege", belegt ? "ok" : "fehlt", belegt ? pl(belegt, "Angabe", "Angaben") + " mit Herkunft" : "keine Angabe mit Herkunft (Kennzahl, Verwaltung, Recherche, Gedächtnis)");
+  // 6. Annahmen ausdrücklich gekennzeichnet
+  const offen = Z.filter((l) => AP_ANNAHME.test(l) && !AP_ANNAHME_MARKE.test(l));
+  punkt("annahmen", offen.length ? "unmarkiert" : "ok", offen.length ? pl(offen.length, "Annahme", "Annahmen") + " ohne Kennzeichnung („" + str(offen[0].trim(), 60) + "“)" : "keine ungekennzeichneten Annahmen");
+  // 7. Umsetzbarkeit: mindestens ein künftiger Termin oder ein heutiger nächster Schritt
+  const umsetzbar = Z.some((l) => mtDaten(l, t).some((d) => d >= t) || /\b(heute|nächster schritt|als nächstes)\b/i.test(l));
+  punkt("umsetzbar", umsetzbar ? "ok" : "fehlt", umsetzbar ? "konkreter nächster Schritt mit Termin" : "kein künftiger Termin und kein nächster Schritt");
+  // 8. Erfolgskennzahl
+  const messbar = !!(p.pruef && p.pruef.text) || AP_MESSBAR.test(text);
+  punkt("kennzahl", messbar ? "ok" : "fehlt", messbar ? "Erfolg messbar" : "keine Erfolgskennzahl");
+  const hart = P.filter((x) => x.stand === "widerspruch" || x.stand === "veraltet");
+  const schwach = P.filter((x) => x.stand === "fehlt" || x.stand === "unmarkiert");
+  return { punkte: P, hart: hart.length, schwach: schwach.length, gruende: [...hart, ...schwach].map((x) => x.d) };
+}
+function apQualitaet(p, E, T = S, t = today()) {
+  const alt = [p.titel, p.empfehlung && p.empfehlung.t, ...(p.optionen || []).map((o) => o.t), p.pruef && p.pruef.text, p.pruef && p.pruef.vorab && p.pruef.vorab.text].filter(Boolean).map(apNorm).filter((a) => a.length > 5);
+  const Z = String((E && E.text) || "").split("\n").map(apNorm).filter((l) => l.length > 8);
+  const neu = Z.filter((l) => !alt.some((a) => l.includes(a) || a.includes(l)));
+  const platz = neu.filter((l) => AP_PLATZ.test(l));
+  const konkret = neu.filter((l) => /\d/.test(l) && !AP_PLATZ.test(l));
+  const fehlt = ((E && E.fehlt) || []).slice(0, 5).map((f) => str(f, 60));
+  let stufe = konkret.length >= 4 && neu.length >= 6 && platz.length < konkret.length ? "ergebnis" : neu.length - platz.length >= 2 ? "geruest" : "wiederholung";
+  // ab 2.69: Widerspruch zu Unternehmensangaben oder veraltete Schritte → kein eigenständig nutzbares Ergebnis
+  const fach = apFachpruefung(p, E, T, t);
+  if (stufe === "ergebnis" && fach.hart) {
+    stufe = "geruest";
+    for (const x of fach.punkte.filter((y) => y.stand === "widerspruch" || y.stand === "veraltet")) if (fehlt.length < 5) fehlt.push(str(x.d, 60));
+  }
+  return { stufe, neu: neu.length, konkret: konkret.length, platz: platz.length, fehlt, fach };
+}
+const AP_Q_NAME = { ergebnis: "eigenständiges Arbeitsergebnis", geruest: "nur Gerüst – Wesentliches fehlt", wiederholung: "nur die vorhandene Empfehlung" };
+/* Stufen eines Pakets (Auftrag 2.68 §5): erkannt → übernommen → vorbereitet → Ergebnis erstellt → überprüft → abgeschlossen →
+   Wirkung nachgewiesen. Gespeicherte Maßnahme allein = „vorbereitet“, nie „abgeschlossen“. */
+const AP_STUFE = ["erkannt", "uebernommen", "vorbereitet", "ergebnis", "geprueft", "abgeschlossen", "wirkung"];
+const AP_STUFE_NAME = { erkannt: "Aufgabe erkannt", uebernommen: "übernommen", vorbereitet: "vorbereitet", ergebnis: "Arbeitsergebnis erstellt", geprueft: "Ergebnis überprüft", abgeschlossen: "vollständig abgeschlossen", wirkung: "Wirkung nachgewiesen" };
+function paketStufe(x) {
+  if (!x || !x.paket) return x && x.measure ? "vorbereitet" : "erkannt";
+  if (x.measure && x.measure.outcome === "wirksam" && x.paket.q === "ergebnis") return "wirkung";
+  if (x.paket.stufe === "abgeschlossen") return "abgeschlossen";
+  return x.paket.q === "ergebnis" ? "geprueft" : "vorbereitet";
+}
+function paketStufen(T = S) {
+  const Z = Object.fromEntries(AP_STUFE.map((k) => [k, 0]));
+  let offen = 0;
+  try {
+    offen = arbeitspakete(T).filter((p) => p.status === "offen").length;
+  } catch (e) {
+    /* Zählung bleibt möglich */
+  }
+  const M = liveTasks(T).filter((y) => y.src === "massnahme" && y.paket);
+  Z.erkannt = offen + M.length;
+  for (const x of M) {
+    const i = AP_STUFE.indexOf(paketStufe(x));
+    for (let j = 1; j <= i; j++) Z[AP_STUFE[j]]++;
+  }
+  return Z;
+}
+
+/* Übernahme eines Pakets: Maßnahme mit Erfolgskontrolle (Arbeitsergebnis daran gespeichert), Entscheidungsvorlage.
+   Gemeinsam für den Tipp des Gründers und die Kategorie-Freigabe „kat.pakete“ (ab 2.67). Ohne Rückgängig-Punkt: nichts. */
+async function apUebernehmenKern(p, durch, T = S) {
+  if (!(await makeUndoPoint("Vor Arbeitspaket"))) return { ok: false, error: "Rückgängig-Punkt nicht möglich – nichts verändert" };
+  const teile = [];
+  let x = null,
+    d = null;
+  if (p.fid) {
+    x = startMeasure(p.fid, p.mIdx || 0, T);
+    if (x) {
+      x.measure.checkAt = x.measure.checkAt > p.pruef.bis ? p.pruef.bis : x.measure.checkAt;
+      // ab 2.67: das fertige Arbeitsergebnis bleibt an der Maßnahme (nicht nur in der Ansicht).
+      // ab 2.68: zusammen mit den passenden fertigen Arbeitsergebnissen (js/ergebnisse.js) und der Qualitätsprüfung
+      const E = apErgebnisVoll(p, T);
+      if (E) {
+        const q = apQualitaet(p, E, T);
+        x.paket = { id: p.id, art: E.art, titel: E.titel, text: E.text, am: today(), durch, q: q.stufe, neu: q.neu, konkret: q.konkret, fehlt: q.fehlt, fach: q.fach.punkte.filter((y) => y.stand !== "ok").map((y) => y.k + ": " + y.d).slice(0, 6), stufe: q.stufe === "ergebnis" && !q.fehlt.length ? "abgeschlossen" : "vorbereitet" };
+        touch(x);
+      }
+      teile.push("Maßnahme");
+      if (x.measure.postId) teile.push("Instagram-Entwurf");
+      if (x.paket) teile.push(x.paket.titel);
+    }
+  }
+  if (p.vorlage && typeof spDecAusVorlage === "function" && !(typeof spDecOffen === "function" && spDecOffen(p.vorlage.titel, T))) {
+    d = spDecAusVorlage(p.vorlage);
+    (T.dec = Array.isArray(T.dec) ? T.dec : []).push(d);
+    teile.push("Entscheidungsvorlage");
+  }
+  if (!teile.length) return { ok: false, error: "Nichts zu übernehmen." };
+  if (typeof FIND_MEMO !== "undefined") FIND_MEMO = null;
+  await save();
+  return { ok: true, teile, x, d, detail: p.titel.slice(0, 60) + ": " + teile.join(", ") };
+}
 /* Bündelfreigabe: EIN Tipp des Gründers übernimmt das ganze Paket (Rückgängig-Punkt; Ergebnis im Aktionsprotokoll) */
 async function paketUebernehmen(id) {
   const p = arbeitspakete().find((x) => x.id === id);
   if (!p) return { ok: false, error: "Paket nicht mehr aktuell – der Befund hat sich erledigt." };
   if (p.status !== "offen") return { ok: false, error: p.status === "uebernommen" ? "Bereits übernommen." : "Dafür gibt es schon eine Aufgabe: „" + p.vorhanden.title + "“." };
-  return act("paket.uebernehmen", "gruender", async () => {
-    if (!(await makeUndoPoint("Vor Arbeitspaket"))) return { ok: false, error: "Rückgängig-Punkt nicht möglich – nichts verändert" };
-    const teile = [];
-    if (p.fid) {
-      const x = startMeasure(p.fid, p.mIdx || 0, S);
-      if (x) {
-        x.measure.checkAt = x.measure.checkAt > p.pruef.bis ? p.pruef.bis : x.measure.checkAt;
-        teile.push("Maßnahme");
-        if (x.measure.postId) teile.push("Instagram-Entwurf");
-      }
+  return act("paket.uebernehmen", "gruender", () => apUebernehmenKern(p, "gruender", S));
+}
+
+/* ab 2.67: Kategorie „Arbeitspakete ohne Außenwirkung übernehmen“ (kat.pakete).
+   Erlaubt nur, was sicher, intern und umkehrbar ist. Alles andere wartet – mit einer konkret vorbereiteten Entscheidung. */
+const AP_AUTO_FIN = /finanz|zahlung|bezahl|rechnung|ausgabe|kosten|preis|beitrag|gebühr|honorar|budget|liquidit|umsatz|einnahme|erstatt|vertrag|buchung|geld|€/i;
+function apAutoPruefung(p) {
+  const warte = (grund) => ({ ok: false, grund, entscheidung: "Paket „" + str(p.titel, 70) + "“: " + grund + " Optionen: A) selbst übernehmen unter „Arbeit“ (ein Tipp), B) zurückstellen. Empfehlung der AI: " + str(p.empfehlung ? p.empfehlung.t : "offen", 80) + "." });
+  if (p.status !== "offen") return { ok: false, still: true, grund: "bereits übernommen oder Aufgabe vorhanden" };
+  if (p.aussen) return warte("Außenwirkung (Beitrag, E-Mail oder Veröffentlichung) – das gibst nur du frei.");
+  if (AP_AUTO_FIN.test([p.titel, p.empfehlung && p.empfehlung.t, p.metric, ...(p.optionen || []).map((o) => o.t)].filter(Boolean).join(" "))) return warte("Finanzbezug – Ausgaben und Buchungen sind von der Freigabe ausgeschlossen.");
+  if (p.recherche && p.recherche.noetig) return warte("Es fehlt noch eine Recherche – ohne sie wäre das Ergebnis unsicher.");
+  if (p.empfehlung && /auch diese Maßnahme war schon einmal nicht wirksam/.test(p.empfehlung.warum || "")) return warte("Die empfohlene Maßnahme war schon einmal nicht wirksam – was diesmal anders sein soll, entscheidest du.");
+  if (!p.fid && !p.vorlage) return { ok: false, still: true, grund: "nichts Übernehmbares" };
+  return { ok: true };
+}
+const apSchritt = (detail) => typeof logAction === "function" && logAction("paket.schritt", "auto", true, detail);
+async function paketeAuto(T = S, opt = {}) {
+  const R = { fertig: [], wartet: [], blockiert: [] };
+  if (typeof activeGrant !== "function" || !activeGrant("kat.pakete", T)) return R;
+  for (const p of arbeitspakete(T)) {
+    if (opt.abbruch && opt.abbruch()) {
+      R.blockiert.push({ t: p.titel, d: "Not-Aus während des Laufs – nicht bearbeitet" });
+      break;
     }
-    if (p.vorlage && typeof spDecAusVorlage === "function" && !(typeof spDecOffen === "function" && spDecOffen(p.vorlage.titel, S))) {
-      const d = spDecAusVorlage(p.vorlage);
-      (S.dec = Array.isArray(S.dec) ? S.dec : []).push(d);
-      teile.push("Entscheidungsvorlage");
+    const c = apAutoPruefung(p);
+    if (!c.ok) {
+      if (!c.still) R.wartet.push({ t: p.titel, d: c.entscheidung }), apSchritt("wartet: " + str(p.titel, 60) + " – " + c.grund);
+      continue;
     }
-    if (!teile.length) return { ok: false, error: "Nichts zu übernehmen." };
-    if (typeof FIND_MEMO !== "undefined") FIND_MEMO = null;
-    await save();
-    return { ok: true, teile, detail: p.titel.slice(0, 60) + ": " + teile.join(", ") };
-  });
+    if (!activeGrant("kat.pakete", T)) {
+      R.blockiert.push({ t: p.titel, d: "Kategorie-Freigabe während des Laufs widerrufen – nicht bearbeitet" });
+      break;
+    }
+    // ab 2.68: nur Pakete, aus denen ein eigenständiges Arbeitsergebnis entsteht. Gerüst oder bloße Wiederholung der
+    // Empfehlung: kein Verbrauch der Wochengrenze, sondern Warten mit den konkret fehlenden Angaben.
+    const E = apErgebnisVoll(p, T);
+    const q = E ? apQualitaet(p, E, T) : { stufe: p.fid ? "wiederholung" : "geruest", fehlt: [] };
+    if (q.stufe !== "ergebnis" && p.fid) {
+      const was = q.fehlt.length ? "es fehlen: " + q.fehlt.join(", ") : q.stufe === "wiederholung" ? "aus den vorhandenen Daten entstünde nur die bekannte Empfehlung" : "die entscheidenden Angaben fehlen";
+      R.wartet.push({ t: p.titel, d: "Paket „" + str(p.titel, 70) + "“: kein eigenständiges Arbeitsergebnis möglich (" + was + "). Optionen: A) Angaben ergänzen – danach bearbeitet die AI das Paket vollständig, B) selbst übernehmen unter „Arbeit“, C) zurückstellen. Empfehlung der AI: A." });
+      apSchritt("wartet: " + str(p.titel, 60) + " – " + AP_Q_NAME[q.stufe] + (q.fehlt.length ? " (fehlt: " + q.fehlt.join(", ") + ")" : ""));
+      continue;
+    }
+    if (!p.fid && p.vorlage && !(p.vorlage.optionen || []).length) {
+      R.wartet.push({ t: p.titel, d: "Entscheidung „" + str(p.titel, 70) + "“: Es gibt noch keine Optionen – die AI erfindet keine. Optionen: A) zwei bis drei Möglichkeiten nennen, dann bereitet die AI den Vergleich vor, B) selbst übernehmen, C) zurückstellen. Empfehlung der AI: A." });
+      apSchritt("wartet: " + str(p.titel, 60) + " – Entscheidung ohne Optionen (nur Gerüst)");
+      continue;
+    }
+    // Grenze vorab prüfen: kein abgelehnter Versuch je Lauf im Protokoll, nichts wird überschritten
+    const frei = grantAllows("kat.pakete");
+    if (!frei.ok) {
+      R.wartet.push({ t: p.titel, d: "Wochengrenze der Kategorie-Freigabe erreicht (" + frei.why + ") – Paket wartet auf die nächste Woche oder deinen Tipp unter „Arbeit“." });
+      continue;
+    }
+    const r = await act("kat.pakete", "auto", async () => {
+      apSchritt("übernommen: " + str(p.titel, 80));
+      const k = await apUebernehmenKern(p, "auto", T);
+      if (k.ok) apSchritt("bearbeitet: " + str(p.titel, 50) + " – " + k.teile.join(", "));
+      return k;
+    });
+    if (r && r.refused) {
+      // Grenze erreicht (höchstens 2 je Woche) oder abgelaufen: der Rest wartet, nichts wird überschritten
+      R.wartet.push({ t: p.titel, d: "Wochengrenze der Kategorie-Freigabe erreicht (" + r.error + ") – Paket wartet auf die nächste Woche oder deinen Tipp." });
+      continue;
+    }
+    if (!r || !r.ok) {
+      R.blockiert.push({ t: p.titel, d: (r && r.error) || "nicht übernommen" });
+      continue;
+    }
+    // Ergebnis am Datenstand prüfen, nicht an der Behauptung
+    const ok = [];
+    if (r.x) ok.push(T.tasks.some((y) => y.id === r.x.id && !y.deleted && y.measure && y.measure.checkAt) ? "Maßnahme mit Erfolgskontrolle am " + fmt(r.x.measure.checkAt) : "Maßnahme fehlt");
+    if (r.x && r.x.paket) ok.push("Arbeitsergebnis „" + r.x.paket.titel + "“ gespeichert (" + AP_Q_NAME[r.x.paket.q] + ", " + r.x.paket.konkret + " konkrete Angaben" + (r.x.paket.fehlt.length ? "; offen: " + r.x.paket.fehlt.join(", ") : "") + ")" + ((r.x.paket.fach || []).length ? " – Fachprüfung: " + r.x.paket.fach.slice(0, 3).join("; ") : ""));
+    if (r.x && r.x.paket && r.x.paket.q !== "ergebnis") ok.push("Ergebnisqualität fehlt");
+    if (r.d) ok.push((T.dec || []).some((y) => y.id === r.d.id) ? "Entscheidungsvorlage angelegt" : "Vorlage fehlt");
+    const gut = !ok.some((z) => /fehlt$/.test(z));
+    apSchritt((gut ? "fertig: " : "unvollständig: ") + str(p.titel, 50) + " – " + ok.join("; "));
+    R.fertig.push({ t: p.titel, d: ok.join("; ") + (r.d ? " – die Entscheidung triffst du." : "") + " Rückgängig über „Mehr › Daten › Rückgängig“.", gut, pruefAm: r.x ? r.x.measure.checkAt : null, stufe: r.x ? paketStufe(r.x) : "vorbereitet" });
+  }
+  return R;
 }
 
 /* P4: Marketing-Woche (nur Studio-Daten; Veröffentlichen bleibt beim Gründer) */

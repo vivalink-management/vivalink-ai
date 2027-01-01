@@ -115,6 +115,26 @@ function cleanTask(r) {
   if (r.wdhNext != null) isId(r.wdhNext) ? (o.wdhNext = r.wdhNext) : delete o.wdhNext;
   // ab 2.33: geschätzter Zeitbedarf in Minuten (optional, 5–2400)
   if (r.min != null) Number.isFinite(Number(r.min)) && Number(r.min) >= 5 && Number(r.min) <= 2400 ? (o.min = Math.round(Number(r.min))) : delete o.min;
+  // ab 2.67: Arbeitsergebnis eines übernommenen Arbeitspakets (Text, Art, wer, wann)
+  // ab 2.68: Qualität (q), Zähler, fehlende Angaben und Stufe – optional, ältere Versionen verwerfen sie (sicher)
+  if (r.paket != null)
+    r.paket && typeof r.paket === "object"
+      ? (o.paket = {
+          id: str(r.paket.id, 80),
+          art: str(r.paket.art, 20),
+          titel: str(r.paket.titel, 120),
+          text: str(r.paket.text, 4000),
+          am: optDate(r.paket.am),
+          durch: r.paket.durch === "auto" ? "auto" : "gruender",
+          q: ["ergebnis", "geruest", "wiederholung"].includes(r.paket.q) ? r.paket.q : "",
+          neu: Math.max(0, Math.min(999, Math.round(Number(r.paket.neu) || 0))),
+          konkret: Math.max(0, Math.min(999, Math.round(Number(r.paket.konkret) || 0))),
+          fehlt: Array.isArray(r.paket.fehlt) ? r.paket.fehlt.slice(0, 5).map((f) => str(f, 60)) : [],
+          stufe: r.paket.stufe === "abgeschlossen" ? "abgeschlossen" : "vorbereitet",
+          // ab 2.69: Befunde der fachlichen Prüfung (nur Text, gekürzt)
+          ...(Array.isArray(r.paket.fach) ? { fach: r.paket.fach.slice(0, 6).map((f) => str(f, 140)) } : {}),
+        })
+      : delete o.paket;
   o.deleted = !!r.deleted;
   return o;
 }

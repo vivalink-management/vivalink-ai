@@ -5,7 +5,7 @@ import { test, expect } from "@playwright/test";
 import { guard, open, nav, state } from "./helpers.mjs";
 
 const day = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString("sv-SE");
-const KAT = ["kat.fristen", "kat.wissen", "kat.widerspruch", "kat.entwuerfe"];
+const KAT = ["kat.fristen", "kat.wissen", "kat.widerspruch", "kat.entwuerfe", "kat.pakete"]; // ab 2.67: Arbeitspakete (Freigabe 31.12.2026)
 
 /* Überfällige Aufgabe (t-od), leeres Ziel (nur Zielvorschlag möglich), fehlende Region (aus bestätigtem Eintrag), unbelegter Rückblick */
 async function szenario(page) {
@@ -38,7 +38,7 @@ test("Kategorie-Freigaben: alle aus, vollständig erklärt; ohne Freigabe übern
   const r = await page.evaluate(() => ({ keys: Object.keys(GRANTABLE), live: liveGrants().length, lvl: Object.keys(GRANTABLE).map((k) => POLICY[k].lvl) }));
   expect(r.keys).toEqual(KAT);
   expect(r.live).toBe(0);
-  expect(r.lvl).toEqual([2, 2, 2, 2]); // ohne Freigabe nie automatisch
+  expect(r.lvl).toEqual([2, 2, 2, 2, 2]); // ohne Freigabe nie automatisch
   const vorher = await stand(page);
   const R = await page.evaluate(async () => {
     const R = await managementLauf({ by: "auto", force: true });
@@ -52,8 +52,8 @@ test("Kategorie-Freigaben: alle aus, vollständig erklärt; ohne Freigabe übern
   // Anzeige: jede Kategorie mit Darf / Nimmt dir ab / Risiko / Rückgängig / Ausgeschlossen, Status „aus“
   await oeffneKat(page);
   const karten = page.locator("#auKat details.kat[data-kat]");
-  await expect(karten).toHaveCount(4);
-  for (let i = 0; i < 4; i++) {
+  await expect(karten).toHaveCount(KAT.length);
+  for (let i = 0; i < KAT.length; i++) {
     const k = karten.nth(i);
     await k.locator("summary").click();
     for (const w of ["Darf:", "Nimmt dir ab:", "Risiko:", "Rückgängig:", "Ausgeschlossen:"]) await expect(k).toContainText(w);

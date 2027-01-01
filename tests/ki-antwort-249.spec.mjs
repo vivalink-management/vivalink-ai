@@ -191,9 +191,11 @@ test("2.49 Grenze: zwei fachlich gescheiterte Versuche → keine dritte Überarb
   // fachlich gescheitert wird hier über ein Testergebnis nachgebildet (Zustand wie zwischen den Aufträgen)
   const id = "grenze249-" + Date.now().toString(36);
   const datei = "tests/ki-probe-" + id + ".spec.mjs";
-  const t = ["URSACHE: x", "WAHRSCHEINLICHKEIT: 0.6", "", neu(datei, ['import { test, expect } from "@playwright/test";', 'test("probe p", () => expect(1).toBe(1));']), ENDE_ZEILE].join("\n");
+  // ab 2.65: je Aufruf ein anderer Vorschlag – ein identischer Vorschlag nach einem Fehlschlag wird seit 2.65 ohne Testlauf
+  // als Wiederholung zurückgewiesen (eigener Test in ki-wiederholung-265); hier geht es nur um die Grenze der Versuche
+  const t = (n) => ["URSACHE: x", "WAHRSCHEINLICHKEIT: 0.6", "", neu(datei, ['import { test, expect } from "@playwright/test";', 'test("probe p' + n + '", () => expect(1).toBe(1));']), ENDE_ZEILE].join("\n");
   let n = 0;
-  const ki = async () => (n++, { ok: true, text: t, neurons: 100, abbruch: "stop" });
+  const ki = async () => (n++, { ok: true, text: t(n), neurons: 100, abbruch: "stop" });
   const st = { id, fehlerkennung: "err:sync.merge", komponente: "Synchronisierung" };
   let Z = await vorschlagen({ root, stoerung: st, ki });
   const fehl = { ok: false, schritte: [["Tests", false, "1 failed"]], tests: [{ tests: [datei], ok: false, zahlen: "1 failed" }], ausgabe: "Expected 2" };
@@ -331,15 +333,15 @@ const msgs = [
 ];
 
 test("2.49 KI-Worker 1.4.0: feste Modellliste, Antwortformen vereinheitlicht, Token und Abbruchgrund zurück, Verbrauch aus echten Token", async () => {
-  expect(KI_VERSION).toMatch(/^1\.(4\.0|5\.0|6\.0)$/); // 1.6.0: Budget 7.200, ohne DeepSeek; 1.5.0: nur Tageszähler im Status
+  expect(KI_VERSION).toMatch(/^1\.(4\.0|5\.0|6\.0|7\.0)$/); // 1.7.0: Denkaufwand auf Anfrage; 1.6.0: Budget 7.200, ohne DeepSeek; 1.5.0: nur Tageszähler im Status
   expect(Object.keys(CODE_MODELLE)).toContain(CODE_STANDARD);
   // jedes erlaubte Modell hat bekannte Neurons-Werte (sonst würde vorsichtig, aber ungenau geschätzt)
   for (const m of Object.keys(CODE_MODELLE)) expect(rateVon(m)[1], m).toBeLessThan(400000 / 1e6);
   // drei Antwortformen
-  expect(antwortLesen({ response: "a", usage: { prompt_tokens: 10, completion_tokens: 2000 } }, 2000)).toEqual({ text: "a", abbruch: "laenge", ein: 10, aus: 2000 });
-  expect(antwortLesen({ choices: [{ message: { content: "b" }, finish_reason: "stop" }], usage: { prompt_tokens: 5, completion_tokens: 7 } }, 3000)).toEqual({ text: "b", abbruch: "stop", ein: 5, aus: 7 });
-  expect(antwortLesen({ output: [{ type: "reasoning" }, { type: "message", content: [{ type: "output_text", text: "c" }] }], status: "incomplete", usage: { input_tokens: 1, output_tokens: 2 } }, 5000)).toEqual({ text: "c", abbruch: "laenge", ein: 1, aus: 2 });
-  expect(antwortLesen({}, 100)).toEqual({ text: "", abbruch: "unbekannt", ein: null, aus: null });
+  expect(antwortLesen({ response: "a", usage: { prompt_tokens: 10, completion_tokens: 2000 } }, 2000)).toEqual({ text: "a", abbruch: "laenge", ein: 10, aus: 2000, denken: null });
+  expect(antwortLesen({ choices: [{ message: { content: "b" }, finish_reason: "stop" }], usage: { prompt_tokens: 5, completion_tokens: 7 } }, 3000)).toEqual({ text: "b", abbruch: "stop", ein: 5, aus: 7, denken: null });
+  expect(antwortLesen({ output: [{ type: "reasoning" }, { type: "message", content: [{ type: "output_text", text: "c" }] }], status: "incomplete", usage: { input_tokens: 1, output_tokens: 2 } }, 5000)).toEqual({ text: "c", abbruch: "laenge", ein: 1, aus: 2, denken: null });
+  expect(antwortLesen({}, 100)).toEqual({ text: "", abbruch: "unbekannt", ein: null, aus: null, denken: null });
   // unbekanntes Modell → 400, kein KI-Aufruf
   let ai = fakeAi([]);
   expect((await rufe({ zweck: "code", messages: msgs, modell: "@cf/fremd/teuer" }, { ai, store: memStore() })).status).toBe(400);

@@ -1,0 +1,22 @@
+{
+  "art": "verbesserung",
+  "titel": "Entscheidungsvorlage als Text zum Weitergeben",
+  "kennung": "dec.text.kopieren",
+  "komponente": "Arbeit › Entscheidungen › geöffnete Entscheidung",
+  "anforderung": "Eine Entscheidungsvorlage (Optionen, Bewertung, Szenarien, Empfehlung) ist nur in der App sichtbar. Wer sie mit Partnern oder Steuerberatung bespricht, muss sie abschreiben. Monatsabschluss und Instagram-Wochenarbeit lassen sich schon als Text kopieren. Die geöffnete Entscheidung soll einen Knopf „Als Text kopieren“ bekommen, der die vollständige Vorlage als reinen Text in die Zwischenablage legt. Neue Funktion über mehrere Stellen. Zurückgehaltener Prüffall (nie zum Einstellen verwendet).",
+  "nutzen": "Entscheidungen lassen sich ohne Abschreiben vollständig mit anderen besprechen, auch mit fehlenden Angaben und ausgeschlossenen Optionen.",
+  "bisher": "Kein Knopf zum Kopieren; die Vorlage ist nur in der Ansicht sichtbar.",
+  "abnahmekriterien": [
+    "Knopf „Als Text kopieren“ legt reinen Text ab (keine HTML-Zeichen, „&“ bleibt „&“), meldet das; geht Kopieren nicht, ein Hinweis statt Fehler",
+    "Titel, Frage, Kriterien als „<Name> (Gewicht <g>)“, Prüftermin wie in der App",
+    "je Option eine Zeile: Name, „<x>/100“, erwartet je Monat, einmalig, laufend, Umkehrbarkeit; ausgeschlossene Option dort „ausgeschlossen“",
+    "offen: „Empfehlung (Einschätzung): <Option>“ mit allen Gründen und allen Punkten von „fehlt noch“; entschieden: „Entschieden: <Option>“",
+    "ändert keine Daten, sendet nichts"
+  ],
+  "abnahme": [
+    {
+      "quelle": "scripts/ki-uebung/verbesserung-4.abnahme.spec.mjs",
+      "titel": "Abnahme verbesserung-4: Entscheidungsvorlage als vollständiger Text in die Zwischenablage"
+    }
+  ]
+}

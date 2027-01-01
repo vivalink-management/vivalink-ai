@@ -226,12 +226,40 @@ function measureLine(x, T = S) {
   }
   return `${name}: vorher ${m.baseline ? num(m.baseline.value) + " (" + fmt(m.baseline.date) + ")" : "kein Wert"} · jetzt ${now ? num(now.value) + " (" + fmt(now.date) + ")" : "kein Wert"}${delta != null ? ` · Veränderung ${delta > 0 ? "+" : ""}${num(delta)}` : ""}${prior}`;
 }
+/* ab 2.65: Vorbewertung der Erfolgskontrolle aus den echten Messwerten (nur Vorschlag – festgehalten wird erst nach
+   deiner Bestätigung). Regeln, deterministisch und ohne erfundene Werte:
+   - ohne Kennzahl, ohne Richtung oder ohne neuen Messwert seit Beginn → „unklar“ (mit Grund);
+   - Kennzahl unverändert oder in die falsche Richtung → „nicht wirksam“;
+   - besser, aber höchstens so stark wie im gleich langen Zeitraum davor → „unklar“ (bestehender Trend setzt sich fort);
+   - besser und stärker als davor (oder kein Vergleichszeitraum) → „wirksam“ – zeitlicher Zusammenhang, kein Beweis.
+   sicher = es gibt einen Vergleichszeitraum und mindestens zwei Messwerte nach dem Start. */
+function measureVorbewertung(x, T = S) {
+  const m = x && x.measure;
+  if (!m) return null;
+  const R = (v, grund, sicher = false) => ({ v, grund, sicher });
+  if (!m.metric) return R("unklar", "Ohne Kennzahl kann die App nichts messen – nur du kannst die Wirkung einschätzen.");
+  const mm = T.metrics.find((y) => y.key === m.metric);
+  if (!mm || !mm.dir || mm.dir === "neutral") return R("unklar", "Für diese Kennzahl ist nicht festgelegt, ob mehr oder weniger besser ist.");
+  const { now, delta } = measureState(x, T);
+  if (delta == null) return R("unklar", "Seit dem Start gibt es keinen neuen Messwert – trage einen aktuellen Wert ein.");
+  const gut = mm.dir === "down" ? -delta : delta;
+  const nachher = valid(mm).filter((e) => e.date > m.baseline.date && e.date <= now.date).length;
+  const span = Math.round((new Date(now.date + "T12:00") - new Date(m.baseline.date + "T12:00")) / 864e5);
+  const before = span > 0 ? valid(mm).filter((e) => e.date <= addDays(m.baseline.date, -span)).pop() : null;
+  const gutVor = before ? (mm.dir === "down" ? -(m.baseline.value - before.value) : m.baseline.value - before.value) : null;
+  const sicher = gutVor != null && nachher >= 2;
+  const veraend = (delta > 0 ? "+" : "") + num(delta);
+  if (gut <= 0) return R("nicht-wirksam", (delta === 0 ? "Unverändert" : "In die falsche Richtung (" + veraend + ")") + " seit dem Start.", sicher);
+  if (gutVor != null && gutVor >= gut) return R("unklar", "Besser (" + veraend + "), aber im gleich langen Zeitraum davor ähnlich oder stärker – vermutlich setzt sich nur ein bestehender Trend fort.", sicher);
+  return R("wirksam", "Besser (" + veraend + ")" + (gutVor != null ? " und stärker als im gleich langen Zeitraum davor" : ", ohne Vergleichszeitraum davor") + " – zeitlicher Zusammenhang, kein Beweis.", sicher);
+}
+const MV_NAME = { wirksam: "Ja", unklar: "Unklar", "nicht-wirksam": "Nein" };
 function measureFindings(add, t) {
   for (const x of S.tasks.filter((y) => y.measure && !y.deleted && !y.measure.outcome && y.measure.checkAt <= t)) {
     const late = ago(x.measure.checkAt) >= 7; // eine Woche nach dem Prüftermin noch offen → dringlicher
     // ab 2.17: ohne Kennzahl kann die App nichts messen → ausdrückliche Erinnerung, selbst einzuschätzen
     if (!x.measure.metric) add("ms-" + x.id, "task", 2, "fakt", "Maßnahme selbst einschätzen: " + x.title, "Ohne Kennzahl kann die App die Wirkung nicht messen. Wie ist es aus deiner Sicht gelaufen? (Ja / Unklar / Nein)", ["Prüftermin " + fmt(x.measure.checkAt) + (late ? " – seit " + ago(x.measure.checkAt) + " Tagen offen" : ""), "Dein Ergebnis fließt als Erfahrung in künftige Empfehlungen ein."], "tasks");
-    else add("ms-" + x.id, "task", late ? 2 : 1, "fakt", "Maßnahme auswerten: " + x.title, "Prüfe die Entwicklung und halte fest, ob die Maßnahme aus deiner Sicht gewirkt hat.", [measureLine(x), "Ein zeitlicher Zusammenhang ist kein Beweis für die Ursache."], "tasks");
+    else add("ms-" + x.id, "task", late ? 2 : 1, "fakt", "Maßnahme auswerten: " + x.title, "Prüfe die Entwicklung und halte fest, ob die Maßnahme aus deiner Sicht gewirkt hat.", [measureLine(x), ((v) => "Vorbewertung der App: " + MV_NAME[v.v] + " – " + v.grund + (v.sicher ? "" : " (wenige Daten)"))(measureVorbewertung(x)), "Ein zeitlicher Zusammenhang ist kein Beweis für die Ursache."], "tasks");
   }
 }
 function finishMeasure(id, outcome, T = S) {

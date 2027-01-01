@@ -33,7 +33,7 @@ export const LAENGE = { kurz: 400, normal: MAX_TOKENS, lang: 1500 };
 /* ab 1.1.0: „lang“ nur, solange das Tagesbudget reicht; darunter automatisch „normal“ (keine abgeschnittenen Antworten
    durch ein leeres Budget, keine kostenpflichtigen Kontingente) */
 export const LANG_AB_REST = 3000;
-export const KI_VERSION = "1.6.0";
+export const KI_VERSION = "1.7.0";
 /* ab 1.1.0: Agent-Modus (Hintergrund-Agent ohne Gerätezugang): eigenes Teilbudget, Antwortlänge je Zweck, keine Werkzeuge */
 /* ab 1.2.0 (App 2.47, vorbereitet – wirkt erst nach Bereitstellung über den geschützten Ablauf durch den Gründer):
    2.000 → 4.000 Neurons. Der Hintergrund-Agent ist jetzt der primäre Analyst (Analysen zuerst durch den eigenen
@@ -60,7 +60,10 @@ export const CODE_MODELLE = Object.freeze({
   "@cf/meta/llama-3.3-70b-instruct-fp8-fast": { art: "klassisch", maxTokens: 2000 },
   "@cf/qwen/qwen2.5-coder-32b-instruct": { art: "klassisch", maxTokens: 2000 },
   "@cf/mistralai/mistral-small-3.1-24b-instruct": { art: "klassisch", maxTokens: 2000 },
-  "@cf/openai/gpt-oss-120b": { art: "chat", maxTokens: 5000 },
+  // ab 1.7.0: „aufwand: niedrig“ (nur auf Anfrage des Werkzeugs nach einer leeren Antwort) → geringe Denkphase. Laut
+  // Modellbeschreibung von Cloudflare: Stufen low/medium(Standard)/high, abschalten nicht möglich. Lehnt das Modell den
+  // Parameter ab, wird derselbe Aufruf einmal ohne ihn wiederholt (Eingabefehler verbrauchen keine Ausgabe-Token).
+  "@cf/openai/gpt-oss-120b": { art: "chat", maxTokens: 5000, aufwandNiedrig: { reasoning: { effort: "low" } } },
   "@cf/google/gemma-4-26b-a4b-it": { art: "chat", maxTokens: 3000, extra: { chat_template_kwargs: { enable_thinking: false } } },
 });
 export const CODE_STANDARD = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
@@ -85,7 +88,10 @@ export function antwortLesen(out, maxTok) {
   const aus = Number.isFinite(u.completion_tokens) ? u.completion_tokens : Number.isFinite(u.output_tokens) ? u.output_tokens : null;
   if (!abbruch && aus != null && maxTok && aus >= maxTok - 2) abbruch = "length";
   const ab = abbruch === "length" ? "laenge" : abbruch === "stop" ? "stop" : abbruch ? String(abbruch).slice(0, 20) : "unbekannt";
-  return { text, abbruch: ab, ein, aus };
+  // ab 1.7.0: Token der Denkphase, sofern das Modell sie meldet (sonst null – nichts wird geschätzt)
+  const det = u.completion_tokens_details || u.output_tokens_details || {};
+  const denken = Number.isFinite(det.reasoning_tokens) ? det.reasoning_tokens : null;
+  return { text, abbruch: ab, ein, aus, denken };
 }
 export const agentUrlOk = (u) => /^https:\/\/vivalink-agent\.[a-z0-9-]+\.workers\.dev$/.test(String(u || ""));
 export const maxTokens = (l) => LAENGE[l] || MAX_TOKENS;
@@ -136,7 +142,19 @@ async function handleCode({ auth, body, client, now }, { ai, store, models, fetc
   };
   try {
     const t0 = Date.now();
-    const out = await ai.run(model, { messages, max_tokens: M.maxTokens, temperature: 0.1, ...(M.extra || {}) });
+    const basisParam = { messages, max_tokens: M.maxTokens, temperature: 0.1, ...(M.extra || {}) };
+    let aufwand = null,
+      out;
+    if (b.aufwand === "niedrig" && M.aufwandNiedrig) {
+      try {
+        out = await ai.run(model, { ...basisParam, ...M.aufwandNiedrig });
+        aufwand = "niedrig";
+      } catch (e) {
+        if (!/\b(5006|400)\b|validat|invalid|schema|unrecognized|unknown/i.test(String((e && e.message) || e))) throw e;
+        aufwand = "nicht_unterstuetzt";
+      }
+    } else if (b.aufwand === "niedrig") aufwand = "nicht_unterstuetzt";
+    if (!out) out = await ai.run(model, basisParam);
     const a = antwortLesen(out, M.maxTokens);
     const [ni, no] = rate(model);
     // Verbrauch nur aus echten Token-Angaben; fehlen sie, bleibt die (vorsichtige) Schätzung gebucht
@@ -144,7 +162,7 @@ async function handleCode({ auth, body, client, now }, { ai, store, models, fetc
     await book(store, r, used);
     await korr(used);
     // Nur technische Angaben zurück; Inhalte werden nicht gespeichert oder protokolliert
-    return json(200, { text: a.text.slice(0, 24000), model, abbruch: a.abbruch, usage: { neurons: used, eingabe: a.ein, ausgabe: a.aus, grenze: M.maxTokens, dauerMs: Date.now() - t0 }, lauf: n.lauf });
+    return json(200, { text: a.text.slice(0, 24000), model, abbruch: a.abbruch, ...(aufwand ? { aufwand } : {}), usage: { neurons: used, eingabe: a.ein, ausgabe: a.aus, denken: a.denken, grenze: M.maxTokens, dauerMs: Date.now() - t0 }, lauf: n.lauf });
   } catch (e) {
     const msg = String((e && e.message) || e);
     const verfuegbar = !/\b(410|403|5028|5035|404|5007)\b/.test(msg);
