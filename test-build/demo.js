@@ -105,6 +105,10 @@ async function demoAction(a) {
     const r = demoStudio();
     await save();
     tab = "studio";
+    // ab 2.65: Am Monatsende hat der laufende Monat keinen freien Termin mehr – dann liegen alle Demo-Beiträge im
+    // Folgemonat. Die Ansicht springt zum Monat des ersten neuen Beitrags (sonst zeigte sie einen leeren Monat).
+    const erster = (r.added || []).map((p) => p.date).filter(Boolean).sort()[0];
+    if (erster) studioMonth = erster.slice(0, 7);
     render();
     return toast(r.added.length + " Demo-Beiträge mit Grafiken in Insta");
   }
