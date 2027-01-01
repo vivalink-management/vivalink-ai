@@ -885,7 +885,13 @@ export async function handleAgent({ method, path, auth, body, client = "", now =
   if (method === "GET" && path === "/v1/agent/google/rueckruf") {
     // Rückruf der Google-Zustimmung: ohne Gerätezugang erreichbar, geschützt durch den einmaligen Zustand (state)
     if (await blocked(store, client, now)) return json(429, { error: "too many attempts" });
-    return googleRueckruf(ctxOf(deps, now), new URLSearchParams(query), { fehlversuch: () => authFailed(store, client, now) });
+    // Fehlversuch vor der Antwort vollständig zählen (ab 2.62): googleRueckruf ruft fehlversuch() ohne await auf – ein
+    // schneller nächster Versuch las sonst den alten Zählerstand und die Sperre griff zu spät. Der E-Mail-Teil bleibt
+    // byte-gleich mit dem bereitgestellten Stand (tests/agent-daten-150.spec.mjs), deshalb wird hier gewartet.
+    let zaehlen = null;
+    const antwort = await googleRueckruf(ctxOf(deps, now), new URLSearchParams(query), { fehlversuch: () => (zaehlen = authFailed(store, client, now)) });
+    if (zaehlen) await zaehlen;
+    return antwort;
   }
   if (method === "GET" && path === "/v1/agent/health") {
     // öffentlich, ohne Unternehmensdaten: lebt der Agent, Not-Aus, offene technische Störungen (nur Kennungen)
