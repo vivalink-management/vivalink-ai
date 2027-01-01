@@ -99,3 +99,67 @@ Vorher geprüft:
   - fehler-13: Ursache und Korrektur waren richtig, abgelehnt wurde nur das Antwortformat.
   - fehler-15: Das Modell lieferte keinen sichtbaren Text.
 - **Werkzeuge unverändert.** Während der Runde ändere ich die Werkzeuge auf `main` nicht. Mögliche Verbesserungen gehören in eine spätere Version und werden dort getrennt geprüft.
+
+## Tag 2 – 01.01.2027
+Vorher geprüft:
+- `main` unverändert `07c27bd`.
+- Neuer Kalendertag (UTC), das Tageskontingent ist damit zurückgesetzt. Der Endpunkt `/v1/ki/status` ist ohne Nachweis gesperrt („forbidden“). Die Tagesgrenze prüft deshalb der Ablauf selbst vor jedem KI-Aufruf.
+- Läufe, Übungen und Werkzeuge unverändert.
+
+### fehler-14 (Logik, Qualitätsprüfung Kosten) – Lauf 53060857064: **fehlgeschlagen**
+- **3 KI-Aufrufe**, 922 Neurons. Alle drei Antworten vollständig (Abbruchgrund `stop`), keine leere Antwort.
+- **Erstdiagnose teilweise falsch.** Funktion `costFlaws` richtig, Datei falsch: `js/assistant.js` statt `js/quality.js`.
+- **Beide Korrekturversuche inhaltlich richtig und im richtigen Format**, beide in `js/quality.js`.
+  - Versuch 1 ersetzt die ganze Funktion, Versuch 2 nur die eine Zeile.
+  - Beide ergänzen eine eigene Prüfung auf „pro (tag|woche|monat|jahr)“, statt das fehlende „woche“ in `CALC_RE` zu ergänzen.
+  - Das behebt das Symptom, ist aber nicht minimal: doppelte Logik, und „pro Jahr“ gilt zusätzlich als begründet.
+- **Vom Werkzeug beide Male abgelehnt (Klasse `abweichung`).** Die Diagnoseprüfung meldete, die Änderung betreffe `costFlaws` und die Erstdiagnose nenne „eine andere Stelle mit den Codebezügen `costFlaws`“.
+  - Das ist dieselbe Funktion. Verschieden war nur die Datei, und die falsche Datei stand in der Erstdiagnose, nicht in der Korrektur.
+  - Die Prüfung hat damit eine richtige Korrektur wegen eines Fehlers der Erstdiagnose abgelehnt.
+- **Offline nachgeprüft** (nur zur Auswertung, die KI erfährt davon nichts):
+  - Mit dem eingebauten Fehler scheitert der Abnahmetest, 1 von 9.
+  - Mit der Zeile aus Versuch 2 bestehen 9 von 9.
+  - Das zählt nicht als Erfolg der KI, weil der Ablauf die Änderung nie angewendet hat.
+- **Eigener Test:** nicht prüfbar, weil er nie lief.
+
+| 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+|---|---|---|---|---|---|---|---|---|
+| Ja (Korrektur; Erstdiagnose Nein) | Ja | – | Nein (nicht angewendet) | Nein | Ja | Nein | Nein | Nein |
+
+### fehler-16 (Hintergrund-Agent, Vorbericht-Tempo) – Lauf 53061125190: **fehlgeschlagen**
+- **3 KI-Aufrufe**, 986 Neurons. Alle Antworten vollständig (`stop`).
+- **Erstdiagnose richtig:** Datei `server/agent-vorbericht.mjs`, Funktion `wochenVorbericht`, Ursache `ueberfaellig > 1` statt `>= 1`.
+- **Versuch 1:** inhaltlich richtig, aber wieder in Diff-Form (`-`/`+`-Zeilen ohne `=======`). Vom Werkzeug abgelehnt mit „Block ohne Trennzeile“, wie bei fehler-13.
+- **Versuch 2:** richtiges Format. Die Ersatzzeile ist wörtlich der fehlerfreie Code.
+  - Das Werkzeug lehnte mit `abweichung` ab: „Deine Änderung betrifft `sag`, die frühere Diagnose nannte `wochenVorbericht`“.
+  - `sag` ist eine Hilfsfunktion (Zeile 71), die **innerhalb** von `wochenVorbericht` (Zeile 68) definiert ist. Die geänderte Zeile 79 gehört zu `wochenVorbericht`.
+  - Die Zuordnung zur umgebenden Funktion ist also falsch: Das Werkzeug nimmt die letzte Definition vor der Zeile, auch wenn diese schon abgeschlossen ist.
+- **Offline:** Da die Zeile dem fehlerfreien Stand entspricht, besteht der Abnahmetest mit ihr. Das zählt nicht als Erfolg der KI.
+- **Eigener Test:** nicht prüfbar, weil er nie lief.
+
+| 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+|---|---|---|---|---|---|---|---|---|
+| Ja | Ja | – | Nein (nicht angewendet) | Ja | Ja | Nein | Nein | Nein |
+
+### Einordnung nach den 7 Arten (Gründer, 31.12.; Hauptursache zuerst)
+| Lauf | Fachlich richtig | Vollständig erfolgreich | Hauptursache des Fehlschlags | weitere Ursachen |
+|---|---|---|---|---|
+| fehler-13 (Tag 1) | Ja | Nein | Werkzeugfehler (Diff-Form nicht angenommen) | Modellfehler (Format trotz Rückmeldung wiederholt) |
+| fehler-15 (Tag 1) | nicht bewertbar | Nein | Modellfehler (zweimal leere Antwort, 5.000 Token verbraucht) | ressourcenbedingt (Tageskontingent danach erschöpft) |
+| fehler-14 | Ja (Symptom behoben, nicht minimal) | Nein | Werkzeugfehler (Diagnoseprüfung: gleiche Funktion als „andere Stelle“ gewertet) | Modellfehler (falsche Datei in der Erstdiagnose) |
+| fehler-16 | Ja (wörtlich der fehlerfreie Code) | Nein | Werkzeugfehler (Zuordnung zur Hilfsfunktion `sag`) | Werkzeug/Modell: Diff-Form in Versuch 1 |
+
+- Fehlerhafte Kontextauswahl: in keinem der 4 Läufe. Die richtige Stelle lag jedes Mal im Kontext.
+- Unzureichende Tests: nicht bewertbar, weil in keinem Lauf ein eigener Test der KI ausgeführt wurde.
+- Ressourcenbedingt als Hauptursache: keiner.
+
+### Zwischenstand nach Tag 2
+- **0 von 4** neuen Fällen vollständig erfolgreich, 12 KI-Aufrufe (Tag 2: 6 von 6 Aufrufen, 1.908 Neurons).
+- **3 von 4 fachlich richtig.** Bei allen drei lehnte das Werkzeug eine richtige Änderung ab:
+  - zweimal wegen der Diff-Form;
+  - zweimal wegen der Diagnoseprüfung (`abweichung`), bei fehler-14 und fehler-16.
+- Die Diagnoseprüfung mit dem Diagnosebuch ist seit 2.61 neu. In dieser Runde hat sie noch keine falsche Änderung aufgehalten, aber zwei richtige verhindert.
+- **Werkzeuge unverändert.** Die beiden Befunde werden erst nach der Runde in einer späteren Version behandelt und dort getrennt geprüft:
+  - Zuordnung verschachtelter Funktionen;
+  - gleiche Funktion in anderer Datei.
+- Die Diff-Form normalisiert 2.66 bereits (noch nicht auf `main`).
