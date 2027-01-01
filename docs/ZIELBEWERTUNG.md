@@ -63,6 +63,12 @@ Rechnung: (3·1 + 7·0,4 + 8·0,2 + 4·0) / 22 = 7,4 / 22.
 
 > Prozentwerte sind Ergebnisse dieser Rechenregel aus den genannten Belegen und keine Messung des Nutzens.
 
+## Bewertung 30.12.2026 (2.61.0 veröffentlicht, 2.62.0 entwickelt)
+- **Unverändert 71 / 77 / 34 %.** 2.61 ist veröffentlicht (Spalte A für „Fehlererkennung in Prüfläufen“ war bereits als vorbereitet gezählt). Für keine Pflicht liegt bisher ein Beleg im Betrieb (B) vor. 2.62 ist nicht veröffentlicht.
+- **Objektiv/subjektiv:** E und A sind objektiv prüfbar (Code und Tests, Veröffentlichung). B ist objektiv, wo es auf Läufen oder Zählern beruht (Überwachung, Agent, Prüfläufe); subjektiv, wo es auf einer Beobachtung beruht (Nutzung durch den Gründer, Wirkung von Maßnahmen). Ab 2.62 liefert der Ablösungsnachweis (`js/abloesung.js`) wöchentliche objektive B-Belege für die Claude-Aufgaben.
+- **Programmierung in Ziel 1:** Ziel 1 hat kein Programmierkriterium. Programmierfähigkeit zählt nur in Ziel 3 (Aufgaben 7–10, 20) und dort mit demselben Gewicht wie jede andere Aufgabe.
+- **Erläuterung 93/74/32 gegenüber 71/77/34:** `docs/AUFTRAG-262.md`, Abschnitt 7.
+
 ## Abhängigkeitsliste A–D (Claude und Gründer, Stand 27.12.2026)
 - **A** vollständig ersetzbar und im Betrieb nachgewiesen.
 - **B** vorbereitet, aber nicht nachgewiesen.
@@ -97,4 +103,5 @@ Rechnung: (3·1 + 7·0,4 + 8·0,2 + 4·0) / 22 = 7,4 / 22.
 Summe: A 3 · B 7 · C 8 · D 4.
 
 ## Änderungen der Grundlage
+- 30.12.2026 (2.62.0): keine Änderung der Kriterien oder Gewichte; nur Kennzeichnung objektiv/subjektiv ergänzt.
 - 27.12.2026 (2.60.0): Grundlage festgelegt. Die alte Reihe 93/74/32 hatte keine Rechenregel und wird nicht fortgeschrieben.

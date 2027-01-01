@@ -37,7 +37,7 @@ import { tmpdir } from "node:os";
 import { befundeZuAblehnung, testBezeichnerPruefen } from "./ki-verankerung.mjs";
 import { testUmfangPruefen, testFehlerDeuten } from "./ki-testumfang.mjs";
 import { diagnoseBuch, diagnoseEintragen, diagnoseErgebnis, abweichungPruefen } from "./ki-diagnosebuch.mjs";
-import { analysieren, kiAnfrage, kiAnalyseAnfrage, kiAnalyseLesen, kiAntwortLesen, kiGezieltAnfrage, kiGezieltLesen, nachfordern, ausschnitteMitNachforderung, dateiUebersicht, risikoBewerten, schwaerzen } from "./ki-analyse.mjs";
+import { eindeutigeAnalyse, analysieren, kiAnfrage, kiAnalyseAnfrage, kiAnalyseLesen, kiAntwortLesen, kiGezieltAnfrage, kiGezieltLesen, nachfordern, ausschnitteMitNachforderung, dateiUebersicht, risikoBewerten, schwaerzen } from "./ki-analyse.mjs";
 import { diagnose, diagnoseText, neueTestTitel, protokollSicher, VERFAHREN } from "./ki-antwort.mjs";
 import { anwendenIn, vorschlagEinspielen, sh, abnahmeGueltig, vorschlagLesen } from "./ki-korrektur.mjs";
 import { testDateienPruefen, diagnoseFuer, bezugPruefen, geaenderteFunktionen } from "./ki-testpruefung.mjs";
@@ -271,7 +271,18 @@ export async function vorschlagen({ root, stoerung = null, zustand = null, test,
     if (Z.kiAufrufe >= grenzen.kiAufrufe) break;
     // eine Formatwiederholung nur, wenn noch kein fachlicher Versuch die Überarbeitung verbraucht hat
     if (nr === grenzen.kiAufrufe && !Z.versuche.some((v) => ["format", "abgeschnitten", "kontext", "testdatei", "abweichung"].includes(v.klasse))) break;
-    const verf = VERFAHREN.includes(Z.verfahren) ? Z.verfahren : "bloecke";
+    const verfRoh = VERFAHREN.includes(Z.verfahren) ? Z.verfahren : "bloecke";
+    // ab 2.63: „sparsam“ = „gezielt“; bei eindeutiger fester Analyse entfällt der KI-Analyseschritt (kein KI-Aufruf)
+    const verf = verfRoh === "sparsam" ? "gezielt" : verfRoh;
+    if (verfRoh === "sparsam" && !Z.analyseKi) {
+      const ea = eindeutigeAnalyse(a);
+      if (ea) {
+        const nf = nachfordern(root, ea, { karte: a._karte });
+        Z.analyseKi = { ok: true, verfahren: "gezielt", werkzeug: true, datei: ea.datei, funktion: ea.funktion, funktionen: ea.funktionen, suche: [], ursache: "", grund: ea.grund, nachgefordert: nf.teile.map((t) => ({ datei: t.datei, von: t.von, bis: t.bis, grund: t.nachgefordert })), nutzer: nf.nutzer, zeichen: nf.zeichen };
+        Z.diagnose.push({ stufe: "analyse", versuch: 0, validierung: "Werkzeug (kein KI-Aufruf)", grund: ea.grund });
+        Z.gespart = (Z.gespart || 0) + 1;
+      }
+    }
     // ab 2.51: zweistufig – zuerst eine reine Analyse (Datei, Funktion, Ursache; kein Code). Sie zählt als KI-Aufruf,
     // aber nicht als fachlicher Versuch. Scheitert sie, folgt die Korrektur mit den gewöhnlichen Ausschnitten.
     if (verf === "zweistufig" && !Z.analyseKi) {
@@ -423,7 +434,8 @@ export function testen({ cwd, zustand, testsAusfuehren = true, grenzen = GRENZEN
   // ab 2.55: bei einer Verbesserung muss der Abnahmetest vorab (ohne Änderung) fachlich scheitern
   // ab 2.56 ebenso bei Abnahmefällen eines Entwicklungsauftrags
   const abnahmeVorher = vorabNoetig(zustand);
-  const r = anwendenIn(cwd, o.diff, testsAusfuehren ? tests : [], { testZeitMs: grenzen.testZeitMs, pwConfig, regression: testsAusfuehren ? regression : [], abnahme, abnahmeVorher });
+  // ab 2.62: betroffene Tests (Aufrufer der geänderten Funktionen) zusätzlich, Abnahmetests der Übung ausgenommen
+  const r = anwendenIn(cwd, o.diff, testsAusfuehren ? tests : [], { testZeitMs: grenzen.testZeitMs, pwConfig, regression: testsAusfuehren ? regression : [], abnahme, abnahmeVorher, betroffene: testsAusfuehren });
   // ab 2.61: die Ausgabe des verborgenen Abnahmetests geht nur ins Auftragsprotokoll (für den Gründer), nie in das
   // Ergebnis, das der nächste Vorschlagsauftrag liest
   if (r.abnahmeAusgabe) console.error("[Abnahmetest – nur Protokoll, nicht an die KI]\n" + r.abnahmeAusgabe);
@@ -435,7 +447,7 @@ export function abschluss(zustand, test, { uhr = () => Date.now() } = {}) {
   const Z = JSON.parse(JSON.stringify(zustand));
   if (!Z.ende && Z.offen) testAuswerten(Z, test);
   if (!Z.ende) Z.ende = Z.unsicher ? "unsicher" : "fehlgeschlagen";
-  const B = { version: 3, start: new Date(Z.start).toISOString(), ergebnis: Z.ende, versuche: Z.versuche, kiAufrufe: Z.kiAufrufe, neurons: Z.neurons, grenzen: GRENZEN, stoerung: Z.stoerung, analyse: Z.analyse, diagnose: Z.diagnose || [], dauerSek: Math.round((uhr() - Z.start) / 1000) };
+  const B = { version: 3, start: new Date(Z.start).toISOString(), ergebnis: Z.ende, versuche: Z.versuche, kiAufrufe: Z.kiAufrufe, ...(Z.gespart ? { gespart: Z.gespart } : {}), neurons: Z.neurons, grenzen: GRENZEN, stoerung: Z.stoerung, analyse: Z.analyse, diagnose: Z.diagnose || [], dauerSek: Math.round((uhr() - Z.start) / 1000) };
   if (Z.fehler) B.fehler = Z.fehler;
   // ab 2.56: welche unabhängige Abnahme galt (nur Datei, Titel und Zahl der Fälle – keine Inhalte)
   B.abnahme = abnahmeGueltig(Z.abnahme).map((x) => ({ datei: x.datei, titel: x.titel, faelle: x.faelle ? x.faelle.length : 0 }));

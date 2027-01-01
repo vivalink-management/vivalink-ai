@@ -6,6 +6,8 @@
 const POLICY = {
   "snapshot.auto": { lvl: 0, n: "Automatischer Sicherungspunkt" },
   "studio.autoDraft": { lvl: 0, n: "Instagram-Entwurf aus bestätigten Fakten vorbereiten" },
+  "studio.kiDraft": { lvl: 0, n: "Instagram-Entwürfe für freie Termine der nächsten 10 Tage mit der eigenen KI schreiben (nur Entwürfe, höchstens einmal täglich, im Studio abschaltbar)" },
+  "studio.kiVergleich": { lvl: 0, n: "Vergleichstext der eigenen KI zu einem Claude-Entwurf schreiben (wird nicht als Beitrag angelegt, höchstens einmal je Woche)" },
   "kpi.fetch": { lvl: 0, n: "Kennzahlen aus der Verwaltung abrufen (nur lesend)" },
   "sync.run": { lvl: 1, n: "Geräte synchronisieren (mit Rückgängig-Punkt)" },
   "sync.pair": { lvl: 2, n: "Gerät koppeln (Prüfzahl bestätigt) oder Synchronisierung einrichten" },

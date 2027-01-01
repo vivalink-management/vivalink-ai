@@ -592,6 +592,9 @@ for (const small of [false, 375, 320]) {
       await expect(page.locator("#claudeRoutineStand")).toBeVisible();
       await page.locator("#selbstSchalter").scrollIntoViewIfNeeded();
       await check("Autonomie/Eigene Weiterentwicklung", "#sheet");
+      // ab 2.63: Ablösung der Claude-Aufgaben mit Kriterien je Pflicht (offene Kriterien als lange Texte)
+      await page.locator('#sheet [data-abl="wartung"]').scrollIntoViewIfNeeded();
+      await check("Autonomie/Ablösung der Claude-Aufgaben", "#sheet");
       await page.click('#sheet button[data-a="close"]');
       // Datenkonflikt bei einem KI-Chat (ab 2.17): Titel, Nachricht, Zeitpunkt, Unterschiede
       await page.evaluate(async () => {

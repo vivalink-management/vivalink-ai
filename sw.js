@@ -1,7 +1,7 @@
 /* Service Worker: lädt zuerst aus dem Netz (immer aktuelle Version), offline aus dem Speicher.
    Alle Netzabrufe umgehen den Browser-Zwischenspeicher (GitHub Pages erlaubt bis zu 10 Minuten),
    damit nach einem Update nie alte und neue Dateien gemischt oder veraltet offline gespeichert werden. */
-const VERSION = "2.61.0";
+const VERSION = "2.63.0";
 const CH = "vivalink-"; // Test-Build: "vivalink-test-"
 const C = CH + VERSION;
 // Nur eigene, veraltete Offline-Speicher löschen. Die echte App und die Testversion berühren sich nie.
@@ -43,6 +43,7 @@ const F = [
   "js/studio-view.js",
   "js/insta-woche.js",
   "js/insta-ki.js",
+  "js/abloesung.js",
   "js/diag.js",
   "js/ci.js",
   "js/sync.js",

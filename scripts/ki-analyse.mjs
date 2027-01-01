@@ -884,6 +884,23 @@ export function kiAntwortLesen(text, { erlaubteDateien = [], root = null, abbruc
   return { ok: true, klasse: null, fehler: [], ...basis, diff: u.diff, dateien: u.dateien };
 }
 
+/* ab 2.63: Ist die feste Analyse eindeutig, ersetzt sie den KI-Analyseschritt des Verfahrens „gezielt“ (spart einen von
+   drei KI-Aufrufen je Auftrag). Eindeutig heißt: eine Kandidatin liegt klar vorn (mindestens doppelt so viele Punkte wie
+   die zweite) UND die Störung nennt wörtlich mindestens eine Funktion, die genau dort definiert ist. Sonst null – dann
+   bleibt es beim KI-Analyseschritt. Keine Vermutung über die Ursache: nur Ort und Funktionen. */
+export function eindeutigeAnalyse(a) {
+  if (!a || !a.ok || !a._karte || !(a.kandidaten || []).length) return null;
+  const K = [...a.kandidaten].sort((x, y) => y.punkte - x.punkte);
+  const top = K[0];
+  if (K[1] && top.punkte < 2 * K[1].punkte) return null;
+  const st = a.stoerung || {};
+  const text = [st.titel, st.beschreibung, st.fehlerkennung].join(" ");
+  const def = (a._karte.definiert[top.datei] || []).map((d) => d.name).filter((n) => n && n.length >= 4);
+  const genannt = [...new Set(def.filter((n) => new RegExp("(^|[^\\w$])" + n.replace(/\$/g, "\\$") + "(?![\\w$])").test(text)))].slice(0, 3);
+  if (!genannt.length) return null;
+  return { ok: true, datei: top.datei, funktion: genannt[0], funktionen: genannt.slice(1), suche: [], ursache: "", werkzeug: true, grund: "feste Analyse eindeutig: " + top.datei + " (" + top.punkte + " Punkte" + (K[1] ? ", nächste " + K[1].punkte : "") + "), genannte Funktion(en) " + genannt.join(", ") };
+}
+
 /* ---------- Gesamtanalyse (ohne KI) ---------- */
 export function analysieren(root, stoerung, { ursachenText } = {}) {
   const s = stoerungLesen(stoerung);
