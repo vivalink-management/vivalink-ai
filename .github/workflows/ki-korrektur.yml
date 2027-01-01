@@ -260,6 +260,7 @@ jobs:
       zustand: ${{ steps.vorschlag.outputs.zustand }}
       testen: ${{ steps.vorschlag.outputs.testen }}
       ende: ${{ steps.vorschlag.outputs.ende }}
+      stand: ${{ steps.stand.outputs.stand }}
     env:
       KI_URL: https://vivalink-ki.hidden-art-0326.workers.dev/v1/ki/code
       AGENT_URL: https://vivalink-agent.hidden-art-0326.workers.dev
@@ -271,6 +272,14 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+      - name: Festgeschriebener Stand der Blindtestrunde (ab 2.64; geprüft mit dem Programm von main, sonst Ende)
+        id: stand
+        env:
+          KK_UEBUNG: ${{ github.event_name == 'workflow_dispatch' && inputs.uebung || 'keine' }}
+          KI_MODELL: ${{ github.event_name != 'workflow_dispatch' && '@cf/openai/gpt-oss-120b' || (inputs.modell != 'standard' && inputs.modell || '') }}
+          KK_VERFAHREN: ${{ github.event_name == 'workflow_dispatch' && inputs.verfahren || 'bloecke' }}
+          KI_STATUS_URL: https://vivalink-ki.hidden-art-0326.workers.dev/v1/ki/status
+        run: node scripts/ki-korrektur-ablauf.mjs stand
       - name: Übungsfehler einspielen (nur bei Übung, nur diese Arbeitskopie)
         env:
           KK_UEBUNG: ${{ github.event_name == 'workflow_dispatch' && inputs.uebung || 'keine' }}
@@ -311,7 +320,7 @@ jobs:
       - name: Anonymer Klon (kein Token, keine gespeicherte Anmeldung)
         env:
           REPO: ${{ github.repository }}
-          SHA: ${{ github.sha }}
+          SHA: ${{ needs.vorschlag1.outputs.stand }} # ab 2.64: geprüfter Stand aus vorschlag1 (ohne Festschreibung = main)
         run: |
           git init -q . && git remote add origin "https://github.com/$REPO"
           git -c credential.helper= fetch -q --depth 1 origin "$SHA" && git checkout -q FETCH_HEAD
@@ -351,6 +360,7 @@ jobs:
     outputs:
       zustand: ${{ steps.vorschlag.outputs.zustand }}
       testen: ${{ steps.vorschlag.outputs.testen }}
+      stand: ${{ steps.stand.outputs.stand }}
     env:
       KI_URL: https://vivalink-ki.hidden-art-0326.workers.dev/v1/ki/code
     steps:
@@ -360,6 +370,16 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+      - name: Festgeschriebener Stand der Blindtestrunde (ab 2.64; geprüft mit dem Programm von main, sonst Ende)
+        id: stand
+        env:
+          KK_UEBUNG: ${{ github.event_name == 'workflow_dispatch' && inputs.uebung || 'keine' }}
+          KI_MODELL: ${{ github.event_name != 'workflow_dispatch' && '@cf/openai/gpt-oss-120b' || (inputs.modell != 'standard' && inputs.modell || '') }}
+          KK_VERFAHREN: ${{ github.event_name == 'workflow_dispatch' && inputs.verfahren || 'bloecke' }}
+          KI_STATUS_URL: https://vivalink-ki.hidden-art-0326.workers.dev/v1/ki/status
+          KK_STAND_ERWARTET: ${{ needs.vorschlag1.outputs.stand }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ki-korrektur-ablauf.mjs stand ohne-testlaeufe
       - name: Übungsfehler einspielen (nur bei Übung, nur diese Arbeitskopie)
         env:
           KK_UEBUNG: ${{ github.event_name == 'workflow_dispatch' && inputs.uebung || 'keine' }}
@@ -391,7 +411,7 @@ jobs:
       - name: Anonymer Klon (kein Token, keine gespeicherte Anmeldung)
         env:
           REPO: ${{ github.repository }}
-          SHA: ${{ github.sha }}
+          SHA: ${{ needs.vorschlag2.outputs.stand }} # ab 2.64: geprüfter Stand aus vorschlag2
         run: |
           git init -q . && git remote add origin "https://github.com/$REPO"
           git -c credential.helper= fetch -q --depth 1 origin "$SHA" && git checkout -q FETCH_HEAD
@@ -440,6 +460,15 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+      - name: Festgeschriebener Stand der Blindtestrunde (ab 2.64; geprüft mit dem Programm von main, sonst Ende)
+        id: stand
+        env:
+          KK_UEBUNG: ${{ github.event_name == 'workflow_dispatch' && inputs.uebung || 'keine' }}
+          KI_MODELL: ${{ github.event_name != 'workflow_dispatch' && '@cf/openai/gpt-oss-120b' || (inputs.modell != 'standard' && inputs.modell || '') }}
+          KK_VERFAHREN: ${{ github.event_name == 'workflow_dispatch' && inputs.verfahren || 'bloecke' }}
+          KI_STATUS_URL: https://vivalink-ki.hidden-art-0326.workers.dev/v1/ki/status
+          KK_STAND_ERWARTET: ${{ needs.vorschlag1.outputs.stand }}
+        run: node scripts/ki-korrektur-ablauf.mjs stand
       - name: Abgeben (erneute Prüfung, Zweig, Entwurfs-PR, Tests starten, Meldung an den Agenten)
         env:
           KK_AUFTRAG: ${{ needs.vorschlag1.outputs.auftrag }}

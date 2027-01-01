@@ -500,7 +500,47 @@ async function incidentTechnikMelden(it, now = Date.now()) {
 function selbstSchalterHtml() {
   if (!SELBST.agent) return `<div class="card" id="selbstSchalter"><b>Eigene Weiterentwicklung</b><div class="mut">${SELBST.fehler ? esc(SELBST.fehler) + " – " : ""}Korrekturablauf und Internetrecherche brauchen den Hintergrund-Agenten (ab 1.13.0).</div></div>`;
   const z = (feld, an, titel, text) => `<div class="row sp" style="flex-wrap:nowrap;margin:8px 0 0"><b>${titel}: ${an ? "an" : "aus"}</b><button class="s" data-a="auSelbst" data-id="${feld}:${an ? "aus" : "an"}">${an ? "Ausschalten" : "Einschalten"}</button></div><div class="mut">${text}</div>`;
-  return `<div class="card" id="selbstSchalter"><b>Eigene Weiterentwicklung (ohne Claude)</b>${z("korrekturAktiv", SELBST.korrekturAktiv, "Korrekturablauf", "Störungen werden für einen geschützten GitHub-Ablauf vorgemerkt: Der eigene KI-Worker analysiert, entwickelt eine Korrektur, testet sie isoliert und legt höchstens einen Entwurfs-Pull-Request an – nie ein Merge, nie eine Veröffentlichung. Wirkt erst, wenn zusätzlich die Repository-Variable und der Schalter im KI-Worker gesetzt sind (deine Freigabe).")}${z("rechercheAktiv", SELBST.rechercheAktiv, "Internetrecherche", "Für Orts- und Marktfragen ruft der Agent kostenlose amtliche bzw. offene Quellen ab (Wikidata, Eurostat, EZB, OpenStreetMap). Übermittelt wird nur der öffentliche Ortsname bzw. die Koordinaten der Abfrage, keine Personen- oder Unternehmensdaten. Jede Aussage ist als Fakt, Annahme, Prognose oder nicht überprüfbar gekennzeichnet.")}</div>`;
+  return `<div class="card" id="selbstSchalter"><b>Eigene Weiterentwicklung (ohne Claude)</b>${z("korrekturAktiv", SELBST.korrekturAktiv, "Korrekturablauf", "Störungen werden für einen geschützten GitHub-Ablauf vorgemerkt: Der eigene KI-Worker analysiert, entwickelt eine Korrektur, testet sie isoliert und legt höchstens einen Entwurfs-Pull-Request an – nie ein Merge, nie eine Veröffentlichung. Wirkt erst, wenn zusätzlich die Repository-Variable und der Schalter im KI-Worker gesetzt sind (deine Freigabe).")}${z("rechercheAktiv", SELBST.rechercheAktiv, "Internetrecherche", "Für Orts- und Marktfragen ruft der Agent kostenlose amtliche bzw. offene Quellen ab (Wikidata, Eurostat, EZB, OpenStreetMap). Übermittelt wird nur der öffentliche Ortsname bzw. die Koordinaten der Abfrage, keine Personen- oder Unternehmensdaten. Jede Aussage ist als Fakt, Annahme, Prognose oder nicht überprüfbar gekennzeichnet.")}</div>${rechercheFunktionspruefungHtml()}`;
+}
+/* ab 2.64 (§7): Funktionsprüfung der eigenen Internetrecherche nach der Bereitstellung – Schritt für Schritt, nur aus
+   vorhandenen Daten (Agent-Einstellung, gemeinsames Wissen, eigene Entscheidungen); ruft nichts ab und erfindet nichts.
+   Status je Schritt: ok | offen (noch nicht eingetreten) | fehler (eingetreten, aber falsch). */
+const RF_NUTZUNG = Object.freeze({ wirtschaftslage: "finanz", meetup_ort: "ort", startregion_markteinfuehrung: "nutzer" });
+function rechercheFunktionspruefung(T = S, now = Date.now()) {
+  const P = [];
+  const add = (k, status, t) => P.push({ k, status, t });
+  if (typeof SELBST === "undefined" || !SELBST.geladen) return { gesamt: "offen", schritte: [{ k: "agent", status: "offen", t: "Agent-Stand noch nicht geladen" }] };
+  add("agent", SELBST.agent ? "ok" : "fehler", SELBST.agent ? "Hintergrund-Agent erreichbar" : "Hintergrund-Agent nicht erreichbar" + (SELBST.fehler ? " (" + SELBST.fehler + ")" : ""));
+  add("schalter", SELBST.rechercheAktiv ? "ok" : "offen", SELBST.rechercheAktiv ? "Internetrecherche eingeschaltet" : "Internetrecherche ausgeschaltet – Einschalten ist deine Entscheidung");
+  const W = (typeof AUF_WISSEN !== "undefined" && AUF_WISSEN && AUF_WISSEN.liste) || [];
+  const R = W.filter((w) => w.quelle === "recherche");
+  if (!R.length) {
+    add("ergebnis", "offen", "Noch kein Ergebnis der eigenen Recherche – es entsteht nur bei konkretem Bedarf (Finanzziel oder -frist, Meetup ohne Ort, Markteinführung) beim nächsten Lauf des Agenten.");
+  } else {
+    add("ergebnis", "ok", R.length + " Ergebnis(se) der eigenen Recherche: " + [...new Set(R.map((w) => (typeof WISSEN_NAME !== "undefined" && WISSEN_NAME[w.art]) || w.art))].join(", "));
+    const ohne = R.filter((w) => !(w.quellen || []).some((q) => /^https:\/\//.test(q)) || !(w.befunde || []).length || !(w.befunde || []).every((b) => /\{[^}]*·[^}]*\}|\[[^\]]*·[^\]]*\]/.test(b)));
+    add("kennzeichnung", ohne.length ? "fehler" : "ok", ohne.length ? ohne.length + " Ergebnis(se) ohne vollständige Kennzeichnung (Quelle, Sicherheit, Stand) – nicht als Beleg verwenden" : "Jede Angabe mit Quelle, Sicherheit und Stand gekennzeichnet");
+    const alt = R.filter((w) => now - (Number(w.at) || 0) > (typeof WISSEN_FRISCH_MS !== "undefined" ? WISSEN_FRISCH_MS : 30 * 864e5));
+    const luecke = R.filter((w) => (w.unvollstaendig || []).length || (w.dauerhaftOhne || []).length);
+    add("aktuell", alt.length || luecke.length ? "offen" : "ok", alt.length || luecke.length ? [alt.length ? alt.length + " älter als 30 Tage" : "", luecke.length ? luecke.length + " unvollständig (Quelle vorübergehend nicht erreichbar, wird nachgeholt)" : ""].filter(Boolean).join("; ") : "Aktuell und vollständig");
+    const D = typeof decLive === "function" ? decLive(T) : [];
+    const nutz = R.map((w) => {
+      const art = RF_NUTZUNG[w.art];
+      const n = art && typeof decWissenArt === "function" ? D.filter((d) => d.status === "offen" && decWissenArt(d) === art).length : 0;
+      const orte = [w.art === "wirtschaftslage" ? "Finanzen" : "", n ? n + " offene Entscheidung(en)" : "", art ? "Arbeitspakete" : ""].filter(Boolean);
+      return { name: (typeof WISSEN_NAME !== "undefined" && WISSEN_NAME[w.art]) || w.art, orte };
+    });
+    const ungenutzt = nutz.filter((x) => !x.orte.length);
+    add("nutzung", ungenutzt.length ? "fehler" : "ok", ungenutzt.length ? "Ohne Verwendung: " + ungenutzt.map((x) => x.name).join(", ") : "Verwendet in: " + nutz.map((x) => x.name + " → " + x.orte.join(", ")).join("; "));
+  }
+  const gesamt = P.some((x) => x.status === "fehler") ? "fehler" : P.every((x) => x.status === "ok") ? "bestanden" : "offen";
+  return { gesamt, schritte: P };
+}
+function rechercheFunktionspruefungHtml() {
+  const F = rechercheFunktionspruefung();
+  const sym = { ok: "✓", offen: "○", fehler: "✗" };
+  const titel = { bestanden: "bestanden", offen: "noch nicht vollständig", fehler: "Fehler gefunden" }[F.gesamt];
+  return `<details class="card" id="rechercheCheck"><summary><b>Funktionsprüfung Internetrecherche: ${titel}</b></summary><ul class="rf-liste" style="list-style:none;padding-left:0;margin:6px 0 0">${F.schritte.map((x) => `<li data-rf="${x.k}" data-st="${x.status}">${sym[x.status]} ${esc(x.t)}</li>`).join("")}</ul><div class="mut">Nur Anzeige aus vorhandenen Daten – ruft keine Quelle ab. Übermittelt werden ausschließlich öffentliche Suchbegriffe an Wikidata, Eurostat, EZB und OpenStreetMap.</div></details>`;
 }
 /* Ehrlicher Stand der geplanten Claude-Aufgabe: ohne GitHub-Schreibzugang kann sie Korrekturen nur lokal vorbereiten */
 const CLAUDE_ROUTINE_SCHREIBZUGANG = false;

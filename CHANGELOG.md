@@ -1,6 +1,41 @@
 # Änderungsprotokoll
 
-## App 2.61.0 (Entwicklungszweig, nicht veröffentlicht) – Korrekturwerkzeuge, Diagnosebuch, Blindtestrunde, eigene KI im Studio
+## App 2.65.0 (Entwicklungszweig, nicht veröffentlicht) – Folgeänderungen ganzheitlich, keine Wiederholung erfolgloser Vorschläge, Festschreibung vorab geprüft, V1/V2, Vorbewertung der Erfolgskontrolle
+
+- V1/V2 umgesetzt (Freigabe 30.12.): Die wöchentliche Wartung liest die Actions-Läufe statt alles selbst zu testen und springt bei Auffälligkeiten ein. `scripts/selbstdiagnose.mjs` erkennt fehlende, veraltete (30/54 h) und widersprüchliche Ergebnisse (Agent „ok“ ohne frischen Lauf, ohne Version) und den Wächter. Der Wächter prüft umgekehrt die Selbstdiagnose. Keine neuen Rechte. Dokumentiert mit Rückweg in `docs/CLAUDE-AUFGABEN-AENDERUNGEN.md`. Tests `selbstdiagnose-265`.
+- `scripts/ki-folgen.mjs` ganzheitlich: Anwendung im Speicher, mehrzeilige Parameter und Aufrufe, Import/Export mit Alias und Namensraum, entfernte Exporte, globale Werte, Gültigkeitsbereiche. Messung (`scripts/ki-folgen-messung.mjs`): entfernte Exporte 25/25 statt 0/25, Parameter 23/23, 0 Fehlblockaden in 150 Commits. Tests `ki-folgen-265`.
+- `scripts/ki-reparatur.mjs`: identische Wiederholung eines fachlich gescheiterten Vorschlags ohne Testlauf zurückgewiesen, Grund an die KI. Fehler aus 2.64 behoben: Nach einer Zurückweisung wegen Folgeänderungen bleibt der dritte Aufruf erlaubt. Tests `ki-wiederholung-265`.
+- `scripts/ki-festschreibung.mjs`: Vorabprüfung im Pull Request (Vorgänger, Prüfsumme an Stand und HEAD, Übungen, Modellliste, KI-Worker-Version, Zeitgrenzen), Altersgrenze zur Laufzeit, Nachweis je Auftrag. Angriffsfälle in echtem git-Repository. Tests `ki-festschreibung-265`.
+- Vorbewertung der Erfolgskontrolle (`measureVorbewertung`): wirksam, nicht wirksam oder unklar aus echten Messwerten mit Trendvergleich und Datenlage; festgehalten wird erst nach Bestätigung. Tests `vorbewertung-265`.
+- Testversion: Studio-Demo zeigt am Monatsende den Monat der neuen Beiträge (vorher leerer Monat, Test `testversion` scheiterte am 31.12.). Regressionstest mit festem Datum.
+- Bericht: `docs/AUFTRAG-265.md`.
+
+## App 2.64.0 (Entwicklungszweig, nicht veröffentlicht) – entkoppelte Blindtests, Folgeänderungen, Recherche im Einsatz, gezielte Testauswahl
+
+- Neu `scripts/ki-festschreibung.mjs` + Schritt `stand` im Korrekturablauf: Blindrunden laufen auf einem per Pull Request festgeschriebenen, auf `main` geprüften Stand (Übungen, Modell, Verfahren, Prüfsumme des Ablaufs, KI-Worker-Version, Ablauf). Prüfung mit dem Code von `main`; jede Abweichung beendet die Runde, nie Rückfall auf `main`. Keine neuen Rechte. Runde 2.61 unverändert, keine Festschreibung angelegt. Tests `ki-festschreibung-264`.
+- Neu `scripts/ki-folgen.mjs`: Folgeänderungen über Dateigrenzen – entfernte/umbenannte Funktion mit verbliebenen Aufrufern blockiert, neue Pflichtparameter als Hinweis. Läuft vor dem Testlauf im Vorschlagsauftrag (Aufrufstellen geschwärzt in den nächsten KI-Kontext) und in der Selbstprüfung. 0 Fehlblockaden über 17 Übungen und 63 echte Commits. Tests `ki-folgen-264`.
+- Recherche: Wirtschaftslage (eigene Datenrecherche, Eurostat/EZB) als gekennzeichneter Rahmen in Finanzen, Preis-/Kostenentscheidungen und Finanz-Arbeitspaketen; ohne Ergebnis kein Kopierauftrag an Claude. Herkunft „Eigene Datenrecherche“ statt „Recherche von Claude“; Ortshinweis nur bei Orten. Neue Funktionsprüfung Internetrecherche unter Mehr › Autonomie. Tests `recherche-nutzung-264`, Layoutprüfung.
+- Neu `scripts/tests-fuer-aenderung.mjs`: gezielte Testauswahl als Zwischenprüfung (Kerndateien → vollständige Prüfung; `npm run test:local` bleibt Pflicht). Tests `tests-auswahl-264`.
+- Bericht: `docs/AUFTRAG-264.md`.
+
+## App 2.63.0 / Agent 1.22.0 (Entwicklungszweig, nicht veröffentlicht) – risikobasierte Ablösung, Recherchebedarf, sparsames Korrekturverfahren, gebündelter Instagram-Vergleich
+
+- `js/abloesung.js` (v2): statt pauschal 4 Wochen Kriterien je Pflicht nach Risiko (Läufe, Fälle, Fehlerquote ohne Infrastruktur, Beobachtungstage, Nacharbeit, Verhalten bei fehlenden Daten, Sicherheit, Störungen). Fehlschläge der Überwachung zählen als Befund, wenn kurz davor ein echter Testfehler belegt ist. „Zur Freigabe“-Karte; nie automatisches Abschalten. `ciLage().erfolg[].laeufe` je Lauf. Tests `abloesung-263`, Layout.
+- Agent 1.22.0 (`server/recherche-bedarf.mjs`): Recherchebedarf selbst erkennen (Meetup ohne Ort, Startregion, Wirtschaftslage für Finanzen); Suchbegriffe streng geprüft (nur öffentliche Orts-/Regionsnamen, keine Ziffern, Namen, Adressen oder internen Begriffe); Kennzeichnung Quelle · Sicherheit · Stand · Abruf. Nur Wikidata, Eurostat, EZB, OpenStreetMap; nur mit Schalter „Internetrecherche“. Tests `agent-recherche-263`. Wirksam erst nach freigegebener Bereitstellung.
+- KI-Korrektur: Verfahren „sparsam“ (`eindeutigeAnalyse`) spart den Analyseaufruf nur bei eindeutiger Fundstelle; Messung über fehler-1..12: 1 von 12 Aufträgen – Standard bleibt „bloecke“. Tests `ki-sparsam-263`.
+- Instagram: Blindvergleich gebündelt – alle offenen Proben auf einmal, neue Probe sobald alle bewertet sind (höchstens täglich), Abschluss nach 6 Urteilen.
+- Bericht: `docs/AUFTRAG-263.md`.
+
+## App 2.62.0 (Entwicklungszweig, nicht veröffentlicht) – Instagram-Selbstständigkeit, Ablösungsnachweis, Selbstprüfung der KI-Vorschläge
+
+- `js/insta-ki.js`: Bedarf selbst erkennen (freie Planplätze der nächsten 10 Tage), eigene KI schreibt Entwürfe im Hintergrund (höchstens 1 Lauf je Tag, nur mit Markenprofil, abschaltbar, nie Veröffentlichung); feste Qualitätsbewertung (Fakten, Platzhalter, Stil, Wiederholung, Format, Nachbearbeitung); Vergleich je Herkunft (eigene KI/Regeln/Claude); Blindvergleich A/B mit Claude-Beiträgen (höchstens 1 Aufruf je 7 Tage, Urteil durch den Gründer). Tests `insta-ki-262`.
+- Neu `js/abloesung.js`: Ablösungsnachweis der drei Claude-Aufgaben je Pflicht aus echten Belegen; „nachgewiesen“ erst nach 4 Wochen in Folge; nie automatisches Abschalten. Anzeige in „Mehr › Autonomie“. `ciLage().erfolg` je Workflow. Tests `abloesung-262`.
+- Neu `scripts/ki-selbstpruefung.mjs`: Selbstprüfung jedes KI-Vorschlags vor dem Testlauf (Debug-Ausgaben, `.only`/`skip`, entfernte Prüfungen oder Tests, Auslassungen blockieren; TODO, Umfang, Dateien außerhalb der Diagnose als Hinweis) und Auswahl der betroffenen Tests (Aufrufer geänderter Funktionen, nie Abnahmetests). In `anwendenIn` eingebunden. Tests `ki-selbstpruefung-262`.
+- `tests/live-release.spec.mjs`: der seit 2.61 beabsichtigte, nur lesende Abruf der Prüfläufe über `api.github.com` ist genau erlaubt (GET, drei Pfadmuster, Obergrenze); jede andere fremde Adresse bleibt ein Fehler.
+- `server/agent-wrangler.toml`: `KI_TOKEN_ABLAUF` auf das neue Token (22.03.2027) berichtigt – wirksam erst mit einer freigegebenen Agent-Bereitstellung.
+- Bericht und Plan bis 14.01.2027: `docs/AUFTRAG-262.md`.
+
+## App 2.61.0 (veröffentlicht 30.12.2026, `07c27bd`) – Korrekturwerkzeuge, Diagnosebuch, Blindtestrunde, eigene KI im Studio
 
 - KI-Korrektur (`scripts/ki-antwort.mjs`): Einrückung tolerant nur bei eindeutiger, gleichmäßig verschobener Fundstelle; wortgleiche Doppelblöcke zusammengefasst, widersprüchliche abgelehnt; Herkunftsprüfung auf Teilzeilen. Ausgabe des verborgenen Abnahmetests nur noch im Protokoll (nicht an die KI). Tests `ki-werkzeug-261` (auch manipulierte Eingaben).
 - Neu `scripts/ki-testumfang.mjs`: Sichtbarkeitsprüfung neuer Tests vor dem Lauf (fehlende Namen/Helfer, App-Funktionen im Node-Teil) mit konkreter Rückmeldung; fehlerhafter eigener Test widerlegt die Diagnose nicht. 0 Fehlmeldungen über alle bestehenden Tests.
