@@ -28,7 +28,16 @@ export async function ready(page) {
    App-Start (Navigation und Daten) – bis 30 s, ohne erneutes Laden, damit echte Startfehler weiterhin auffallen. */
 export async function reloadReady(page) {
   await swInstallAbwarten(page);
-  await page.reload({ waitUntil: "commit" });
+  /* Chromium bricht das Neuladen mit „net::ERR_ABORTED“ ab, wenn ein Service Worker mit sofortiger Übernahme (z. B. 2.11.1:
+     skipWaiting + clients.claim) genau währenddessen aktiv wird (CI 01.01.2027). Nur dieser vom Browser abgebrochene
+     Ladevorgang wird einmal erneut angestoßen; jeder andere Fehler und jeder Startfehler danach fällt weiterhin auf. */
+  try {
+    await page.reload({ waitUntil: "commit" });
+  } catch (e) {
+    if (!/ERR_ABORTED|frame was detached/.test(String(e && e.message))) throw e;
+    await swInstallAbwarten(page);
+    await page.reload({ waitUntil: "commit" });
+  }
   // versionsunabhängig (auch alte Versionen ohne VL_READY): Navigation sichtbar und Daten geladen
   const ok = () => page.evaluate(() => !!document.querySelector('nav button[data-id="home"]') && typeof S !== "undefined" && !!S && Array.isArray(S.tasks)).catch(() => false);
   try {
