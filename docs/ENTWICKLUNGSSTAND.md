@@ -1,7 +1,75 @@
 # Zentrale Entwicklungsübersicht: Vivalink Management AI
 
 **Fortsetzungsdokument für alle weiteren Entwicklungsaufträge.** Bei jedem Auftrag zuerst lesen und am Ende aktualisieren. Arbeitsweise (Tests, Gerätetests, Grenzen): **`CLAUDE.md`**.
-Stand: 30.12.2026 · **App 2.61.0 entwickelt und getestet auf dem Entwicklungszweig, nicht zusammengeführt, nicht veröffentlicht** (veröffentlicht bleibt 2.60.0, `d4caf54`; Agent 1.21.0 und KI-Worker 1.6.0 unverändert, keine Worker-Bereitstellung nötig). Bericht: `docs/AUFTRAG-261.md`, Blindtestplan: `docs/BLINDTESTS-261.md`, feste Zielbewertung unverändert 71 / 77 / 34 % (`docs/ZIELBEWERTUNG.md`).
+Stand: 31.12.2026 · **App 2.61.0 veröffentlicht** (`07c27bd`); **2.62.0–2.67.0 freigegeben unter Bedingungen** (2.67 am 31.12.: nach Blindrunde und Veröffentlichung von 2.62–2.66; `kat.pakete` bleibt aus); **2.68.0 freigegeben unter Bedingungen** (nach Blindrunde und Veröffentlichung 2.62–2.67; Agent 1.23.0 danach, einmalige Bereitstellung); **2.69.0 vorbereitet**. Zusammenführung nacheinander nach dem Ende der Blindrunde am 04.01.; Ablauf ohne erneute 60-Minuten-Prüfungen: `docs/AUFTRAG-267.md` Abschnitt 2. **KI-Worker 1.7.0 freigegeben** nach der Blindrunde. **2.67.0 auf eigenem Zweig vorbereitet** (`claude/vivalink-ai-2-67`, wartet auf ausdrückliche Freigabe). Blindrunde 2.61: Tag 1 ausgewertet, Tag 2–5 am 01.–04.01. Die Auswertung kommt auf den 2.67-Zweig, nicht auf #98. V1/V2 umgesetzt, Nachweis ab 04.01.; V3 unverändert; V4 nach Agent 1.22.0 und Recherche-Probe. Zielbewertung unverändert 71 / 77 / 34 % (`docs/ZIELBEWERTUNG.md`).
+- 🛠️ **2.69.0 vorbereitet (31.12.2026, Zweig `claude/vivalink-ai-2-69`, Entwurfs-PR, nicht zusammengeführt; `npm run test:local` 2645 bestanden, 0 fehlgeschlagen) – Einzelheiten `docs/AUFTRAG-269.md`**
+  - **Neue Funktionen (§4):** Prüfung fehlender Einträge in Geschwisterlisten (`scripts/ki-vorlage.mjs`) im Korrekturablauf, ohne Modellaufruf. Findet die eigenen Fehler aus 2.67 (5/5 Stellen) und 2.68 nach.
+  - **Fachliche Qualität (§6):** `apFachpruefung` – Widerspruch zu Unternehmensangaben oder veraltete Schritte verhindern „eigenständiges Ergebnis“.
+  - **Bewertung Methode A:** 83,1 / 79,4 / 67,6 % (+0 / +0 / +0); Echtbetrieb 71 / 77 / 34 % (unverändert, nichts veröffentlicht).
+  - **Grenze:** Ob die eigene KI damit eine größere Funktion umsetzt, zeigt erst ein Versuch nach der Blindrunde.
+  - **Offen (Gründer):** Freigabe 2.69.0; Entscheidung über den Datenvorschlag (Abschnitt 7 des Berichts, nicht umgesetzt).
+- 🛠️ **2.68.0 vorbereitet (31.12.2026, Zweig `claude/vivalink-ai-2-68`, Entwurfs-PR, nicht zusammengeführt; Agent 1.23.0 nicht bereitgestellt) – Einzelheiten `docs/AUFTRAG-268.md`**
+  - **Zwei getrennte Bewertungen je Ziel:**
+    - technisch (neue Methode A, `scripts/zielbewertung-technik.mjs`): 83,1 / 79,4 / 67,6 % (vorher 83,1 / 75,9 / 67,6, also +0 / +3,5 / +0 Prozentpunkte);
+    - Echtbetrieb (Methode B, unverändert): 71 / 77 / 34 %.
+  - **Arbeitspakete:**
+    - werden automatisch nur noch bearbeitet, wenn ein echtes Arbeitsergebnis entsteht (Qualitätsprüfung);
+    - sieben Stufen von „erkannt“ bis „Wirkung nachgewiesen“.
+  - **Agent 1.23.0:** Planungslücke bei geschlossener App, nur aus genehmigten Feldern der Zusammenfassung.
+  - **Gemeinsame Funktionsprüfung 2.62–2.68 und Kurzanleitung (4 Schritte):** `docs/AUFTRAG-268.md` Abschnitt 7.
+  - **Offen (Gründer):**
+    - Freigabe 2.68.0 und Agent 1.23.0;
+    - nach der Veröffentlichung die Schritte 2–4 der Kurzanleitung.
+- 🛠️ **2.67.0 vorbereitet (31.12.2026, Zweig `claude/vivalink-ai-2-67`, Entwurfs-PR, nicht zusammengeführt; `npm run test:local` 2599 bestanden + 3 Listen-Erwartungen ergänzt, danach grün) – Einzelheiten `docs/AUFTRAG-267.md`**
+  - **Arbeitspakete ohne Außenwirkung** (Freigabe 31.12.) als Kategorie-Freigabe:
+    - aus, bis der Gründer sie einschaltet; höchstens 2 je Woche, 30 Tage;
+    - vollständige Bearbeitung mit gespeichertem Ergebnis, Prüfung und Protokoll je Schritt;
+    - Außenwirkung, Finanzen, offene Recherche und unwirksame Maßnahmen warten mit vorbereiteter Entscheidung.
+  - **Modellvergleich in Stufen** (3–8 statt 9 Aufrufe), zugleich Funktionsprüfung des KI-Workers 1.7.0 (`scripts/ki-vergleich.mjs`).
+  - **Veröffentlichung:** `main-schutz` verlangt kein Nachziehen. Die PR-Köpfe #98–#101 sind grün und bleiben bis zum 04.01. unverändert.
+  - **Offen (Gründer):**
+    - Freigabe 2.67.0;
+    - nach der Veröffentlichung: Internetrecherche und „Arbeitspakete ohne Außenwirkung“ einschalten.
+- 🛠️ **2.66.0 vorbereitet (31.12.2026, Zweig `claude/vivalink-ai-2-66`, Entwurfs-PR, nicht zusammengeführt; `npm run test:local` 2579 bestanden, 0 fehlgeschlagen) – Einzelheiten `docs/AUFTRAG-266.md`**
+  - **Antwortformate:** Eindeutige Diffs, −/+-Zeilen, Codezäune, Zierrat und Einrückung werden deterministisch gelesen; danach laufen dieselben Prüfungen. Behebt die Ablehnung von fehler-13 (offline belegt).
+  - **Leere Antworten:** keine identische Wiederholung; Bedingungswechsel mit kürzerem Kontext und geringem Denkaufwand; Abbruch nach zweimal leer. KI-Worker 1.7.0 ist vorbereitet; die Wirkung zeigt erst die Probe `umfang-1` nach der Blindrunde.
+  - **Ursachen je Fehlversuch** (Modell / Werkzeug / fachlich) und Verbesserungsaufträge ohne Leerlauf.
+  - **Geschäft:** Recherche „Meetup-Ort“ übernimmt der Agent selbst, ohne Kopierauftrag an Claude, wenn Schalter, Zusammenfassung und Region vorliegen. Vorschlag einer engen Kategorie-Freigabe für Arbeitspakete, nicht umgesetzt.
+  - **Beobachtung V1/V2:** Der nächtliche Testlauf startet bei GitHub 6–7 h verspätet; die Selbstdiagnose (30 h) fängt das ab.
+  - **Offen (Gründer):**
+    - Freigabe 2.66.0;
+    - Bereitstellung KI-Worker 1.7.0 nach der Blindrunde;
+    - Entscheidung über die Kategorie-Freigabe für Arbeitspakete;
+    - Internetrecherche einschalten, nach Agent 1.22.0.
+- 🛠️ **2.65.0 vorbereitet (30.12.2026, Zweig `claude/vivalink-ai-2-65`, Entwurfs-PR, nicht zusammengeführt; baut auf 2.64 auf) – Einzelheiten `docs/AUFTRAG-265.md`**
+  - Ganzheitliche Folgeänderungsprüfung (entfernte Exporte 25/25 statt 0/25), keine Wiederholung erfolgloser Vorschläge, Fehler aus 2.64 (dritter Aufruf) behoben.
+  - Festschreibung vor der Nutzung geprüft (Pull Request, Angriffsfälle), Nachweis je Auftrag.
+  - V1/V2: Selbstdiagnose erkennt fehlende, veraltete und widersprüchliche Ergebnisse; gegenseitige Überwachung mit dem Wächter; Wartungsaufgabe umgestellt (Rückweg dokumentiert).
+  - Vorbewertung der Erfolgskontrolle aus echten Messwerten.
+  - Datumsfehler zum Monatsende in der Studio-Demo der Testversion behoben (betrifft auch `main`: nächtlicher Testlauf am 31.12. voraussichtlich rot in `testversion`; Korrektur kommt mit 2.65).
+  - **Offen (Gründer):** Freigabe 2.65.0 nach 2.62–2.64. **Offen (Claude):** Wirkungsnachweis V1/V2 ab 04.01. (zwei Wochen), V4 nach Bereitstellung 1.22.0.
+- 🛠️ **2.64.0 vorbereitet (30.12.2026, Zweig `claude/vivalink-ai-2-64`, Entwurfs-PR, nicht zusammengeführt; baut auf 2.63/2.62 auf; `npm run test:local` 2507 bestanden, 0 fehlgeschlagen) – Einzelheiten `docs/AUFTRAG-264.md`**
+  - **Blindtests entkoppelt:** Festschreibung eines geprüften Stands per Pull Request; Prüfung mit dem Code von `main`, Abbruch bei jeder Abweichung, keine neuen Rechte. Runde 2.61 unverändert.
+  - **Programmierung:** Folgeänderungen über Dateigrenzen vor dem Testlauf erkannt, Aufrufstellen im nächsten KI-Kontext; Übungen messen das nicht (ehrlich vermerkt).
+  - **Recherche im Einsatz:** Wirtschaftslage in Finanzen, Entscheidungen, Arbeitspaketen; Funktionsprüfung nach der Bereitstellung von 1.22.0.
+  - **Ressourcen:** gezielte Testauswahl (Zwischenprüfung, Pflichtprüfung unverändert).
+  - **Claude-Ablösung:** vier einzeln prüfbare Vorschläge V1–V4 (nichts abgeschaltet).
+  - **Zielbewertung unverändert 71 / 77 / 34 %** (nur entwickelt, nicht aktiviert).
+  - **Offen (Gründer):** Freigabe 2.64.0 (nach 2.62 und 2.63); Entscheidung zu V1–V4.
+- 🛠️ **2.63.0 / Agent 1.22.0 vorbereitet (30.12.2026, Zweig `claude/vivalink-ai-2-63`, Entwurfs-PR, nicht zusammengeführt; `npm run test:local` 2476 bestanden + 1 Versionsangabe nachgezogen) – Einzelheiten `docs/AUFTRAG-263.md`**
+  - **Ablösung risikobasiert:** Kriterien je Pflicht statt pauschal 4 Wochen; echte Läufe 02.–30.12.: Tests, Selbstdiagnose (Grenze 10 %), Wächter erfüllt; KI-Korrektur, Instagram, Recherche unbelegt. Nichts abgeschaltet.
+  - **Recherche:** Bedarf selbst erkannt, nur geprüfte öffentliche Ortsnamen an Wikidata/Eurostat/EZB/OSM, Kennzeichnung; aus, bis Gründer den Schalter setzt und Agent 1.22.0 bereitgestellt ist.
+  - **KI-Aufrufe:** Verfahren „sparsam“ spart nur 1 von 12 Aufträgen – Standard unverändert.
+  - **Instagram:** Blindvergleich gebündelt, bis 6 Urteile.
+  - **Offen (Gründer):** Freigabe 2.63.0 + Agent 1.22.0 (nach 2.62); welche ablösbaren Pflichten Claude abgeben darf.
+- 🛠️ **2.62.0 vorbereitet (30.12.2026, Entwurfs-PR #98, nicht zusammengeführt; `npm run test:local` 2466 bestanden, 0 fehlgeschlagen) – Einzelheiten `docs/AUFTRAG-262.md`, `CHANGELOG.md`**
+  - **Instagram:** Bedarf selbst erkennen, eigene KI schreibt Entwürfe im Hintergrund (1×/Tag, abschaltbar, nie Veröffentlichung), feste Qualitätsbewertung, Vergleich je Herkunft, Blindvergleich A/B mit Claude (Urteil durch den Gründer).
+  - **Ablösung der Claude-Aufgaben:** Nachweis je Pflicht, „nachgewiesen“ erst nach 4 Wochen in Folge; nichts wird automatisch abgeschaltet; alle drei Claude-Aufgaben bleiben eingeschaltet.
+  - **KI-Programmierung:** Selbstprüfung jedes Vorschlags vor dem Testlauf und betroffene Tests (Aufrufer geänderter Funktionen, nie Abnahmetests).
+  - **Live-Prüfung Veröffentlichung** nach 2.61 rot: beabsichtigter GitHub-Abruf (seit 2.61) war in der Prüfung nicht erlaubt – in 2.62 genau erlaubt; kein App-Fehler.
+  - **KI-Token:** gültig bis 22.03.2027 (geklärt); `KI_TOKEN_ABLAUF` im Repository berichtigt, wirksam erst mit freigegebener Agent-Bereitstellung.
+  - **Offen (Gründer, gebündelt):** Freigabe 2.62.0; Agent-Bereitstellung für das Token-Datum; Kontrollabruf: laut 2.60 bereits bis 31.01.2027 verlängert (nur Nachprüfung im privaten Repository); Recherche einschalten (neue Datenübermittlung); 2–3 Blindurteile Instagram nach Veröffentlichung; Stadtfeld/Nachfrage je Stadt als eigene Aufträge.
+- ✅ **2.61.0 veröffentlicht (30.12.2026, PR #97, `07c27bd`):** Pages 2.61.0, VL Test aktualisiert (Symbole unverändert), Live-Prüfungen grün außer „Veröffentlichung“ (siehe oben). Blindtestrunde ab 31.12. auf festem Stand.
 - 🛠️ **2.61.0 vorbereitet (30.12.2026, Freigabe der vier Werkzeug-Verbesserungen und der apt-Härtung) – Einzelheiten `docs/AUFTRAG-261.md`, `CHANGELOG.md`**
   - **Korrekturwerkzeuge:** Einrückung, Doppelblöcke, Teilzeilen-Herkunft (jeweils mit Ablehnungstests für Mehrdeutigkeit, Widerspruch, Manipulation); Abnahme-Ausgabe nicht mehr an die KI.
   - **Testerstellung:** Sichtbarkeitsprüfung vor dem Lauf (`scripts/ki-testumfang.mjs`); fehlerhafter eigener Test widerlegt die Diagnose nicht.

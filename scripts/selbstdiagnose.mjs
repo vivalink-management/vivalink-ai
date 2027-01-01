@@ -3,7 +3,7 @@
 //   1. Ist die veröffentlichte App identisch mit main (Prüfsummen aller Offline-Dateien) und sind die Versionen einheitlich?
 //   2. Antworten Synchronisierung und Hintergrund-Agent (öffentliche Statusabfragen, keine Unternehmensdaten)?
 //      Arbeitet der Agent, entspricht seine Version dem Programmstand, meldet sein Gesundheitscheck Störungen?
-//   3. Ist der letzte Testlauf auf main erfolgreich?
+//   3. Ist der letzte Testlauf auf main erfolgreich und aktuell (ab 2.65: fehlend/veraltet = Störung)?
 // Jeder Befund bekommt die Ursachenanalyse aus js/ursachen.js (Ursachen, Prüfung, Vorschlag, Risiko, Rückweg).
 // Es wird nichts geändert, nichts bereitgestellt und nichts zusammengeführt; Korrekturen bereitet Claude auf eigenen
 // Zweigen vor, riskante Änderungen und Bereitstellungen nur nach Freigabe des Gründers.
@@ -108,6 +108,9 @@ export async function diagnose(deps = {}) {
     else {
       if (j.notaus) add("hinweis:notaus", 1, "Not-Aus des Hintergrund-Agenten ist aktiv", "Gewollt, solange du ihn eingeschaltet hast.");
       else if (!j.ok) add("live:agent_stale", 3, "Hintergrund-Agent arbeitet nicht", "Letzter Lauf vor " + j.letzterLaufMin + " Minuten (erwartet alle 15 Minuten)");
+      // ab 2.65 (V2): widersprüchliche oder unvollständige Statusabfrage – „ok“, aber der letzte Lauf ist zu alt bzw. fehlt
+      else if (!(Number(j.letzterLaufMin) >= 0) || j.letzterLaufMin > 45) add("live:agent_widerspruch", 2, "Statusabfrage des Agenten widersprüchlich", "Meldet ok, letzter Lauf " + (Number(j.letzterLaufMin) >= 0 ? "vor " + j.letzterLaufMin + " Minuten" : "unbekannt") + " (erwartet alle 15 Minuten)");
+      if (!j.version) add("live:agent_version_fehlt", 2, "Statusabfrage des Agenten ohne Version", "Der Programmstand des Agenten lässt sich nicht abgleichen.");
       const want = deps.agentVersion || (read("server/agent-core.mjs").toString("utf8").match(/AGENT_VERSION = "([^"]+)"/) || [])[1];
       if (want && j.version && j.version !== want) add("live:worker_drift", 2, "Hintergrund-Agent nicht auf dem Programmstand", "bereitgestellt " + j.version + " · Programmstand " + want);
       for (const code of Array.isArray(j.stoerungen) ? j.stoerungen : []) add("live:" + String(code).replace(/[^a-z0-9_]/gi, "").slice(0, 40), 2, "Gesundheitscheck des Agenten meldet: " + code, "aus dem täglichen Gesundheitscheck");
@@ -122,6 +125,24 @@ export async function diagnose(deps = {}) {
     if (ci.conclusion === "cancelled" && ci.grund === "zeitgrenze") add("live:ci_timeout", 2, "Tests auf main: Zeitgrenze überschritten", "Der Lauf wurde nach Erreichen der Zeitgrenze abgebrochen; Testergebnisse fehlen deshalb." + neuer, { url: ci.url });
     else if (ci.conclusion === "cancelled" && ci.grund === "abgeloest") add("hinweis:ci_abgeloest", 1, "Testlauf auf main durch einen neueren Lauf ersetzt", "Planmäßig abgebrochen, kein Fehler." + neuer, { url: ci.url });
     else add("live:ci_failed", 2, "Tests auf main fehlgeschlagen", (ci.failed && ci.failed.length ? "Fehlgeschlagen: " + ci.failed.slice(0, 5).join("; ") + ". " : "") + "Ergebnis: " + ci.conclusion + "." + zeit + neuer, { url: ci.url });
+  }
+  // ab 2.65 (V1): fehlendes oder veraltetes Testergebnis – der tägliche Lauf auf main (tests.yml, 2:17 UTC) ersetzt die
+  // vollständigen Tests der wöchentlichen Claude-Wartung und erkennt zeitabhängige Fehler ohne neue Programmänderung.
+  // GitHub lässt geplante Läufe gelegentlich aus: ein ausgelassener Lauf ist ein Hinweis, zwei in Folge eine Störung.
+  if (deps.ci) {
+    const alterH = ci && ci.at ? (now - Date.parse(ci.at)) / 3600e3 : null;
+    if (!ci) add("live:ci_fehlt", 2, "Kein Testergebnis auf main", "Der letzte abgeschlossene Testlauf auf main ließ sich nicht abrufen.");
+    else if (alterH > 54) add("live:ci_veraltet", 2, "Testergebnis auf main veraltet", "Letzter abgeschlossener Lauf vor " + Math.round(alterH) + " Stunden (erwartet täglich um 2:17 Uhr UTC).", { url: ci.url });
+    else if (alterH > 30) add("hinweis:ci_ausgelassen", 1, "Täglicher Testlauf ausgelassen", "Letzter abgeschlossener Lauf vor " + Math.round(alterH) + " Stunden; GitHub lässt geplante Läufe gelegentlich aus.", { url: ci.url });
+  }
+  // ab 2.65 (V2): gegenseitige Überwachung – der Wächter (alle 3 Stunden) prüft, ob die Selbstdiagnose läuft, und die
+  // Selbstdiagnose prüft, ob der Wächter läuft. So fällt auch ein stehengebliebener Prüfablauf auf.
+  if (deps.waechter) {
+    const w = await deps.waechter().catch(() => null);
+    const alterH = w && w.at ? (now - Date.parse(w.at)) / 3600e3 : null;
+    if (!w) add("live:waechter_fehlt", 2, "Kein Ergebnis des Wächters", "Der letzte Lauf des Wächters ließ sich nicht abrufen.");
+    else if (alterH > 14) add("live:waechter_veraltet", 2, "Wächter läuft nicht mehr", "Letzter Lauf vor " + Math.round(alterH) + " Stunden (geplant alle 3 Stunden; GitHub verzögert gemessen bis 11 Stunden).", { url: w.url });
+    else if (w.conclusion && w.conclusion !== "success") add("live:waechter_rot", 2, "Wächter meldet eine Störung", "Letzter Lauf: " + w.conclusion + ".", { url: w.url });
   }
   // 4. ab 2.59: Verlauf der letzten 7 Tage (alle Abläufe auf main) – wiederkehrende und unzuverlässige Fehler, auch wenn der
   // letzte Lauf grün ist; nur Hinweise (Stufe 1), die Störung selbst meldet Abschnitt 3 bzw. der jeweilige Ablauf
@@ -188,13 +209,22 @@ export async function ciLatest({ fetchFn = fetch, repo = process.env.GITHUB_REPO
   return { conclusion: run.conclusion, at: run.run_started_at || run.created_at, url: run.html_url, failed, grund, neuer: n ? { status: n.status, conclusion: n.conclusion } : null };
 }
 
+/* ab 2.65: letzter abgeschlossener Lauf eines Ablaufs auf main (nur lesend) */
+export async function laufLatest(datei, { fetchFn = fetch, repo = process.env.GITHUB_REPOSITORY, tok = process.env.GITHUB_TOKEN } = {}) {
+  if (!repo) return null;
+  const h = { accept: "application/vnd.github+json", ...(tok ? { authorization: "Bearer " + tok } : {}) };
+  const r = await (await fetchFn(`https://api.github.com/repos/${repo}/actions/workflows/${datei}/runs?branch=main&status=completed&per_page=1`, { headers: h })).json();
+  const run = ((r && r.workflow_runs) || [])[0];
+  return run ? { conclusion: run.conclusion, at: run.run_started_at || run.created_at, url: run.html_url } : null;
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const arg = (k) => {
     const i = process.argv.indexOf(k);
     return i > 0 ? process.argv[i + 1] : null;
   };
   const mainAgeMin = process.env.MAIN_COMMIT_AT ? Math.round((Date.now() - Date.parse(process.env.MAIN_COMMIT_AT)) / 60e3) : null;
-  const r = await diagnose({ ci: ciLatest, ciLage: ciLageLaden, mainAgeMin });
+  const r = await diagnose({ ci: ciLatest, ciLage: ciLageLaden, waechter: () => laufLatest("agent-waechter.yml"), mainAgeMin });
   const md = markdown(r);
   console.log(md);
   if (arg("--json")) writeFileSync(arg("--json"), JSON.stringify(r, null, 2));

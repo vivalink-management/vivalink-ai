@@ -227,16 +227,24 @@ ${L.length ? L.map(item).join("") : '<p class="mut" id="decEmpty">Noch keine Ent
 }
 /* ab 2.45: passende Claude-Recherche fließt sichtbar in die Vorlage ein (nur Anzeige – die Vorlage selbst änderst nur du) */
 /* ab 2.46: Quelle zur Vorlage (Claude-Recherche) mit Aktualität – oder null, wenn es keine gibt */
+/* ab 2.64: auch Preis-, Kosten- und Finanzentscheidungen → Wirtschaftslage (eigene Datenrecherche: Eurostat, EZB) */
+function decWissenArt(d) {
+  const t = (d.titel || "") + " " + (d.frage || "");
+  if (/^Ort für das Meetup/i.test(d.titel || "")) return "ort";
+  if (/nutzer|markteinf|startregion|registrier/i.test(t)) return "nutzer";
+  if (/preis|kosten|budget|finanz|ticket|geb[üu]hr|miete|zins|kredit|investition|ausgabe/i.test(t)) return "finanz";
+  return null;
+}
 function decQuelle(d) {
   if (typeof wissenFuer !== "function") return null;
-  const art = /^Ort für das Meetup/i.test(d.titel || "") ? "ort" : /nutzer|markteinf|startregion|registrier/i.test((d.titel || "") + " " + (d.frage || "")) ? "nutzer" : null;
+  const art = decWissenArt(d);
   return art ? wissenFuer(art).ergebnisse[0] || null : null;
 }
 function decWissenHtml(d) {
   if (typeof wissenFuer !== "function" || typeof wissenInhalt !== "function") return "";
-  const art = /^Ort für das Meetup/i.test(d.titel || "") ? "ort" : /nutzer|markteinf|startregion|registrier/i.test((d.titel || "") + " " + (d.frage || "")) ? "nutzer" : null;
+  const art = decWissenArt(d);
   const e = art ? wissenFuer(art).ergebnisse[0] : null;
-  return e ? `<details class="card" id="decWissen" open><summary><b>Recherche von Claude: ${esc(WISSEN_NAME[e.art] || e.art)}${e.region ? " · " + esc(e.region) : ""}</b></summary>${wissenInhalt(e)}</details>` : "";
+  return e ? `<details class="card" id="decWissen" open><summary><b>${typeof wissenHerkunft === "function" ? wissenHerkunft(e) : "Recherche"}: ${esc(WISSEN_NAME[e.art] || e.art)}${e.region ? " · " + esc(e.region) : ""}</b></summary>${wissenInhalt(e)}</details>` : "";
 }
 function decDetail(d) {
   DEC_UI.edit = d.id;
