@@ -20,8 +20,13 @@ const SZ = {
   forms: { kz: { reg_hist: { w: [120, 140], step: 30 } } },
 };
 
+// Fester Messtag (ab 2.62): Die Zahlen wurden an einem Tag ab dem 20. gemessen. Ab dann meldet die App den fehlenden
+// Instagram-Plan für den Folgemonat (Hinweis „ig-plan“, js/rules.js). Ohne festes Datum scheiterte der Test vom 1. bis 19.
+const MESSTAG = new Date("2026-12-23T10:00:00");
+
 async function lauf(page, cfg = {}) {
   const g = await guard(page);
+  await page.clock.setFixedTime(MESSTAG);
   await open(page);
   const r = await page.evaluate(async (cfg) => {
     const d = (n) => addDays(today(), n);

@@ -180,6 +180,13 @@ test("Wochenplan: Fristen nach Tagen, eigener Zeitbedarf vor Richtwert, Überfä
   expect(r.text[0]).toBe("Wochenplan 7.12.2026 – 13.12.2026: 6 Std. eingeplant (davon 30 Min. nach Richtwerten geschätzt), Kapazität nicht festgelegt");
 });
 
+// Vor höchstens n Tagen, aber im laufenden Monat (ab 2.62): Am 1. und 2. eines Monats lag „vor 2 Tagen“ im Vormonat, der
+// Beleg-Entwurf zählte dann zum Vormonat und der Test scheiterte.
+const imMonat = (n) => {
+  const jetzt = new Date();
+  return Math.max(jetzt.getTime() - n * 864e5, new Date(jetzt.getFullYear(), jetzt.getMonth(), 1).getTime());
+};
+
 test("Oberfläche: Monatsabschluss festhalten, Beleg prüfen und übernehmen, Wochenplan mit Kapazität; nichts nach außen", async ({ page }) => {
   const ext = [];
   page.on("request", (r) => !/^http:\/\/127\.0\.0\.1/.test(r.url()) && !r.url().startsWith("data:") && ext.push(r.url()));
@@ -194,7 +201,7 @@ test("Oberfläche: Monatsabschluss festhalten, Beleg prüfen und übernehmen, Wo
     await belegeAuto();
     await save();
     render();
-  }, { v: vorgang({ id: "ag-ui", created: Date.now() - 2 * 864e5 }) });
+  }, { v: vorgang({ id: "ag-ui", created: imMonat(2) }) });
   // Monatsabschluss über Finanzen
   await page.click('nav button[data-id="more"]');
   await page.click('button[data-a="fin"]');
