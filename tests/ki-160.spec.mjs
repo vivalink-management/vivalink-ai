@@ -6,7 +6,7 @@ import { BUDGET, AGENT_BUDGET, CODE, CODE_MODELLE, CODE_STANDARD, LANG_AB_REST, 
 import { PROBE_MODELLE } from "../scripts/ki-formatprobe.mjs";
 
 test("1.6.0 Grenzen: Gesamtbudget 7.200, Teilbudgets passen hinein, nichts erhöht", () => {
-  expect(KI_VERSION).toBe("1.6.0");
+  expect(KI_VERSION).toBe("1.7.0");
   expect(BUDGET).toBe(7200);
   expect(BUDGET).toBeLessThanOrEqual(10000 - 2800); // Abstand zur kostenlosen Tagesmenge für Schätzfehler
   expect(AGENT_BUDGET).toBe(4000); // unverändert, liegt innerhalb des Gesamtbudgets

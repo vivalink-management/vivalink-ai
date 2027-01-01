@@ -82,7 +82,19 @@ function ciLage(daten, now = Date.now()) {
   });
   fehler.sort((a, b) => a.prio - b.prio || b.zuletzt.localeCompare(a.zuletzt));
   const z = (s) => fehler.filter((f) => f.status !== "bestaetigt_behoben" && f.art === s).length;
-  return { stand: new Date(now).toISOString(), laeufe: runs.length, fehlgeschlagen: runs.filter((r) => r.conclusion === "failure").length, fehler, zaehler: { produktion: z("produktion"), test: z("test"), infrastruktur: z("infrastruktur"), werkzeug: z("werkzeug"), bereitstellung: z("bereitstellung") }, dringend: fehler.filter((f) => f.prio === 1).length };
+  // ab 2.62: Erfolg je Ablauf (7 Tage) – Beleg für den Ablösungsnachweis der Claude-Aufgaben (js/abloesung.js)
+  const erfolg = {};
+  // ab 2.63: einzelne Läufe (Kennung, Ergebnis, Infrastruktur) – damit der Ablösungsnachweis Läufe über das 7-Tage-Fenster
+  // hinaus eindeutig zählt (keine Doppelzählung bei wiederholtem Abruf)
+  const infraNr = new Set(fehler.filter((f) => f.art === "infrastruktur").flatMap((f) => (f.laeufe || []).map((l) => f.workflow + "#" + l.nr)));
+  for (const [n, L] of Object.entries(nachName))
+    erfolg[n] = {
+      ok: L.filter((r) => r.conclusion === "success").length,
+      fehl: L.filter((r) => r.conclusion === "failure").length,
+      zuletztOk: L.filter((r) => r.conclusion === "success").map((r) => r.created_at).sort().pop() || null,
+      laeufe: L.filter((r) => ["success", "failure"].includes(r.conclusion)).slice(0, 40).map((r) => ({ id: String(r.id), ok: r.conclusion === "success", at: r.created_at, ...(infraNr.has(r.name + "#" + r.run_number) ? { infra: true } : {}) })),
+    };
+  return { stand: new Date(now).toISOString(), laeufe: runs.length, fehlgeschlagen: runs.filter((r) => r.conclusion === "failure").length, erfolg, fehler, zaehler: { produktion: z("produktion"), test: z("test"), infrastruktur: z("infrastruktur"), werkzeug: z("werkzeug"), bereitstellung: z("bereitstellung") }, dringend: fehler.filter((f) => f.prio === 1).length };
 }
 function ciEinordnung(f) {
   if (f.absicht) return "Beabsichtigte Sicherheitssperre – der Fehlschlag ist die gewünschte Schutzwirkung, kein Programmfehler; Inhalt bzw. Änderung prüfen, nicht die Prüfung.";

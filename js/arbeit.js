@@ -35,6 +35,8 @@ function apRechercheArt(f) {
   if (f.g === "meetup" && /\bort\b|location|raum/.test(t)) return "ort";
   // Anmeldezahlen, fehlende Angaben usw. kennt nur der Gründer – dafür keine externe Recherche
   if (f.metric === "reg_total" || f.metric === "reg_week" || /nutzergewinn|neue nutzer|markteinf|startregion/.test(t)) return "nutzer";
+  // ab 2.64: Finanzpakete → Wirtschaftslage (nur öffentlicher Rahmen: Inflation, Leitzins; keine Unternehmenszahlen)
+  if (f.g === "fin" || /liquidit|reichweite|kostendeckung|preis/.test(t)) return "finanz";
   return null;
 }
 function apRecherche(f) {
@@ -44,7 +46,22 @@ function apRecherche(f) {
   const frisch = W.ergebnisse.find((e) => e.frisch);
   if (frisch) return { noetig: false, art, vorhanden: frisch, text: (typeof wissenHerkunft === "function" ? wissenHerkunft(frisch) : "Recherche") + " vom " + new Date(frisch.at).toLocaleDateString("de-DE") + " liegt vor (extern, ungeprüft)" + (typeof wissenLueckeText === "function" && wissenLueckeText(frisch) ? " – " + wissenLueckeText(frisch) : "") + "." };
   if (W.laufend.length) return { noetig: false, art, laufend: W.laufend[0], text: "Recherche läuft bereits (Auftrag " + W.laufend[0].id + ") – kein neuer Auftrag nötig." };
+  // Wirtschaftslage kommt nur aus der eigenen Datenrecherche des Agenten – nie ein Kopierauftrag an Claude
+  // ab 2.66: Meetup-Ort recherchiert der Hintergrund-Agent selbst (Agent ab 1.22.0: erkennt den Bedarf in der freigegebenen
+  // Zusammenfassung, nur öffentliche Quellen Wikidata/OpenStreetMap, Suchbegriff nur die bestätigte Startregion). Wenn alle
+  // Voraussetzungen erfüllt sind, entfällt der Kopierauftrag an Claude – der Gründer muss nichts tun. Fehlt eine, bleibt
+  // es ehrlich beim bisherigen Weg. Nutzergewinnung (Gruppen, Vereine) deckt die eigene Recherche NICHT ab.
+  if (art === "ort" && apEigeneOrtsrecherche()) return { noetig: false, art, selbst: true, text: "Recherche geeigneter Meetup-Orte übernimmt der Hintergrund-Agent selbst (eigene Datenrecherche, nur öffentliche Quellen, Suchbegriff nur die Startregion) – kein Auftrag an Claude nötig. Das Ergebnis erscheint hier, sobald es vorliegt." };
+  if (art === "finanz") return { noetig: false, art, text: "Wirtschaftslage (Inflation, Leitzins) liegt nicht vor – die eigene Datenrecherche des Agenten liefert sie bei Finanzplanung automatisch, sobald die Internetrecherche eingeschaltet ist (nur Eurostat und EZB, keine Unternehmenszahlen)." };
   return { noetig: true, art, text: "Recherche nötig: " + (art === "ort" ? "geeignete Meetup-Orte" : "Nutzergewinnung in der Startregion") + ". Vorhandene Recherche fehlt oder ist älter als 30 Tage.", auftrag: typeof spRecherche === "function" ? spRecherche(art) : "" };
+}
+/* Voraussetzungen der eigenen Ortsrecherche: Agent erreichbar, Internetrecherche vom Gründer eingeschaltet, Zusammenfassung
+   freigegeben, Startregion bestätigt (ohne Region sendet der Agent keinen Suchbegriff und recherchiert nicht). */
+function apEigeneOrtsrecherche(T = S) {
+  const sel = typeof SELBST !== "undefined" ? SELBST : null;
+  const zf = typeof AUF !== "undefined" && AUF ? AUF.zf : null;
+  const region = typeof kxPhase === "function" ? kxPhase(T).region : null;
+  return !!(sel && sel.geladen && sel.agent && sel.rechercheAktiv && zf && zf.aktiv && zf.an && region && region.ort);
 }
 /* P5: Entscheidungsaufgaben mit Frist in 7 Tagen, für die keine Vorlage existiert */
 function apEntscheidungFristen(T = S, t = today()) {
@@ -74,6 +91,7 @@ function apWer(p, T = S) {
   if (katAn) W.push({ s: "Lösung über die Kategorie-Freigabe „" + (GRANTABLE[kat] ? GRANTABLE[kat].n : kat) + "“", art: "freigabe" });
   if (p.recherche.noetig) W.push({ s: "Recherche", art: p.recherche.auftrag ? "vorbereitet" : "blockiert", warum: p.recherche.auftrag ? "Auftragstext liegt bereit" : "kein Rechercheweg für diese Art" });
   if (p.recherche.laufend) W.push({ s: "Recherche läuft", art: "autonom" });
+  if (p.recherche.selbst) W.push({ s: "Recherche (eigene Datenrecherche des Agenten)", art: "autonom", warum: "Internetrecherche eingeschaltet, Zusammenfassung freigegeben" });
   if (p.status === "offen") W.push({ s: "Paket übernehmen (eine Bestätigung)", art: "gruender" });
   if (p.task) W.push({ s: "Optionen eintragen und entscheiden", art: "gruender" });
   else if (p.empfehlung) W.push({ s: p.empfehlung.t, art: "gruender" });
