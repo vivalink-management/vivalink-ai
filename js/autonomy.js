@@ -144,7 +144,9 @@ async function cycleOnce(reason, T) {
         return { ok: true, made, detail: pl(made.length, "Entwurf", "Entwürfe") };
       })
     : { made: [] };
-  step("entwuerfe", (d.made || []).length, (d.made || []).map((p) => p.title).join(", ") || "keine neuen Anlässe");
+  // ab 2.62: freie Veröffentlichungstage der nächsten 10 Tage – die eigene KI schreibt dafür nach dem Start im Hintergrund
+  const ikB = typeof instaKiBedarf === "function" ? instaKiBedarf(T).length : 0;
+  step("entwuerfe", (d.made || []).length, [(d.made || []).map((p) => p.title).join(", ") || "keine neuen Anlässe", ikB ? pl(ikB, "freier Termin", "freie Termine") + " in 10 Tagen – eigene KI schreibt höchstens einmal täglich Entwürfe (falls eingeschaltet)" : null].filter(Boolean).join(" · "));
   // 6. Freigaben: ausschließlich durch dich (keine automatische Freigabe, auch nicht mit älterer Berechtigung)
   const waiting = livePosts(T).filter((p) => p.status === "entwurf" && p.date && p.date >= t).length;
   step("freigaben", 0, waiting + " warten auf deine Freigabe");
@@ -324,6 +326,7 @@ async function taskFetch(api = null) {
       if (e.posts) {
         const r = importPlan(typeof e.posts === "string" ? e.posts : JSON.stringify(e.posts), S, "ki-aufgabe");
         if (r.ok) (r1.added = r.added.length), (r1.warned = r.warned);
+        if (r.ok && typeof instaOriginalMerken === "function") await instaOriginalMerken(r.added).catch(() => {}); // ab 2.62: Nachbearbeitung messen
       }
       const an = e.analysis && typeof e.analysis === "object" ? e.analysis : null;
       if (an && typeof an.text === "string" && an.text.trim()) {
@@ -486,7 +489,7 @@ async function autonomySheet(extra = "") {
     })
     .join("")}</div>
 <h2>Störungen</h2>${typeof claudeSchalterHtml === "function" ? (await claudeAbgeschaltet(), claudeSchalterHtml()) : ""}${typeof selbstSchalterHtml === "function" ? (await selbstLaden(), selbstSchalterHtml()) : ""}<p class="mut">Ab 2.47 repariert die App anhaltende Störungen zuerst selbst (sichere Verfahren, Wirkung durch Funktionsprüfung bestätigt, höchstens 2 Versuche je Störung in 24 Stunden) und lässt unbekannte Fehler vom eigenen KI-Worker analysieren. Erst wenn das nachweislich nicht reicht, meldet sie die Störung über das Aufgaben-Postfach an Claude. Eine geplante Claude-Aufgabe (im bestehenden Pro-Abo, kein direkter Aufruf) prüft viermal täglich (7:37, 11:37, 19:37, 22:37 Uhr) und analysiert; eine Korrektur kann sie ohne GitHub-Schreibzugang nur lokal vorbereiten (nie veröffentlichen ohne deine Freigabe). Ab 2.48 gibt es dafür einen eigenen, geschützten Korrekturablauf ohne Claude (siehe oben, standardmäßig aus). Höchstens 3 Meldungen pro Woche.</p>${typeof incidentHtml === "function" ? (await incState(), incidentHtml()) : ""}
-<h2>Geplante KI-Aufgaben</h2>${tc && syncUrl() ? automationsHtml(await automationStatus()) : ""}<div class="card">${
+<h2>Geplante KI-Aufgaben</h2>${tc && syncUrl() ? automationsHtml(await automationStatus()) : ""}${typeof ablHtml === "function" ? ablHtml(await ablAktualisieren().catch(() => null)) : ""}<div class="card">${
     !syncUrl()
       ? '<div class="mut">Vorbereitet. Braucht den Synchronisierungs-Server (Entscheidung offen). Bis dahin: Monatsplan in Insta per „Auftrag kopieren“.</div>'
       : tc

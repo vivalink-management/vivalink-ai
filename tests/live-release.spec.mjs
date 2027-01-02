@@ -12,6 +12,7 @@ import { APP, SCHEMA } from "./version.mjs";
 const BASE = "https://vivalink-management.github.io/vivalink-ai/";
 const SYNC = "https://vivalink-sync.hidden-art-0326.workers.dev";
 // eigene Gegenstellen (nach der Kopplung fragt die App z. B. den Status des Hintergrund-Agenten ab)
+const CI_RE = /^https:\/\/api\.github\.com\/repos\/vivalink-management\/vivalink-ai\/(actions\/runs(\?|\/\d+\/jobs\?)|check-runs\/\d+\/annotations$)/;
 const OWN = [SYNC, "https://vivalink-agent.hidden-art-0326.workers.dev", "https://vivalink-ki.hidden-art-0326.workers.dev"];
 test.skip(!process.env.LIVE, "nur mit LIVE=1");
 const VERSION = process.env.LIVE_VERSION || APP;
@@ -24,14 +25,17 @@ async function dev(browser, name, out, opt = {}) {
   p.on("pageerror", (e) => out.errors.push(name + ": " + e.message));
   p.on("request", (r) => {
     const u = r.url();
-    if (!u.startsWith(BASE) && !OWN.some((o) => u.startsWith(o)) && !/^(data|blob):/.test(u)) out.ext.push(u);
+    // ab 2.61 (js/ci.js, nur veröffentlichte App): öffentliche GitHub-Schnittstelle, nur lesend, nur die Prüfläufe dieses
+    // Repositorys – genau diese Abrufe sind erlaubt; jede andere fremde Adresse oder Methode bleibt ein Fehler
+    if (CI_RE.test(u) && r.method() === "GET") return out.ci.push(u);
+    if (!u.startsWith(BASE) && !OWN.some((o) => u.startsWith(o)) && !/^(data|blob):/.test(u)) out.ext.push(r.method() + " " + u);
   });
   return { ctx, p };
 }
 const ready = (p) => p.waitForFunction(() => typeof S !== "undefined" && S && S.studio, null, { timeout: 30000 });
 
 test("Live: Start auf iPhone und iPad, Finanzen erreichbar, keine Fehler, keine fremden Adressen", async ({ browser }) => {
-  const out = { errors: [], ext: [] };
+  const out = { errors: [], ext: [], ci: [] };
   for (const name of ["iPhone 15", "iPad (gen 7)"]) {
     const { ctx, p } = await dev(browser, name, out, { sw: true });
     await p.goto(BASE);
@@ -45,11 +49,11 @@ test("Live: Start auf iPhone und iPad, Finanzen erreichbar, keine Fehler, keine 
     expect(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
     await ctx.close();
   }
-  expect(out).toEqual({ errors: [], ext: [] });
+  expect({ errors: out.errors, ext: out.ext }).toEqual({ errors: [], ext: [] });
 });
 
 test("Live: Update von 2.20.0 (Datenversion 5) auf die veröffentlichte Version (6) mit den echten Dateien; leerer Gedächtniseintrag erkannt, nicht ergänzt", async ({ browser }) => {
-  const out = { errors: [], ext: [] };
+  const out = { errors: [], ext: [], ci: [] };
   const { ctx, p } = await dev(browser, "iPhone 15", out);
   const FIX = "tests/fixtures/legacy-v2200/";
   const legacy = async (route) => {
@@ -106,11 +110,11 @@ test("Live: Update von 2.20.0 (Datenversion 5) auf die veröffentlichte Version 
   }
   console.log("ERGEBNIS migration " + JSON.stringify({ v: r.v, schema: r.sv, aufgaben: r.tasks.length, gedaechtnis: r.memory.length, sicherung: !!r.safety }));
   await ctx.close();
-  expect(out).toEqual({ errors: [], ext: [] });
+  expect({ errors: out.errors, ext: out.ext }).toEqual({ errors: [], ext: [] });
 });
 
 test("Live: zwei Geräte koppeln und synchronisieren über den echten Server – auch Finanzen; Zugangsschutz; Test-Tresor danach gesperrt", async ({ browser }) => {
-  const out = { errors: [], ext: [] };
+  const out = { errors: [], ext: [], ci: [] };
   const toast = (p, t) => p.waitForFunction((t) => (document.querySelector("#toast") || {}).textContent?.includes(t), t, { timeout: 30000 });
   const { p: A } = await dev(browser, "iPhone 15", out);
   await A.goto(BASE);
@@ -179,4 +183,6 @@ test("Live: zwei Geräte koppeln und synchronisieren über den echten Server –
   console.log("ERGEBNIS aufraeumen " + JSON.stringify({ schluesselwechsel: rot.ok, ipadGesperrt: true, neuerTresorGeloescht: del.status }));
   expect(out.errors).toEqual([]);
   expect(out.ext).toEqual([]);
+  // GitHub-Abruf gedrosselt: je Gerät höchstens ein Abruf (1 Liste + je 6 rote Läufe Aufträge + 2 Hinweislisten = 19)
+  expect(out.ci.length).toBeLessThanOrEqual(2 * 19);
 });

@@ -82,7 +82,10 @@ function ciLage(daten, now = Date.now()) {
   });
   fehler.sort((a, b) => a.prio - b.prio || b.zuletzt.localeCompare(a.zuletzt));
   const z = (s) => fehler.filter((f) => f.status !== "bestaetigt_behoben" && f.art === s).length;
-  return { stand: new Date(now).toISOString(), laeufe: runs.length, fehlgeschlagen: runs.filter((r) => r.conclusion === "failure").length, fehler, zaehler: { produktion: z("produktion"), test: z("test"), infrastruktur: z("infrastruktur"), werkzeug: z("werkzeug"), bereitstellung: z("bereitstellung") }, dringend: fehler.filter((f) => f.prio === 1).length };
+  // ab 2.62: Erfolg je Ablauf (7 Tage) – Beleg für den Ablösungsnachweis der Claude-Aufgaben (js/abloesung.js)
+  const erfolg = {};
+  for (const [n, L] of Object.entries(nachName)) erfolg[n] = { ok: L.filter((r) => r.conclusion === "success").length, fehl: L.filter((r) => r.conclusion === "failure").length, zuletztOk: (L.filter((r) => r.conclusion === "success").map((r) => r.created_at).sort().pop()) || null };
+  return { stand: new Date(now).toISOString(), laeufe: runs.length, fehlgeschlagen: runs.filter((r) => r.conclusion === "failure").length, erfolg, fehler, zaehler: { produktion: z("produktion"), test: z("test"), infrastruktur: z("infrastruktur"), werkzeug: z("werkzeug"), bereitstellung: z("bereitstellung") }, dringend: fehler.filter((f) => f.prio === 1).length };
 }
 function ciEinordnung(f) {
   if (f.absicht) return "Beabsichtigte Sicherheitssperre – der Fehlschlag ist die gewünschte Schutzwirkung, kein Programmfehler; Inhalt bzw. Änderung prüfen, nicht die Prüfung.";

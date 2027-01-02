@@ -423,7 +423,8 @@ export function testen({ cwd, zustand, testsAusfuehren = true, grenzen = GRENZEN
   // ab 2.55: bei einer Verbesserung muss der Abnahmetest vorab (ohne Änderung) fachlich scheitern
   // ab 2.56 ebenso bei Abnahmefällen eines Entwicklungsauftrags
   const abnahmeVorher = vorabNoetig(zustand);
-  const r = anwendenIn(cwd, o.diff, testsAusfuehren ? tests : [], { testZeitMs: grenzen.testZeitMs, pwConfig, regression: testsAusfuehren ? regression : [], abnahme, abnahmeVorher });
+  // ab 2.62: betroffene Tests (Aufrufer der geänderten Funktionen) zusätzlich, Abnahmetests der Übung ausgenommen
+  const r = anwendenIn(cwd, o.diff, testsAusfuehren ? tests : [], { testZeitMs: grenzen.testZeitMs, pwConfig, regression: testsAusfuehren ? regression : [], abnahme, abnahmeVorher, betroffene: testsAusfuehren });
   // ab 2.61: die Ausgabe des verborgenen Abnahmetests geht nur ins Auftragsprotokoll (für den Gründer), nie in das
   // Ergebnis, das der nächste Vorschlagsauftrag liest
   if (r.abnahmeAusgabe) console.error("[Abnahmetest – nur Protokoll, nicht an die KI]\n" + r.abnahmeAusgabe);

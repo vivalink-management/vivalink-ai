@@ -1,7 +1,15 @@
 # Zentrale Entwicklungsübersicht: Vivalink Management AI
 
 **Fortsetzungsdokument für alle weiteren Entwicklungsaufträge.** Bei jedem Auftrag zuerst lesen und am Ende aktualisieren. Arbeitsweise (Tests, Gerätetests, Grenzen): **`CLAUDE.md`**.
-Stand: 30.12.2026 · **App 2.61.0 entwickelt und getestet auf dem Entwicklungszweig, nicht zusammengeführt, nicht veröffentlicht** (veröffentlicht bleibt 2.60.0, `d4caf54`; Agent 1.21.0 und KI-Worker 1.6.0 unverändert, keine Worker-Bereitstellung nötig). Bericht: `docs/AUFTRAG-261.md`, Blindtestplan: `docs/BLINDTESTS-261.md`, feste Zielbewertung unverändert 71 / 77 / 34 % (`docs/ZIELBEWERTUNG.md`).
+Stand: 30.12.2026 · **App 2.61.0 veröffentlicht** (`07c27bd`, Freigabe 30.12.); **2.62.0 entwickelt und getestet auf dem Entwicklungszweig, nicht zusammengeführt** (wartet auf Freigabe, frühestens nach den Blindtests am 04.01.). Agent 1.21.0 und KI-Worker 1.6.0 unverändert. Bericht und Plan bis 14.01.2027: `docs/AUFTRAG-262.md`; Blindtests: `docs/BLINDTESTS-261.md`; Zielbewertung unverändert 71 / 77 / 34 % (`docs/ZIELBEWERTUNG.md`).
+- 🛠️ **2.62.0 vorbereitet (30.12.2026, Entwurfs-PR #98, nicht zusammengeführt; `npm run test:local` 2466 bestanden, 0 fehlgeschlagen) – Einzelheiten `docs/AUFTRAG-262.md`, `CHANGELOG.md`**
+  - **Instagram:** Bedarf selbst erkennen, eigene KI schreibt Entwürfe im Hintergrund (1×/Tag, abschaltbar, nie Veröffentlichung), feste Qualitätsbewertung, Vergleich je Herkunft, Blindvergleich A/B mit Claude (Urteil durch den Gründer).
+  - **Ablösung der Claude-Aufgaben:** Nachweis je Pflicht, „nachgewiesen“ erst nach 4 Wochen in Folge; nichts wird automatisch abgeschaltet; alle drei Claude-Aufgaben bleiben eingeschaltet.
+  - **KI-Programmierung:** Selbstprüfung jedes Vorschlags vor dem Testlauf und betroffene Tests (Aufrufer geänderter Funktionen, nie Abnahmetests).
+  - **Live-Prüfung Veröffentlichung** nach 2.61 rot: beabsichtigter GitHub-Abruf (seit 2.61) war in der Prüfung nicht erlaubt – in 2.62 genau erlaubt; kein App-Fehler.
+  - **KI-Token:** gültig bis 22.03.2027 (geklärt); `KI_TOKEN_ABLAUF` im Repository berichtigt, wirksam erst mit freigegebener Agent-Bereitstellung.
+  - **Offen (Gründer, gebündelt):** Freigabe 2.62.0; Agent-Bereitstellung für das Token-Datum; Kontrollabruf: laut 2.60 bereits bis 31.01.2027 verlängert (nur Nachprüfung im privaten Repository); Recherche einschalten (neue Datenübermittlung); 2–3 Blindurteile Instagram nach Veröffentlichung; Stadtfeld/Nachfrage je Stadt als eigene Aufträge.
+- ✅ **2.61.0 veröffentlicht (30.12.2026, PR #97, `07c27bd`):** Pages 2.61.0, VL Test aktualisiert (Symbole unverändert), Live-Prüfungen grün außer „Veröffentlichung“ (siehe oben). Blindtestrunde ab 31.12. auf festem Stand.
 - 🛠️ **2.61.0 vorbereitet (30.12.2026, Freigabe der vier Werkzeug-Verbesserungen und der apt-Härtung) – Einzelheiten `docs/AUFTRAG-261.md`, `CHANGELOG.md`**
   - **Korrekturwerkzeuge:** Einrückung, Doppelblöcke, Teilzeilen-Herkunft (jeweils mit Ablehnungstests für Mehrdeutigkeit, Widerspruch, Manipulation); Abnahme-Ausgabe nicht mehr an die KI.
   - **Testerstellung:** Sichtbarkeitsprüfung vor dem Lauf (`scripts/ki-testumfang.mjs`); fehlerhafter eigener Test widerlegt die Diagnose nicht.

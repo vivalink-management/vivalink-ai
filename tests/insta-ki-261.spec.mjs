@@ -56,7 +56,7 @@ test("2.61 Eigene KI schreibt höchstens 2 freie Termine: nur angefragte Termine
     const posts = [post(d1, 1, "Komm vorbei, Eintritt nur 15 Euro!\n\nMehr auf vivalink.me"), post(d2, 2), post("2026-03-30", 3), post(d1, 4)];
     return { status: 200, contentType: "application/json", body: JSON.stringify({ text: "```json\n" + JSON.stringify({ format: "vivalink-studio-plan", version: 1, posts }) + "\n```" }) };
   });
-  await seed(page, { state: brandOk(v2State()), "sync-config": { vid: VID, token: TOK, mk: "x", kv: 1, version: 1, devices: {} }, "ki-config": { on: true, freigaben: {} } });
+  await seed(page, { state: brandOk(v2State()), "sync-config": { vid: VID, token: TOK, mk: "x", kv: 1, version: 1, devices: {} }, "ki-config": { on: true, freigaben: {} }, "insta-ki-auto": { aus: true } }); // ab 2.62: hier nur der manuelle Weg – selbstständiges Schreiben (insta-ki-262) aus
   await nav(page, "studio");
   const frei = await page.evaluate(() => planSlots(sm()).length);
   await page.click('button[data-a="stPrompt"]');
@@ -92,7 +92,7 @@ test("2.61 Eigene KI: ausgeschaltet oder Fehler → verständliche Meldung, kein
   const g = await guard(page);
   // a) KI-Gegenstelle ausgeschaltet: kein Aufruf
   let sent = await mitKi(page, { status: 200, contentType: "application/json", body: "{}" });
-  await seed(page, { state: brandOk(v2State()), "sync-config": { vid: VID, token: TOK, mk: "x", kv: 1, version: 1, devices: {} }, "ki-config": { on: false, freigaben: {} } });
+  await seed(page, { state: brandOk(v2State()), "sync-config": { vid: VID, token: TOK, mk: "x", kv: 1, version: 1, devices: {} }, "ki-config": { on: false, freigaben: {} }, "insta-ki-auto": { aus: true } }); // ab 2.62: hier nur der manuelle Weg – selbstständiges Schreiben (insta-ki-262) aus
   await nav(page, "studio");
   await page.click('button[data-a="stPrompt"]');
   await page.click('#sheet button[data-a="stKi"]');
