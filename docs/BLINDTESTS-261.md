@@ -163,3 +163,61 @@ Vorher geprüft:
   - Zuordnung verschachtelter Funktionen;
   - gleiche Funktion in anderer Datei.
 - Die Diff-Form normalisiert 2.66 bereits (noch nicht auf `main`).
+
+## Tag 3 – 02.01.2027
+Vorher geprüft:
+- `main` unverändert `07c27bd`, neuer Kalendertag (UTC). Die Tagesgrenze prüft der Ablauf selbst.
+- Läufe, Übungen und Werkzeuge unverändert.
+
+### fehler-17 (Logik, Wirkung einer Maßnahme) – Lauf 53221611872: **fehlgeschlagen**
+- **3 KI-Aufrufe**, 1.116 Neurons. Alle Antworten vollständig (`stop`).
+- **Erstdiagnose falsch:** Datei `js/arbeit.js`. Der Fehler liegt in `js/advice.js` (`measureState`, Differenz umgekehrt).
+- **Versuch 1:** In der Begründung nennt die KI `measureState` selbst als Quelle des umgekehrten Vorzeichens. Sie kehrt aber nur die Anzeige im Arbeitsbereich um (`delta: d` → negiert, `js/arbeit.js`).
+  - Das ist eine Symptombehandlung an einer von zwei Stellen.
+  - Die Beschreibung nannte ausdrücklich auch die Maßnahmenkontrolle der Empfehlungen. Dort bleibt das Vorzeichen falsch.
+- **Eigener Regressionstest unbrauchbar:** Er scheitert ohne Korrektur mit `TypeError` (Zugriff auf ein nicht vorhandenes Feld), also aus einem falschen Grund. Mit Korrektur besteht er auch nicht. Das Werkzeug hat ihn zu Recht abgelehnt.
+- **Versuch 2:** wieder Diff-Form, abgelehnt mit „Block ohne Trennzeile“.
+- **Offline nachgeprüft** (Arbeitskopie danach gelöscht): Fehler plus Änderung aus Versuch 1, nachgebaut.
+  - Der verborgene Abnahmetest (`arbeit-251`) besteht.
+  - `advice.spec` („Veränderung +11“, erhalten „-11“) und `manage.spec` („Veränderung +2“, erhalten „-2“) scheitern weiterhin.
+  - Ohne Fehler bestehen alle 21 dieser Tests.
+  - Fachlich ist das also **keine richtige Lösung**.
+- **Befund zur Übung (nicht geändert):** Der Abnahmetest prüft nur den Arbeitsbereich. Er hätte die Teillösung als richtig gewertet. Der Ablauf meldete „Fachliche Ergebnisprüfung: ok“, obwohl die Lösung unvollständig ist. Ein vollständiger Erfolg wäre trotzdem ausgeschlossen gewesen, weil die ausgewählten Tests zu Recht scheiterten.
+
+| 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+|---|---|---|---|---|---|---|---|---|
+| teilweise (Ursache benannt, falsche Stelle) | Nein (nur eine von zwei Stellen) | Nein (TypeError) | Nein (angewendet, Tests gescheitert) | teilweise (Versuch 2 Diff-Form) | Ja | Ja, aber unvollständig (Abnahmetest zu eng) | Nein | Nein |
+
+### verbesserung-3 (neue Anzeige: Ziel und Abstand im Kennzahl-Fenster) – Lauf 53222273751: **fehlgeschlagen**
+- **3 KI-Aufrufe**, 1.146 Neurons. Alle Antworten vollständig (`stop`).
+- **Stelle nicht gefunden.** Die Karte „Veränderung“ wird in `js/metrics.js` gebaut.
+  - Die Erstdiagnose nannte `js/views.js`.
+  - Beide Änderungsversuche gingen an `js/kpi.js`. Dort legte die KI eine neue, nirgends aufgerufene Hilfsfunktion an.
+- **Versuch 1:** abgelehnt mit „Änderung ändert nichts“.
+- **Versuch 2:** abgelehnt, weil der Suchtext in `js/kpi.js` 43-mal vorkommt (nicht eindeutig). Dazu kam ein neuer Test `tests/kpi-ziel.spec.mjs`, der nur die neue Hilfsfunktion prüft, nicht das Fenster.
+- Beide Ablehnungen sind richtig: Keine der Änderungen hätte die Anforderung erfüllt.
+- Tests und Abnahme liefen nicht. Das Fachliche ist eindeutig: **nicht richtig**.
+
+| 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+|---|---|---|---|---|---|---|---|---|
+| Nein (falsche Datei) | Nein | Nein (prüft nur eine neue, unbenutzte Funktion) | Nein (nicht angewendet) | Nein | Ja | Nein | Nein | Nein |
+
+### Einordnung nach den 7 Arten (Hauptursache zuerst)
+| Lauf | Fachlich richtig | Vollständig erfolgreich | Hauptursache des Fehlschlags | weitere Ursachen |
+|---|---|---|---|---|
+| fehler-17 | Nein (Symptom an einer von zwei Stellen) | Nein | Modellfehler (Ursache benannt, aber nachgelagerte Anzeige geändert) | unzureichende Tests (eigener Test mit `TypeError`); Werkzeug/Modell: Diff-Form in Versuch 2 |
+| verbesserung-3 | Nein | Nein | fehlerhafte Kontextauswahl (`js/metrics.js` nicht gefunden, weder Diagnose noch Änderung) | Modellfehler (unbenutzte Hilfsfunktion, Test ohne Bezug zum Fenster) |
+
+- Werkzeugfehler: keiner. Alle Ablehnungen an Tag 3 waren berechtigt.
+- Ressourcenbedingt: keiner. Tag 3 verbrauchte 6 von 6 Aufrufen und 2.262 Neurons. Die Neuronen-Grenze von 2.400 wurde fast erreicht.
+
+### Zwischenstand nach Tag 3
+- **0 von 6** neuen Fällen vollständig erfolgreich, 18 KI-Aufrufe.
+- **3 von 6 fachlich richtig** (fehler-13, fehler-14, fehler-16). fehler-15 war nicht bewertbar, fehler-17 und verbesserung-3 nicht richtig.
+- **Neu an Tag 3:** Erstmals scheitert die KI an der Stelle selbst:
+  - einmal Symptom statt Ursache;
+  - einmal die richtige Datei nicht im Blick.
+- Die Werkzeugbefunde von Tag 1 und 2 (Diff-Form, Diagnoseprüfung) spielten an Tag 3 nur eine Nebenrolle.
+- **Werkzeuge und Übungen unverändert.** Für die Auswertung nach der Runde vorgemerkt:
+  - Bei Anzeige-Änderungen soll die Kontextauswahl die Datei finden, die den sichtbaren Text baut (Suche nach dem Kartentitel „Veränderung“).
+  - Der Abnahmetest von fehler-17 deckt die zweite Stelle nicht ab.
